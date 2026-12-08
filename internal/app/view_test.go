@@ -208,9 +208,11 @@ func TestConflictPageIsOneCard(t *testing.T) {
 	}
 }
 
-// TestScrollFrameMarks records a perf.scroll_frame mark for a frame that
-// moved the progress list, and none for a frame that did not.
-func TestScrollFrameMarks(t *testing.T) {
+// TestScrollOffsetMark records a perf.scroll_offset annotation for a frame
+// that moved the progress list, and none for a frame that did not. These
+// marks annotate the offset only; the counted perf.scroll_frame records
+// come from the render side's frame log, which woody-measure maps in.
+func TestScrollOffsetMark(t *testing.T) {
 	perf.Reset()
 	t.Cleanup(perf.Reset)
 	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
@@ -224,13 +226,13 @@ func TestScrollFrameMarks(t *testing.T) {
 	m.eventState.HoldPlace()
 	m.eventScroll.Y += 240
 	tt.Frame()
-	var scrolls int
+	var offsets int
 	for _, mark := range perf.Snapshot() {
-		if mark.Name == "perf.scroll_frame" && mark.Scroll {
-			scrolls++
+		if mark.Name == "perf.scroll_offset" && mark.OffsetPx == 240 {
+			offsets++
 		}
 	}
-	if scrolls != 1 {
-		t.Fatalf("a scrolled frame recorded %d perf.scroll_frame marks, want 1", scrolls)
+	if offsets != 1 {
+		t.Fatalf("a scrolled frame recorded %d perf.scroll_offset marks, want 1", offsets)
 	}
 }

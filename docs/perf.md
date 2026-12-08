@@ -40,13 +40,20 @@ would launch it.
   and times `press --settle`: the time from the click to the frame that shows
   its result. Five clicks, median taken. The granularity is a hundredth of a
   second.
-- **Steady frames and scrolling.** `MYGO_FRAME_STATS=all MYGO_UNCAPPED=1` on
-  the built binary, so frames are not waiting on the display and every frame
-  is logged. The progress list is fed a new event every 8 ms for about three
-  seconds. The summary drops the first two frames, which pay for startup, and
-  reports the median, the 95th percentile and the worst of the rest.
-  Scrolling is the same run with thirty wheel events sent through the
-  automation socket.
+- **Scroll frames.** `MYGO_FRAME_STATS=all MYGO_UNCAPPED=1` on the `e2e`
+  build, so the render side logs every frame it presents. `woody-measure
+  scroll` feeds the progress list a new event every 8 ms, sends thirty wheel
+  events through the automation socket, and maps every frame logged inside
+  that wheel window into woody-perf.json as `perf.scroll_frame` marks — each
+  with the frame's own duration, its log number and its wall clock — and
+  median, p95 and worst into `scroll_frames`. Frame timestamps come from the
+  log's second-resolution prefixes and the durations between them, so one is
+  at most a frame or two from the truth. The app's own `perf.scroll_offset`
+  marks only annotate where the list moved: view callbacks do not run on
+  repaint-only frames, and the list's automatic following moves the offset
+  on its own, so they count nothing. That callback blind spot is a mygo
+  upstream issue candidate (view callbacks don't run on repaint-only
+  frames).
 - **Headless frame benchmark.** `ui.Tester`, the method in mygo's
   `docs/ui/performance.md`: ten frames to warm, then
   `go test ./internal/app -bench Benchmark -benchmem -count=6 -benchtime=300ms`.

@@ -1,8 +1,13 @@
 // Package perf records named durations.
 //
 // WOODY_PERF=1 makes a command write woody-perf.json before it returns. The
-// file is the JSON form of Snapshot. Go 1.27.4 has no exported exit hook, so
-// the write is explicit rather than tied to os.Exit.
+// file is the JSON form of File. Go 1.27.4 has no exported exit hook, so the
+// write is explicit rather than tied to os.Exit.
+//
+// The counted scroll frames never come from this package: woody-measure maps
+// them from the render side's MYGO_FRAME_STATS log, which sees every frame
+// the window presents. The view's callbacks cannot do that — they do not run
+// on repaint-only frames — so MarkScrollOffset only annotates offsets.
 package perf
 
 import (
@@ -16,16 +21,86 @@ import (
 	"time"
 )
 
-// Mark is one finished measurement. ElapsedMs is how long it took, or, for a
-// perf.scroll_frame mark, the frame's own timestamp in milliseconds since the
-// process started: a scroll frame is an instant, and the contract wants the
-// time it happened rather than a duration.
+// Mark is one finished measurement. ElapsedMs is how long it took. Three
+// names carry other things in it:
+//
+//   - perf.scroll_offset: a frame moved the progress list. ElapsedMs is the
+//     frame's time since process start and OffsetPx how far the list moved.
+//     An annotation, not a count of scroll frames.
+//   - perf.scroll_frame: one frame of the render side's MYGO_FRAME_STATS log
+//     inside the wheel window, which woody-measure maps into the file.
+//     ElapsedMs is that frame's own duration, Seq its number in the log and
+//     WallMs its wall clock (reconstructed from the log's second-resolution
+//     prefixes and the durations between them). Scroll is true on exactly
+//     these marks.
 type Mark struct {
-	Name      string `json:"name"`
-	ElapsedMs int64  `json:"elapsed_ms"`
-	// Scroll is true when the mark is a scroll frame (perf.scroll_frame),
-	// mapped from the frame clock rather than timed as a duration.
-	Scroll bool `json:"scroll,omitempty"`
+	Name      string  `json:"name"`
+	ElapsedMs int64   `json:"elapsed_ms"`
+	Scroll    bool    `json:"scroll,omitempty"`
+	OffsetPx  float64 `json:"offset_px,omitempty"`
+	Seq       int     `json:"seq,omitempty"`
+	WallMs    int64   `json:"wall_ms,omitempty"`
+}
+
+// Meta names the binary a file describes. Label is the commit the binary was
+// built from; Measured is when the pass ran, RFC 3339.
+type Meta struct {
+	Label    string `json:"label"`
+	Measured string `json:"measured"`
+}
+
+// Median is one number over several runs of the same pass.
+type Median struct {
+	Runs   []int64 `json:"runs"`
+	Median int64   `json:"median"`
+}
+
+// Startup holds the cold-start numbers woody-measure took over Runs of a
+// prebuilt binary. WindowInteractive is the in-interface mark: the first
+// frame that built the open-repository control, timed from process start.
+// WindowShown is the window's ready-to-show callback, kept so the number
+// stays comparable with runs of older binaries whose only mark ended there.
+type Startup struct {
+	Runs                int    `json:"runs"`
+	WindowInteractiveMs Median `json:"window_interactive_ms"`
+	WindowShownMs       Median `json:"window_shown_ms"`
+	RepoOpenMs          Median `json:"repo_open_ms"`
+}
+
+// ScrollFrames summarizes the perf.scroll_frame marks woody-measure mapped
+// from the render side's frame log: every frame MYGO_FRAME_STATS=all logged
+// inside the wheel window. FPS is Frames over WindowS. The source names the
+// log, so a reader can tell the frames apart from anything a view callback
+// annotated; the offset annotations never enter Frames or these numbers.
+type ScrollFrames struct {
+	Source   string  `json:"source"`
+	Frames   int     `json:"frames"`
+	WindowS  float64 `json:"window_s"`
+	MedianMs float64 `json:"median_ms"`
+	P95Ms    float64 `json:"p95_ms"`
+	WorstMs  float64 `json:"worst_ms"`
+	FPS      float64 `json:"fps"`
+}
+
+// Clicks is the click-to-response timing: how long a press --settle of the
+// DM send took, from the click to the frame that shows the plan. The
+// automation socket's own round trip is inside the number, and Note says so.
+type Clicks struct {
+	RunsMs   []int64 `json:"runs_ms"`
+	MedianMs int64   `json:"median_ms"`
+	Note     string  `json:"note"`
+}
+
+// File is the JSON form of woody-perf.json. A command writes Marks on exit;
+// woody-measure fills the rest as its passes run, merging into the file the
+// binary wrote.
+type File struct {
+	Meta         *Meta         `json:"meta,omitempty"`
+	Marks        []Mark        `json:"marks"`
+	Startup      *Startup      `json:"startup,omitempty"`
+	ScrollFrames *ScrollFrames `json:"scroll_frames,omitempty"`
+	Clicks       *Clicks       `json:"clicks,omitempty"`
+	Samples      []Sample      `json:"samples,omitempty"`
 }
 
 type clock struct {
@@ -37,8 +112,8 @@ var (
 	mu      sync.Mutex
 	pending = map[string]clock{}
 	done    []Mark
-	// started is when the package was first used, so a scroll frame's mark
-	// can carry the frame's timestamp instead of a duration.
+	// started is when the package was first used, so an offset mark can
+	// carry the frame's time instead of a duration.
 	started = time.Now()
 )
 
@@ -71,21 +146,24 @@ func MarkEnd(name string) {
 	done = append(done, mark)
 }
 
-// scrollMark is the name the measurement contract gives a scroll frame.
-const scrollMark = "perf.scroll_frame"
+// scrollOffsetMark names the offset annotation the view writes when a frame
+// moved the progress list.
+const scrollOffsetMark = "perf.scroll_offset"
 
-// MarkScroll records one scroll frame. ElapsedMs holds the frame's timestamp
-// in milliseconds since the process started, not a duration, and Scroll marks
-// it so the record says where the number came from. Each frame keeps its own
-// entry, in order.
-func MarkScroll(frame time.Time) {
+// MarkScrollOffset records that a frame moved the progress list by deltaPx.
+// ElapsedMs holds the frame's time in milliseconds since the process
+// started. The view callbacks only run on frames that rebuild the view, so
+// these marks miss repaint-only frames and count nothing; they say where
+// the list moved, and woody-measure maps the counted perf.scroll_frame
+// records from the render side's frame log.
+func MarkScrollOffset(frame time.Time, deltaPx float32) {
 	mu.Lock()
 	defer mu.Unlock()
 	ms := frame.Sub(started).Milliseconds()
 	if ms < 0 {
 		ms = 0
 	}
-	done = append(done, Mark{Name: scrollMark, ElapsedMs: ms, Scroll: true})
+	done = append(done, Mark{Name: scrollOffsetMark, ElapsedMs: ms, OffsetPx: float64(deltaPx)})
 }
 
 // Snapshot returns the finished marks in the order they first completed.
@@ -220,16 +298,42 @@ func clockTicks() int64 {
 	return 100
 }
 
-// Flush writes Snapshot as JSON to path. An empty path is woody-perf.json
-// in the working directory. The bytes match json.Marshal of Snapshot.
+// Flush writes the file the command is responsible for: Marks only, leaving
+// the passes of woody-measure to fill in the rest of a File. An empty path
+// is woody-perf.json in the working directory.
 func Flush(path string) error {
+	return WriteFile(path, File{Marks: Snapshot()})
+}
+
+// WriteFile writes f as JSON to path. An empty path is woody-perf.json in
+// the working directory.
+func WriteFile(path string, f File) error {
 	if path == "" {
 		path = "woody-perf.json"
 	}
-	data, err := json.MarshalIndent(Snapshot(), "", "  ")
+	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
 	return os.WriteFile(path, data, 0o644)
+}
+
+// Read parses a woody-perf.json. Runs before the file took its object form
+// wrote a bare array of marks; Read accepts that form too, so woody-measure
+// can merge a file an older binary wrote.
+func Read(path string) (File, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return File{}, err
+	}
+	var f File
+	if err := json.Unmarshal(data, &f); err == nil {
+		return f, nil
+	}
+	var marks []Mark
+	if err := json.Unmarshal(data, &marks); err != nil {
+		return File{}, fmt.Errorf("not a woody-perf.json: %w", err)
+	}
+	return File{Marks: marks}, nil
 }

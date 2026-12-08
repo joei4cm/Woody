@@ -23,32 +23,60 @@ func TestMarksAndFlush(t *testing.T) {
 	if err := Flush(path); err != nil {
 		t.Fatal(err)
 	}
+	// Flush writes the object form, marks under their key.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var decoded []Mark
+	if !json.Valid(data) {
+		t.Fatal("flushed bytes are not JSON")
+	}
+	f, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Marks) != 1 || f.Marks[0].Name != "repo.open" || f.ScrollFrames != nil || f.Samples != nil {
+		t.Fatalf("%+v", f)
+	}
+	var decoded struct {
+		Marks []Mark `json:"marks"`
+	}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if len(decoded) != 1 || decoded[0].Name != "repo.open" {
+	if len(decoded.Marks) != 1 || decoded.Marks[0].Name != "repo.open" {
 		t.Fatalf("%+v", decoded)
 	}
 }
 
-// TestScrollMarks checks a scroll frame is recorded as its own mark, with
-// the frame's timestamp rather than a duration, and that it survives a flush.
-func TestScrollMarks(t *testing.T) {
+// TestReadLegacyArray accepts the bare array of marks the older runs wrote,
+// which woody-measure merges from.
+func TestReadLegacyArray(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "woody-perf.json")
+	if err := os.WriteFile(path, []byte("[{\"name\":\"repo.open\",\"elapsed_ms\":8}]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Marks) != 1 || f.Marks[0].Name != "repo.open" || f.Marks[0].ElapsedMs != 8 {
+		t.Fatalf("%+v", f)
+	}
+}
+
+// TestScrollOffsetMark checks the offset annotation keeps its own name and
+// carries how far the list moved, and is not a counted scroll frame.
+func TestScrollOffsetMark(t *testing.T) {
 	Reset()
 	t.Cleanup(Reset)
-	MarkScroll(time.Now())
+	MarkScrollOffset(time.Now(), -240)
 	got := Snapshot()
-	if len(got) != 1 || got[0].Name != "perf.scroll_frame" || !got[0].Scroll || got[0].ElapsedMs < 0 {
+	if len(got) != 1 || got[0].Name != "perf.scroll_offset" || got[0].Scroll {
 		t.Fatalf("%+v", got)
 	}
-	MarkScroll(time.Now())
-	if len(Snapshot()) != 2 {
-		t.Fatal("a second scroll frame replaced the first")
+	if got[0].OffsetPx != -240 || got[0].ElapsedMs < 0 {
+		t.Fatalf("%+v", got[0])
 	}
 }
 

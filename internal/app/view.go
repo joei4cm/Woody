@@ -676,9 +676,11 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 	})
 }
 
-// noteScrollFrame records an observed offset change during view construction.
-// Paint-only frames are not observed here, and following the stream can also
-// change the offset; these marks are not a complete scroll-frame trace.
+// noteScrollFrame records that this frame moved the progress list. It is an
+// annotation of the offset, not a count of scroll frames: the view callbacks
+// do not run on repaint-only frames, and the list's own following moves the
+// offset with no wheel anywhere near. woody-measure maps the counted
+// perf.scroll_frame records from the render side's MYGO_FRAME_STATS log.
 func (m *Model) noteScrollFrame(c *ui.Context) {
 	y := m.eventScroll.Y
 	if !m.eventScrollSeen {
@@ -693,11 +695,12 @@ func (m *Model) noteScrollFrame(c *ui.Context) {
 		m.eventScrollY = y
 		return
 	}
-	if math.Abs(float64(y-m.eventScrollY)) < 0.5 {
+	delta := y - m.eventScrollY
+	if math.Abs(float64(delta)) < 0.5 {
 		return
 	}
 	m.eventScrollY = y
-	perf.MarkScroll(c.Now())
+	perf.MarkScrollOffset(c.Now(), delta)
 }
 
 // shownEvents returns the rows the progress list draws. refresh fills it
