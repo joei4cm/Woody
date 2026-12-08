@@ -247,6 +247,39 @@ func TestSecondTaskRefused(t *testing.T) {
 	}
 }
 
+// TestRedraftAllowsSendingAgain covers the draft screen's own loop: plan,
+// go back to the draft, and send again. The redraft leaves the last task's
+// husk behind, and the second draft must go through, not trip ErrBusy.
+func TestRedraftAllowsSendingAgain(t *testing.T) {
+	t.Setenv("WOODY_FAKE_AGENT", "happy")
+	repo := prepare(t)
+	s := New(fakeagent.New())
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("second"); err != ErrBusy {
+		t.Fatalf("double draft: %v", err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Redraft(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("second"); err != nil {
+		t.Fatalf("draft after a redraft: %v", err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := s.State(); state != StatePlanned {
+		t.Fatalf("state %s after the second plan, want planned", state)
+	}
+}
+
 func TestEventsCarryTimestamps(t *testing.T) {
 	t.Setenv("WOODY_FAKE_AGENT", "happy")
 	repo := prepare(t)

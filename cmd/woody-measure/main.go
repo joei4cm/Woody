@@ -56,6 +56,10 @@ func main() {
 		var c config
 		c.parse(os.Args[2:])
 		moments(c)
+	case "clicks":
+		var c config
+		c.parse(os.Args[2:])
+		clicks(c)
 	case "merge":
 		var c config
 		c.parse(os.Args[2:])
@@ -66,7 +70,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: woody-measure scroll|startup|moments|merge -bin APP -repo DIR -dir WORK [-label L] [-wheels N] [-runs N] [-socket PATH]")
+	fmt.Fprintln(os.Stderr, "usage: woody-measure scroll|startup|moments|clicks|merge -bin APP -repo DIR -dir WORK [-label L] [-wheels N] [-runs N] [-socket PATH]")
 	os.Exit(2)
 }
 
@@ -231,6 +235,7 @@ func newAuto(socket string) *auto {
 }
 
 func (a *auto) run(args ...string) string {
+	fmt.Fprintf(os.Stderr, "+ mygo-automation %s\n", strings.Join(args, " "))
 	cmd := exec.Command("mygo-automation", args...)
 	cmd.Env = append(os.Environ(),
 		"MYGO_AUTOMATION="+a.socket,
@@ -358,7 +363,13 @@ func startup(c config, runs int) {
 			fatalf("read run %d's marks: %v", i, err)
 		}
 		interactive = append(interactive, markOf(f, "window.interactive", i))
-		shown = append(shown, markOf(f, "window.shown", i))
+		// Older binaries had only the ready-to-show mark, under the
+		// window.interactive name; their shown number is that same mark.
+		if hasMark(f, "window.shown") {
+			shown = append(shown, markOf(f, "window.shown", i))
+		} else {
+			shown = append(shown, markOf(f, "window.interactive", i))
+		}
 		open = append(open, markOf(f, "repo.open", i))
 	}
 	mergeInto(c.dir, func(f *perf.File) {
@@ -385,6 +396,86 @@ func markOf(f perf.File, name string, run int) int64 {
 	}
 	fatalf("run %d recorded no %s mark", run, name)
 	return 0
+}
+
+func hasMark(f perf.File, name string) bool {
+	for _, m := range f.Marks {
+		if m.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- the clicks pass ---------------------------------------------------------
+
+// clicks is the click-to-response pass: five DM sends, each timed from the
+// press to the frame that shows the plan. The automation socket's own round
+// trip is inside the number.
+func clicks(c config) {
+	if c.bin == "" || c.repo == "" {
+		fatalf("clicks needs -bin and -repo")
+	}
+	raw := filepath.Join(c.dir, "raw-clicks")
+	if err := os.MkdirAll(raw, 0o755); err != nil {
+		fatalf("%v", err)
+	}
+	a, err := startApp(c.bin,
+		[]string{"--repo", c.repo, "--exit-after", "60s"},
+		[]string{"WOODY_PERF=1", "MYGO_AUTOMATION=" + c.socket},
+		raw, filepath.Join(raw, "stderr.log"))
+	if err != nil {
+		fatalf("start %s: %v", c.bin, err)
+	}
+	defer func() { _ = a.cmd.Process.Kill() }()
+	if err := a.waitShown(12 * time.Second); err != nil {
+		fatalf("%v", err)
+	}
+	au := newAuto(c.socket)
+	au.run("open", "--socket", c.socket)
+
+	// The scripted agent's row, again: this pass must not run a real one.
+	snap := au.run("snapshot", "-i")
+	fake := refOf(snap, "button", "scripted fake")
+	if fake == "" {
+		fatalf("the snapshot shows no scripted fake row to select")
+	}
+	au.run("press", fake, "--settle")
+
+	var runs []int64
+	for i := 0; i < 5; i++ {
+		snap := au.run("snapshot", "-i")
+		input := refOf(snap, "textField")
+		if input == "" {
+			fatalf("cycle %d: the snapshot shows no composer", i)
+		}
+		au.run("fill", input, "给登录补上邮箱格式校验，非法时返回 400。")
+		send := au.waitSend()
+		start := time.Now()
+		au.run("press", send, "--settle", "--timeout", "15s")
+		au.run("wait", "--text", "确认并执行", "--timeout", "15s")
+		runs = append(runs, time.Since(start).Milliseconds())
+		back := refOf(au.run("snapshot", "-i"), "button", "返回修改描述")
+		if back == "" {
+			fatalf("cycle %d: the snapshot shows no way back to the draft", i)
+		}
+		au.run("press", back, "--settle")
+		au.waitSend() // the draft is back and ready before the next cycle
+	}
+	au.run("close")
+	if err := a.waitExit(70 * time.Second); err != nil {
+		fatalf("%v", err)
+	}
+	med := medianOf(runs)
+	mergeInto(c.dir, func(f *perf.File) {
+		f.Meta = &perf.Meta{Label: c.label, Measured: time.Now().Format(time.RFC3339)}
+		f.Clicks = &perf.Clicks{
+			RunsMs:   runs,
+			MedianMs: med.Median,
+			Note:     "press --settle of the DM send over the automation socket; the socket's round trip is in the number",
+		}
+	})
+	fmt.Printf("click to plan frame, median %d ms over %v\n", med.Median, runs)
 }
 
 func medianOf(v []int64) perf.Median {
@@ -457,10 +548,7 @@ func moments(c config) {
 		fatalf("the snapshot shows no text field to type a task into")
 	}
 	au.run("fill", input, "给登录补上邮箱格式校验，非法时返回 400。")
-	send := refOf(snap, "button", "发送任务")
-	if send == "" {
-		fatalf("the snapshot shows no 发送任务 button")
-	}
+	send := au.waitSend()
 	au.run("press", send, "--settle")
 	au.run("wait", "--text", "确认并执行", "--timeout", "15s")
 	confirm := refOf(au.run("snapshot", "-i"), "button", "确认并执行")
@@ -506,6 +594,37 @@ func refOf(snapshot, role string, want ...string) string {
 			return strings.TrimPrefix(ref[0], "@")
 		}
 	}
+	return ""
+}
+
+// enabledRef returns the ref of the first non-disabled element of a role
+// whose label holds want, or "" when the snapshot shows none.
+func enabledRef(snapshot, role, want string) string {
+	for _, line := range strings.Split(snapshot, "\n") {
+		i := strings.Index(line, "["+role+"]")
+		if i < 0 || strings.Contains(line, "disabled") {
+			continue
+		}
+		if !strings.Contains(labelOf(line), want) {
+			continue
+		}
+		if ref := strings.Fields(line[:i]); len(ref) > 0 {
+			return strings.TrimPrefix(ref[0], "@")
+		}
+	}
+	return ""
+}
+
+// waitSend polls the snapshot until the DM send button is there and
+// enabled: a settle can end while the view is still crossing to it.
+func (a *auto) waitSend() string {
+	for i := 0; i < 20; i++ {
+		if ref := enabledRef(a.run("snapshot", "-i"), "button", "发送任务"); ref != "" {
+			return ref
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	fatalf("the snapshot never showed an enabled 发送任务 button")
 	return ""
 }
 

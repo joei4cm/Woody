@@ -38,20 +38,23 @@ type Session struct {
 	state        State
 	cancelling   bool
 	conflictGate bool
-	repo         string
-	repoInfo     RepoOpen
-	base         baseline.Baseline
-	exitSnap     *baseline.Baseline
-	task         *Task
-	review       *Review
-	failure      *Failure
-	cancelled    *Cancellation
-	agent        agent.Agent
-	agentRef     AgentRef
-	events       []Event
-	clock        func() time.Time
-	runCancel    context.CancelFunc
-	done         chan struct{}
+	// redrafted marks a task-draft that Redraft backed into, where sending
+	// again must work. A plain double draft stays busy.
+	redrafted bool
+	repo      string
+	repoInfo  RepoOpen
+	base      baseline.Baseline
+	exitSnap  *baseline.Baseline
+	task      *Task
+	review    *Review
+	failure   *Failure
+	cancelled *Cancellation
+	agent     agent.Agent
+	agentRef  AgentRef
+	events    []Event
+	clock     func() time.Time
+	runCancel context.CancelFunc
+	done      chan struct{}
 	// beforeRestore is a test seam run after the exit snapshot is taken
 	// and before the tree is put back, the window a user write can land
 	// in. It runs under the session lock and must not call back into the
@@ -284,7 +287,13 @@ func (s *Session) DraftTask(description string) error {
 	switch s.state {
 	case StateRepoOpen, StateKept, StateReverted, StateFailed, StateCancelled:
 	case StateTaskDraft:
-		return ErrBusy
+		// A redraft (返回修改描述) lands here with the last task's husk
+		// and the text kept, and sending again is how that screen goes
+		// on. Sending while a draft is already drafted stays busy.
+		if !s.redrafted {
+			return ErrBusy
+		}
+		s.redrafted = false
 	default:
 		return ErrBusy
 	}
@@ -576,6 +585,7 @@ func (s *Session) Redraft() error {
 	s.failure = nil
 	s.cancelled = nil
 	s.conflictGate = false
+	s.redrafted = true
 	s.state = StateTaskDraft
 	return nil
 }
