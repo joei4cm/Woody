@@ -4,7 +4,8 @@
 //	woody-ui --shot <name> --out <f>   draws one fixed screen and saves a PNG
 //
 // WOODY_PERF=1 writes woody-perf.json, including window.interactive, before
-// the process returns. A shot name is dm, review, conflict, provider or stream.
+// the process returns. A shot name is dm, review, conflict, provider,
+// stream or icons.
 package main
 
 import (
@@ -23,7 +24,7 @@ import (
 )
 
 func main() {
-	shot := flag.String("shot", "", "fixed screen: dm, review, conflict, provider, stream")
+	shot := flag.String("shot", "", "fixed screen: dm, review, conflict, provider, stream, icons")
 	dark := flag.Bool("dark", false, "draw in the dark appearance")
 	density := flag.String("density", "", "spacing preset: compact, standard, comfortable")
 	out := flag.String("out", "", "PNG path; with --shot, capture and exit")

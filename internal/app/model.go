@@ -40,6 +40,7 @@ const (
 	demoConflict demoShot = "conflict"
 	demoProvider demoShot = "provider"
 	demoStream   demoShot = "stream"
+	demoIcons    demoShot = "icons"
 )
 
 const (
@@ -255,6 +256,9 @@ func (m *Model) SetDemo(name string) {
 		m.page = pageProvider
 	case demoStream:
 		m.demo = demoStream
+		m.page = pageDM
+	case demoIcons:
+		m.demo = demoIcons
 		m.page = pageDM
 	default:
 		m.demo = demoNone

@@ -15,6 +15,8 @@ func (m *Model) demoBody(c *ui.Context, p paint) {
 	switch m.demo {
 	case demoStream:
 		m.demoStream(c, p)
+	case demoIcons:
+		m.demoIcons(c, p)
 	case demoProvider:
 		m.seedDemoProvider()
 		m.providerPage(c, p)
@@ -243,5 +245,46 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 		retry.Disabled(true)
 		retry.Tooltip("冲突解决之前不能重试")
 		retry.Children(func() { iconText(c, iconRetry, "修改描述后重试", 13) })
+	})
+}
+
+// demoIcons is the icon sheet: every duotone SVG the pack ships, drawn
+// through the same colorIcon path the views use, so a light/dark screenshot
+// pair shows each icon's duotone color and its scheme switch. Icons without
+// a natural screen of their own live here until they have one: the Woody
+// agent row appears once a provider agent is configured, and handoff is a
+// placeholder for a flow that is not built.
+func (m *Model) demoIcons(c *ui.Context, p paint) {
+	rows := []struct {
+		svg  *ui.SVG
+		name string
+		use  string
+	}{
+		{agentLocalColor, "agent-local-duotone", "本机已装代理（就绪、选中）"},
+		{agentWoodyColor, "agent-woody-duotone", "Woody 自管代理（占位）"},
+		{protectedColor, "status-protected-duotone", "已有未提交改动受保护"},
+		{conflictColorIcon, "status-conflict-duotone", "同文件冲突"},
+		{handoffColor, "handoff-duotone", "代理交接（未启用，占位）"},
+	}
+	ui.Column(c).Grow(1).Padding(p.spacing * 4).Gap(p.spacing * 3).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconDiff).FontSize(15)
+			ui.Text(c, "双色图标 · 随浅色与深色换色").Bold()
+		})
+		ui.Column(c).Gap(p.spacing*2).Padding(p.spacing*3).Radius(p.radius).
+			Border(1, p.line).Background(p.chrome).Children(func() {
+			for _, r := range rows {
+				r := r
+				ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Center).Children(func() {
+					colorIcon(c, r.svg, 28)
+					ui.Column(c).Gap(2).Children(func() {
+						ui.Text(c, r.name).Font("monospace").FontSize(13)
+						ui.Text(c, r.use).FontSize(12).TextColor(p.ink2)
+					})
+				})
+			}
+		})
+		ui.Text(c, "ui.Image 取按视图主题缓存的浅色或深色变体；本页与图标小样截图证明每种双色随主题换色。").
+			FontSize(12).TextColor(p.ink3)
 	})
 }
