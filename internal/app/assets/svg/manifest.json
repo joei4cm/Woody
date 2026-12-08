@@ -1,0 +1,362 @@
+{
+  "version": "1.0.0",
+  "target": "mygo v0.11.1 (package ui)",
+  "viewBox": "0 0 24 24",
+  "appIcon": {
+    "masterPng": "resources/icon.png",
+    "sizePx": 1024,
+    "vectorSource": "resources/woody-app-icon.svg"
+  },
+  "rules": {
+    "mono": "Render with ui.Icon; inherits currentColor and scales cleanly at any HiDPI.",
+    "full-color": "Render with ui.Image; supports prefers-color-scheme dark/light adaptation; zero <filter> and zero external refs."
+  },
+  "icons": [
+    {
+      "name": "repo",
+      "file": "svg/mono/repo.svg",
+      "mode": "mono",
+      "category": "navigation",
+      "keywords": [
+        "repository",
+        "git",
+        "folder",
+        "workspace"
+      ],
+      "usage": "Top bar repository identity & switch repo"
+    },
+    {
+      "name": "dm",
+      "file": "svg/mono/dm.svg",
+      "mode": "mono",
+      "category": "navigation",
+      "keywords": [
+        "chat",
+        "message",
+        "agent-dm",
+        "conversation"
+      ],
+      "usage": "Mode switcher: Agent DM"
+    },
+    {
+      "name": "canvas",
+      "file": "svg/mono/canvas.svg",
+      "mode": "mono",
+      "category": "navigation",
+      "keywords": [
+        "board",
+        "spatial",
+        "nodes",
+        "workflow"
+      ],
+      "usage": "Mode switcher: Canvas (Phase 2)"
+    },
+    {
+      "name": "board",
+      "file": "svg/mono/board.svg",
+      "mode": "mono",
+      "category": "navigation",
+      "keywords": [
+        "kanban",
+        "columns",
+        "tasks"
+      ],
+      "usage": "Mode switcher: Board (Phase 2)"
+    },
+    {
+      "name": "settings-providers",
+      "file": "svg/mono/settings-providers.svg",
+      "mode": "mono",
+      "category": "navigation",
+      "keywords": [
+        "providers",
+        "models.dev",
+        "settings",
+        "sliders"
+      ],
+      "usage": "Open Provider & models.dev settings"
+    },
+    {
+      "name": "agent-local",
+      "file": "svg/mono/agent-local.svg",
+      "mode": "mono",
+      "category": "agents",
+      "keywords": [
+        "cli",
+        "terminal",
+        "local-agent",
+        "installed"
+      ],
+      "usage": "Local installed CLI agent badge"
+    },
+    {
+      "name": "agent-woody",
+      "file": "svg/mono/agent-woody.svg",
+      "mode": "mono",
+      "category": "agents",
+      "keywords": [
+        "custom-agent",
+        "provider-agent",
+        "woody"
+      ],
+      "usage": "Woody-managed provider agent badge"
+    },
+    {
+      "name": "prompt",
+      "file": "svg/mono/prompt.svg",
+      "mode": "mono",
+      "category": "agents",
+      "keywords": [
+        "system-prompt",
+        "edit-prompt",
+        "document"
+      ],
+      "usage": "Edit system prompt button & indicator"
+    },
+    {
+      "name": "scan",
+      "file": "svg/mono/scan.svg",
+      "mode": "mono",
+      "category": "agents",
+      "keywords": [
+        "rescan",
+        "refresh",
+        "discover"
+      ],
+      "usage": "Rescan local installed agents"
+    },
+    {
+      "name": "plan",
+      "file": "svg/mono/plan.svg",
+      "mode": "mono",
+      "category": "task",
+      "keywords": [
+        "checklist",
+        "steps",
+        "planned"
+      ],
+      "usage": "Structured task plan header"
+    },
+    {
+      "name": "play",
+      "file": "svg/mono/play.svg",
+      "mode": "mono",
+      "category": "task",
+      "keywords": [
+        "confirm",
+        "run",
+        "execute",
+        "start"
+      ],
+      "usage": "Confirm plan & start execution"
+    },
+    {
+      "name": "stop",
+      "file": "svg/mono/stop.svg",
+      "mode": "mono",
+      "category": "task",
+      "keywords": [
+        "cancel",
+        "abort",
+        "halt"
+      ],
+      "usage": "Cancel running task"
+    },
+    {
+      "name": "retry",
+      "file": "svg/mono/retry.svg",
+      "mode": "mono",
+      "category": "task",
+      "keywords": [
+        "rerun",
+        "recover",
+        "again"
+      ],
+      "usage": "In-place retry after failure or fix"
+    },
+    {
+      "name": "keep",
+      "file": "svg/mono/keep.svg",
+      "mode": "mono",
+      "category": "task",
+      "keywords": [
+        "accept",
+        "keep-changes",
+        "save-worktree"
+      ],
+      "usage": "Keep changes in working tree"
+    },
+    {
+      "name": "revert",
+      "file": "svg/mono/revert.svg",
+      "mode": "mono",
+      "category": "task",
+      "keywords": [
+        "undo",
+        "rollback",
+        "restore-baseline"
+      ],
+      "usage": "Revert task changes to baseline snapshot"
+    },
+    {
+      "name": "branch",
+      "file": "svg/mono/branch.svg",
+      "mode": "mono",
+      "category": "git",
+      "keywords": [
+        "git-branch",
+        "version-control"
+      ],
+      "usage": "Current Git branch tag"
+    },
+    {
+      "name": "diff",
+      "file": "svg/mono/diff.svg",
+      "mode": "mono",
+      "category": "git",
+      "keywords": [
+        "changes",
+        "unified-diff",
+        "patch"
+      ],
+      "usage": "Unified diff panel & file stats"
+    },
+    {
+      "name": "test-flask",
+      "file": "svg/mono/test-flask.svg",
+      "mode": "mono",
+      "category": "git",
+      "keywords": [
+        "test",
+        "verify",
+        "check",
+        "pytest",
+        "go-test"
+      ],
+      "usage": "Run tests action & test drawer"
+    },
+    {
+      "name": "key",
+      "file": "svg/mono/key.svg",
+      "mode": "mono",
+      "category": "git",
+      "keywords": [
+        "credential",
+        "api-key",
+        "provider-auth"
+      ],
+      "usage": "Provider credential configured indicator"
+    },
+    {
+      "name": "status-ready",
+      "file": "svg/mono/status-ready.svg",
+      "mode": "mono",
+      "category": "status",
+      "keywords": [
+        "ready",
+        "passed",
+        "clean",
+        "ok"
+      ],
+      "usage": "Ready / test passed / clean worktree"
+    },
+    {
+      "name": "status-unverified",
+      "file": "svg/mono/status-unverified.svg",
+      "mode": "mono",
+      "category": "status",
+      "keywords": [
+        "installed-unverified",
+        "auth-unknown",
+        "warning"
+      ],
+      "usage": "Installed but login unverified / dirty notice"
+    },
+    {
+      "name": "status-conflict",
+      "file": "svg/mono/status-conflict.svg",
+      "mode": "mono",
+      "category": "status",
+      "keywords": [
+        "conflict",
+        "halt",
+        "error",
+        "failed"
+      ],
+      "usage": "Same-file conflict halt & critical failure"
+    },
+    {
+      "name": "woody-mark-color",
+      "file": "svg/color/woody-mark-color.svg",
+      "mode": "full-color",
+      "category": "brand",
+      "keywords": [
+        "logo",
+        "woody",
+        "mark"
+      ],
+      "usage": "Window header & empty state brand mark"
+    },
+    {
+      "name": "agent-local-duotone",
+      "file": "svg/color/agent-local-duotone.svg",
+      "mode": "full-color",
+      "category": "agents",
+      "keywords": [
+        "local-agent",
+        "cli",
+        "duotone"
+      ],
+      "usage": "Duotone local CLI agent identity badge"
+    },
+    {
+      "name": "agent-woody-duotone",
+      "file": "svg/color/agent-woody-duotone.svg",
+      "mode": "full-color",
+      "category": "agents",
+      "keywords": [
+        "provider-agent",
+        "woody",
+        "duotone"
+      ],
+      "usage": "Duotone Woody-managed custom agent badge"
+    },
+    {
+      "name": "status-protected-duotone",
+      "file": "svg/color/status-protected-duotone.svg",
+      "mode": "full-color",
+      "category": "status",
+      "keywords": [
+        "baseline",
+        "snapshot",
+        "dirty-protection"
+      ],
+      "usage": "Existing user changes snapshot protection shield"
+    },
+    {
+      "name": "status-conflict-duotone",
+      "file": "svg/color/status-conflict-duotone.svg",
+      "mode": "full-color",
+      "category": "status",
+      "keywords": [
+        "conflict",
+        "halt",
+        "same-file-edit"
+      ],
+      "usage": "Concurrent same-file edit halt indicator"
+    },
+    {
+      "name": "handoff-duotone",
+      "file": "svg/color/handoff-duotone.svg",
+      "mode": "full-color",
+      "category": "workflow",
+      "keywords": [
+        "handoff",
+        "collaboration",
+        "canvas",
+        "board"
+      ],
+      "usage": "Two-agent handoff connector icon"
+    }
+  ]
+}

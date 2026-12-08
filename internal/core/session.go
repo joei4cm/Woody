@@ -63,6 +63,15 @@ func New(agent agent.Agent) *Session {
 	return &Session{state: StateIdle, agent: agent, clock: time.Now}
 }
 
+// SetBeforeRestore sets a seam that runs after the exit snapshot and before
+// the tree is put back. Tests use it to land a user write in that window.
+// It runs under the session lock and must not call back into the session.
+func (s *Session) SetBeforeRestore(fn func()) {
+	s.mu.Lock()
+	s.beforeRestore = fn
+	s.mu.Unlock()
+}
+
 // SetClock replaces the clock. Tests pass a fixed clock.
 func (s *Session) SetClock(now func() time.Time) {
 	s.mu.Lock()

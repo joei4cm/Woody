@@ -93,13 +93,17 @@ Those numbers are from one run on this machine (`Linux 7.0.0-48-generic`, `go ve
 
 `WOODY_PERF=1` makes `woody-headless` write `woody-perf.json` in the working directory before it returns. The file is the JSON form of `Snapshot()`: an array of `{name, elapsed_ms}`. Go 1.27.4 has no exported exit hook, so the file is written by the command itself rather than by one.
 
-## Native window smoke
+## The window
 
 ```sh
 GOTOOLCHAIN=local /snap/bin/go run ./cmd/woody-ui
 ```
 
-Run it with `DISPLAY=:0`. No xvfb. The window is native mygo UI (package `ui`, not a webview), shows the text `Woody`, prints `WOODY_UI_SHOWN`, then `WOODY_UI_EXIT`, and exits 0. This checks that the window can open. It is not the slice being delivered.
+Run it with `DISPLAY=:0`. No xvfb. The window is native mygo UI (package `ui`, not a webview). It opens a repository, lists the local agents, takes a task through plan, run, review and keep or revert, and has a provider page for the models.dev catalog and a system prompt. `WOODY_PERF=1` writes `woody-perf.json`, including `window.interactive`, before it returns.
+
+`--shot dm --out f.png` draws one fixed screen and saves it, for the shots under `docs/screenshots`. The names are `dm`, `review`, `conflict`, `provider` and `stream`; `--dark` draws the dark appearance.
+
+How the window was measured, and the numbers before and after the list change, are in [`docs/perf.md`](docs/perf.md).
 
 ## Local agents
 

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <style>
+    .al-body { fill: #EAE4D9; }
+    .al-stroke { stroke: #44403C; }
+    .al-accent { stroke: #15803D; }
+    @media (prefers-color-scheme: dark) {
+      .al-body { fill: #2E2A25; }
+      .al-stroke { stroke: #A8A29E; }
+      .al-accent { stroke: #4ADE80; }
+    }
+  </style>
+  <rect class="al-body al-stroke" x="3" y="4.5" width="18" height="15" rx="3" stroke-width="1.5"/>
+  <path class="al-accent" d="m7.25 10 2.75 2.25L7.25 14.5" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="al-stroke" d="M12.25 14.5h4.25" stroke-width="1.75" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <style>
+    .aw-body { fill: #F9E5DC; }
+    .aw-stroke { stroke: #B85C38; }
+    .aw-core { fill: #B85C38; }
+    @media (prefers-color-scheme: dark) {
+      .aw-body { fill: #3A251D; }
+      .aw-stroke { stroke: #DF7A52; }
+      .aw-core { fill: #F3A382; }
+    }
+  </style>
+  <rect class="aw-body aw-stroke" x="3" y="3" width="18" height="18" rx="5" stroke-width="1.4"/>
+  <path class="aw-core" d="M12 6.2 13.7 10.3 17.8 12 13.7 13.7 12 17.8 10.3 13.7 6.2 12 10.3 10.3 12 6.2Z"/>
+</svg>

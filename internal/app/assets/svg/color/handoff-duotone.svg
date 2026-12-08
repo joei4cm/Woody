@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none">
+  <style>
+    .ho-a { fill: #F9E5DC; stroke: #B85C38; }
+    .ho-b { fill: #DBEAFE; stroke: #2563EB; }
+    .ho-arr { stroke: #57534E; }
+    @media (prefers-color-scheme: dark) {
+      .ho-a { fill: #3A251D; stroke: #DF7A52; }
+      .ho-b { fill: #1D314F; stroke: #60A5FA; }
+      .ho-arr { stroke: #B2ABA3; }
+    }
+  </style>
+  <circle class="ho-a" cx="7" cy="9" r="3.5" stroke-width="1.5"/>
+  <circle class="ho-b" cx="17" cy="15" r="3.5" stroke-width="1.5"/>
+  <path class="ho-arr" d="M11.5 9h3.25A2.25 2.25 0 0 1 17 11.25v0.25" stroke-width="1.6" stroke-linecap="round"/>
+  <path class="ho-arr" d="m15.25 10.2 1.75 1.75 1.75-1.75" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

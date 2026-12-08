@@ -1,0 +1,883 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/core"
+	"woody/internal/discover"
+	"woody/internal/perf"
+	"woody/internal/provider"
+)
+
+// View builds one frame. It is what the window shows.
+func (m *Model) View(c *ui.Context) {
+	dark := c.Theme().Dark
+	if m.forced {
+		dark = m.forceDark
+	}
+	c.SetTheme(themeFor(dark, c.Preferences(), m.density))
+	m.refresh()
+	m.EndClick("ui.click_response")
+	p := paints(c, m.density)
+
+	ui.Column(c).Fill().Background(p.chrome).Children(func() {
+		m.header(c, p)
+		switch {
+		case m.demo != demoNone:
+			m.demoBody(c, p)
+		case m.page == pageProvider:
+			m.providerPage(c, p)
+		default:
+			m.dmPage(c, p)
+		}
+	})
+	if m.demo == demoNone {
+		m.confirmDialog(c)
+		m.shortcuts(c)
+	}
+}
+
+func (m *Model) shortcuts(c *ui.Context) {
+	if c.Shortcut(ui.Cmd, ui.KeyO) {
+		m.pickRepo()
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+		m.page = pageProvider
+	}
+	if c.Shortcut(ui.Cmd, ui.Key1) {
+		m.page = pageDM
+	}
+	st, _ := m.session.State()
+	if c.Shortcut(0, ui.KeyEscape) && !m.confirmKeep && !m.confirmRevert {
+		switch st {
+		case core.StatePlanning, core.StateRunning:
+			m.CancelTask()
+		case core.StatePlanned:
+			m.BackToDraft()
+		}
+	}
+}
+
+// header is the context bar: mark, repo, branch, dirty count, pages.
+func (m *Model) header(c *ui.Context, p paint) {
+	h := float32(48)
+	switch m.density {
+	case densityCompact:
+		h = 42
+	case densityComfortable:
+		h = 54
+	}
+	_, info := m.session.Repo()
+	st, cancelling := m.session.State()
+	ui.Row(c).Height(h).Padding(0, p.spacing*3).Gap(p.spacing*2).AlignItems(ui.Center).
+		Background(p.chrome).BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Row(c).Gap(p.spacing * 1.5).AlignItems(ui.Center).Children(func() {
+			colorIcon(c, markColor, 22)
+			ui.Text(c, "Woody").Bold().FontSize(15)
+		})
+		if m.repoPath != "" || m.demo != demoNone {
+			ui.Box(c).Size(1, 18).Background(p.lineStrong)
+			name, branch := info.RepoName, info.Branch
+			dirty := info.DirtyFilesCount
+			if m.demo != demoNone {
+				name, branch, dirty = "payments-api", "main", 2
+			}
+			ui.Icon(c, iconRepo).FontSize(15)
+			ui.Text(c, name).Bold().SingleLine()
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(1, 6).Radius(5).
+				Background(p.subtle).Border(1, p.line).Children(func() {
+				ui.Icon(c, iconBranch).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, branch).Font("monospace").FontSize(11).TextColor(p.ink2)
+			})
+			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				if dirty > 0 {
+					colorIcon(c, protectedColor, 15)
+					ui.Text(c, fmt.Sprintf("%d 个已有未提交改动受保护", dirty)).
+						FontSize(12).TextColor(p.ink2).FontFeatures("tnum").SingleLine()
+				} else {
+					ui.Icon(c, iconReady).FontSize(13).TextColor(p.green)
+					ui.Text(c, "工作区干净").FontSize(12).TextColor(p.ink2).SingleLine()
+				}
+			})
+		}
+		ui.Box(c).Grow(1)
+		busy := st == core.StatePlanning || st == core.StateRunning || cancelling
+		m.headerButton(c, p, "打开仓库", iconRepo, false, busy, func() { m.pickRepo() })
+		m.headerButton(c, p, "DM", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
+		m.headerButton(c, p, "Provider", iconSettings, m.page == pageProvider, false, func() { m.page = pageProvider })
+		m.headerButton(c, p, m.density.label(), iconSettings, false, false, m.CycleDensity)
+	})
+}
+
+func (m *Model) headerButton(c *ui.Context, p paint, label string, icon *ui.SVG, active, disabled bool, fn func()) {
+	btn := ui.ButtonBase(c)
+	btn.Padding(p.spacing, p.spacing*2).Radius(p.radius).Gap(p.spacing)
+	if active {
+		btn.Background(p.canvas).Border(1, p.line)
+	}
+	if disabled {
+		btn.Disabled(true)
+		btn.Tooltip("任务进行中，不能切换仓库")
+	}
+	btn.Children(func() {
+		ui.Icon(c, icon).FontSize(14)
+		ui.Text(c, label).SingleLine()
+	})
+	if btn.Clicked() {
+		fn()
+	}
+}
+
+func (m *Model) pickRepo() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title: "选择本地 Git 仓库", Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		m.OpenRepo(paths[0])
+		m.poke()
+	}()
+}
+
+// dmPage is the agent roster, the composer, and the task workbench.
+func (m *Model) dmPage(c *ui.Context, p paint) {
+	if m.repoPath == "" {
+		m.openPage(c, p)
+		return
+	}
+	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c).Width(280).Padding(p.spacing*2).Gap(p.spacing*2).Background(p.chrome).
+			BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
+		ui.Column(c).Width(360).Background(p.canvas).
+			BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.composer(c, p) })
+		ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.workbench(c, p) })
+	})
+}
+
+// openPage is the centered first-run page.
+func (m *Model) openPage(c *ui.Context, p paint) {
+	ui.Column(c).Grow(1).Center().Gap(p.spacing * 2).Children(func() {
+		colorIcon(c, markColor, 48)
+		ui.Text(c, "打开一个本地 Git 仓库").FontSize(18).Bold()
+		ui.Text(c, "Woody 一次只处理一个小改动。工作区里已有的未提交改动会被保护，不会被覆盖。").
+			TextColor(p.ink2)
+		if m.opening {
+			ui.Text(c, "正在打开…").TextColor(p.ink2)
+		}
+		if ui.PrimaryButton(c, "选择仓库目录…").Clicked() {
+			m.pickRepo()
+		}
+		if m.repoError != "" {
+			banner(c, p, "bad", "这个目录打不开", m.repoError)
+			if ui.Button(c, "重新选择目录").Clicked() {
+				m.repoError = ""
+				m.pickRepo()
+			}
+		}
+	})
+}
+
+// roster lists discovered CLIs and Woody's own provider agents.
+func (m *Model) roster(c *ui.Context, p paint) {
+	ui.Row(c).AlignItems(ui.Center).Children(func() {
+		sectionLabel(c, p, "本机已安装 AGENT")
+		ui.Box(c).Grow(1)
+		label := "重新扫描"
+		if m.scanning {
+			label = "扫描中…"
+		}
+		btn := ui.ButtonBase(c)
+		btn.Padding(2, 6).Radius(p.radius).Gap(4)
+		if m.scanning {
+			btn.Disabled(true)
+		}
+		btn.Children(func() {
+			ui.Icon(c, iconScan).FontSize(13)
+			ui.Text(c, label).FontSize(12)
+		})
+		if btn.Clicked() {
+			m.ScanAgents()
+		}
+	})
+	if len(m.agents) == 0 && !m.scanning {
+		ui.Text(c, "还没扫描过。点「重新扫描」查看本机的 claude、codex、agy、pi。").
+			FontSize(12).TextColor(p.ink2)
+	}
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Gap(p.spacing).Children(func() {
+			m.agentRow(c, p, "fake", "scripted fake", "脚本假代理", discover.Ready, true)
+			for _, a := range m.agents {
+				m.agentRow(c, p, a.ID, a.Name, a.Version, a.Status, selectable(a.Status))
+			}
+			ui.Box(c).Height(p.spacing)
+			sectionLabel(c, p, "WOODY 自管 AGENT")
+			for _, a := range m.own {
+				m.ownRow(c, p, a)
+			}
+			if len(m.own) == 0 {
+				ui.Text(c, "还没有。在 Provider 页新建一个。").FontSize(12).TextColor(p.ink2)
+			}
+		})
+	})
+}
+
+func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
+	active := m.selectedID == id || (m.selectedID == "" && id == "fake")
+	row := ui.ButtonBase(c)
+	row.Padding(p.spacing*1.5, p.spacing*2).Radius(p.radius).AlignItems(ui.Stretch)
+	if active {
+		row.Background(p.canvas).Border(1, p.lineStrong)
+	}
+	if !enabled {
+		row.Disabled(true)
+	}
+	row.Children(func() {
+		ui.Column(c).Gap(2).Grow(1).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, statusIcon(status)).FontSize(13).TextColor(statusTone(p, status))
+				ui.Text(c, name).Bold().SingleLine().Grow(1)
+				pill(c, statusLabel(status), statusTone(p, status), statusTone(p, status).Alpha(0.12), statusTone(p, status).Alpha(0.4))
+			})
+			if sub != "" {
+				ui.Text(c, sub).FontSize(11).TextColor(p.ink2).FontFeatures("tnum").SingleLine()
+			}
+		})
+	})
+	if row.Clicked() {
+		m.SelectAgent(id)
+	}
+}
+
+func (m *Model) ownRow(c *ui.Context, p paint, a provider.ConfiguredAgent) {
+	id := "provider:" + a.ID
+	row := ui.ButtonBase(c)
+	row.Padding(p.spacing*1.5, p.spacing*2).Radius(p.radius).Gap(8)
+	if m.selectedID == id {
+		row.Background(p.canvas).Border(1, p.lineStrong)
+	}
+	row.Children(func() {
+		colorIcon(c, agentWoodyColor, 18)
+		ui.Column(c).Gap(2).Grow(1).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, a.ID).Bold().SingleLine()
+				pill(c, "自有提示词", p.brand, p.brand.Alpha(0.12), p.brand.Alpha(0.4))
+			})
+			ui.Text(c, a.ProviderID+" · "+a.ModelID).FontSize(11).TextColor(p.ink2).SingleLine()
+		})
+	})
+	if row.Clicked() {
+		m.SelectAgent(id)
+	}
+}
+
+func statusIcon(s discover.Status) *ui.SVG {
+	switch s {
+	case discover.Ready:
+		return iconReady
+	case discover.InstalledUnverified, discover.NotLoggedIn:
+		return iconUnverified
+	case discover.Missing:
+		return iconAgentLocal
+	default:
+		return iconConflict
+	}
+}
+
+func statusTone(p paint, s discover.Status) ui.Color {
+	switch s {
+	case discover.Ready:
+		return p.green
+	case discover.InstalledUnverified, discover.NotLoggedIn:
+		return p.amber
+	default:
+		return p.ink3
+	}
+}
+
+func statusLabel(s discover.Status) string {
+	switch s {
+	case discover.Ready:
+		return "已就绪"
+	case discover.InstalledUnverified:
+		return "已安装 · 登录未验证"
+	case discover.NotLoggedIn:
+		return "未登录"
+	case discover.Missing:
+		return "未安装"
+	default:
+		return string(s)
+	}
+}
+
+// composer is the DM input. It stays usable in every state that can draft.
+func (m *Model) composer(c *ui.Context, p paint) {
+	st, _ := m.session.State()
+	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(2).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Cache().Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if strings.HasPrefix(m.selectedID, "provider:") {
+				colorIcon(c, agentWoodyColor, 16)
+			} else {
+				ui.Icon(c, iconAgentLocal).FontSize(14)
+			}
+			ui.Text(c, m.selectedTitle()).Bold()
+		})
+		ui.Text(c, m.selectedSubtitle()).FontSize(11).TextColor(p.ink2).SingleLine()
+	})
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing * 1.5).Children(func() {
+			m.composerNotices(c, p, st)
+		})
+	})
+	canDraft := st == core.StateRepoOpen || st == core.StateTaskDraft || st == core.StateKept ||
+		st == core.StateReverted || st == core.StateFailed || st == core.StateCancelled
+	blocked := m.selectedBlocked() || m.session.ConflictGate()
+	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing*1.5).
+		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
+		area := ui.TextArea(c, &m.draft).MinHeight(72)
+		area.Placeholder("给当前 Agent 发一个小改动…")
+		if !canDraft || blocked {
+			area.Disabled(true)
+		}
+		submit := c.Shortcut(ui.Cmd, ui.KeyEnter) && canDraft && !blocked && strings.TrimSpace(m.draft) != ""
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "source: dm").FontSize(11).TextColor(p.ink3)
+			ui.Box(c).Grow(1)
+			btn := ui.PrimaryButton(c, "")
+			btn.Children(func() { iconText(c, iconPlay, "发送任务", 13) })
+			if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
+				btn.Disabled(true)
+			}
+			if btn.Clicked() || submit {
+				m.SubmitDraft()
+			}
+			ui.Text(c, "Ctrl+Enter").Font("monospace").FontSize(11).TextColor(p.ink3)
+		})
+	})
+}
+
+func (m *Model) composerNotices(c *ui.Context, p paint, st core.State) {
+	_, info := m.session.Repo()
+	if info.DirtyFilesCount > 0 {
+		banner(c, p, "warn", fmt.Sprintf("检测到 %d 个未提交改动", info.DirtyFilesCount),
+			"Woody 只追踪并撤销本轮任务写入的变更，不会覆盖你原有的未提交文件。")
+	}
+	if a, ok := m.selectedDiscovered(); ok {
+		switch a.Status {
+		case discover.InstalledUnverified:
+			banner(c, p, "info", "已安装 · 登录未验证（可直接发起 DM）",
+				"检测到可执行文件，但无法提前判断登录状态。可以直接发送；若调用时鉴权失败，这里会给出登录命令。")
+		case discover.NotLoggedIn:
+			banner(c, p, "warn", a.Name+" 未登录", "在终端执行："+a.LoginHint+"，然后点「重新扫描」。")
+		case discover.Missing:
+			banner(c, p, "warn", a.Name+" 未安装", "PATH 上没有这个命令。安装后重新扫描，或换一个已就绪的 Agent。")
+		}
+	}
+	if m.authHint != "" {
+		banner(c, p, "bad", "鉴权失败", "在终端执行："+m.authHint+"，然后重新扫描再发。")
+	}
+	if m.session.ConflictGate() {
+		banner(c, p, "bad", "冲突未解决，不能发起新任务",
+			"先在右侧处理冲突文件，再点「已解决，重新建立基准」。")
+	}
+	if m.conflictNote != "" && !m.session.ConflictGate() {
+		banner(c, p, "bad", "这步做不了", m.conflictNote)
+	}
+	switch st {
+	case core.StateKept:
+		banner(c, p, "good", "已保留本轮改动", "改动留在本地工作区，没有自动 git commit。提交由你自己完成。")
+	case core.StateReverted:
+		banner(c, p, "info", "已撤销本轮改动", "工作区回到任务开始前的快照，原描述还在输入框里。")
+	}
+}
+
+func (m *Model) selectedTitle() string {
+	if strings.HasPrefix(m.selectedID, "provider:") {
+		return strings.TrimPrefix(m.selectedID, "provider:")
+	}
+	if a, ok := m.selectedDiscovered(); ok {
+		return a.Name
+	}
+	return "scripted fake"
+}
+
+func (m *Model) selectedSubtitle() string {
+	if strings.HasPrefix(m.selectedID, "provider:") {
+		for _, a := range m.own {
+			if "provider:"+a.ID == m.selectedID {
+				return a.ProviderID + " / " + a.ModelID
+			}
+		}
+	}
+	if a, ok := m.selectedDiscovered(); ok {
+		return a.BinaryPath
+	}
+	return "WOODY_FAKE_AGENT"
+}
+
+func (m *Model) selectedDiscovered() (discover.Agent, bool) {
+	for _, a := range m.agents {
+		if a.ID == m.selectedID {
+			return a, true
+		}
+	}
+	return discover.Agent{}, false
+}
+
+func (m *Model) selectedBlocked() bool {
+	a, ok := m.selectedDiscovered()
+	if !ok {
+		return false
+	}
+	return !selectable(a.Status)
+}
+
+// workbench is the right canvas: plan, progress, review, or recovery.
+func (m *Model) workbench(c *ui.Context, p paint) {
+	st, cancelling := m.session.State()
+	switch {
+	case cancelling:
+		m.cancellingView(c, p)
+	case st == core.StatePlanning:
+		m.planningView(c, p)
+	case st == core.StatePlanned:
+		m.plannedView(c, p)
+	case st == core.StateRunning:
+		m.runningView(c, p)
+	case st == core.StateReviewing:
+		m.reviewView(c, p)
+	case st == core.StateFailed:
+		m.failedView(c, p)
+	case st == core.StateCancelled:
+		m.cancelledView(c, p)
+	default:
+		m.readyView(c, p, st)
+	}
+}
+
+func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
+	ui.Column(c).Grow(1).Center().Gap(p.spacing * 1.5).Children(func() {
+		ui.Icon(c, iconPlan).FontSize(28).TextColor(p.ink3)
+		ui.Text(c, "仓库已就绪").FontSize(16).Bold()
+		ui.Text(c, "在左侧选一个 Agent，描述一个小改动，然后发送。").TextColor(p.ink2)
+		ui.Text(c, "当前阶段："+string(st)).FontSize(12).TextColor(p.ink3)
+	})
+}
+
+func (m *Model) planningView(c *ui.Context, p paint) {
+	ui.Column(c).Grow(1).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconPlan).FontSize(16)
+			ui.Text(c, "正在生成计划…").Bold()
+		})
+		ui.Text(c, "计划确认之前不会改文件。").TextColor(p.ink2)
+		ui.Box(c).Grow(1)
+		m.footer(c, p, func() {
+			m.actionButton(c, p, "取消", iconStop, false, false, m.CancelTask)
+		})
+	})
+}
+
+func (m *Model) plannedView(c *ui.Context, p paint) {
+	task := m.session.Task()
+	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Icon(c, iconPlan).FontSize(15)
+		ui.Text(c, "查看并确认计划").Bold().Grow(1)
+		pill(c, "确认前不改文件", p.ink2, p.subtle, p.line)
+	})
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
+			if task != nil {
+				ui.Text(c, task.Description).TextColor(p.ink2)
+				m.stepList(c, p)
+			}
+		})
+	})
+	m.footer(c, p, func() {
+		ui.Text(c, "基准 = 开工时的整棵工作树快照").FontSize(12).TextColor(p.ink2)
+		ui.Box(c).Grow(1)
+		m.actionButton(c, p, "返回修改描述", iconRetry, false, false, m.BackToDraft)
+		m.actionButton(c, p, "确认并执行", iconPlay, true, false, m.ConfirmPlan)
+		if c.Shortcut(ui.Cmd, ui.KeyEnter) {
+			m.ConfirmPlan()
+		}
+	})
+}
+
+// stepList draws the plan steps with the latest status of each.
+func (m *Model) stepList(c *ui.Context, p paint) {
+	ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).Border(1, p.line).Children(func() {
+		for i, id := range m.stepOrder {
+			mark := m.stepState[id]
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
+				glyph, col := stepGlyph(p, mark.Status, i)
+				ui.Text(c, glyph).Font("monospace").FontFeatures("tnum").TextColor(col)
+				ui.Text(c, id).Grow(1)
+				if mark.Status != "" && mark.Status != "pending" {
+					ui.Text(c, mark.Status).Font("monospace").FontSize(11).TextColor(p.ink3)
+				}
+			})
+		}
+	})
+}
+
+func stepGlyph(p paint, status string, i int) (string, ui.Color) {
+	switch status {
+	case "done":
+		return "✓", p.green
+	case "failed":
+		return "✕", p.red
+	case "started":
+		return "●", p.amber
+	default:
+		return fmt.Sprintf("%d", i+1), p.ink3
+	}
+}
+
+func (m *Model) runningView(c *ui.Context, p paint) {
+	done := 0
+	for _, id := range m.stepOrder {
+		if m.stepState[id].Status == "done" {
+			done++
+		}
+	}
+	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Icon(c, iconPlay).FontSize(14).TextColor(p.amber)
+		ui.Text(c, "正在执行").Bold()
+		ui.Box(c).Grow(1)
+		countText(c, fmt.Sprintf("%d / %d", done, len(m.stepOrder)), p.ink2)
+	})
+	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() { m.stepList(c, p) })
+	m.eventList(c, p)
+	m.footer(c, p, func() {
+		ui.Text(c, "取消会先安全停止，再恢复任务碰过的文件").FontSize(12).TextColor(p.ink2)
+		ui.Box(c).Grow(1)
+		m.actionButton(c, p, "取消任务", iconStop, false, false, m.CancelTask)
+	})
+}
+
+func (m *Model) cancellingView(c *ui.Context, p paint) {
+	ui.Column(c).Grow(1).Center().Gap(p.spacing * 1.5).Children(func() {
+		ui.Icon(c, iconStop).FontSize(22).TextColor(p.amber)
+		ui.Text(c, "正在安全停止…").Bold()
+		ui.Text(c, "停下来之后才会恢复工作区。").TextColor(p.ink2)
+	})
+}
+
+// eventList is the progress stream. It is a virtualized list: only the rows
+// in view are built, so a long run does not rebuild thousands of elements.
+func (m *Model) eventList(c *ui.Context, p paint) {
+	rows := m.shownEvents()
+	ui.Column(c).Height(480).Padding(0, p.spacing*3, p.spacing, p.spacing*3).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Cache().Children(func() {
+			ui.Icon(c, iconDiff).FontSize(13).TextColor(p.ink3)
+			ui.Text(c, "事件流").FontSize(12).TextColor(p.ink2)
+			countText(c, fmt.Sprintf("%d", len(rows)), p.ink3)
+		})
+		m.eventState.FollowEnd = true
+		m.eventState.Key = func(i int) any { return i }
+		ui.List(c, &m.eventState, len(rows)).Grow(1).Rows(func(row ui.ListRow) {
+			ev := rows[row.Index]
+			ui.Row(row.Context).Gap(8).Padding(2, 4).Children(func() {
+				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).Font("monospace").
+					FontFeatures("tnum").FontSize(11).TextColor(p.ink3)
+				ui.Text(row.Context, ev.Name).Font("monospace").FontSize(12)
+				ui.Text(row.Context, eventSummary(ev)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			})
+		})
+	})
+}
+
+// shownEvents returns the rows the progress list draws. refresh fills it
+// once a frame; the padding rows are display-only and never enter the log.
+func (m *Model) shownEvents() []core.Event {
+	if m.shown != nil {
+		return m.shown
+	}
+	return m.shownEventsLocked()
+}
+
+func (m *Model) shownEventsLocked() []core.Event {
+	if !m.demoLong {
+		return m.events
+	}
+	out := make([]core.Event, 0, len(m.events)+4000)
+	out = append(out, m.events...)
+	base := time.Now()
+	for i := 0; i < 4000; i++ {
+		out = append(out, core.Event{
+			Name: "task.step_updated", Timestamp: base.Add(time.Duration(i) * time.Millisecond),
+			Data: map[string]any{"step_id": fmt.Sprintf("step-%d", i), "status": "done"},
+		})
+	}
+	return out
+}
+
+func eventSummary(ev core.Event) string {
+	parts := make([]string, 0, 3)
+	for _, key := range []string{"step_id", "status", "exit_code", "files"} {
+		if v, ok := ev.Data[key]; ok {
+			parts = append(parts, fmt.Sprintf("%s=%v", key, v))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func (m *Model) reviewView(c *ui.Context, p paint) {
+	rev := m.session.Review()
+	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Icon(c, iconDiff).FontSize(15)
+		ui.Text(c, "差异审查与测试").Bold().Grow(1)
+		if rev != nil && rev.TestCommand != "" {
+			ui.Icon(c, iconTest).FontSize(13).TextColor(p.ink3)
+			ui.Text(c, rev.TestCommand).Font("monospace").FontSize(11).TextColor(p.ink2)
+		}
+	})
+	if rev == nil {
+		ui.Column(c).Grow(1).Center().Children(func() {
+			ui.Text(c, "没有差异").TextColor(p.ink2)
+		})
+	} else {
+		m.diffView(c, p, rev)
+		m.testDrawer(c, p, rev)
+	}
+	m.footer(c, p, func() {
+		hint := "保留只写入工作区，不自动 git commit"
+		if rev != nil && rev.TestStatus == core.TestFailed {
+			hint = "测试失败仍可显式确认后保留"
+		}
+		ui.Text(c, hint).FontSize(12).TextColor(p.ink2).Grow(1)
+		m.actionButton(c, p, "撤销改动", iconRevert, false, false, m.AskRevert)
+		m.actionButton(c, p, "保留改动", iconKeep, true, false, func() {
+			m.MarkClick("ui.click_response")
+			perf.MarkStart("ui.diff_open")
+			m.AskKeep()
+			perf.MarkEnd("ui.diff_open")
+		})
+	})
+	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyR) {
+		m.AskRevert()
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyEnter) {
+		m.AskKeep()
+	}
+}
+
+// diffView shows the unified diff as text, additions and deletions tinted.
+// The file strip is cached: it does not change while the diff scrolls.
+func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
+	ui.Row(c).Padding(p.spacing, p.spacing*3).Gap(6).Cache().Children(func() {
+		for _, f := range rev.Files {
+			pill(c, f, p.ink, p.subtle, p.line)
+		}
+		if len(rev.Files) == 0 {
+			ui.Text(c, "没有文件变化").FontSize(12).TextColor(p.ink2)
+		}
+	})
+	lines := strings.Split(rev.Diff, "\n")
+	var state ui.ListState
+	ui.List(c, &state, len(lines)).Grow(1).Rows(func(row ui.ListRow) {
+		line := lines[row.Index]
+		bg := ui.Color{}
+		fg := p.ink
+		switch {
+		case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+			bg, fg = p.addBg, p.green
+		case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+			bg, fg = p.delBg, p.red
+		case strings.HasPrefix(line, "@@"):
+			fg = p.focus
+		}
+		ui.Row(row.Context).Background(bg).Children(func() {
+			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Font("monospace").
+				FontFeatures("tnum").FontSize(12).TextColor(p.ink3).
+				Padding(0, 8).Background(gutter(p, line))
+			ui.Text(row.Context, line).Font("monospace").FontSize(12).TextColor(fg).
+				Padding(0, 8).SingleLine().Grow(1)
+		})
+	})
+}
+
+func gutter(p paint, line string) ui.Color {
+	switch {
+	case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+		return p.addGutter
+	case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+		return p.delGutter
+	default:
+		return ui.Color{}
+	}
+}
+
+func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
+	var tone, title string
+	switch rev.TestStatus {
+	case core.TestPassed:
+		tone, title = "good", fmt.Sprintf("测试通过（exit_code %d）", rev.ExitCode)
+	case core.TestFailed:
+		tone, title = "bad", fmt.Sprintf("测试失败（exit_code %d）· 仍在差异审查，不进入失败恢复", rev.ExitCode)
+	case core.TestRunning:
+		tone, title = "info", "测试运行中"
+	default:
+		return
+	}
+	body := rev.TestCommand
+	if rev.OutputTail != "" {
+		if body != "" {
+			body += "\n"
+		}
+		body += rev.OutputTail
+	}
+	ui.Column(c).Padding(p.spacing, p.spacing*3).Children(func() {
+		banner(c, p, tone, title, body)
+	})
+}
+
+func (m *Model) failedView(c *ui.Context, p paint) {
+	f := m.session.Failure()
+	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Icon(c, iconConflict).FontSize(15).TextColor(p.red)
+		ui.Text(c, "代理执行失败").Bold().TextColor(p.red)
+	})
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
+			if f == nil {
+				return
+			}
+			banner(c, p, "bad", f.UserMessage, "")
+			dirty := "工作区相对任务基线没有本轮残留"
+			if f.WorkspaceDirty {
+				dirty = "工作区仍有本轮 Woody 残留"
+			}
+			ui.Text(c, dirty).TextColor(p.ink2)
+			m.conflictBlock(c, p, f.ConflictFiles)
+			if f.TechnicalDetail != "" {
+				ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
+				ui.Text(c, f.TechnicalDetail).Font("monospace").FontSize(12)
+			}
+		})
+	})
+	m.recoveryFooter(c, p)
+}
+
+func (m *Model) cancelledView(c *ui.Context, p paint) {
+	can := m.session.Cancellation()
+	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Icon(c, iconStop).FontSize(15)
+		ui.Text(c, "任务已取消").Bold()
+	})
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
+			if can == nil {
+				return
+			}
+			if can.WorkspaceDirty {
+				banner(c, p, "warn", "任务已取消，工作区仍有本轮残留", "")
+			} else {
+				banner(c, p, "good", "任务已取消，工作区无 Woody 残留改动", "")
+			}
+			m.conflictBlock(c, p, can.ConflictFiles)
+		})
+	})
+	m.recoveryFooter(c, p)
+}
+
+// conflictBlock lists the files a restore refused to touch. The gate stays
+// shut until the user resolves them.
+func (m *Model) conflictBlock(c *ui.Context, p paint, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		colorIcon(c, conflictColorIcon, 18)
+		ui.Text(c, "同文件冲突").Bold().TextColor(p.red)
+	})
+	banner(c, p, "bad", "已停止自动撤销，保留你的内容",
+		"任务期间这些文件又被改过，无法安全区分。请手动解决后点「已解决」；在此之前不能重试。")
+	ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).
+		Border(1, p.redEdge).Background(p.redBg).Children(func() {
+		for _, f := range files {
+			ui.Text(c, f).Font("monospace")
+		}
+	})
+}
+
+func (m *Model) recoveryFooter(c *ui.Context, p paint) {
+	gated := m.session.ConflictGate()
+	m.footer(c, p, func() {
+		if gated {
+			m.actionButton(c, p, "已解决冲突，重新建立基准", iconReady, true, false, m.ResolveConflicts)
+			m.actionButton(c, p, "修改描述后重试", iconRetry, false, true, nil)
+			return
+		}
+		m.actionButton(c, p, "修改描述后重试", iconRetry, true, false, m.Retry)
+	})
+}
+
+func (m *Model) footer(c *ui.Context, p paint, fn func()) {
+	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing*1.5).AlignItems(ui.Center).
+		BorderWidth(1, 0, 0, 0).Border(1, p.line).Background(p.chrome).Children(fn)
+}
+
+// actionButton is a labeled button with a mono icon. primary uses the ink
+// fill; the brand accent stays off ordinary actions.
+func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG, primary, disabled bool, fn func()) {
+	var btn ui.Element
+	if primary {
+		btn = ui.PrimaryButton(c, "")
+	} else {
+		btn = ui.Button(c, "")
+	}
+	btn.Children(func() { iconText(c, icon, label, 13) })
+	if disabled {
+		btn.Disabled(true)
+		btn.Tooltip("冲突解决之前不能重试")
+	}
+	if btn.Clicked() && fn != nil {
+		fn()
+	}
+}
+
+// confirmDialog is the second confirmation for keeping a failing test, and
+// the confirmation before a revert. The default button is the safe one.
+func (m *Model) confirmDialog(c *ui.Context) {
+	if !m.confirmKeep && !m.confirmRevert {
+		return
+	}
+	title := "仍有测试失败"
+	body := "确认保留这些改动？它们只留在本地工作区，不会自动提交。"
+	yes := "仍保留改动"
+	if m.confirmRevert {
+		title = "撤销本轮改动"
+		body = "只撤销本轮任务写入的内容，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。"
+		yes = "确认撤销"
+	}
+	open := true
+	n := ui.AlertDialog(c, &open, title, body, "返回修复", yes)
+	if !open {
+		m.DismissConfirm()
+		return
+	}
+	switch n {
+	case 1:
+		if m.confirmRevert {
+			m.Revert()
+		} else {
+			m.Keep()
+		}
+	case 0:
+		m.DismissConfirm()
+	}
+}

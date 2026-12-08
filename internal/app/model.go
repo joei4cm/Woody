@@ -1,0 +1,829 @@
+// Package app is the native window: one repository, one task, and the
+// provider settings beside them. It drives internal/core and adds nothing to
+// the state machine.
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/agent"
+	"woody/internal/core"
+	"woody/internal/discover"
+	"woody/internal/fakeagent"
+	"woody/internal/perf"
+	"woody/internal/provider"
+	"woody/internal/runner"
+)
+
+// page is which surface the window shows. The task machine is independent of
+// it: a run keeps going while the provider page is open.
+type page int
+
+// demoShot asks the view to present one fixed state for a screenshot,
+// instead of the live session. Empty in normal use.
+type demoShot string
+
+const (
+	demoNone     demoShot = ""
+	demoDM       demoShot = "dm"
+	demoReview   demoShot = "review"
+	demoConflict demoShot = "conflict"
+	demoProvider demoShot = "provider"
+	demoStream   demoShot = "stream"
+)
+
+const (
+	pageDM page = iota
+	pageProvider
+)
+
+// modelRow is one model of the catalog, flattened so the settings list can
+// virtualize it.
+type modelRow struct {
+	ProviderID   string
+	ProviderName string
+	ModelID      string
+	ModelName    string
+}
+
+// promptRun is one side of the prompt comparison.
+type promptRun struct {
+	Text     string
+	Marker   bool
+	Millis   int64
+	Error    string
+	Running  bool
+	Endpoint string
+}
+
+// Model is everything the view reads. Mutations happen on the UI goroutine
+// except where a method says otherwise.
+type Model struct {
+	mu sync.Mutex
+
+	session *core.Session
+
+	page page
+
+	// Repo opening.
+	repoPath  string
+	repoError string
+	opening   bool
+
+	// The draft text, kept across states so a return to task-draft shows it.
+	draft string
+
+	// Agents.
+	agents     []discover.Agent
+	scanning   bool
+	selectedID string
+	authHint   string
+	authDetail string
+
+	// Provider agents Woody manages.
+	store        *provider.Store
+	own          []provider.ConfiguredAgent
+	editingID    string
+	editName     string
+	editPrompt   string
+	editProvider string
+	editModel    string
+	saveNotice   string
+
+	// Catalog.
+	catalog      provider.Catalog
+	catalogNote  string
+	modelQuery   string
+	providerPick string
+	models       []modelRow
+	filtered     []modelRow
+
+	// Prompt comparison.
+	compareTask string
+	compareOff  promptRun
+	compareOn   promptRun
+
+	// Review confirmation and the conflict gate.
+	confirmKeep   bool
+	confirmRevert bool
+	conflictNote  string
+
+	// The long event list the progress view virtualizes.
+	events []core.Event
+
+	// stepSeen records the latest status per step id, in plan order.
+	stepOrder []string
+	stepState map[string]stepMark
+
+	// perfClick is the start of the click-to-paint measurement, zero when idle.
+	perfClick time.Time
+
+	// demoLong fills the event list with many rows, for the scroll measurement.
+	demoLong bool
+
+	// shown is the event list the view draws, cached for a frame so the
+	// virtualized list and the heading share one slice.
+	shown []core.Event
+
+	// eventState keeps the progress list's place and its measured row
+	// heights between frames. A fresh one every frame makes the list estimate
+	// every row at the theme default and build thousands before it can tell
+	// how many fit.
+	eventState ui.ListState
+
+	// demo presents a fixed state for screenshots.
+	demo demoShot
+
+	// forceDark, when forced, overrides the system appearance.
+	forceDark bool
+	forced    bool
+
+	// density is the Spacing preset, standard unless the user picks another.
+	density density
+
+	wantFrame func()
+}
+
+// stepMark is the latest word on one plan step.
+type stepMark struct {
+	Status  string
+	Summary string
+	At      time.Time
+}
+
+// NewModel starts in idle with the scripted agent, the cached catalog, and
+// the provider store at path.
+func NewModel(storePath string) *Model {
+	m := &Model{
+		session:   core.New(fakeagent.New()),
+		stepState: map[string]stepMark{},
+		density:   densityStandard,
+	}
+	m.session.SetAgent(fakeagent.New(), core.AgentRef{
+		Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
+		RuntimeStatus: string(discover.Ready),
+	})
+	m.loadCatalog()
+	if store, err := provider.Open(storePath); err == nil {
+		m.store = store
+		m.reloadOwn()
+	}
+	return m
+}
+
+// OnFrame is called on the UI goroutine when background work changed state.
+func (m *Model) OnFrame(fn func()) { m.wantFrame = fn }
+
+func (m *Model) poke() {
+	if m.wantFrame != nil {
+		m.wantFrame()
+	}
+}
+
+// DemoLong reports whether the progress list is padded for measurement.
+func (m *Model) DemoLong() bool { return m.demoLong }
+
+// SetDemoLong pads the event list. The measurement harness uses it.
+func (m *Model) SetDemoLong(v bool) { m.demoLong = v }
+
+// PumpDemo appends a progress event twenty times a second while a demo
+// screen is up, so a measurement sees the frames a live run produces. It
+// does nothing for a real session.
+func (m *Model) PumpDemo() {
+	if m.demo == demoNone {
+		return
+	}
+	t := time.NewTicker(8 * time.Millisecond)
+	defer t.Stop()
+	n := len(m.events)
+	for range t.C {
+		m.mu.Lock()
+		if m.demo == demoNone {
+			m.mu.Unlock()
+			return
+		}
+		n++
+		m.events = append(m.events, core.Event{
+			Name: "task.step_updated", Timestamp: time.Now(),
+			Data: map[string]any{"step_id": fmt.Sprintf("step-%d", n), "status": "done"},
+		})
+		// The cached slice is stale; the next frame rebuilds it.
+		m.shown = nil
+		m.mu.Unlock()
+		m.poke()
+	}
+}
+
+// SetDemo presents a fixed screen. The screenshot harness uses it.
+func (m *Model) SetDemo(name string) {
+	switch demoShot(name) {
+	case demoDM:
+		m.demo = demoDM
+		m.page = pageDM
+	case demoReview:
+		m.demo = demoReview
+		m.page = pageDM
+	case demoConflict:
+		m.demo = demoConflict
+		m.page = pageDM
+	case demoProvider:
+		m.demo = demoProvider
+		m.page = pageProvider
+	case demoStream:
+		m.demo = demoStream
+		m.page = pageDM
+	default:
+		m.demo = demoNone
+	}
+}
+
+// SetDark forces the appearance for a screenshot. Zero follows the system.
+func (m *Model) SetDark(dark bool) { m.forceDark, m.forced = dark, true }
+
+// Density is the Spacing preset.
+func (m *Model) Density() density { return m.density }
+
+// CycleDensity steps compact, standard, comfortable. The header offers it.
+func (m *Model) CycleDensity() {
+	m.density = (m.density + 1) % 3
+}
+
+func (m *Model) loadCatalog() {
+	path := os.Getenv("WOODY_CATALOG")
+	if path == "" {
+		path = filepath.Join("internal", "provider", "catalog.json")
+	}
+	cat, err := provider.LoadCatalog(path)
+	if err != nil {
+		m.catalog = provider.Builtin()
+		m.catalogNote = "离线兜底：未读到缓存，仅显示内置 Anthropic 条目"
+	} else {
+		m.catalog = cat
+		m.catalogNote = fmt.Sprintf("缓存 %s · %s", cat.Source, cat.FetchedAt.Format("2006-01-02"))
+	}
+	m.rebuildModels()
+}
+
+func (m *Model) rebuildModels() {
+	m.models = m.models[:0]
+	ids := make([]string, 0, len(m.catalog.Providers))
+	for id := range m.catalog.Providers {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		e := m.catalog.Providers[id]
+		for _, model := range e.Models {
+			m.models = append(m.models, modelRow{
+				ProviderID: id, ProviderName: e.Name,
+				ModelID: model.ID, ModelName: model.Name,
+			})
+		}
+	}
+	m.refilter()
+}
+
+func (m *Model) refilter() {
+	q := strings.ToLower(strings.TrimSpace(m.modelQuery))
+	m.filtered = m.filtered[:0]
+	for _, row := range m.models {
+		if m.providerPick != "" && row.ProviderID != m.providerPick {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(row.ProviderName+" "+row.ModelName+" "+row.ModelID), q) {
+			continue
+		}
+		m.filtered = append(m.filtered, row)
+	}
+}
+
+// FilteredModels is the catalog slice the settings list shows.
+func (m *Model) FilteredModels() []modelRow { return m.filtered }
+
+// ProviderIDs lists providers for the filter, catalog order.
+func (m *Model) ProviderIDs() []string {
+	ids := make([]string, 0, len(m.catalog.Providers))
+	for id := range m.catalog.Providers {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func (m *Model) reloadOwn() {
+	if m.store == nil {
+		return
+	}
+	list, err := m.store.List()
+	if err != nil {
+		return
+	}
+	m.own = list
+	if m.editingID == "" && len(list) > 0 {
+		m.loadEdit(list[0].ID)
+	}
+}
+
+func (m *Model) loadEdit(id string) {
+	for _, a := range m.own {
+		if a.ID == id {
+			m.editingID = a.ID
+			m.editName = a.ID
+			m.editPrompt = a.SystemPrompt
+			m.editProvider = a.ProviderID
+			m.editModel = a.ModelID
+			return
+		}
+	}
+}
+
+// snapshot copies what the view needs under the lock.
+func (m *Model) refresh() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// A demo screen owns its event list; the pump appends to it, and reading
+	// the session here would throw those rows away.
+	if m.demo == demoNone {
+		m.events = m.session.Events()
+	}
+	m.shown = m.shownEventsLocked()
+	m.rebuildSteps()
+	if m.perfClick.IsZero() {
+		return
+	}
+	// The click landed before this frame; the frame that paints it ends it.
+}
+
+func (m *Model) rebuildSteps() {
+	task := m.session.Task()
+	m.stepOrder = nil
+	m.stepState = map[string]stepMark{}
+	if task != nil {
+		m.stepOrder = append([]string(nil), task.Steps...)
+		for _, id := range task.Steps {
+			m.stepState[id] = stepMark{Status: "pending"}
+		}
+	}
+	for _, ev := range m.events {
+		if ev.Name != "task.step_updated" {
+			continue
+		}
+		id, _ := ev.Data["step_id"].(string)
+		status, _ := ev.Data["status"].(string)
+		if _, ok := m.stepState[id]; !ok {
+			m.stepOrder = append(m.stepOrder, id)
+		}
+		m.stepState[id] = stepMark{Status: status, At: ev.Timestamp}
+	}
+}
+
+// ---- repo ---------------------------------------------------------------
+
+// OpenRepo opens path. A baseline that cannot be captured refuses it.
+func (m *Model) OpenRepo(path string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return
+	}
+	m.opening = true
+	m.repoError = ""
+	go func() {
+		perf.MarkStart("repo.open")
+		info, err := m.session.OpenRepo(path)
+		perf.MarkEnd("repo.open")
+		m.mu.Lock()
+		m.opening = false
+		if err != nil {
+			m.repoError = err.Error()
+		} else {
+			m.repoPath = path
+			_ = info
+			m.repoError = ""
+		}
+		m.mu.Unlock()
+		m.poke()
+	}()
+}
+
+// ---- agents -------------------------------------------------------------
+
+// ScanAgents probes the local CLIs. installed_unverified stays selectable.
+func (m *Model) ScanAgents() {
+	if m.scanning {
+		return
+	}
+	m.scanning = true
+	go func() {
+		found := discover.Discover(context.Background())
+		m.mu.Lock()
+		m.agents = found
+		m.scanning = false
+		if m.selectedID == "" {
+			for _, a := range found {
+				if a.Status == discover.Ready || a.Status == discover.InstalledUnverified {
+					m.selectedID = a.ID
+					break
+				}
+			}
+		}
+		m.mu.Unlock()
+		m.poke()
+	}()
+}
+
+// SelectAgent chooses who the next task goes to. A provider agent id is
+// stored with a "provider:" prefix so the two lists never collide.
+func (m *Model) SelectAgent(id string) {
+	m.selectedID = id
+	m.authHint = ""
+	m.authDetail = ""
+	m.applySelection()
+}
+
+func (m *Model) applySelection() {
+	id := m.selectedID
+	if strings.HasPrefix(id, "provider:") {
+		m.applyProvider(strings.TrimPrefix(id, "provider:"))
+		return
+	}
+	if id == "" || id == "fake" {
+		m.session.SetAgent(fakeagent.New(), core.AgentRef{
+			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
+			RuntimeStatus: string(discover.Ready),
+		})
+		return
+	}
+	var found discover.Agent
+	for _, a := range m.agents {
+		if a.ID == id {
+			found = a
+			break
+		}
+	}
+	switch id {
+	case "claude":
+		m.session.SetAgent(runner.New(filepath.Join(m.repoPath, "woody-trace.jsonl")), core.AgentRef{
+			Kind: core.AgentLocalInstalled, ID: "claude", Name: found.Name,
+			RuntimeStatus: string(found.Status),
+		})
+	default:
+		m.session.SetAgent(&cliAgent{bin: id, name: found.Name, login: found.LoginHint}, core.AgentRef{
+			Kind: core.AgentLocalInstalled, ID: id, Name: found.Name,
+			RuntimeStatus: string(found.Status),
+		})
+	}
+}
+
+func (m *Model) applyProvider(id string) {
+	var cfg provider.ConfiguredAgent
+	for _, a := range m.own {
+		if a.ID == id {
+			cfg = a
+			break
+		}
+	}
+	m.session.SetAgent(&providerAgent{cfg: cfg}, core.AgentRef{
+		Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.ID,
+		RuntimeStatus: "ready", ProviderID: cfg.ProviderID, ModelID: cfg.ModelID,
+		PromptID: cfg.PromptID,
+	})
+}
+
+// selectable reports whether a discovered agent may receive a DM.
+func selectable(s discover.Status) bool {
+	return s == discover.Ready || s == discover.InstalledUnverified
+}
+
+// ---- task ---------------------------------------------------------------
+
+// SubmitDraft starts planning from the current draft.
+func (m *Model) SubmitDraft() {
+	m.authHint = ""
+	text := strings.TrimSpace(m.draft)
+	if text == "" {
+		return
+	}
+	m.applySelection()
+	if err := m.session.DraftTask(text); err != nil {
+		m.conflictNote = err.Error()
+		return
+	}
+	m.conflictNote = ""
+	go func() {
+		_ = m.session.Plan(context.Background())
+		m.noteAuth()
+		m.poke()
+	}()
+}
+
+// ConfirmPlan runs the planned task.
+func (m *Model) ConfirmPlan() {
+	go func() {
+		_ = m.session.Confirm(context.Background())
+		m.noteAuth()
+		m.poke()
+	}()
+}
+
+// BackToDraft returns from planned to the draft, text kept.
+func (m *Model) BackToDraft() {
+	_ = m.session.Redraft()
+}
+
+// CancelTask asks the plan or the run to stop.
+func (m *Model) CancelTask() {
+	_ = m.session.Cancel()
+}
+
+// noteAuth turns an auth-shaped failure into the CLI's own login command.
+func (m *Model) noteAuth() {
+	st, _ := m.session.State()
+	if st != core.StateFailed {
+		return
+	}
+	f := m.session.Failure()
+	if f == nil {
+		return
+	}
+	detail := strings.ToLower(f.TechnicalDetail)
+	if !strings.Contains(detail, "auth") && !strings.Contains(detail, "login") &&
+		!strings.Contains(detail, "401") && !strings.Contains(detail, "credential") &&
+		!strings.Contains(detail, "unauthorized") && !strings.Contains(detail, "api key") {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.authDetail = f.TechnicalDetail
+	m.authHint = m.loginCommand()
+}
+
+func (m *Model) loginCommand() string {
+	id := m.selectedID
+	for _, a := range m.agents {
+		if a.ID == id && a.LoginHint != "" {
+			return a.LoginHint
+		}
+	}
+	switch id {
+	case "claude":
+		return "claude auth login"
+	case "codex":
+		return "codex login"
+	case "pi":
+		return "pi auth login <provider>"
+	default:
+		return ""
+	}
+}
+
+// AskKeep opens the second confirmation when tests failed, else keeps.
+func (m *Model) AskKeep() {
+	rev := m.session.Review()
+	if rev != nil && rev.TestStatus == core.TestFailed {
+		m.confirmKeep = true
+		return
+	}
+	m.Keep()
+}
+
+// Keep accepts the review. Nothing is committed.
+func (m *Model) Keep() {
+	m.confirmKeep = false
+	_ = m.session.Keep()
+	m.draft = ""
+}
+
+// AskRevert opens the revert confirmation.
+func (m *Model) AskRevert() { m.confirmRevert = true }
+
+// Revert restores the baseline. A conflict stops it and raises the gate.
+func (m *Model) Revert() {
+	m.confirmRevert = false
+	_ = m.session.Revert()
+}
+
+// DismissConfirm closes an open confirmation without acting.
+func (m *Model) DismissConfirm() {
+	m.confirmKeep = false
+	m.confirmRevert = false
+}
+
+// ResolveConflicts clears the stop-gate after the user has dealt with the
+// files. The tree as it stands becomes the new baseline.
+func (m *Model) ResolveConflicts() {
+	if err := m.session.ResolveConflicts(); err != nil {
+		m.conflictNote = err.Error()
+		return
+	}
+	m.conflictNote = ""
+}
+
+// Retry returns to the draft. The gate refuses it while conflicts remain.
+func (m *Model) Retry() {
+	if err := m.session.Redraft(); err != nil {
+		m.conflictNote = err.Error()
+		return
+	}
+	m.conflictNote = ""
+}
+
+// ---- provider settings ---------------------------------------------------
+
+// SaveProvider writes the provider agent being edited. The key is not stored.
+func (m *Model) SaveProvider() {
+	if m.store == nil || m.editName == "" {
+		return
+	}
+	a := provider.ConfiguredAgent{
+		ID:                strings.TrimSpace(m.editName),
+		ProviderID:        m.editProvider,
+		ModelID:           m.editModel,
+		ConfiguredKeyBool: provider.CredentialFound(),
+		PromptID:          "custom",
+		PromptName:        "custom",
+		SystemPrompt:      m.editPrompt,
+	}
+	if err := m.store.Save(a); err != nil {
+		m.saveNotice = err.Error()
+		return
+	}
+	m.editingID = a.ID
+	m.reloadOwn()
+	m.saveNotice = "已保存到本地 JSON。凭据本身不入库，「已找到凭据」只说明环境变量里有它。"
+}
+
+// DeleteProvider removes the agent being edited.
+func (m *Model) DeleteProvider() {
+	if m.store == nil || m.editingID == "" {
+		return
+	}
+	_ = m.store.Delete(m.editingID)
+	m.editingID = ""
+	m.reloadOwn()
+}
+
+// NewProvider starts a blank agent.
+func (m *Model) NewProvider() {
+	m.editingID = ""
+	m.editName = ""
+	m.editPrompt = ""
+	m.editProvider = "anthropic"
+	m.editModel = ""
+	m.saveNotice = ""
+}
+
+// PickModel binds the agent being edited to one catalog row.
+func (m *Model) PickModel(row modelRow) {
+	m.editProvider = row.ProviderID
+	m.editModel = row.ModelID
+}
+
+// RunComparison calls the endpoint twice for the same task: once with no
+// system prompt, once with the prompt being edited. The marker is how the
+// custom prompt shows it took effect.
+func (m *Model) RunComparison() {
+	task := strings.TrimSpace(m.compareTask)
+	if task == "" {
+		return
+	}
+	model := m.editModel
+	if model == "" {
+		model = "claude-haiku-4-5"
+	}
+	prompt := m.editPrompt
+	m.compareOff = promptRun{Running: true}
+	m.compareOn = promptRun{Running: true}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		off, err := provider.Complete(ctx, model, "", task)
+		m.mu.Lock()
+		m.compareOff = resultOf(off, err)
+		m.mu.Unlock()
+		m.poke()
+		on, err := provider.Complete(ctx, model, prompt, task)
+		m.mu.Lock()
+		m.compareOn = resultOf(on, err)
+		m.mu.Unlock()
+		m.poke()
+	}()
+}
+
+func resultOf(r provider.CallResult, err error) promptRun {
+	if err != nil {
+		return promptRun{Error: err.Error()}
+	}
+	return promptRun{
+		Text: r.Text, Marker: strings.Contains(r.Text, "WOODY-PROMPT-ON"),
+		Millis: r.DurationMs, Endpoint: r.Endpoint,
+	}
+}
+
+// MarkClick starts the click-to-paint clock. The view ends it.
+func (m *Model) MarkClick(name string) {
+	perf.MarkStart(name)
+	m.perfClick = time.Now()
+}
+
+// EndClick finishes the clock when the following frame paints.
+func (m *Model) EndClick(name string) {
+	if m.perfClick.IsZero() {
+		return
+	}
+	m.perfClick = time.Time{}
+	perf.MarkEnd(name)
+}
+
+// cliAgent runs a local CLI that is not Claude. It plans one step and runs
+// the binary headless; an auth failure keeps the CLI's own login command.
+type cliAgent struct {
+	bin, name, login string
+}
+
+func (a *cliAgent) Plan(ctx context.Context, _ agent.Request) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if _, err := exec.LookPath(a.bin); err != nil {
+		return nil, fmt.Errorf("%s: %w", a.bin, err)
+	}
+	return []string{"edit"}, nil
+}
+
+func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	if emit != nil {
+		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "started"})
+	}
+	prompt := req.Description
+	if req.SystemPrompt != "" {
+		prompt = req.SystemPrompt + "\n\n" + prompt
+	}
+	cmd := exec.CommandContext(ctx, a.bin, "-p", prompt)
+	cmd.Dir = req.Repo
+	out, err := cmd.CombinedOutput()
+	tail := string(out)
+	if len(tail) > 4000 {
+		tail = tail[len(tail)-4000:]
+	}
+	if err != nil {
+		reason := fmt.Sprintf("%s: %s", a.bin, err.Error())
+		low := strings.ToLower(tail)
+		if strings.Contains(low, "auth") || strings.Contains(low, "login") || strings.Contains(low, "401") {
+			reason = fmt.Sprintf("%s: authentication failed. Fix: %s", a.bin, a.login)
+		}
+		return agent.Result{ExitCode: 1, Reason: reason, OutputTail: tail}, nil
+	}
+	if emit != nil {
+		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "done"})
+	}
+	return agent.Result{OutputTail: tail}, nil
+}
+
+// providerAgent runs one configured provider agent. Plan is one step; Run
+// makes the real call and writes the answer into the worktree so the review
+// has a diff. The credential is read by provider.Complete and never logged.
+type providerAgent struct {
+	cfg provider.ConfiguredAgent
+}
+
+func (a *providerAgent) Plan(ctx context.Context, _ agent.Request) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return []string{"ask-provider"}, nil
+}
+
+func (a *providerAgent) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	if emit != nil {
+		emit(agent.Step{StepID: "ask-provider", StepName: "ask-provider", Status: "started"})
+	}
+	model := a.cfg.ModelID
+	if model == "" {
+		model = "claude-haiku-4-5"
+	}
+	res, err := provider.Complete(ctx, model, a.cfg.SystemPrompt, req.Description)
+	if err != nil {
+		return agent.Result{ExitCode: 1, Reason: err.Error()}, nil
+	}
+	body := res.Text
+	if !strings.HasSuffix(body, "\n") {
+		body += "\n"
+	}
+	if err := os.WriteFile(filepath.Join(req.Repo, "WOODY_PROVIDER_REPLY.txt"), []byte(body), 0o644); err != nil {
+		return agent.Result{}, err
+	}
+	if emit != nil {
+		emit(agent.Step{StepID: "ask-provider", StepName: "ask-provider", Status: "done", SummaryLine: res.Endpoint})
+	}
+	return agent.Result{AgentOutput: body}, nil
+}
