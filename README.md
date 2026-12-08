@@ -56,6 +56,10 @@ WOODY_FAKE_AGENT=fail_agent go run ./cmd/woody-headless run /tmp/woody-fixture "
 
 `fail_test` ends at `state reviewing` and prints `test.finished` with a non-zero `exit_code`. It does not print `task.failed`. `fail_agent` ends at `state failed`, prints `task.failed` with `restored: true`, and `baseline_equal true`.
 
+### The conflict stop-gate
+
+Failure and cancel restore only the paths the task itself touched, and the baseline snapshot holds tracked and untracked files alike. A touched file that was changed again after the agent stopped — a concurrent user write — is never overwritten: it stays as the user left it, is reported in `conflict_files[]` with `workspace_dirty: true`, and sets a stop-gate. While the gate is set, drafting and re-running a task are refused (headless prints `retry_blocked true`); the user resolves the conflict, `ResolveConflicts` re-captures the current tree as the new baseline, and only then can a task start again. Paths the task never touched keep the user's edits, including untracked files. A failing test still stays in `reviewing` and triggers no restore.
+
 Nothing on these paths creates a git commit. Keeping a change leaves it in the worktree.
 
 ### Tests
@@ -66,7 +70,7 @@ go vet ./...
 go test ./...
 ```
 
-All three are green under Go 1.27.4. The core tests cover the happy path, a revert that keeps a pre-existing dirty edit, `fail_test`, `fail_agent`, a cancel after a partial write, and a second task being refused.
+All three are green under Go 1.27.4. The core tests cover the happy path, a revert that keeps a pre-existing dirty edit, `fail_test`, `fail_agent`, a cancel after a partial write, a second task being refused, the same-file conflict on failure, cancel, and revert (the user's write is kept, `conflict_files` and `workspace_dirty` are reported, retry is refused until resolve), and a clean failure restore that leaves the user's untracked edits and new files alone.
 
 ### The three timings
 
@@ -126,5 +130,5 @@ A configured provider agent is a local JSON file (`list`, `save`, `delete` on `p
 ## Not done
 
 - No real Neon call. There is no Neon credential, and none is invented.
-- Stage B's unguided walkthrough, the five-person timing, and the same-file conflict check on a live session are not done. A conflict found while restoring is reported as `conflict_files` and the file is left as it is.
+- Stage B's unguided walkthrough, the five-person timing, and the same-file conflict check on a live session are not done. The conflict stop-gate itself is implemented headlessly with behavior tests (see "The conflict stop-gate" above); what Stage B still owes is watching it work on a real session.
 - The canvas, the board, and a handoff between two agents are fields on the task (`source`, `handoff`, `writeback`) and are not implemented.

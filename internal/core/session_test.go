@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"woody/internal/agent"
 	"woody/internal/baseline"
 	"woody/internal/fakeagent"
 )
@@ -253,6 +254,285 @@ func TestEventsCarryTimestamps(t *testing.T) {
 		if ev.Timestamp.IsZero() {
 			t.Fatalf("%s has no timestamp", ev.Name)
 		}
+	}
+}
+
+// failTwoAgent edits add.go and add_test.go and then stops with a non-zero
+// exit, the way a real agent that dies mid-run would.
+type failTwoAgent struct{}
+
+func (failTwoAgent) Plan(_ context.Context, _ agent.Request) ([]string, error) {
+	return []string{"edit-add", "edit-test"}, nil
+}
+
+func (failTwoAgent) Run(_ context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	add := filepath.Join(req.Repo, "add.go")
+	test := filepath.Join(req.Repo, "add_test.go")
+	if err := appendLine(add, "\nfunc Sub(a, b int) int { return a - b }\n"); err != nil {
+		return agent.Result{}, err
+	}
+	emit(agent.Step{StepID: "edit-add", StepName: "edit-add", Status: "done"})
+	if err := appendLine(test, "\nfunc TestSub(t *testing.T) {}\n"); err != nil {
+		return agent.Result{}, err
+	}
+	emit(agent.Step{StepID: "edit-test", StepName: "edit-test", Status: "done"})
+	return agent.Result{ExitCode: 2, Reason: "agent exited 2"}, nil
+}
+
+func appendLine(path, line string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, []byte(line)...), 0o644)
+}
+
+// TestFailureConflictKeepsUserEditAndBlocksRetry drives the same-file
+// conflict: the agent edits two files and fails, the user writes one of
+// them before the tree is put back. The user's write has to survive, the
+// untouched file goes back to the baseline, and no new task may start
+// until the conflict is resolved.
+func TestFailureConflictKeepsUserEditAndBlocksRetry(t *testing.T) {
+	repo := prepare(t)
+	notes := read(t, repo, "LOCAL_NOTES.txt")
+	addTestOriginal := read(t, repo, "add_test.go")
+	userText := "package tiny\n\nfunc Add(a, b int) int { return a + b }\n// user kept typing\n"
+
+	s := New(failTwoAgent{})
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	base := s.Baseline()
+	if err := s.DraftTask("edit two files then die"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.beforeRestore = func() {
+		os.WriteFile(filepath.Join(repo, "add.go"), []byte(userText), 0o644)
+	}
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := s.State()
+	if state != StateFailed {
+		t.Fatalf("state %s, want failed", state)
+	}
+	failed := s.Failure()
+	if failed == nil || !failed.WorkspaceDirty || len(failed.ConflictFiles) != 1 || failed.ConflictFiles[0] != "add.go" {
+		t.Fatalf("failure = %+v", failed)
+	}
+	ev := find(t, s.Events(), "task.failed")
+	if ev.Data["restored"] != false || ev.Data["workspace_dirty"] != true {
+		t.Fatalf("task.failed data %v", ev.Data)
+	}
+	files, ok := ev.Data["conflict_files"].([]string)
+	if !ok || len(files) != 1 || files[0] != "add.go" {
+		t.Fatalf("conflict_files %v", ev.Data["conflict_files"])
+	}
+	if got := read(t, repo, "add.go"); got != userText {
+		t.Fatalf("user write was overwritten:\n%s", got)
+	}
+	if got := read(t, repo, "add_test.go"); got != addTestOriginal {
+		t.Fatalf("the untouched task file was not restored:\n%s", got)
+	}
+	if read(t, repo, "LOCAL_NOTES.txt") != notes {
+		t.Fatalf("LOCAL_NOTES.txt changed")
+	}
+
+	if err := s.DraftTask("retry"); err != ErrConflictGate {
+		t.Fatalf("retry draft: %v", err)
+	}
+	if err := s.Redraft(); err != ErrConflictGate {
+		t.Fatalf("retry redraft: %v", err)
+	}
+	if err := s.ResolveConflicts(); err != nil {
+		t.Fatal(err)
+	}
+	if s.ConflictGate() {
+		t.Fatal("gate is still set after resolve")
+	}
+	resolved := s.Baseline()
+	if resolved.ID == base.ID {
+		t.Fatal("resolve did not re-capture the baseline")
+	}
+	if !strings.Contains(string(resolved.Files["add.go"].Content), "user kept typing") {
+		t.Fatal("the new baseline does not hold the user's content")
+	}
+	assertOrder(t, s.Events(), "task.failed", "conflicts.resolved")
+	if err := s.DraftTask("second try"); err != nil {
+		t.Fatalf("draft after resolve: %v", err)
+	}
+}
+
+// TestCancelConflictKeepsUserWriteAndBlocksRetry runs the same conflict on
+// the cancel path.
+func TestCancelConflictKeepsUserWriteAndBlocksRetry(t *testing.T) {
+	t.Setenv("WOODY_FAKE_AGENT", "happy")
+	t.Setenv("WOODY_FAKE_PAUSE", "1")
+	repo := prepare(t)
+	userText := "package tiny\n\nfunc Add(a, b int) int { return a + b }\n// user typed during cancel\n"
+
+	s := New(fakeagent.New())
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("add Sub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.beforeRestore = func() {
+		os.WriteFile(filepath.Join(repo, "add.go"), []byte(userText), 0o644)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = s.Confirm(context.Background())
+	}()
+	waitFor(t, filepath.Join(repo, "add.go"), "func Sub(")
+	if err := s.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	state, cancelling := s.State()
+	if state != StateCancelled || cancelling {
+		t.Fatalf("state %s cancelling %v", state, cancelling)
+	}
+	cancelled := s.Cancellation()
+	if cancelled == nil || !cancelled.WorkspaceDirty || len(cancelled.ConflictFiles) != 1 || cancelled.ConflictFiles[0] != "add.go" {
+		t.Fatalf("cancellation = %+v", cancelled)
+	}
+	if got := read(t, repo, "add.go"); got != userText {
+		t.Fatalf("user write was overwritten:\n%s", got)
+	}
+	if read(t, repo, "LOCAL_NOTES.txt") != "do-not-touch\n" {
+		t.Fatal("LOCAL_NOTES.txt changed")
+	}
+	if err := s.DraftTask("retry"); err != ErrConflictGate {
+		t.Fatalf("retry draft: %v", err)
+	}
+	if err := s.ResolveConflicts(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("second try"); err != nil {
+		t.Fatalf("draft after resolve: %v", err)
+	}
+}
+
+// TestRevertConflictStopsAndGates covers the reviewing path: the user
+// writes the task's file after the diff is shown, and Revert must stop,
+// keep the user's content, and gate the next task.
+func TestRevertConflictStopsAndGates(t *testing.T) {
+	t.Setenv("WOODY_FAKE_AGENT", "happy")
+	repo := prepare(t)
+	userText := "package tiny\n\nfunc Add(a, b int) int { return a + b }\n// user reviewed and typed\n"
+
+	s := New(fakeagent.New())
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("add Sub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := s.State()
+	if state != StateReviewing {
+		t.Fatalf("state %s, want reviewing", state)
+	}
+	os.WriteFile(filepath.Join(repo, "add.go"), []byte(userText), 0o644)
+	if err := s.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	state, _ = s.State()
+	if state != StateFailed {
+		t.Fatalf("state %s, want failed after a conflicted revert", state)
+	}
+	failed := s.Failure()
+	if failed == nil || !failed.WorkspaceDirty || len(failed.ConflictFiles) != 1 || failed.ConflictFiles[0] != "add.go" {
+		t.Fatalf("failure = %+v", failed)
+	}
+	if got := read(t, repo, "add.go"); got != userText {
+		t.Fatalf("user write was overwritten:\n%s", got)
+	}
+	if s.ConflictGate() != true {
+		t.Fatal("conflicted revert did not set the gate")
+	}
+	if err := s.DraftTask("retry"); err != ErrConflictGate {
+		t.Fatalf("retry draft: %v", err)
+	}
+	if err := s.ResolveConflicts(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("second try"); err != nil {
+		t.Fatalf("draft after resolve: %v", err)
+	}
+}
+
+// TestFailureRestoreLeavesUserFilesAlone checks the no-conflict side of
+// the safe restore: edits and new files on paths the task never touched
+// stay, the task's own file goes back, and no gate is set.
+func TestFailureRestoreLeavesUserFilesAlone(t *testing.T) {
+	t.Setenv("WOODY_FAKE_AGENT", "fail_agent")
+	repo := prepare(t)
+	notes := read(t, repo, "LOCAL_NOTES.txt")
+
+	s := New(fakeagent.New())
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	base := s.Baseline()
+	if err := s.DraftTask("break the file"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.beforeRestore = func() {
+		os.WriteFile(filepath.Join(repo, "LOCAL_NOTES.txt"), []byte(notes+"// user note mid-task\n"), 0o644)
+		os.WriteFile(filepath.Join(repo, "USER_SCRATCH.txt"), []byte("user scratch\n"), 0o644)
+	}
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := s.State()
+	if state != StateFailed {
+		t.Fatalf("state %s, want failed", state)
+	}
+	failed := s.Failure()
+	if failed == nil || failed.WorkspaceDirty || len(failed.ConflictFiles) != 0 {
+		t.Fatalf("failure = %+v", failed)
+	}
+	failed2 := find(t, s.Events(), "task.failed")
+	if failed2.Data["restored"] != true || failed2.Data["workspace_dirty"] != false {
+		t.Fatalf("task.failed data %v", failed2.Data)
+	}
+	if got := read(t, repo, "add.go"); got != "package tiny\n\nfunc Add(a, b int) int { return a + b }\n" {
+		t.Fatalf("add.go was not restored:\n%s", got)
+	}
+	if got := read(t, repo, "LOCAL_NOTES.txt"); got != notes+"// user note mid-task\n" {
+		t.Fatalf("the user's untracked edit was clobbered:\n%s", got)
+	}
+	data, err := os.ReadFile(filepath.Join(repo, "USER_SCRATCH.txt"))
+	if err != nil || string(data) != "user scratch\n" {
+		t.Fatalf("the user's new untracked file did not survive: %v", err)
+	}
+	eq, report := baseline.BaselineEqual(repo, base)
+	if eq {
+		t.Fatal("the user's own files should still differ from the baseline")
+	}
+	if !strings.Contains(report, "USER_SCRATCH.txt") {
+		t.Fatalf("report does not name the user file:\n%s", report)
+	}
+	if err := s.DraftTask("next task"); err != nil {
+		t.Fatalf("draft after a clean restore: %v", err)
 	}
 }
 

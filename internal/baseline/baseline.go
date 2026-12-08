@@ -173,21 +173,51 @@ func union(a, b map[string]File) []string {
 	return names
 }
 
+// mergeNames adds the keys of files to names, keeping the slice sorted
+// and free of duplicates.
+func mergeNames(names []string, files map[string]File) []string {
+	seen := map[string]struct{}{}
+	for _, name := range names {
+		seen[name] = struct{}{}
+	}
+	for name := range files {
+		seen[name] = struct{}{}
+	}
+	merged := make([]string, 0, len(seen))
+	for name := range seen {
+		merged = append(merged, name)
+	}
+	sort.Strings(merged)
+	return merged
+}
+
 // Report describes a restore.
 type Report struct {
-	// ConflictFiles could not be separated from an edit made after the
-	// exit snapshot. They are left as they are.
+	// ConflictFiles are task-touched paths that were changed again after
+	// the exit snapshot, so the user's edit and the undo cannot be
+	// separated. They are left exactly as they are for review.
 	ConflictFiles []string
-	// TouchedFiles differed from the baseline when restore began.
+	// TouchedFiles are the task's own paths restore acted on: they were
+	// part of the task's footprint and differed from the baseline when
+	// restore began.
 	TouchedFiles []string
-	// Restored is true when the tree matches the baseline afterwards.
+	// PreservedFiles differ from the baseline but were never touched by
+	// the task. They are the user's edits and are left alone.
+	PreservedFiles []string
+	// Restored is true when no conflict was reported and every
+	// TouchedFile matches the baseline afterwards.
 	Restored bool
 }
 
 // Restore puts root back to base. exit is the tree observed when the
-// agent stopped; a path whose bytes now match neither exit nor base was
-// edited again and is reported instead of overwritten. A nil exit restores
-// every difference.
+// agent stopped, so the paths the task touched are the ones exit and
+// base disagree on. Only those are put back, and only when their bytes
+// still match exit; a touched path that matches neither exit nor base
+// was edited again afterwards and is reported instead of overwritten.
+// Paths the task never touched are left alone even when they differ
+// from base: those changes are the user's. A nil exit means the task's
+// footprint is unknown; every path that differs from the baseline is
+// put back and no conflict can be detected.
 func Restore(root string, base Baseline, exit *Baseline) (Report, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -199,35 +229,72 @@ func Restore(root string, base Baseline, exit *Baseline) (Report, error) {
 	}
 	var rep Report
 	names := union(base.Files, cur.Files)
+	if exit != nil {
+		names = mergeNames(names, exit.Files)
+	}
 	for _, name := range names {
 		bf, bok := base.Files[name]
 		cf, cok := cur.Files[name]
 		if bok && cok && fileEqual(bf, cf) {
 			continue
 		}
-		rep.TouchedFiles = append(rep.TouchedFiles, name)
 		if exit != nil {
 			ef, eok := exit.Files[name]
-			exitSame := eok && cok && fileEqual(ef, cf) || !eok && !cok
-			baseSame := bok && cok && fileEqual(bf, cf) || !bok && !cok
-			if !exitSame && !baseSame {
+			curMatchesExit := eok && cok && fileEqual(ef, cf) || !eok && !cok
+			exitMatchesBase := bok && eok && fileEqual(bf, ef) || !bok && !eok
+			if exitMatchesBase {
+				// Never part of the task's footprint: the change is
+				// the user's, wherever it was made.
+				rep.PreservedFiles = append(rep.PreservedFiles, name)
+				continue
+			}
+			if !curMatchesExit {
+				// The task touched it and it changed again afterwards.
 				rep.ConflictFiles = append(rep.ConflictFiles, name)
 				continue
 			}
 		}
+		rep.TouchedFiles = append(rep.TouchedFiles, name)
 		if err := restoreOne(root, name, bf, bok); err != nil {
 			return rep, err
 		}
 	}
-	eq, _ := BaselineEqual(root, base)
-	rep.Restored = eq
+	rep.Restored = settledOnBase(root, base, rep)
 	if rep.ConflictFiles == nil {
 		rep.ConflictFiles = []string{}
 	}
 	if rep.TouchedFiles == nil {
 		rep.TouchedFiles = []string{}
 	}
+	if rep.PreservedFiles == nil {
+		rep.PreservedFiles = []string{}
+	}
 	return rep, nil
+}
+
+// settledOnBase reports whether the restore has nothing left to answer
+// for: no conflict, and every path it acted on now matches the baseline.
+// Paths outside the task's footprint are not checked; they belong to the
+// user and may differ.
+func settledOnBase(root string, base Baseline, rep Report) bool {
+	if len(rep.ConflictFiles) > 0 {
+		return false
+	}
+	cur, err := CaptureBaseline(root)
+	if err != nil {
+		return false
+	}
+	for _, name := range rep.TouchedFiles {
+		bf, bok := base.Files[name]
+		cf, cok := cur.Files[name]
+		if !bok && !cok {
+			continue
+		}
+		if !bok || !cok || !fileEqual(bf, cf) {
+			return false
+		}
+	}
+	return true
 }
 
 func restoreOne(root, rel string, f File, exists bool) error {

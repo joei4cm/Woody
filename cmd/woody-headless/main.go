@@ -143,6 +143,37 @@ func run(args []string) {
 			fmt.Println(report)
 		}
 	}
+	printGate(s)
+}
+
+// printGate reports the restore outcome and whether the conflict stop-gate
+// blocks a new task.
+func printGate(s *core.Session) {
+	switch state, _ := s.State(); state {
+	case core.StateFailed:
+		f := s.Failure()
+		if f == nil {
+			return
+		}
+		fmt.Println("workspace_dirty", f.WorkspaceDirty)
+		for _, c := range f.ConflictFiles {
+			fmt.Println("conflict_file", c)
+		}
+	case core.StateCancelled:
+		c := s.Cancellation()
+		if c == nil {
+			return
+		}
+		fmt.Println("workspace_dirty", c.WorkspaceDirty)
+		for _, f := range c.ConflictFiles {
+			fmt.Println("conflict_file", f)
+		}
+	default:
+		return
+	}
+	if s.ConflictGate() {
+		fmt.Println("retry_blocked true")
+	}
 }
 
 func listAgents() {

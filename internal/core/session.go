@@ -26,25 +26,36 @@ var ErrState = errors.New("operation is not valid in the current state")
 // ErrNoRepo is returned when a task is drafted before a repository is open.
 var ErrNoRepo = errors.New("no repository is open")
 
+// ErrConflictGate is returned when a new task is drafted while files from
+// the last failure or cancellation are still in conflict. The user has to
+// resolve them first; the gate clears on ResolveConflicts.
+var ErrConflictGate = errors.New("a file conflict must be resolved before a new task can start")
+
 // Session is one open repository and, at most, one task.
 type Session struct {
-	mu         sync.Mutex
-	state      State
-	cancelling bool
-	repo       string
-	repoInfo   RepoOpen
-	base       baseline.Baseline
-	exitSnap   *baseline.Baseline
-	task       *Task
-	review     *Review
-	failure    *Failure
-	cancelled  *Cancellation
-	agent      agent.Agent
-	agentRef   AgentRef
-	events     []Event
-	clock      func() time.Time
-	runCancel  context.CancelFunc
-	done       chan struct{}
+	mu           sync.Mutex
+	state        State
+	cancelling   bool
+	conflictGate bool
+	repo         string
+	repoInfo     RepoOpen
+	base         baseline.Baseline
+	exitSnap     *baseline.Baseline
+	task         *Task
+	review       *Review
+	failure      *Failure
+	cancelled    *Cancellation
+	agent        agent.Agent
+	agentRef     AgentRef
+	events       []Event
+	clock        func() time.Time
+	runCancel    context.CancelFunc
+	done         chan struct{}
+	// beforeRestore is a test seam run after the exit snapshot is taken
+	// and before the tree is put back, the window a user write can land
+	// in. It runs under the session lock and must not call back into the
+	// session. It is nil outside tests.
+	beforeRestore func()
 }
 
 // New starts a session in idle. agent is the worker Confirm will run.
@@ -134,6 +145,45 @@ func (s *Session) Repo() (string, RepoOpen) {
 	return s.repo, s.repoInfo
 }
 
+// ConflictGate reports whether the session is stopped because files from
+// the last failure or cancellation are still in conflict.
+func (s *Session) ConflictGate() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conflictGate
+}
+
+// ResolveConflicts clears the conflict stop-gate once the user has dealt
+// with the files the last failure or cancellation reported. The tree as
+// it stands now becomes the new baseline, so an edit the user chose to
+// keep is not mistaken for task output by the next restore. Only a gated
+// failed or cancelled session can resolve.
+func (s *Session) ResolveConflicts() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateFailed && s.state != StateCancelled {
+		return ErrState
+	}
+	if !s.conflictGate {
+		return ErrState
+	}
+	base, err := baseline.CaptureBaseline(s.repo)
+	if err != nil {
+		return err
+	}
+	s.base = base
+	s.conflictGate = false
+	taskID := ""
+	if s.task != nil {
+		taskID = s.task.ID
+	}
+	s.emitLocked("conflicts.resolved", map[string]any{
+		"task_id":     taskID,
+		"baseline_id": base.ID,
+	})
+	return nil
+}
+
 // Baseline returns the fingerprint taken when the repository was opened.
 func (s *Session) Baseline() baseline.Baseline {
 	s.mu.Lock()
@@ -170,6 +220,7 @@ func (s *Session) OpenRepo(root string) (RepoOpen, error) {
 	s.failure = nil
 	s.cancelled = nil
 	s.cancelling = false
+	s.conflictGate = false
 	s.emitLocked("repo.opened", map[string]any{
 		"path":        abs,
 		"baseline_id": base.ID,
@@ -209,12 +260,16 @@ func git(dir string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// DraftTask records a description. It is refused while a task is open.
+// DraftTask records a description. It is refused while a task is open and
+// while the conflict stop-gate is set.
 func (s *Session) DraftTask(description string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.repo == "" {
 		return ErrNoRepo
+	}
+	if s.conflictGate {
+		return ErrConflictGate
 	}
 	switch s.state {
 	case StateRepoOpen, StateKept, StateReverted, StateFailed, StateCancelled:
@@ -419,17 +474,19 @@ func (s *Session) Revert() error {
 			UserMessage:     "The task could not be reverted: a file changed again while it ran.",
 			TechnicalDetail: strings.Join(rep.ConflictFiles, "\n"),
 			WorkspaceDirty:  true,
-			ConflictFiles:   append([]string(nil), rep.ConflictFiles...),
+			ConflictFiles:   fileList(rep.ConflictFiles),
 		}
+		s.conflictGate = true
 		s.state = StateFailed
 		s.task.Writeback.Status = string(StateFailed)
 		s.task.Writeback.Decision = DecisionFailed
 		s.emitLocked("task.failed", map[string]any{
-			"task_id":        s.task.ID,
-			"baseline_id":    s.task.BaselineID,
-			"restored":       false,
-			"reason":         "conflict",
-			"conflict_files": append([]string(nil), rep.ConflictFiles...),
+			"task_id":         s.task.ID,
+			"baseline_id":     s.task.BaselineID,
+			"restored":        false,
+			"reason":          "conflict",
+			"workspace_dirty": true,
+			"conflict_files":  fileList(rep.ConflictFiles),
 		})
 		return nil
 	}
@@ -444,11 +501,15 @@ func (s *Session) Revert() error {
 }
 
 // Redraft returns from failed or cancelled to task-draft, keeping the text.
+// The conflict stop-gate has to be cleared first.
 func (s *Session) Redraft() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != StateFailed && s.state != StateCancelled && s.state != StatePlanned {
 		return ErrState
+	}
+	if s.conflictGate {
+		return ErrConflictGate
 	}
 	if s.task == nil {
 		return ErrState
@@ -461,6 +522,7 @@ func (s *Session) Redraft() error {
 	s.review = nil
 	s.failure = nil
 	s.cancelled = nil
+	s.conflictGate = false
 	s.state = StateTaskDraft
 	return nil
 }
@@ -519,6 +581,9 @@ func (s *Session) finishFailLocked(err error) {
 	if capErr == nil {
 		exitSnap = &exit
 	}
+	if s.beforeRestore != nil {
+		s.beforeRestore()
+	}
 	rep, rerr := baseline.Restore(s.repo, s.base, exitSnap)
 	restored := rerr == nil && rep.Restored
 	detail := err.Error()
@@ -529,22 +594,24 @@ func (s *Session) finishFailLocked(err error) {
 		UserMessage:     "The agent stopped before it finished. The worktree was put back.",
 		TechnicalDetail: detail,
 		WorkspaceDirty:  !restored,
-		ConflictFiles:   append([]string(nil), rep.ConflictFiles...),
+		ConflictFiles:   fileList(rep.ConflictFiles),
 	}
 	if !restored {
 		s.failure.UserMessage = "The agent stopped, and a file could not be put back."
 	}
 	s.state = StateFailed
 	s.cancelling = false
+	s.conflictGate = len(rep.ConflictFiles) > 0
 	if s.task != nil {
 		s.task.Writeback.Status = string(StateFailed)
 		s.task.Writeback.Decision = DecisionFailed
 		s.emitLocked("task.failed", map[string]any{
-			"task_id":        s.task.ID,
-			"baseline_id":    s.task.BaselineID,
-			"restored":       restored,
-			"reason":         err.Error(),
-			"conflict_files": append([]string(nil), rep.ConflictFiles...),
+			"task_id":         s.task.ID,
+			"baseline_id":     s.task.BaselineID,
+			"restored":        restored,
+			"reason":          err.Error(),
+			"workspace_dirty": !restored,
+			"conflict_files":  fileList(rep.ConflictFiles),
 		})
 	}
 }
@@ -555,23 +622,28 @@ func (s *Session) finishCancelLocked() {
 	if capErr == nil {
 		exitSnap = &exit
 	}
+	if s.beforeRestore != nil {
+		s.beforeRestore()
+	}
 	rep, err := baseline.Restore(s.repo, s.base, exitSnap)
 	restored := err == nil && rep.Restored
 	s.cancelled = &Cancellation{
 		WorkspaceDirty: !restored,
-		TouchedFiles:   append([]string(nil), rep.TouchedFiles...),
-		ConflictFiles:  append([]string(nil), rep.ConflictFiles...),
+		TouchedFiles:   fileList(rep.TouchedFiles),
+		ConflictFiles:  fileList(rep.ConflictFiles),
 	}
 	s.state = StateCancelled
 	s.cancelling = false
+	s.conflictGate = len(rep.ConflictFiles) > 0
 	if s.task != nil {
 		s.task.Writeback.Status = string(StateCancelled)
 		s.task.Writeback.Decision = DecisionCancelled
 		s.emitLocked("task.cancelled", map[string]any{
-			"task_id":        s.task.ID,
-			"baseline_id":    s.task.BaselineID,
-			"restored":       restored,
-			"conflict_files": append([]string(nil), rep.ConflictFiles...),
+			"task_id":         s.task.ID,
+			"baseline_id":     s.task.BaselineID,
+			"restored":        restored,
+			"workspace_dirty": !restored,
+			"conflict_files":  fileList(rep.ConflictFiles),
 		})
 	}
 }
@@ -627,6 +699,14 @@ func planText(steps []string) string {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, step)
 	}
 	return b.String()
+}
+
+// fileList copies names and never returns nil, so conflict_files and
+// touched_files are JSON arrays even when empty.
+func fileList(names []string) []string {
+	out := make([]string, len(names))
+	copy(out, names)
+	return out
 }
 
 func summarize(files []string) string {

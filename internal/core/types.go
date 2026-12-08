@@ -67,7 +67,10 @@ type Review struct {
 	TestCommand string     `json:"test_command"`
 }
 
-// Failure is the failed state. The tree has been restored.
+// Failure is the failed state. The task's own changes have been put back
+// to the baseline. WorkspaceDirty with ConflictFiles marks the paths that
+// were changed again after the task stopped; those keep the user's current
+// content and set the conflict stop-gate until they are resolved.
 type Failure struct {
 	UserMessage     string   `json:"user_message"`
 	TechnicalDetail string   `json:"technical_detail"`
@@ -75,7 +78,11 @@ type Failure struct {
 	ConflictFiles   []string `json:"conflict_files"`
 }
 
-// Cancellation is the cancelled state. The tree has been restored.
+// Cancellation is the cancelled state. The task's own changes have been
+// put back to the baseline. WorkspaceDirty with ConflictFiles marks the
+// paths that were changed again after the task stopped; those keep the
+// user's current content and set the conflict stop-gate until they are
+// resolved.
 type Cancellation struct {
 	WorkspaceDirty bool     `json:"workspace_dirty"`
 	TouchedFiles   []string `json:"touched_files"`
