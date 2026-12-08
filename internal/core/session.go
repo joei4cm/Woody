@@ -1,0 +1,645 @@
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"woody/internal/agent"
+	"woody/internal/baseline"
+	"woody/internal/perf"
+)
+
+// ErrBusy is returned when a second task is opened while one is open.
+var ErrBusy = errors.New("a task is already open")
+
+// ErrState is returned when an operation does not apply to the current state.
+var ErrState = errors.New("operation is not valid in the current state")
+
+// ErrNoRepo is returned when a task is drafted before a repository is open.
+var ErrNoRepo = errors.New("no repository is open")
+
+// Session is one open repository and, at most, one task.
+type Session struct {
+	mu         sync.Mutex
+	state      State
+	cancelling bool
+	repo       string
+	repoInfo   RepoOpen
+	base       baseline.Baseline
+	exitSnap   *baseline.Baseline
+	task       *Task
+	review     *Review
+	failure    *Failure
+	cancelled  *Cancellation
+	agent      agent.Agent
+	agentRef   AgentRef
+	events     []Event
+	clock      func() time.Time
+	runCancel  context.CancelFunc
+	done       chan struct{}
+}
+
+// New starts a session in idle. agent is the worker Confirm will run.
+func New(agent agent.Agent) *Session {
+	return &Session{state: StateIdle, agent: agent, clock: time.Now}
+}
+
+// SetClock replaces the clock. Tests pass a fixed clock.
+func (s *Session) SetClock(now func() time.Time) {
+	s.mu.Lock()
+	s.clock = now
+	s.mu.Unlock()
+}
+
+// SetAgent swaps the worker and the reference recorded on the next task.
+func (s *Session) SetAgent(a agent.Agent, ref AgentRef) {
+	s.mu.Lock()
+	s.agent = a
+	s.agentRef = ref
+	s.mu.Unlock()
+}
+
+// State returns the current state and whether a cancel is in progress.
+func (s *Session) State() (State, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state, s.cancelling
+}
+
+// Events returns a copy of the event log.
+func (s *Session) Events() []Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Event, len(s.events))
+	copy(out, s.events)
+	return out
+}
+
+// Task returns a copy of the current task, or nil.
+func (s *Session) Task() *Task {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.task == nil {
+		return nil
+	}
+	cp := *s.task
+	return &cp
+}
+
+// Review returns the review, or nil outside reviewing.
+func (s *Session) Review() *Review {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.review == nil {
+		return nil
+	}
+	cp := *s.review
+	return &cp
+}
+
+// Failure returns the failure, or nil.
+func (s *Session) Failure() *Failure {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure == nil {
+		return nil
+	}
+	cp := *s.failure
+	return &cp
+}
+
+// Cancellation returns the cancellation, or nil.
+func (s *Session) Cancellation() *Cancellation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancelled == nil {
+		return nil
+	}
+	cp := *s.cancelled
+	return &cp
+}
+
+// Repo returns the open repository summary.
+func (s *Session) Repo() (string, RepoOpen) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.repo, s.repoInfo
+}
+
+// Baseline returns the fingerprint taken when the repository was opened.
+func (s *Session) Baseline() baseline.Baseline {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.base
+}
+
+// OpenRepo opens root. A baseline that cannot be captured refuses the open.
+// An existing dirty tree is reported and does not block the open.
+func (s *Session) OpenRepo(root string) (RepoOpen, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return RepoOpen{}, err
+	}
+	perf.MarkStart("repo.open")
+	defer perf.MarkEnd("repo.open")
+	base, err := baseline.CaptureBaseline(abs)
+	if err != nil {
+		s.fail(abs, "", "", fmt.Errorf("baseline snapshot failed: %w", err))
+		return RepoOpen{}, err
+	}
+	info, err := inspectRepo(abs)
+	if err != nil {
+		s.fail(abs, "", base.ID, err)
+		return RepoOpen{}, err
+	}
+	s.mu.Lock()
+	s.state = StateRepoOpen
+	s.repo = abs
+	s.repoInfo = info
+	s.base = base
+	s.task = nil
+	s.review = nil
+	s.failure = nil
+	s.cancelled = nil
+	s.cancelling = false
+	s.emitLocked("repo.opened", map[string]any{
+		"path":        abs,
+		"baseline_id": base.ID,
+		"repo_name":   info.RepoName,
+		"branch":      info.Branch,
+	})
+	s.mu.Unlock()
+	return info, nil
+}
+
+func inspectRepo(root string) (RepoOpen, error) {
+	info := RepoOpen{RepoName: filepath.Base(root)}
+	branch, err := git(root, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return RepoOpen{}, fmt.Errorf("git rev-parse: %w", err)
+	}
+	info.Branch = strings.TrimSpace(branch)
+	status, err := git(root, "status", "--porcelain")
+	if err != nil {
+		return RepoOpen{}, fmt.Errorf("git status: %w", err)
+	}
+	for _, line := range strings.Split(status, "\n") {
+		if strings.TrimSpace(line) != "" {
+			info.DirtyFilesCount++
+		}
+	}
+	return info, nil
+}
+
+func git(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
+}
+
+// DraftTask records a description. It is refused while a task is open.
+func (s *Session) DraftTask(description string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.repo == "" {
+		return ErrNoRepo
+	}
+	switch s.state {
+	case StateRepoOpen, StateKept, StateReverted, StateFailed, StateCancelled:
+	case StateTaskDraft:
+		return ErrBusy
+	default:
+		return ErrBusy
+	}
+	s.task = &Task{
+		Description: strings.TrimSpace(description),
+		AgentRef:    s.agentRef,
+		Source:      Source{Surface: SurfaceDM, ContextRefs: []ContextRef{}},
+		Writeback:   Writeback{Status: string(StateTaskDraft), Decision: DecisionPending},
+	}
+	s.review = nil
+	s.failure = nil
+	s.cancelled = nil
+	s.state = StateTaskDraft
+	return nil
+}
+
+// Plan asks the agent for steps and stops in planned.
+func (s *Session) Plan(ctx context.Context) error {
+	s.mu.Lock()
+	if s.state != StateTaskDraft || s.task == nil {
+		s.mu.Unlock()
+		return ErrState
+	}
+	if s.agent == nil {
+		s.mu.Unlock()
+		return errors.New("no agent is configured")
+	}
+	s.task.ID = newID()
+	s.task.BaselineID = s.base.ID
+	s.task.Source.SourceID = s.task.ID
+	s.state = StatePlanning
+	task := *s.task
+	repo := s.repo
+	worker := s.agent
+	ctx, cancel := context.WithCancel(ctx)
+	s.runCancel = cancel
+	s.done = make(chan struct{})
+	done := s.done
+	s.emitLocked("task.started", map[string]any{
+		"task_id":     task.ID,
+		"baseline_id": task.BaselineID,
+	})
+	s.mu.Unlock()
+
+	perf.MarkStart("agent.first_progress")
+	steps, err := worker.Plan(ctx, agent.Request{Repo: repo, TaskID: task.ID, Description: task.Description})
+	s.mu.Lock()
+	defer func() { close(done) }()
+	defer s.mu.Unlock()
+	s.runCancel = nil
+	if s.state != StatePlanning {
+		return nil
+	}
+	if s.cancelling || ctx.Err() != nil {
+		s.finishCancelLocked()
+		return nil
+	}
+	if err != nil {
+		s.finishFailLocked(err)
+		return nil
+	}
+	if len(steps) == 0 {
+		s.finishFailLocked(errors.New("agent returned no plan"))
+		return nil
+	}
+	s.task.Steps = append([]string(nil), steps...)
+	s.task.Plan = planText(steps)
+	s.state = StatePlanned
+	s.task.Writeback.Status = string(StatePlanned)
+	s.emitLocked("task.plan_ready", map[string]any{
+		"task_id": task.ID,
+		"steps":   append([]string(nil), steps...),
+	})
+	perf.MarkEnd("agent.first_progress")
+	return nil
+}
+
+// Confirm runs the planned task. A failing test stays in reviewing.
+func (s *Session) Confirm(ctx context.Context) error {
+	s.mu.Lock()
+	if s.state != StatePlanned || s.task == nil {
+		s.mu.Unlock()
+		return ErrState
+	}
+	s.state = StateRunning
+	task := *s.task
+	repo := s.repo
+	worker := s.agent
+	base := s.base
+	ctx, cancel := context.WithCancel(ctx)
+	s.runCancel = cancel
+	s.done = make(chan struct{})
+	done := s.done
+	s.mu.Unlock()
+
+	req := agent.Request{Repo: repo, TaskID: task.ID, Description: task.Description}
+	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.state != StateRunning {
+			return
+		}
+		name := step.StepID
+		if name == "" {
+			name = step.StepName
+		}
+		status := step.Status
+		if status == "" {
+			status = "started"
+		}
+		s.emitLocked("task.step_updated", map[string]any{
+			"task_id": task.ID,
+			"step_id": name,
+			"status":  status,
+		})
+	})
+
+	s.mu.Lock()
+	defer func() { close(done) }()
+	defer s.mu.Unlock()
+	s.runCancel = nil
+	if s.state != StateRunning {
+		return nil
+	}
+	if s.cancelling || ctx.Err() != nil {
+		s.finishCancelLocked()
+		return nil
+	}
+	if runErr != nil || res.ExitCode != 0 {
+		err := runErr
+		if err == nil {
+			err = fmt.Errorf("agent exited %d", res.ExitCode)
+		}
+		if res.Reason != "" {
+			err = errors.New(res.Reason)
+		}
+		s.finishFailLocked(err)
+		return nil
+	}
+	s.finishReviewLocked(base, res)
+	return nil
+}
+
+// Cancel asks the running plan or run to stop. The state stays where it is,
+// with the cancelling mark, until the work stops and the tree is restored.
+func (s *Session) Cancel() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StatePlanning && s.state != StateRunning {
+		return ErrState
+	}
+	s.cancelling = true
+	if s.runCancel != nil {
+		s.runCancel()
+	}
+	return nil
+}
+
+// Wait blocks until the plan or run that is in flight has settled.
+func (s *Session) Wait() {
+	s.mu.Lock()
+	done := s.done
+	s.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// Keep accepts the review. It is the explicit confirmation a failing test
+// also needs. Nothing is committed.
+func (s *Session) Keep() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateReviewing || s.task == nil {
+		return ErrState
+	}
+	s.state = StateKept
+	s.task.Writeback.Status = string(StateKept)
+	s.task.Writeback.Decision = DecisionKept
+	s.emitLocked("changes.kept", map[string]any{"task_id": s.task.ID})
+	return nil
+}
+
+// Revert restores the baseline from reviewing and lands in reverted.
+func (s *Session) Revert() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateReviewing || s.task == nil {
+		return ErrState
+	}
+	rep, err := baseline.Restore(s.repo, s.base, s.exitSnap)
+	if err != nil {
+		return err
+	}
+	if !rep.Restored {
+		s.failure = &Failure{
+			UserMessage:     "The task could not be reverted: a file changed again while it ran.",
+			TechnicalDetail: strings.Join(rep.ConflictFiles, "\n"),
+			WorkspaceDirty:  true,
+			ConflictFiles:   append([]string(nil), rep.ConflictFiles...),
+		}
+		s.state = StateFailed
+		s.task.Writeback.Status = string(StateFailed)
+		s.task.Writeback.Decision = DecisionFailed
+		s.emitLocked("task.failed", map[string]any{
+			"task_id":        s.task.ID,
+			"baseline_id":    s.task.BaselineID,
+			"restored":       false,
+			"reason":         "conflict",
+			"conflict_files": append([]string(nil), rep.ConflictFiles...),
+		})
+		return nil
+	}
+	s.state = StateReverted
+	s.task.Writeback.Status = string(StateReverted)
+	s.task.Writeback.Decision = DecisionReverted
+	s.emitLocked("changes.reverted", map[string]any{
+		"task_id":  s.task.ID,
+		"restored": true,
+	})
+	return nil
+}
+
+// Redraft returns from failed or cancelled to task-draft, keeping the text.
+func (s *Session) Redraft() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateFailed && s.state != StateCancelled && s.state != StatePlanned {
+		return ErrState
+	}
+	if s.task == nil {
+		return ErrState
+	}
+	s.task.ID = ""
+	s.task.Steps = nil
+	s.task.Plan = ""
+	s.task.BaselineID = ""
+	s.task.Writeback = Writeback{Status: string(StateTaskDraft), Decision: DecisionPending}
+	s.review = nil
+	s.failure = nil
+	s.cancelled = nil
+	s.state = StateTaskDraft
+	return nil
+}
+
+func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
+	perf.MarkStart("diff.ready")
+	diff, files, err := baseline.UnifiedDiff(s.repo, base)
+	perf.MarkEnd("diff.ready")
+	if err != nil {
+		s.finishFailLocked(err)
+		return
+	}
+	exit, err := baseline.CaptureBaseline(s.repo)
+	if err != nil {
+		s.finishFailLocked(err)
+		return
+	}
+	s.exitSnap = &exit
+	status := TestIdle
+	code := 0
+	if res.TestExit != nil {
+		code = *res.TestExit
+		if code == 0 {
+			status = TestPassed
+		} else {
+			status = TestFailed
+		}
+	}
+	s.review = &Review{
+		Diff:        diff,
+		Files:       files,
+		ExitCode:    code,
+		OutputTail:  res.OutputTail,
+		TestStatus:  status,
+		TestCommand: res.TestCommand,
+	}
+	s.state = StateReviewing
+	s.task.Writeback.Status = string(StateReviewing)
+	s.task.Writeback.DiffSummary = summarize(files)
+	s.task.Writeback.TestExitCode = res.TestExit
+	s.emitLocked("task.diff_ready", map[string]any{
+		"task_id": s.task.ID,
+		"files":   append([]string(nil), files...),
+	})
+	if res.TestExit != nil {
+		s.emitLocked("test.finished", map[string]any{
+			"task_id":   s.task.ID,
+			"exit_code": code,
+		})
+	}
+}
+
+func (s *Session) finishFailLocked(err error) {
+	exit, capErr := baseline.CaptureBaseline(s.repo)
+	var exitSnap *baseline.Baseline
+	if capErr == nil {
+		exitSnap = &exit
+	}
+	rep, rerr := baseline.Restore(s.repo, s.base, exitSnap)
+	restored := rerr == nil && rep.Restored
+	detail := err.Error()
+	if rerr != nil {
+		detail = detail + "; restore: " + rerr.Error()
+	}
+	s.failure = &Failure{
+		UserMessage:     "The agent stopped before it finished. The worktree was put back.",
+		TechnicalDetail: detail,
+		WorkspaceDirty:  !restored,
+		ConflictFiles:   append([]string(nil), rep.ConflictFiles...),
+	}
+	if !restored {
+		s.failure.UserMessage = "The agent stopped, and a file could not be put back."
+	}
+	s.state = StateFailed
+	s.cancelling = false
+	if s.task != nil {
+		s.task.Writeback.Status = string(StateFailed)
+		s.task.Writeback.Decision = DecisionFailed
+		s.emitLocked("task.failed", map[string]any{
+			"task_id":        s.task.ID,
+			"baseline_id":    s.task.BaselineID,
+			"restored":       restored,
+			"reason":         err.Error(),
+			"conflict_files": append([]string(nil), rep.ConflictFiles...),
+		})
+	}
+}
+
+func (s *Session) finishCancelLocked() {
+	exit, capErr := baseline.CaptureBaseline(s.repo)
+	var exitSnap *baseline.Baseline
+	if capErr == nil {
+		exitSnap = &exit
+	}
+	rep, err := baseline.Restore(s.repo, s.base, exitSnap)
+	restored := err == nil && rep.Restored
+	s.cancelled = &Cancellation{
+		WorkspaceDirty: !restored,
+		TouchedFiles:   append([]string(nil), rep.TouchedFiles...),
+		ConflictFiles:  append([]string(nil), rep.ConflictFiles...),
+	}
+	s.state = StateCancelled
+	s.cancelling = false
+	if s.task != nil {
+		s.task.Writeback.Status = string(StateCancelled)
+		s.task.Writeback.Decision = DecisionCancelled
+		s.emitLocked("task.cancelled", map[string]any{
+			"task_id":        s.task.ID,
+			"baseline_id":    s.task.BaselineID,
+			"restored":       restored,
+			"conflict_files": append([]string(nil), rep.ConflictFiles...),
+		})
+	}
+}
+
+func (s *Session) fail(root, taskID, baselineID string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failure = &Failure{
+		UserMessage:     "The repository could not be opened.",
+		TechnicalDetail: err.Error(),
+		ConflictFiles:   []string{},
+	}
+	s.state = StateFailed
+	s.emitLocked("task.failed", map[string]any{
+		"task_id":     taskID,
+		"baseline_id": baselineID,
+		"restored":    false,
+		"reason":      err.Error(),
+		"path":        root,
+	})
+}
+
+func (s *Session) emitLocked(name string, data map[string]any) {
+	if data == nil {
+		data = map[string]any{}
+	}
+	s.events = append(s.events, Event{Name: name, Timestamp: s.clock(), Data: data})
+	perfName := perfName(name)
+	if perfName != "" {
+		perf.MarkStart(perfName)
+		perf.MarkEnd(perfName)
+	}
+}
+
+func perfName(name string) string {
+	switch name {
+	case "repo.opened":
+		return "perf.repo_open"
+	case "task.diff_ready":
+		return "perf.diff_ready"
+	case "task.plan_ready":
+		return "perf.agent_first_progress"
+	case "task.step_updated":
+		return "perf.agent_first_progress"
+	default:
+		return ""
+	}
+}
+
+func planText(steps []string) string {
+	var b strings.Builder
+	for i, step := range steps {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, step)
+	}
+	return b.String()
+}
+
+func summarize(files []string) string {
+	if len(files) == 0 {
+		return "no files changed"
+	}
+	return strings.Join(files, ", ")
+}
+
+func newID() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return hex.EncodeToString([]byte(time.Now().Format("150405.000000")))
+	}
+	return hex.EncodeToString(b[:])
+}
