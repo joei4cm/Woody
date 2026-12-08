@@ -1,16 +1,12 @@
 # Woody performance
 
-The measurements below describe the earlier d5f4fdd implementation, not the
-current working tree. Phase B remains incomplete: offset changes recorded by
-the current prototype do not cover paint-only scroll frames or distinguish
-all automatic following from user scrolling; its process samples have not been
-collected for the three requested live states. The earlier window-ready marker
-also does not establish that the open-repository control accepted input. Do not
-use these values as a completed before/after comparison.
-
-Measured on 2026-12-08, after the native window landed. Every number below
-comes from one machine and one method, run before and after the same change,
-so the two columns compare.
+Two labeled versions of the workbench, one machine, one set of passes:
+**d5f4fdd** (before — the native workbench as committed) and **bf737bc**
+(after — the review fixes and the measurement passes of this round). Every
+number in the table below comes from running the same `woody-measure` pass
+against a prebuilt binary of each version; no pass compiles anything. The
+committed woody-perf.json is the after run's own record; the before run's
+numbers are the ones in this table.
 
 ## Environment
 
@@ -23,26 +19,40 @@ so the two columns compare.
 | UI toolkit | mygo v0.11.1, package `ui` |
 | GPU | frames present on the GPU (OpenGL). GPU memory is not separately readable here, so it is N/A |
 
-`nproc` reports 3 because the process is capped. The benchmarks below run on
-the full 16 threads; the window measurements run the built binary as a user
-would launch it.
+`nproc` reports 3 because the process is capped. The benchmarks run on the
+full 16 threads; the window passes run the built binary as a user would
+launch it.
 
 ## Method
+
+All passes live in `cmd/woody-measure`, which drives a prebuilt binary and
+merges what it saw into a woody-perf.json:
+
+    woody-measure startup -bin APP -repo DIR -dir WORK   # cold starts
+    woody-measure scroll  -bin APP -repo DIR -dir WORK   # render-side frames
+    woody-measure moments -bin APP -repo DIR -dir WORK   # RSS and CPU
+    woody-measure clicks  -bin APP -repo DIR -dir WORK   # click to response
+    woody-measure merge   -dir WORK                      # assemble the marks
+
+`scroll`, `moments` and `clicks` need the binary built with the automation
+plugin (`-tags e2e`, off in the release binary) and `mygo-automation` on
+PATH. The repository every pass opens is a copy of `testdata/tiny` with its
+own git init and commit.
 
 - **window.interactive.** `WOODY_PERF=1` on the prebuilt binary. The clock
   starts at process start and stops at the in-interface mark: the first
   frame that built the open-repository control, which is when the control
   can take input. The ready-to-show callback also lands a `window.shown`
-  mark, the caliber older runs — whose only mark ended there, proving
-  nothing about input — compare with. Three cold starts, median taken.
-  `woody-measure startup` runs all of it; nothing in any pass compiles.
+  mark, the caliber older runs compare with. Three cold starts, median
+  taken.
 - **repo.open.** The same clock, from the open call to the `repo.opened`
-  event, on a one-file repository. Three runs, median taken.
-- **Click to response.** A second process drives the built binary through
-  mygo's automation socket (a build tagged `e2e`, off in the release binary)
-  and times `press --settle`: the time from the click to the frame that shows
-  its result. Five clicks, median taken. The granularity is a hundredth of a
-  second.
+  event, on the one-file repository. Three runs, median taken.
+- **Click to response.** The `e2e` binary, driven over the automation
+  socket: fill the DM draft, `press --settle` the send, wait for the plan,
+  back to the draft, again — five cycles, median taken. d5f4fdd gets one
+  cycle, because its redraft guard refuses a second send (see the table's
+  note). The number is the press to the frame that shows the plan, and it
+  carries the automation socket's own round trip.
 - **Scroll frames.** `MYGO_FRAME_STATS=all MYGO_UNCAPPED=1` on the `e2e`
   build, so the render side logs every frame it presents. `woody-measure
   scroll` feeds the progress list a new event every 8 ms, sends thirty wheel
@@ -55,12 +65,12 @@ would launch it.
   marks only annotate where the list moved: view callbacks do not run on
   repaint-only frames, and the list's automatic following moves the offset
   on its own, so they count nothing. That callback blind spot is a mygo
-  upstream issue candidate (view callbacks don't run on repaint-only
-  frames).
+  upstream issue candidate (see "For upstream").
 - **Headless frame benchmark.** `ui.Tester`, the method in mygo's
   `docs/ui/performance.md`: ten frames to warm, then
-  `go test ./internal/app -bench Benchmark -benchmem -count=6 -benchtime=300ms`.
-  This counts allocations, which a window log does not.
+  `go test ./internal/app -bench Benchmark -benchmem -count=6
+  -benchtime=300ms`, medians of six. This counts allocations, which a
+  window log does not. The benchmark sources are identical in both trees.
 - **Memory and CPU.** `woody-measure moments` drives a real task in the
   window — picking the scripted agent's row first, so no real agent runs —
   and samples the process from outside at three moments: idle on the open
@@ -74,75 +84,94 @@ would launch it.
   build's real task-running cost, not a busy stream's. GPU memory is N/A:
   nothing on this machine reports it per process.
 
-## What changed
-
-The progress list and the diff are `ui.List`, which builds only the rows in
-view, and the list keeps its measured row heights between frames. The event
-rows are assembled once a frame instead of once per reader. The heading above
-the list and the file strip above the diff are cached, so a frame that only
-scrolls does not repaint them.
-
-One thing that looked like an optimization and is not: a `Scroll` that builds
-every row. On this toolkit a list inside a scroll of unknown height builds
-every row, because the list cannot know how many fit. The progress list
-therefore sits in a column of a fixed height. The measurement that shows this
-is below.
-
 ## Before and after
 
-The "before" column is the same screen with the progress events built in full,
-inside a `Scroll`, measured by the headless benchmark. The "after" column is
-the virtualized list. Both are one steady frame of a 4,000-row event stream.
-
-| | Before | After |
+| | d5f4fdd (before) | bf737bc (after) |
 | --- | --- | --- |
-| Steady frame, headless | 23.8 ms, 23,755 allocs, 1.72 MB | 3.1 ms, 20,174 allocs, 1.70 MB |
-| Steady frame, real window | not measured (the screen was rebuilt) | median 2.0 ms, p95 5.3 ms, worst 9.6 ms |
-| Frame rate, real window, uncapped | — | 93 to 117 frames a second |
-| Scrolling, real window | — | median 2.2 ms, p95 5.5 ms, worst 15.3 ms, 118 to 123 frames a second |
-| Review screen, steady frame | — | 0.36 to 0.51 ms, 47 allocs |
+| **Startup and interaction** | | |
+| window.interactive, cold start, median (3 runs) | 593 ms — its only mark ended at ready-to-show | 393 ms (382, 393, 397) |
+| window.shown, median | = window.interactive | 562 ms (532, 562, 623) |
+| repo.open, one-file repository, median | 7 ms (5, 7, 8) | 7 ms (6, 7, 7) |
+| Click send → plan frame, median | 84 ms (one cycle, note 2) | 79 ms (72, 74, 79, 85, 94) |
+| **Scroll frames** (render side, inside the wheel window) | | |
+| Frames / window / rate | 1,000 / 4.27 s / 234 fps | 1,072 / 4.28 s / 251 fps |
+| Median / p95 / worst | 1.50 / 3.50 / 5.50 ms | 1.60 / 3.60 / 5.90 ms |
+| **Steady frames, headless** (medians of 6) | | |
+| Event stream, 4,000 rows | 3.08 ms, 20,174 allocs, 1.70 MB | 3.13 ms, 20,261 allocs, 1.70 MB |
+| Review screen | 0.39 ms, 47 allocs | 0.37 ms, 57 allocs |
+| Event scroll (wheel event at the bench's frozen clock) | 63.4 ms, 403,475 allocs | 64.4 ms, 405,216 allocs |
+| Provider filter | 1.40 ms, 45 allocs | 0.31 ms, 50 allocs |
+| **Memory and CPU** (one-second windows) | | |
+| Idle on the open repository | 160.7 MiB, 0% | 153.4 MiB, 0% |
+| Task running, inside its test step | 181.1 MiB, 1% | 176.8 MiB, 2% |
+| Diff on screen | 203.6 MiB, 2% | 180.2 MiB, 1% |
 
-The headless number stays near 20,000 allocations because that benchmark
-scrolls on every iteration, and a scroll rebuilds the rows that enter the
-view. The real window does not: a frame that only appends one event reuses
-the rows already measured.
+Notes:
 
-A steady frame of the review screen, which is where a task spends its time,
-costs about half a millisecond and 47 allocations.
+1. **window.interactive changed caliber.** bf737bc ends it in the
+   interface, at the first frame that built the open-repository control;
+   d5f4fdd had no such mark and ended its only one at ready-to-show, which
+   is bf737bc's `window.shown`. Same-caliber pair: before's 593 ms against
+   after's window.shown 562 ms. The in-interface 393 ms is the contract
+   number from here on.
+2. **d5f4fdd cannot click twice.** Its redraft guard refuses a second
+   draft after 返回修改描述 ("a task is already open"), so its pass ran one
+   cycle; bf737bc fixed the guard and runs five. Both numbers carry the
+   automation socket's round trip.
+3. **repo.open at d5f4fdd double-wrapped the timer**: its Model wrapped the
+   mark the Session already made, so its number is the outer wrapper's —
+   about a millisecond of bias, visible in the spread.
+4. **Provider filter got 4.5× cheaper** because of the duotone icon fix:
+   d5f4fdd's colorIcon cloned the SVG (WithDark) on every call, every
+   frame; bf737bc caches the two schemes once. The event stream's steady
+   frame reproduces d5f4fdd's own published number (3.1 ms, 20,174 allocs)
+   within noise.
+5. The **event scroll benchmark** wheels at the Tester's frozen clock, so
+   it measures one wheel event's own cost — the glide's setup and the rows
+   a settled glide rebuilds — not a presented scroll frame. The presented
+   frames are the render-side row above. The benchmark code is identical
+   in both trees.
+6. **Running CPU near idle** is expected here: the scripted agent's task
+   waits on its `go test` subprocess, and the subprocess is a different
+   process this sample does not count. A busier agent would raise the
+   app's own CPU through the events it emits.
 
-## Startup and interaction
+## woody-perf.json
 
-| | Median | Runs |
-| --- | --- | --- |
-| window.interactive, cold start | 389 ms | 357, 389, 404 |
-| repo.open, one-file repository | 8 ms | 6, 8, 8 |
-| Click a button to the frame that shows it | 20 ms | 10, 20, 20, 20, 40 |
-| Click a changed file to its diff | 10 ms | 10, 10, 10, 20, 30 |
+The file is the after run's record, in the shape `perf.File` defines:
 
-`window.interactive` includes opening the window and the first frame. The
-click times include the automation socket's own overhead, so the view's part
-is smaller than the number.
+- `meta` — the binary's label and when the pass ran;
+- `marks` — the live session's marks (window.interactive, window.shown,
+  repo.open, the task's own), then the scroll pass's `perf.scroll_offset`
+  annotations, then one `perf.scroll_frame` per render-side frame in the
+  wheel window (`scroll: true`, the log's frame number in `seq`, the
+  reconstructed wall clock in `wall_ms`, the frame's own duration in
+  `elapsed_ms`);
+- `startup`, `scroll_frames`, `clicks` — the pass summaries above;
+- `samples` — the three resource samples with their actual windows and the
+  GPU's N/A reason.
 
-## Memory and CPU
-
-| State | RSS | CPU |
-| --- | --- | --- |
-| Idle on the open page, window paced | 148 MB | 0% |
-| Event stream updating, window paced | 197 MB | 33 to 41% |
-| Event stream updating, uncapped | 198 MB | 37 to 43% |
-
-The idle RSS drops from about 200 MB to 148 MB a few seconds after the last
-frame, which is the toolkit releasing the frame buffer. CPU while paced stays
-high because the measurement feeds the list a new event every 8 ms; a run
-that emits events less often uses less. GPU memory is N/A.
+`perf.scroll_frame` records come only from the render side's log. The
+offset annotations never enter `scroll_frames`.
 
 ## For upstream
 
-`ui.List` builds every row when its own height is unbounded. A list placed in
-a `Scroll`, or given only `Grow` inside a parent whose height is not known
-yet, measures itself as the sum of every row and so builds them all. The
-heights it measured are also discarded when the list's width changes, which
-happens on the first layout. Both are reasonable, but a list of a few thousand
-rows silently costs a full rebuild unless the caller knows to give it a fixed
-height. A note in the list documentation, or an estimate the caller can set
-before the first layout, would make the fast path the one people hit first.
+Two mygo issue candidates came out of this round:
+
+- **View callbacks do not run on repaint-only frames.** A view that wants
+  to observe scrolling — to mark frames, to record offset — only sees the
+  frames that rebuild it; a frame that repaints an unchanged view, or that
+  scrolls by a list's own following, never reaches it. Counting scroll
+  frames from a view callback undercounts, as this round's first attempt
+  did. The render side's frame log (MYGO_FRAME_STATS=all) is the complete
+  source; an exported per-frame hook, or a scroll event on the context,
+  would make in-process observation possible.
+- **`ui.List` builds every row when its own height is unbounded.** A list
+  placed in a `Scroll`, or given only `Grow` inside a parent whose height
+  is not known yet, measures itself as the sum of every row and so builds
+  them all. The heights it measured are also discarded when the list's
+  width changes, which happens on the first layout. Both are reasonable,
+  but a list of a few thousand rows silently costs a full rebuild unless
+  the caller knows to give it a fixed height. A note in the list
+  documentation, or an estimate the caller can set before the first
+  layout, would make the fast path the one people hit first.

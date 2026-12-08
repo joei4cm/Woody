@@ -83,11 +83,13 @@ type config struct {
 	socket string
 	wheels int
 	runs   int
+	cycles int
 }
 
 func (c *config) parse(args []string) {
 	c.wheels = 30
 	c.runs = 3
+	c.cycles = 5
 	c.socket = "/tmp/woody-measure.sock"
 	c.label = "unlabeled"
 	var rest []string
@@ -111,7 +113,7 @@ func (c *config) parse(args []string) {
 			case "-socket":
 				c.socket = v
 			}
-		case "-wheels", "-runs":
+		case "-wheels", "-runs", "-clicks":
 			if i+1 >= len(args) {
 				fatalf("%s needs a number", args[i])
 			}
@@ -120,10 +122,13 @@ func (c *config) parse(args []string) {
 				fatalf("%s needs a positive number", args[i])
 			}
 			i++
-			if args[i-1] == "-wheels" {
+			switch args[i-1] {
+			case "-wheels":
 				c.wheels = n
-			} else {
+			case "-runs":
 				c.runs = n
+			case "-clicks":
+				c.cycles = n
 			}
 		default:
 			rest = append(rest, args[i])
@@ -443,7 +448,7 @@ func clicks(c config) {
 	au.run("press", fake, "--settle")
 
 	var runs []int64
-	for i := 0; i < 5; i++ {
+	for i := 0; i < c.cycles; i++ {
 		snap := au.run("snapshot", "-i")
 		input := refOf(snap, "textField")
 		if input == "" {
