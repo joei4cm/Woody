@@ -39,6 +39,10 @@ func main() {
 		}
 	}()
 	perf.MarkStart("window.interactive")
+	// window.shown ends at the ready-to-show callback, one caliber older
+	// runs compare with; window.interactive ends in the view, at the first
+	// frame that built the open-repository control.
+	perf.MarkStart("window.shown")
 
 	store := filepath.Join(os.Getenv("HOME"), ".woody", "providers.json")
 	m := app.NewModel(store)
@@ -68,10 +72,11 @@ func main() {
 				return
 			}
 			shown = true
-			// The mark ends here, when the window can take input: the
-			// open-repository control is on screen. The binary is already
-			// built, so the number holds no compile time.
-			perf.MarkEnd("window.interactive")
+			// The window can be seen; the open-repository control's own
+			// in-interface mark already ended window.interactive in the
+			// view. The binary is prebuilt, so the number holds no
+			// compile time.
+			perf.MarkEnd("window.shown")
 			fmt.Println("WOODY_UI_SHOWN")
 			// A demo screen keeps moving, so a measurement sees live frames.
 			go m.PumpDemo()

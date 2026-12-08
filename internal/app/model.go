@@ -160,6 +160,11 @@ type Model struct {
 	// densityShot overrides the Spacing preset for one screenshot.
 	densityShot *density
 
+	// interactiveDone guards the in-interface startup mark: the first frame
+	// that built the open-repository control ends window.interactive, and
+	// only the first.
+	interactiveDone bool
+
 	wantFrame func()
 }
 

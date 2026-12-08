@@ -1,8 +1,13 @@
 // Command woody-measure runs the measurement passes of docs/perf.md against
 // a prebuilt woody-ui binary and merges what they saw into a woody-perf.json.
 //
-//	woody-measure scroll -bin APP -repo DIR -dir WORK [-label SHA] [-wheels 30]
+//	woody-measure scroll   -bin APP -repo DIR -dir WORK [-label L] [-wheels N]
+//	woody-measure startup  -bin APP -repo DIR -dir WORK [-label L] [-runs N]
 //
+// startup is the cold-start pass: runs of the prebuilt binary, each timed
+// from process start to the in-interface mark, the first frame that built
+// the open-repository control. The ready-to-show mark (window.shown) rides
+// along, one caliber older runs compare with.
 // scroll starts the app on the demo stream with MYGO_FRAME_STATS=all and
 // MYGO_UNCAPPED=1, sends wheel events through the automation socket, and
 // maps every frame the render side logged inside that window into the file
@@ -42,13 +47,17 @@ func main() {
 		var c config
 		c.parse(os.Args[2:])
 		scroll(c)
+	case "startup":
+		var c config
+		c.parse(os.Args[2:])
+		startup(c, c.runs)
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: woody-measure scroll -bin APP -repo DIR -dir WORK [-label L] [-wheels N] [-socket PATH]")
+	fmt.Fprintln(os.Stderr, "usage: woody-measure scroll|startup -bin APP -repo DIR -dir WORK [-label L] [-wheels N] [-runs N] [-socket PATH]")
 	os.Exit(2)
 }
 
@@ -60,10 +69,12 @@ type config struct {
 	label  string
 	socket string
 	wheels int
+	runs   int
 }
 
 func (c *config) parse(args []string) {
 	c.wheels = 30
+	c.runs = 3
 	c.socket = "/tmp/woody-measure.sock"
 	c.label = "unlabeled"
 	var rest []string
@@ -87,15 +98,20 @@ func (c *config) parse(args []string) {
 			case "-socket":
 				c.socket = v
 			}
-		case "-wheels":
+		case "-wheels", "-runs":
 			if i+1 >= len(args) {
-				fatalf("-wheels needs a number")
+				fatalf("%s needs a number", args[i])
 			}
 			n, err := strconv.Atoi(args[i+1])
 			if err != nil || n <= 0 {
-				fatalf("-wheels needs a positive number")
+				fatalf("%s needs a positive number", args[i])
 			}
-			c.wheels, i = n, i+1
+			i++
+			if args[i-1] == "-wheels" {
+				c.wheels = n
+			} else {
+				c.runs = n
+			}
 		default:
 			rest = append(rest, args[i])
 		}
@@ -293,6 +309,81 @@ func mergeInto(dir string, mutate func(f *perf.File)) *perf.File {
 		fatalf("write %s: %v", path, err)
 	}
 	return &f
+}
+
+// ---- the startup pass --------------------------------------------------------
+
+// startup is the cold-start pass: runs of the prebuilt binary, each timed
+// from process start to the in-interface mark — the first frame that built
+// the open-repository control, which is when it can take input.
+func startup(c config, runs int) {
+	interactive := make([]int64, 0, runs)
+	shown := make([]int64, 0, runs)
+	open := make([]int64, 0, runs)
+	for i := 0; i < runs; i++ {
+		raw := filepath.Join(c.dir, fmt.Sprintf("raw-startup-%d", i))
+		if err := os.MkdirAll(raw, 0o755); err != nil {
+			fatalf("%v", err)
+		}
+		a, err := startApp(c.bin,
+			[]string{"--repo", c.repo, "--exit-after", "3s"},
+			[]string{"WOODY_PERF=1"},
+			raw, filepath.Join(raw, "stderr.log"))
+		if err != nil {
+			fatalf("start %s: %v", c.bin, err)
+		}
+		if err := a.waitShown(12 * time.Second); err != nil {
+			fatalf("%v", err)
+		}
+		if err := a.waitExit(30 * time.Second); err != nil {
+			fatalf("%v", err)
+		}
+		f, err := perf.Read(filepath.Join(raw, "woody-perf.json"))
+		if err != nil {
+			fatalf("read run %d's marks: %v", i, err)
+		}
+		interactive = append(interactive, markOf(f, "window.interactive", i))
+		shown = append(shown, markOf(f, "window.shown", i))
+		open = append(open, markOf(f, "repo.open", i))
+	}
+	mergeInto(c.dir, func(f *perf.File) {
+		f.Meta = &perf.Meta{Label: c.label, Measured: time.Now().Format(time.RFC3339)}
+		f.Startup = &perf.Startup{
+			Runs:                runs,
+			WindowInteractiveMs: medianOf(interactive),
+			WindowShownMs:       medianOf(shown),
+			RepoOpenMs:          medianOf(open),
+		}
+	})
+	fmt.Printf("startup over %d runs: window.interactive median %d ms %v, window.shown median %d ms %v, repo.open median %d ms %v\n",
+		runs, medianOf(interactive).Median, interactive,
+		medianOf(shown).Median, shown, medianOf(open).Median, open)
+}
+
+// markOf digs one mark out of a run's file; a pass without it is a broken
+// run, not a zero.
+func markOf(f perf.File, name string, run int) int64 {
+	for _, m := range f.Marks {
+		if m.Name == name {
+			return m.ElapsedMs
+		}
+	}
+	fatalf("run %d recorded no %s mark", run, name)
+	return 0
+}
+
+func medianOf(v []int64) perf.Median {
+	s := append([]int64(nil), v...)
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+	med := s[len(s)/2]
+	if len(s)%2 == 0 {
+		med = (s[len(s)/2-1] + s[len(s)/2]) / 2
+	}
+	return perf.Median{Runs: v, Median: med}
 }
 
 // ---- the scroll pass ---------------------------------------------------------

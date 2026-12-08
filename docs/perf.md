@@ -29,10 +29,13 @@ would launch it.
 
 ## Method
 
-- **window.interactive.** `WOODY_PERF=1` on the built binary. The clock starts
-  at process start and stops when the window is ready to show, which is when
-  the open-repository control can take input. Three cold starts, median taken.
-  The binary is prebuilt, so compile time is not in the number.
+- **window.interactive.** `WOODY_PERF=1` on the prebuilt binary. The clock
+  starts at process start and stops at the in-interface mark: the first
+  frame that built the open-repository control, which is when the control
+  can take input. The ready-to-show callback also lands a `window.shown`
+  mark, the caliber older runs — whose only mark ended there, proving
+  nothing about input — compare with. Three cold starts, median taken.
+  `woody-measure startup` runs all of it; nothing in any pass compiles.
 - **repo.open.** The same clock, from the open call to the `repo.opened`
   event, on a one-file repository. Three runs, median taken.
 - **Click to response.** A second process drives the built binary through

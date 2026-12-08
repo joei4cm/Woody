@@ -117,6 +117,14 @@ func (m *Model) header(c *ui.Context, p paint) {
 		ui.Box(c).Grow(1)
 		busy := st == core.StatePlanning || st == core.StateRunning || cancelling
 		m.headerButton(c, p, "打开仓库", iconRepo, false, busy, func() { m.pickRepo() })
+		// The open-repository control is built, so it can take input: end
+		// the startup mark the process clock started. This is the
+		// in-interface moment the measurement contract asks for; the
+		// ready-to-show callback lands the comparable window.shown mark.
+		if !m.interactiveDone {
+			m.interactiveDone = true
+			perf.MarkEnd("window.interactive")
+		}
 		m.headerButton(c, p, "DM", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
 		m.headerButton(c, p, "Provider", iconSettings, m.page == pageProvider, false, func() { m.page = pageProvider })
 		m.densityButton(c, p)
