@@ -25,6 +25,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -51,13 +52,21 @@ func main() {
 		var c config
 		c.parse(os.Args[2:])
 		startup(c, c.runs)
+	case "moments":
+		var c config
+		c.parse(os.Args[2:])
+		moments(c)
+	case "merge":
+		var c config
+		c.parse(os.Args[2:])
+		finalMerge(c)
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: woody-measure scroll|startup -bin APP -repo DIR -dir WORK [-label L] [-wheels N] [-runs N] [-socket PATH]")
+	fmt.Fprintln(os.Stderr, "usage: woody-measure scroll|startup|moments|merge -bin APP -repo DIR -dir WORK [-label L] [-wheels N] [-runs N] [-socket PATH]")
 	os.Exit(2)
 }
 
@@ -119,8 +128,8 @@ func (c *config) parse(args []string) {
 	if len(rest) > 0 {
 		fatalf("unknown arguments %s", strings.Join(rest, " "))
 	}
-	if c.bin == "" || c.repo == "" || c.dir == "" {
-		fatalf("-bin, -repo and -dir are required")
+	if c.dir == "" {
+		fatalf("-dir is required")
 	}
 }
 
@@ -178,6 +187,8 @@ func startApp(bin string, args []string, env []string, dir, stderrPath string) (
 	go func() { a.exited <- cmd.Wait() }()
 	return a, nil
 }
+
+func (a *appRun) pid() int { return a.cmd.Process.Pid }
 
 func (a *appRun) waitShown(timeout time.Duration) error {
 	select {
@@ -317,6 +328,9 @@ func mergeInto(dir string, mutate func(f *perf.File)) *perf.File {
 // from process start to the in-interface mark — the first frame that built
 // the open-repository control, which is when it can take input.
 func startup(c config, runs int) {
+	if c.bin == "" || c.repo == "" {
+		fatalf("startup needs -bin and -repo")
+	}
 	interactive := make([]int64, 0, runs)
 	shown := make([]int64, 0, runs)
 	open := make([]int64, 0, runs)
@@ -332,6 +346,7 @@ func startup(c config, runs int) {
 		if err != nil {
 			fatalf("start %s: %v", c.bin, err)
 		}
+		defer func(a *appRun) { _ = a.cmd.Process.Kill() }(a)
 		if err := a.waitShown(12 * time.Second); err != nil {
 			fatalf("%v", err)
 		}
@@ -386,10 +401,271 @@ func medianOf(v []int64) perf.Median {
 	return perf.Median{Runs: v, Median: med}
 }
 
+// ---- the moments pass --------------------------------------------------------
+
+// moments is the resource pass: RSS and CPU of the process while it idles on
+// an open repository, while a real task runs, and while the diff it wrote is
+// on screen. The task is the scripted agent with WOODY_GO pointed at a
+// wrapper that sleeps before the fixture's `go test`, so the running window
+// lands inside the task on any binary this pass drives.
+func moments(c config) {
+	if c.bin == "" || c.repo == "" {
+		fatalf("moments needs -bin and -repo")
+	}
+	raw := filepath.Join(c.dir, "raw-moments")
+	if err := os.MkdirAll(raw, 0o755); err != nil {
+		fatalf("%v", err)
+	}
+	slow := filepath.Join(raw, "slowgo")
+	if err := os.WriteFile(slow, []byte("#!/bin/sh\nsleep 2\nexec /snap/bin/go \"$@\"\n"), 0o755); err != nil {
+		fatalf("%v", err)
+	}
+	a, err := startApp(c.bin,
+		[]string{"--repo", c.repo, "--exit-after", "90s"},
+		[]string{
+			"WOODY_PERF=1",
+			"MYGO_AUTOMATION=" + c.socket,
+			"WOODY_GO=" + slow,
+		},
+		raw, filepath.Join(raw, "stderr.log"))
+	if err != nil {
+		fatalf("start %s: %v", c.bin, err)
+	}
+	defer func() { _ = a.cmd.Process.Kill() }()
+	if err := a.waitShown(12 * time.Second); err != nil {
+		fatalf("%v", err)
+	}
+	au := newAuto(c.socket)
+	au.run("open", "--socket", c.socket)
+
+	// Idle: the repository is open, nothing runs.
+	time.Sleep(1500 * time.Millisecond)
+	idle := sampleProcess(a.pid(), time.Second, "idle")
+
+	// Send one task through the real flow — to the scripted agent, picked
+	// by its row: whatever the scan selected first might be a real agent,
+	// and this pass must not run one.
+	snap := au.run("snapshot", "-i")
+	fake := refOf(snap, "button", "scripted fake")
+	if fake == "" {
+		fatalf("the snapshot shows no scripted fake row to select")
+	}
+	au.run("press", fake, "--settle")
+	snap = au.run("snapshot", "-i")
+	input := refOf(snap, "textField")
+	if input == "" {
+		fatalf("the snapshot shows no text field to type a task into")
+	}
+	au.run("fill", input, "给登录补上邮箱格式校验，非法时返回 400。")
+	send := refOf(snap, "button", "发送任务")
+	if send == "" {
+		fatalf("the snapshot shows no 发送任务 button")
+	}
+	au.run("press", send, "--settle")
+	au.run("wait", "--text", "确认并执行", "--timeout", "15s")
+	confirm := refOf(au.run("snapshot", "-i"), "button", "确认并执行")
+	if confirm == "" {
+		fatalf("the snapshot shows no 确认并执行 button")
+	}
+	au.run("press", confirm, "--settle")
+
+	// Running: the task is inside its test step, events still arriving.
+	time.Sleep(600 * time.Millisecond)
+	running := sampleProcess(a.pid(), time.Second, "running")
+
+	au.run("wait", "--text", "差异审查", "--timeout", "45s")
+	time.Sleep(500 * time.Millisecond)
+	diff := sampleProcess(a.pid(), time.Second, "diff")
+
+	au.run("close")
+	if err := a.waitExit(100 * time.Second); err != nil {
+		fatalf("%v", err)
+	}
+
+	mergeInto(c.dir, func(f *perf.File) {
+		f.Meta = &perf.Meta{Label: c.label, Measured: time.Now().Format(time.RFC3339)}
+		f.Samples = append(f.Samples, idle, running, diff)
+	})
+	for _, s := range []perf.Sample{idle, running, diff} {
+		fmt.Printf("%s: rss %.1f MiB, cpu %.0f%% over %s\n", s.Moment, s.RSSMiB, s.CPUPct, s.Window)
+	}
+}
+
+// refOf finds the first element of a role in a snapshot whose label holds
+// want (a substring of the label the line quotes), and returns its ref.
+func refOf(snapshot, role string, want ...string) string {
+	for _, line := range strings.Split(snapshot, "\n") {
+		i := strings.Index(line, "["+role+"]")
+		if i < 0 {
+			continue
+		}
+		if len(want) > 0 && !strings.Contains(labelOf(line), want[0]) {
+			continue
+		}
+		if ref := strings.Fields(line[:i]); len(ref) > 0 {
+			return strings.TrimPrefix(ref[0], "@")
+		}
+	}
+	return ""
+}
+
+// labelOf returns the first quoted string of a snapshot line: the element's
+// label. Attributes after it quote their own values, which are not labels.
+func labelOf(line string) string {
+	start := strings.Index(line, "\"")
+	if start < 0 {
+		return ""
+	}
+	for end := start + 1; end < len(line); end++ {
+		if line[end] == '"' && line[end-1] != '\\' {
+			return line[start+1 : end]
+		}
+	}
+	return ""
+}
+
+// sampleProcess reads pid twice, Window apart, and returns what it used in
+// between: the same procfs fields the app's own SampleProcess reads, taken
+// from outside so any binary can be measured the same way.
+func sampleProcess(pid int, window time.Duration, moment string) perf.Sample {
+	start := time.Now()
+	_, u1, s1, err := procUsage(pid)
+	if err != nil {
+		fatalf("read the process: %v", err)
+	}
+	time.Sleep(window)
+	r2, u2, s2, err := procUsage(pid)
+	if err != nil {
+		fatalf("read the process: %v", err)
+	}
+	spent := time.Since(start)
+	ticks := clockTicks()
+	cpu := float64(u2-u1+s2-s1) / float64(ticks) / spent.Seconds() * 100
+	if cpu < 0 {
+		cpu = 0
+	}
+	return perf.Sample{
+		Moment:    moment,
+		RSSMiB:    float64(r2) / 1024,
+		CPUPct:    math.Round(cpu*10) / 10,
+		Window:    spent.String(),
+		GPU:       "N/A",
+		GPUReason: "nothing on this machine reports GPU memory per process",
+	}
+}
+
+// procUsage reads VmRSS in KiB and utime and stime in clock ticks from procfs.
+func procUsage(pid int) (rssKiB, utime, stime int64, err error) {
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	for _, line := range strings.Split(string(status), "\n") {
+		if strings.HasPrefix(line, "VmRSS:") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				return 0, 0, 0, fmt.Errorf("proc status VmRSS line is short")
+			}
+			rssKiB, err = strconv.ParseInt(fields[1], 10, 64)
+			if err != nil {
+				return 0, 0, 0, err
+			}
+		}
+	}
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	// utime and stime are fields 14 and 15. The command name sits in
+	// parentheses and may hold spaces, so the count starts after it.
+	rest := string(stat)
+	if i := strings.LastIndex(rest, ")"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	fields := strings.Fields(rest)
+	if len(fields) < 13 {
+		return 0, 0, 0, fmt.Errorf("proc stat has %d fields", len(fields))
+	}
+	utime, err = strconv.ParseInt(fields[11], 10, 64)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	stime, err = strconv.ParseInt(fields[12], 10, 64)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return rssKiB, utime, stime, nil
+}
+
+// clockTicks is the kernel's clock tick, from the aux vector when it is
+// there and 100 otherwise.
+func clockTicks() int64 {
+	data, err := os.ReadFile("/proc/self/auxv")
+	if err != nil {
+		return 100
+	}
+	for i := 0; i+16 <= len(data); i += 16 {
+		var key, val uint64
+		for b := 0; b < 8; b++ {
+			key |= uint64(data[i+b]) << (8 * b)
+			val |= uint64(data[i+8+b]) << (8 * b)
+		}
+		if key == 17 && val > 0 { // AT_CLKTCK
+			return int64(val)
+		}
+		if key == 0 {
+			break
+		}
+	}
+	return 100
+}
+
+// ---- the final merge ----------------------------------------------------------
+
+// finalMerge assembles the run's marks in one place: the live session record
+// from the moments pass (window.interactive, repo.open, the task's own
+// marks), then the scroll pass's offset annotations and frame marks. The
+// summary blocks the passes already merged stay as they are.
+func finalMerge(c config) {
+	session, err := perf.Read(filepath.Join(c.dir, "raw-moments", "woody-perf.json"))
+	if err != nil {
+		fatalf("read the moments session's marks: %v", err)
+	}
+	framesData, err := os.ReadFile(filepath.Join(c.dir, "raw-scroll", "scroll-frames.json"))
+	if err != nil {
+		fatalf("read the scroll pass's frame marks: %v", err)
+	}
+	var frameMarks []perf.Mark
+	if err := json.Unmarshal(framesData, &frameMarks); err != nil {
+		fatalf("the scroll pass's frame marks: %v", err)
+	}
+	offsets, err := perf.Read(filepath.Join(c.dir, "raw-scroll", "woody-perf.json"))
+	if err != nil {
+		fatalf("read the scroll session's marks: %v", err)
+	}
+	var offsetMarks []perf.Mark
+	for _, m := range offsets.Marks {
+		if m.Name == "perf.scroll_offset" {
+			offsetMarks = append(offsetMarks, m)
+		}
+	}
+	mergeInto(c.dir, func(f *perf.File) {
+		marks := session.Marks
+		marks = append(marks, offsetMarks...)
+		marks = append(marks, frameMarks...)
+		f.Marks = marks
+	})
+	fmt.Printf("merged marks: %d from the live session, %d offset annotations, %d scroll frames\n",
+		len(session.Marks), len(offsetMarks), len(frameMarks))
+}
+
 // ---- the scroll pass ---------------------------------------------------------
 
 // scroll is pass one: the render side's frames inside the wheel window.
 func scroll(c config) {
+	if c.bin == "" || c.repo == "" {
+		fatalf("scroll needs -bin and -repo")
+	}
 	raw := filepath.Join(c.dir, "raw-scroll")
 	if err := os.MkdirAll(raw, 0o755); err != nil {
 		fatalf("%v", err)
@@ -406,6 +682,7 @@ func scroll(c config) {
 	if err != nil {
 		fatalf("start %s: %v", c.bin, err)
 	}
+	defer func() { _ = a.cmd.Process.Kill() }()
 	if err := a.waitShown(12 * time.Second); err != nil {
 		fatalf("%v", err)
 	}
@@ -462,19 +739,18 @@ func scroll(c config) {
 		WorstMs:  quantile(durations, 1),
 		FPS:      math.Round(float64(len(in))/windowS*10) / 10,
 	}
+	// The frame marks wait in their own file for the final merge, which
+	// assembles the marks of the whole run in one place.
+	aux, err := json.Marshal(marks)
+	if err != nil {
+		fatalf("%v", err)
+	}
+	if err := os.WriteFile(filepath.Join(raw, "scroll-frames.json"), aux, 0o644); err != nil {
+		fatalf("%v", err)
+	}
 	mergeInto(c.dir, func(f *perf.File) {
 		f.Meta = &perf.Meta{Label: c.label, Measured: time.Now().Format(time.RFC3339)}
 		f.ScrollFrames = summary
-		// The pass's own offset annotations travel with the frames: they
-		// say where the list moved while the render side logged it.
-		if rawFile, err := perf.Read(filepath.Join(raw, "woody-perf.json")); err == nil {
-			for _, m := range rawFile.Marks {
-				if m.Name == "perf.scroll_offset" {
-					f.Marks = append(f.Marks, m)
-				}
-			}
-		}
-		f.Marks = append(f.Marks, marks...)
 	})
 	fmt.Printf("scroll frames %d over %.2fs (%.0f fps): median %.2f ms, p95 %.2f ms, worst %.2f ms\n",
 		summary.Frames, summary.WindowS, summary.FPS, summary.MedianMs, summary.P95Ms, summary.WorstMs)

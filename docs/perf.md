@@ -61,10 +61,18 @@ would launch it.
   `docs/ui/performance.md`: ten frames to warm, then
   `go test ./internal/app -bench Benchmark -benchmem -count=6 -benchtime=300ms`.
   This counts allocations, which a window log does not.
-- **Memory and CPU.** RSS is `VmRSS` from `/proc/<pid>/status`. CPU is the
-  change in `utime + stime` from `/proc/<pid>/stat` over a one-second window,
-  divided by the clock tick. Four one-second samples, median taken. GPU
-  memory is N/A: nothing on this machine reports it per process.
+- **Memory and CPU.** `woody-measure moments` drives a real task in the
+  window — picking the scripted agent's row first, so no real agent runs —
+  and samples the process from outside at three moments: idle on the open
+  repository, inside the task's test step, and with the diff on screen.
+  RSS is `VmRSS` from `/proc/<pid>/status`; CPU is the change in
+  `utime + stime` from `/proc/<pid>/stat` across the window, divided by
+  the clock tick and the window's actual elapsed time; all three land in
+  woody-perf.json. The scripted agent's test step waits on a `go test`
+  subprocess (WOODY_GO points at a wrapper that sleeps first, so the
+  window lands inside the step on any binary), so the running CPU is this
+  build's real task-running cost, not a busy stream's. GPU memory is N/A:
+  nothing on this machine reports it per process.
 
 ## What changed
 
