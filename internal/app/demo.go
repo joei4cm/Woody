@@ -76,13 +76,15 @@ func (m *Model) demoComposer(c *ui.Context, p paint) {
 			m.demoMessage(c, p, "你", "给登录补上邮箱格式校验，非法时返回 400。", true)
 		})
 	})
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing).
-		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
-		ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.ink3)
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "source: dm").FontSize(11).TextColor(p.ink3)
-			ui.Box(c).Grow(1)
-			ui.PrimaryButton(c, "").Children(func() { iconText(c, iconPlay, "发送任务", 13) })
+	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() {
+		ui.Column(c).Padding(p.spacing*1.5).Gap(p.spacing).Radius(p.radius).
+			Background(p.canvas).Border(1, p.line).Children(func() {
+			ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.ink3)
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "source: dm").FontSize(11).TextColor(p.ink3)
+				ui.Box(c).Grow(1)
+				ui.PrimaryButton(c, "").Children(func() { iconText(c, iconPlay, "发送任务", 13) })
+			})
 		})
 	})
 }
@@ -160,8 +162,7 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		ui.Icon(c, iconDiff).FontSize(15)
 		ui.Text(c, "差异审查与测试").Bold().Grow(1)
-		ui.Icon(c, iconTest).FontSize(13).TextColor(p.ink3)
-		ui.Text(c, "go test .").Font("monospace").FontSize(11).TextColor(p.ink2)
+		m.runTestsButton(c, p, "go test .")
 	})
 	ui.Row(c).Padding(p.spacing, p.spacing*3).Gap(6).Children(func() {
 		pill(c, "src/auth/login.go", p.ink, p.subtle, p.line)
@@ -201,9 +202,13 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 			ui.Text(row.Context, line).Font("monospace").FontSize(12).TextColor(fg).Padding(0, 8).SingleLine().Grow(1)
 		})
 	})
-	ui.Column(c).Padding(p.spacing, p.spacing*3).Children(func() {
+	ui.Column(c).Padding(p.spacing, p.spacing*3).Gap(p.spacing / 2).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconTest).FontSize(13).TextColor(p.ink2)
+			ui.Text(c, "go test .").Font("monospace").FontSize(12).TextColor(p.ink2).SingleLine()
+		})
 		banner(c, p, "bad", "测试失败（exit_code 1）· 仍在差异审查，不进入失败恢复",
-			"go test .\n--- FAIL: TestLoginRejectsBadEmail (0.00s)\n    login_test.go:32: got 401, want 400")
+			"--- FAIL: TestLoginRejectsBadEmail (0.00s)\n    login_test.go:32: got 401, want 400")
 	})
 	m.footer(c, p, func() {
 		ui.Text(c, "测试失败仍可显式确认后保留").FontSize(12).TextColor(p.ink2).Grow(1)
@@ -215,23 +220,19 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 func (m *Model) demoConflictView(c *ui.Context, p paint) {
 	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
-		ui.Icon(c, iconConflict).FontSize(15).TextColor(p.red)
-		ui.Text(c, "代理执行失败").Bold().TextColor(p.red)
+		colorIcon(c, conflictColorIcon, 18)
+		ui.Text(c, "代理执行失败 · 同文件冲突").Bold()
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
-			banner(c, p, "bad", "代理中途停下，有文件无法安全恢复", "")
-			ui.Text(c, "工作区仍有本轮 Woody 残留").TextColor(p.ink2)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				colorIcon(c, conflictColorIcon, 18)
-				ui.Text(c, "同文件冲突").Bold().TextColor(p.red)
-			})
 			banner(c, p, "bad", "已停止自动撤销，保留你的内容",
-				"任务期间这些文件又被改过，无法安全区分。请手动解决后点「已解决」；在此之前不能重试。")
+				"代理中途停下，有文件无法安全恢复。工作区仍有本轮 Woody 残留。")
+			ui.Text(c, "冲突文件").FontSize(12).Bold().TextColor(p.ink2)
 			ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).
-				Border(1, p.redEdge).Background(p.redBg).Children(func() {
+				Border(1, p.line).Children(func() {
 				ui.Text(c, "src/auth/login.go").Font("monospace")
 			})
+			ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
 			ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
 			ui.Text(c, "agent exited 2: context canceled while writing src/auth/login.go").Font("monospace").FontSize(12)
 		})

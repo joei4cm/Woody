@@ -159,6 +159,10 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 	t.Focus = ui.Hex(src.Focus.RingColor)
 	t.FocusRingWidth = float32(src.Focus.RingWidth)
 	t.FocusRingOffset = float32(src.Focus.RingOffset)
+	// CJK falls back to a sans face registered with the app, listed after
+	// the interface font so Latin stays the desktop's own and the marks
+	// sit on the line instead of in a serif fallback's gap.
+	t.Font = "system-ui, Noto Sans CJK SC"
 	t.Success = ui.Hex(src.Semantic.SuccessText)
 	t.Warning = ui.Hex(src.Semantic.WarningText)
 	t.Danger = ui.Hex(src.Semantic.DangerText)

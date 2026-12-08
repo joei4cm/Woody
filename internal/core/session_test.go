@@ -92,6 +92,12 @@ func TestFailTestStaysInReview(t *testing.T) {
 	if review == nil || review.ExitCode == 0 || review.TestStatus != TestFailed {
 		t.Fatalf("review = %+v", review)
 	}
+	if err := s.RerunTests(nil); err != nil {
+		t.Fatal(err)
+	}
+	if rerun := s.Review(); rerun.TestStatus != TestFailed || rerun.ExitCode == 0 {
+		t.Fatalf("rerun review = %+v", rerun)
+	}
 	assertNo(t, s.Events(), "task.failed")
 	finished := find(t, s.Events(), "test.finished")
 	if finished.Data["exit_code"].(int) == 0 {

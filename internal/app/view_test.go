@@ -12,6 +12,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/core"
+
+	"woody/internal/perf"
 )
 
 // TestWorkbenchFlow drives the window's view without a window: open the
@@ -156,4 +158,79 @@ func fixture(t *testing.T) string {
 	git("commit", "-q", "-m", "fixture baseline")
 	os.WriteFile(filepath.Join(dest, "LOCAL_NOTES.txt"), []byte("do-not-touch\n"), 0o644)
 	return dest
+}
+
+// TestReviewHeaderFits checks the review header shows a labeled test button
+// instead of the bare command, which used to run off the window's edge, and
+// that the command itself moved into the test drawer.
+func TestReviewHeaderFits(t *testing.T) {
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	m.SetDemo("review")
+	tt := ui.NewTester(m.View, 1280, 800)
+	if !tt.HasText("运行测试") {
+		t.Fatal("the test action is not a labeled button")
+	}
+	r, ok := tt.Find("运行测试")
+	if !ok {
+		t.Fatal("the test button has no bounds")
+	}
+	if r.X+r.W > 1280 {
+		t.Fatalf("the test button runs past the window: x=%.0f w=%.0f", r.X, r.W)
+	}
+	if !tt.HasText("go test .") {
+		t.Fatal("the test command is not shown in the drawer")
+	}
+}
+
+// TestConflictPageIsOneCard checks the failure page says the stop once: one
+// heading, one red card, the file list and the technical detail, rather than
+// a stack of red boxes.
+func TestConflictPageIsOneCard(t *testing.T) {
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	m.SetDemo("conflict")
+	tt := ui.NewTester(m.View, 1280, 800)
+	for _, want := range []string{"代理执行失败 · 同文件冲突", "已停止自动撤销，保留你的内容", "冲突文件", "src/auth/login.go", "技术详情"} {
+		if !tt.HasText(want) {
+			t.Fatalf("the conflict page is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if tt.HasText("同文件冲突") && tt.HasText("代理执行失败 · 同文件冲突") {
+		// The short heading must not stand on its own beside the combined one.
+		n := 0
+		for _, s := range tt.Texts() {
+			if s == "同文件冲突" {
+				n++
+			}
+		}
+		if n > 0 {
+			t.Fatal("the conflict heading is repeated on its own")
+		}
+	}
+}
+
+// TestScrollFrameMarks records a perf.scroll_frame mark for a frame that
+// moved the progress list, and none for a frame that did not.
+func TestScrollFrameMarks(t *testing.T) {
+	perf.Reset()
+	t.Cleanup(perf.Reset)
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	m.SetDemo("stream")
+	m.SetDemoLong(true)
+	tt := ui.NewTester(m.View, 1280, 800)
+	tt.Frame()
+	if got := perf.Snapshot(); len(got) != 0 {
+		t.Fatalf("a frame that did not scroll recorded %v", got)
+	}
+	m.eventState.HoldPlace()
+	m.eventScroll.Y += 240
+	tt.Frame()
+	var scrolls int
+	for _, mark := range perf.Snapshot() {
+		if mark.Name == "perf.scroll_frame" && mark.Scroll {
+			scrolls++
+		}
+	}
+	if scrolls != 1 {
+		t.Fatalf("a scrolled frame recorded %d perf.scroll_frame marks, want 1", scrolls)
+	}
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -20,10 +21,14 @@ func (m *Model) View(c *ui.Context) {
 	if m.forced {
 		dark = m.forceDark
 	}
-	c.SetTheme(themeFor(dark, c.Preferences(), m.density))
+	d := m.density
+	if m.densityShot != nil {
+		d = *m.densityShot
+	}
+	c.SetTheme(themeFor(dark, c.Preferences(), d))
 	m.refresh()
 	m.EndClick("ui.click_response")
-	p := paints(c, m.density)
+	p := paints(c, d)
 
 	ui.Column(c).Fill().Background(p.chrome).Children(func() {
 		m.header(c, p)
@@ -66,7 +71,11 @@ func (m *Model) shortcuts(c *ui.Context) {
 // header is the context bar: mark, repo, branch, dirty count, pages.
 func (m *Model) header(c *ui.Context, p paint) {
 	h := float32(48)
-	switch m.density {
+	d := m.density
+	if m.densityShot != nil {
+		d = *m.densityShot
+	}
+	switch d {
 	case densityCompact:
 		h = 42
 	case densityComfortable:
@@ -110,8 +119,28 @@ func (m *Model) header(c *ui.Context, p paint) {
 		m.headerButton(c, p, "打开仓库", iconRepo, false, busy, func() { m.pickRepo() })
 		m.headerButton(c, p, "DM", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
 		m.headerButton(c, p, "Provider", iconSettings, m.page == pageProvider, false, func() { m.page = pageProvider })
-		m.headerButton(c, p, m.density.label(), iconSettings, false, false, m.CycleDensity)
+		m.densityButton(c, p)
 	})
+}
+
+// densityButton switches the Spacing preset. It is text only: the sliders
+// icon belongs to Provider, and sharing it made the two controls read as one.
+func (m *Model) densityButton(c *ui.Context, p paint) {
+	d := m.density
+	if m.densityShot != nil {
+		d = *m.densityShot
+	}
+	btn := ui.ButtonBase(c)
+	btn.Padding(p.spacing, p.spacing*2).Radius(p.radius).Gap(4)
+	btn.Border(1, p.line)
+	btn.Tooltip("切换密度：紧凑、标准、宽舒")
+	btn.Children(func() {
+		ui.Text(c, "密度").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, d.label()).SingleLine()
+	})
+	if btn.Clicked() {
+		m.CycleDensity()
+	}
 }
 
 func (m *Model) headerButton(c *ui.Context, p paint, label string, icon *ui.SVG, active, disabled bool, fn func()) {
@@ -236,17 +265,25 @@ func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status di
 		row.Background(p.canvas).Border(1, p.lineStrong)
 	}
 	if !enabled {
-		row.Disabled(true)
+		// Disabled keeps the row from taking a task, but the default dimming
+		// halves the whole row. Not logged in and not installed must stay
+		// readable, so the row keeps its opacity and says the state with
+		// text color and a badge instead.
+		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, statusIcon(status)).FontSize(13).TextColor(statusTone(p, status))
-				ui.Text(c, name).Bold().SingleLine().Grow(1)
-				pill(c, statusLabel(status), statusTone(p, status), statusTone(p, status).Alpha(0.12), statusTone(p, status).Alpha(0.4))
+				if id == "fake" || status == discover.Ready || status == discover.InstalledUnverified {
+					colorIcon(c, agentLocalColor, 16)
+				} else {
+					ui.Icon(c, statusIcon(status)).FontSize(13).TextColor(statusTone(p, status))
+				}
+				ui.Text(c, name).Bold().TextColor(rowInk(p, status)).SingleLine().Grow(1)
+				statusBadge(c, p, status)
 			})
 			if sub != "" {
-				ui.Text(c, sub).FontSize(11).TextColor(p.ink2).FontFeatures("tnum").SingleLine()
+				ui.Text(c, sub).FontSize(11).TextColor(rowSub(p, status)).FontFeatures("tnum").SingleLine()
 			}
 		})
 	})
@@ -301,6 +338,40 @@ func statusTone(p paint, s discover.Status) ui.Color {
 	}
 }
 
+// rowInk is the name color of an agent row. A row that cannot take a task
+// reads in the secondary text color, never dimmed: the secondary color clears
+// 4.5:1 against the chrome in both appearances.
+func rowInk(p paint, s discover.Status) ui.Color {
+	if selectable(s) {
+		return p.ink
+	}
+	return p.ink2
+}
+
+// rowSub is the smaller line under the name, one step quieter than the name.
+func rowSub(p paint, s discover.Status) ui.Color {
+	if selectable(s) {
+		return p.ink2
+	}
+	return p.ink3
+}
+
+// statusBadge draws the status chip. The actionable states keep their
+// semantic color; the ones that cannot take a task use the text colors, so a
+// badge stays legible without borrowing a warning color it did not earn.
+func statusBadge(c *ui.Context, p paint, s discover.Status) {
+	switch s {
+	case discover.Ready:
+		pill(c, statusLabel(s), p.green, p.greenBg, p.greenEdge)
+	case discover.InstalledUnverified:
+		pill(c, statusLabel(s), p.amber, p.amberBg, p.amberEdge)
+	case discover.NotLoggedIn:
+		pill(c, statusLabel(s), p.amber, p.amberBg, p.amberEdge)
+	default:
+		pill(c, statusLabel(s), p.ink2, p.subtle, p.lineStrong)
+	}
+}
+
 func statusLabel(s discover.Status) string {
 	switch s {
 	case discover.Ready:
@@ -339,26 +410,30 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	canDraft := st == core.StateRepoOpen || st == core.StateTaskDraft || st == core.StateKept ||
 		st == core.StateReverted || st == core.StateFailed || st == core.StateCancelled
 	blocked := m.selectedBlocked() || m.session.ConflictGate()
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing*1.5).
-		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
-		area := ui.TextArea(c, &m.draft).MinHeight(72)
-		area.Placeholder("给当前 Agent 发一个小改动…")
-		if !canDraft || blocked {
-			area.Disabled(true)
-		}
-		submit := c.Shortcut(ui.Cmd, ui.KeyEnter) && canDraft && !blocked && strings.TrimSpace(m.draft) != ""
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "source: dm").FontSize(11).TextColor(p.ink3)
-			ui.Box(c).Grow(1)
-			btn := ui.PrimaryButton(c, "")
-			btn.Children(func() { iconText(c, iconPlay, "发送任务", 13) })
-			if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
-				btn.Disabled(true)
+	// The input sits in its own bordered box, so the message list and the
+	// place you type read as two regions rather than one split by a hairline.
+	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() {
+		ui.Column(c).Padding(p.spacing*1.5).Gap(p.spacing*1.5).Radius(p.radius).
+			Background(p.canvas).Border(1, p.line).Children(func() {
+			area := ui.TextArea(c, &m.draft).MinHeight(72)
+			area.Placeholder("给当前 Agent 发一个小改动…")
+			if !canDraft || blocked {
+				area.Disabled(true)
 			}
-			if btn.Clicked() || submit {
-				m.SubmitDraft()
-			}
-			ui.Text(c, "Ctrl+Enter").Font("monospace").FontSize(11).TextColor(p.ink3)
+			submit := c.Shortcut(ui.Cmd, ui.KeyEnter) && canDraft && !blocked && strings.TrimSpace(m.draft) != ""
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "source: dm").FontSize(11).TextColor(p.ink3)
+				ui.Box(c).Grow(1)
+				btn := ui.PrimaryButton(c, "")
+				btn.Children(func() { iconText(c, iconPlay, "发送任务", 13) })
+				if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
+					btn.Disabled(true)
+				}
+				if btn.Clicked() || submit {
+					m.SubmitDraft()
+				}
+				ui.Text(c, "Ctrl+Enter").Font("monospace").FontSize(11).TextColor(p.ink3)
+			})
 		})
 	})
 }
@@ -585,7 +660,9 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 		})
 		m.eventState.FollowEnd = true
 		m.eventState.Key = func(i int) any { return i }
-		ui.List(c, &m.eventState, len(rows)).Grow(1).Rows(func(row ui.ListRow) {
+		list := ui.List(c, &m.eventState, len(rows)).Grow(1)
+		list.TrackScroll(&m.eventScroll)
+		list.Rows(func(row ui.ListRow) {
 			ev := rows[row.Index]
 			ui.Row(row.Context).Gap(8).Padding(2, 4).Children(func() {
 				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).Font("monospace").
@@ -594,7 +671,33 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 				ui.Text(row.Context, eventSummary(ev)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			})
 		})
+		// After the rows, so the list has written the offset this frame shows.
+		m.noteScrollFrame(c)
 	})
+}
+
+// noteScrollFrame records an observed offset change during view construction.
+// Paint-only frames are not observed here, and following the stream can also
+// change the offset; these marks are not a complete scroll-frame trace.
+func (m *Model) noteScrollFrame(c *ui.Context) {
+	y := m.eventScroll.Y
+	if !m.eventScrollSeen {
+		m.eventScrollSeen = true
+		m.eventScrollY = y
+		// The first frame places the list, and a list that follows its end
+		// starts at the bottom. That placement is not a scroll, and the
+		// offset is only known once the frame has been laid out.
+		return
+	}
+	if m.eventScrollY == 0 && y > 0 {
+		m.eventScrollY = y
+		return
+	}
+	if math.Abs(float64(y-m.eventScrollY)) < 0.5 {
+		return
+	}
+	m.eventScrollY = y
+	perf.MarkScroll(c.Now())
 }
 
 // shownEvents returns the rows the progress list draws. refresh fills it
@@ -639,8 +742,7 @@ func (m *Model) reviewView(c *ui.Context, p paint) {
 		ui.Icon(c, iconDiff).FontSize(15)
 		ui.Text(c, "差异审查与测试").Bold().Grow(1)
 		if rev != nil && rev.TestCommand != "" {
-			ui.Icon(c, iconTest).FontSize(13).TextColor(p.ink3)
-			ui.Text(c, rev.TestCommand).Font("monospace").FontSize(11).TextColor(p.ink2)
+			m.runTestsButton(c, p, rev.TestCommand)
 		}
 	})
 	if rev == nil {
@@ -670,6 +772,26 @@ func (m *Model) reviewView(c *ui.Context, p paint) {
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyEnter) {
 		m.AskKeep()
+	}
+}
+
+// runTestsButton is the review header's test action: a labeled secondary
+// button that always fits. The command it runs is shown in the drawer, not
+// here, where a long one was clipped off the window's edge.
+func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
+	btn := ui.Button(c, "")
+	btn.Shrink(0)
+	btn.Children(func() { iconText(c, iconTest, "运行测试", 13) })
+	btn.Tooltip(command)
+	review := m.session.Review()
+	if m.demo == demoNone && (command != "go test ." || review == nil || review.TestStatus == core.TestRunning) {
+		btn.Disabled(true)
+	}
+	if btn.Clicked() && m.demo == demoNone {
+		go func() {
+			_ = m.session.RerunTests(m.poke)
+			m.poke()
+		}()
 	}
 }
 
@@ -731,41 +853,41 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 	default:
 		return
 	}
-	body := rev.TestCommand
-	if rev.OutputTail != "" {
-		if body != "" {
-			body += "\n"
+	ui.Column(c).Padding(p.spacing, p.spacing*3).Gap(p.spacing / 2).Children(func() {
+		if rev.TestCommand != "" {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconTest).FontSize(13).TextColor(p.ink2)
+				ui.Text(c, rev.TestCommand).Font("monospace").FontSize(12).TextColor(p.ink2).Grow(1)
+			})
 		}
-		body += rev.OutputTail
-	}
-	ui.Column(c).Padding(p.spacing, p.spacing*3).Children(func() {
-		banner(c, p, tone, title, body)
+		banner(c, p, tone, title, rev.OutputTail)
 	})
 }
 
 func (m *Model) failedView(c *ui.Context, p paint) {
 	f := m.session.Failure()
+	conflict := f != nil && len(f.ConflictFiles) > 0
+	title := "代理执行失败"
+	if conflict {
+		title = "代理执行失败 · 同文件冲突"
+	}
 	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
-		ui.Icon(c, iconConflict).FontSize(15).TextColor(p.red)
-		ui.Text(c, "代理执行失败").Bold().TextColor(p.red)
+		if conflict {
+			colorIcon(c, conflictColorIcon, 18)
+		} else {
+			ui.Icon(c, iconConflict).FontSize(15).TextColor(p.red)
+		}
+		ui.Text(c, title).Bold()
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
 			if f == nil {
 				return
 			}
-			banner(c, p, "bad", f.UserMessage, "")
-			dirty := "工作区相对任务基线没有本轮残留"
-			if f.WorkspaceDirty {
-				dirty = "工作区仍有本轮 Woody 残留"
-			}
-			ui.Text(c, dirty).TextColor(p.ink2)
-			m.conflictBlock(c, p, f.ConflictFiles)
-			if f.TechnicalDetail != "" {
-				ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
-				ui.Text(c, f.TechnicalDetail).Font("monospace").FontSize(12)
-			}
+			m.recoveryNote(c, p, f.UserMessage, f.WorkspaceDirty, conflict)
+			m.conflictFiles(c, p, f.ConflictFiles)
+			m.technicalDetail(c, p, f.TechnicalDetail)
 		})
 	})
 	m.recoveryFooter(c, p)
@@ -783,35 +905,59 @@ func (m *Model) cancelledView(c *ui.Context, p paint) {
 			if can == nil {
 				return
 			}
-			if can.WorkspaceDirty {
+			if len(can.ConflictFiles) > 0 {
+				banner(c, p, "warn", "检测到同文件冲突，已停止自动撤销并保留你的内容", "工作区仍有本轮残留，请先解决冲突。")
+			} else if can.WorkspaceDirty {
 				banner(c, p, "warn", "任务已取消，工作区仍有本轮残留", "")
 			} else {
 				banner(c, p, "good", "任务已取消，工作区无 Woody 残留改动", "")
 			}
-			m.conflictBlock(c, p, can.ConflictFiles)
+			m.conflictFiles(c, p, can.ConflictFiles)
 		})
 	})
 	m.recoveryFooter(c, p)
 }
 
-// conflictBlock lists the files a restore refused to touch. The gate stays
-// shut until the user resolves them.
-func (m *Model) conflictBlock(c *ui.Context, p paint, files []string) {
+// recoveryNote is the one red card on the failure page: why it stopped, and
+// whether this round left anything behind. One card carries both, so the page
+// does not stack a banner, a heading and a second banner.
+func (m *Model) recoveryNote(c *ui.Context, p paint, why string, dirty, conflict bool) {
+	note := "工作区相对任务基线没有本轮残留。"
+	if dirty {
+		note = "工作区仍有本轮 Woody 残留。"
+	}
+	if why != "" {
+		note = why + note
+	}
+	title := "代理执行失败"
+	if conflict {
+		title = "已停止自动撤销，保留你的内容"
+	}
+	banner(c, p, "bad", title, note)
+}
+
+// conflictFiles lists the files a restore refused to touch, as a plain list
+// rather than another red box. The gate stays shut until they are resolved.
+func (m *Model) conflictFiles(c *ui.Context, p paint, files []string) {
 	if len(files) == 0 {
 		return
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		colorIcon(c, conflictColorIcon, 18)
-		ui.Text(c, "同文件冲突").Bold().TextColor(p.red)
-	})
-	banner(c, p, "bad", "已停止自动撤销，保留你的内容",
-		"任务期间这些文件又被改过，无法安全区分。请手动解决后点「已解决」；在此之前不能重试。")
+	ui.Text(c, "冲突文件").FontSize(12).Bold().TextColor(p.ink2)
 	ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).
-		Border(1, p.redEdge).Background(p.redBg).Children(func() {
+		Border(1, p.line).Children(func() {
 		for _, f := range files {
 			ui.Text(c, f).Font("monospace")
 		}
 	})
+	ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
+}
+
+func (m *Model) technicalDetail(c *ui.Context, p paint, detail string) {
+	if detail == "" {
+		return
+	}
+	ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
+	ui.Text(c, detail).Font("monospace").FontSize(12)
 }
 
 func (m *Model) recoveryFooter(c *ui.Context, p paint) {
@@ -840,7 +986,13 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 	} else {
 		btn = ui.Button(c, "")
 	}
-	btn.Children(func() { iconText(c, icon, label, 13) })
+	btn.Children(func() {
+		if icon == nil {
+			ui.Text(c, label).SingleLine()
+			return
+		}
+		iconText(c, icon, label, 13)
+	})
 	if disabled {
 		btn.Disabled(true)
 		btn.Tooltip("冲突解决之前不能重试")

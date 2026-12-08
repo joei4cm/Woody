@@ -126,9 +126,11 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		})
 	})
 	m.footer(c, p, func() {
-		m.actionButton(c, p, "删除", iconStop, false, m.editingID == "", m.DeleteProvider)
+		// Neither action is a stop, and neither keeps code, so both stay
+		// plain text: the shield is reserved for keeping a task's changes.
+		m.actionButton(c, p, "删除", nil, false, m.editingID == "", m.DeleteProvider)
 		ui.Box(c).Grow(1)
-		m.actionButton(c, p, "仅保存", iconKeep, false, false, m.SaveProvider)
+		m.actionButton(c, p, "仅保存", nil, false, false, m.SaveProvider)
 		m.actionButton(c, p, "保存并开启 DM", iconDM, true, false, func() {
 			m.SaveProvider()
 			if m.editingID != "" {

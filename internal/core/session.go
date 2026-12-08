@@ -15,6 +15,7 @@ import (
 	"woody/internal/agent"
 	"woody/internal/baseline"
 	"woody/internal/perf"
+	"woody/internal/redact"
 )
 
 // ErrBusy is returned when a second task is opened while one is open.
@@ -452,12 +453,55 @@ func (s *Session) Wait() {
 	}
 }
 
+// RerunTests reruns the supported test command for the current review.
+// It keeps the review locked against keep and revert until the process exits.
+func (s *Session) RerunTests(onRunning func()) error {
+	s.mu.Lock()
+	if s.state != StateReviewing || s.review == nil || s.review.TestStatus == TestRunning || s.review.TestCommand != "go test ." {
+		s.mu.Unlock()
+		return ErrState
+	}
+	review, repo := s.review, s.repo
+	review.TestStatus = TestRunning
+	s.mu.Unlock()
+	if onRunning != nil {
+		onRunning()
+	}
+
+	cmd := exec.Command("go", "test", ".")
+	cmd.Dir = repo
+	output, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		code = 1
+		if exit, ok := err.(*exec.ExitError); ok {
+			code = exit.ExitCode()
+		} else {
+			output = append(output, []byte(err.Error())...)
+		}
+	}
+	if len(output) > 4096 {
+		output = output[len(output)-4096:]
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.review == review && s.state == StateReviewing {
+		var redactor *redact.Redactor
+		review.ExitCode, review.OutputTail = code, redactor.String(string(output))
+		review.TestStatus = TestPassed
+		if err != nil {
+			review.TestStatus = TestFailed
+		}
+	}
+	return nil
+}
+
 // Keep accepts the review. It is the explicit confirmation a failing test
 // also needs. Nothing is committed.
 func (s *Session) Keep() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state != StateReviewing || s.task == nil {
+	if s.state != StateReviewing || s.task == nil || (s.review != nil && s.review.TestStatus == TestRunning) {
 		return ErrState
 	}
 	s.state = StateKept
@@ -471,7 +515,7 @@ func (s *Session) Keep() error {
 func (s *Session) Revert() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state != StateReviewing || s.task == nil {
+	if s.state != StateReviewing || s.task == nil || (s.review != nil && s.review.TestStatus == TestRunning) {
 		return ErrState
 	}
 	rep, err := baseline.Restore(s.repo, s.base, s.exitSnap)

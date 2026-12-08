@@ -141,6 +141,12 @@ type Model struct {
 	// how many fit.
 	eventState ui.ListState
 
+	// eventScroll is the progress list's offset, tracked so a frame that
+	// scrolled it can be marked. eventScrollY is the offset last seen.
+	eventScroll     ui.ScrollState
+	eventScrollY    float32
+	eventScrollSeen bool
+
 	// demo presents a fixed state for screenshots.
 	demo demoShot
 
@@ -150,6 +156,9 @@ type Model struct {
 
 	// density is the Spacing preset, standard unless the user picks another.
 	density density
+
+	// densityShot overrides the Spacing preset for one screenshot.
+	densityShot *density
 
 	wantFrame func()
 }
@@ -200,7 +209,7 @@ func (m *Model) SetDemoLong(v bool) { m.demoLong = v }
 // screen is up, so a measurement sees the frames a live run produces. It
 // does nothing for a real session.
 func (m *Model) PumpDemo() {
-	if m.demo == demoNone {
+	if m.demo != demoStream {
 		return
 	}
 	t := time.NewTicker(8 * time.Millisecond)
@@ -249,6 +258,19 @@ func (m *Model) SetDemo(name string) {
 
 // SetDark forces the appearance for a screenshot. Zero follows the system.
 func (m *Model) SetDark(dark bool) { m.forceDark, m.forced = dark, true }
+
+// SetDensity forces the Spacing preset, which a screenshot uses to show
+// compact and comfortable side by side with the standard one.
+func (m *Model) SetDensity(name string) {
+	d := densityStandard
+	switch name {
+	case "compact":
+		d = densityCompact
+	case "comfortable":
+		d = densityComfortable
+	}
+	m.densityShot = &d
+}
 
 // Density is the Spacing preset.
 func (m *Model) Density() density { return m.density }
@@ -398,9 +420,7 @@ func (m *Model) OpenRepo(path string) {
 	m.opening = true
 	m.repoError = ""
 	go func() {
-		perf.MarkStart("repo.open")
 		info, err := m.session.OpenRepo(path)
-		perf.MarkEnd("repo.open")
 		m.mu.Lock()
 		m.opening = false
 		if err != nil {

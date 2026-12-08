@@ -1,5 +1,13 @@
 # Woody performance
 
+The measurements below describe the earlier d5f4fdd implementation, not the
+current working tree. Phase B remains incomplete: offset changes recorded by
+the current prototype do not cover paint-only scroll frames or distinguish
+all automatic following from user scrolling; its process samples have not been
+collected for the three requested live states. The earlier window-ready marker
+also does not establish that the open-repository control accepted input. Do not
+use these values as a completed before/after comparison.
+
 Measured on 2026-12-08, after the native window landed. Every number below
 comes from one machine and one method, run before and after the same change,
 so the two columns compare.

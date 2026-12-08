@@ -8,6 +8,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -24,9 +25,12 @@ import (
 func main() {
 	shot := flag.String("shot", "", "fixed screen: dm, review, conflict, provider, stream")
 	dark := flag.Bool("dark", false, "draw in the dark appearance")
+	density := flag.String("density", "", "spacing preset: compact, standard, comfortable")
 	out := flag.String("out", "", "PNG path; with --shot, capture and exit")
 	exitAfter := flag.Duration("exit-after", 0, "exit after this long, for measurement")
 	repo := flag.String("repo", "", "repository to open on start")
+	sample := flag.String("sample", "", "record the process at one moment: idle, running or diff")
+	sampleOut := flag.String("sample-out", "", "JSON file the sample is appended to")
 	flag.Parse()
 
 	defer func() {
@@ -41,6 +45,9 @@ func main() {
 	if *shot != "" {
 		m.SetDemo(*shot)
 		m.SetDark(*dark)
+	}
+	if *density != "" {
+		m.SetDensity(*density)
 	}
 
 	var win *mygo.Window
@@ -61,6 +68,9 @@ func main() {
 				return
 			}
 			shown = true
+			// The mark ends here, when the window can take input: the
+			// open-repository control is on screen. The binary is already
+			// built, so the number holds no compile time.
 			perf.MarkEnd("window.interactive")
 			fmt.Println("WOODY_UI_SHOWN")
 			// A demo screen keeps moving, so a measurement sees live frames.
@@ -83,12 +93,42 @@ func main() {
 		if *exitAfter > 0 {
 			time.AfterFunc(*exitAfter, mygo.App.Quit)
 		}
+		if *sample != "" {
+			go sampleResources(*sample, *sampleOut)
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	fmt.Println("WOODY_UI_EXIT")
+}
+
+// sampleResources records the process one second after the window is up, so
+// the reading is of the screen asked for rather than of startup, and appends
+// it to the JSON file. The window keeps running; the measurement stops it.
+func sampleResources(moment, path string) {
+	time.Sleep(time.Second)
+	s, err := perf.SampleProcess(moment, time.Second)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sample:", err)
+		return
+	}
+	var got []perf.Sample
+	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+		_ = json.Unmarshal(data, &got)
+	}
+	got = append(got, s)
+	data, err := json.MarshalIndent(got, "", "  ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sample:", err)
+		return
+	}
+	if err := os.WriteFile(path, append(data, byte(10)), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "sample:", err)
+		return
+	}
+	fmt.Printf("WOODY_UI_SAMPLE %s rss %.0f cpu %.0f\n", moment, s.RSSMiB, s.CPUPct)
 }
 
 // capture saves the window and exits. It runs on the main thread.

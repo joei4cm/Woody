@@ -129,8 +129,22 @@ var (
 	handoffColor      = ui.MustParseSVG(svgHandoff)
 )
 
-// colorIcon draws a full-color SVG at size DIPs. ui.Image follows the
-// theme, so the SVG's prefers-color-scheme rules switch with the system.
+var colorSchemes = func() map[*ui.SVG][2]*ui.SVG {
+	variants := make(map[*ui.SVG][2]*ui.SVG)
+	for _, svg := range []*ui.SVG{markColor, agentLocalColor, agentWoodyColor, protectedColor, conflictColorIcon, handoffColor} {
+		variants[svg] = [2]*ui.SVG{svg.WithDark(false), svg.WithDark(true)}
+	}
+	return variants
+}()
+
+// colorIcon draws a full-color SVG at size DIPs through ui.Image, so its
+// own fills and strokes show instead of the text color. The scheme follows
+// the theme the view set, not the desktop: a forced dark screenshot on a
+// light desktop must still draw the dark colors.
 func colorIcon(c *ui.Context, svg *ui.SVG, size float32) {
-	ui.Image(c, svg).Size(size, size)
+	variant := 0
+	if c.Theme().Dark {
+		variant = 1
+	}
+	ui.Image(c, colorSchemes[svg][variant]).Size(size, size)
 }
