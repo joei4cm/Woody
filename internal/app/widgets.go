@@ -55,5 +55,22 @@ func pill(c *ui.Context, text string, fg, bg, edge ui.Color) {
 
 // countText draws a number in tabular figures.
 func countText(c *ui.Context, text string, col ui.Color) {
-	ui.Text(c, text).Font("monospace").FontFeatures("tnum").TextColor(col)
+	ui.Text(c, text).FontFeatures("tnum").TextColor(col)
+}
+
+const formFieldGroupGap float32 = 16
+
+func singleInput(c *ui.Context, value *string, d density, p paint) ui.Element {
+	return ui.TextInput(c, value).Height(d.controlHeight()).Padding(0, 10).Radius(8).
+		Border(1, p.control).Background(p.elevated)
+}
+
+func formField(c *ui.Context, p paint, label, hint string, control func()) {
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, label).FontSize(12.5).Bold()
+		control()
+		if hint != "" {
+			ui.Text(c, hint).FontSize(11.5).TextColor(p.ink3)
+		}
+	})
 }

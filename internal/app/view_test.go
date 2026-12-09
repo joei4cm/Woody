@@ -21,6 +21,7 @@ func TestProviderListKeepsScrollPosition(t *testing.T) {
 	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
 	m.SetDemo("provider")
 	m.editModel = "selected"
+	m.editName = "reviewer"
 	m.filtered = nil
 	for i := range 40 {
 		id := fmt.Sprintf("model-%02d", i)
@@ -28,7 +29,7 @@ func TestProviderListKeepsScrollPosition(t *testing.T) {
 	}
 	tt := ui.NewTester(m.View, 1280, 800)
 	tt.Frame()
-	tt.Wheel(200, 650, 0, 5000)
+	tt.Wheel(200, 400, 0, 5000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	_, last := m.modelState.Visible()

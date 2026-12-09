@@ -306,7 +306,7 @@ func (m *Model) roster(c *ui.Context, p paint) {
 func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
 	active := m.selectedID == id || (m.selectedID == "" && id == "fake")
 	row := ui.ButtonBase(c)
-	row.MarginX(8).Padding(p.spacing*1.5, 8).Radius(6).AlignItems(ui.Stretch)
+	row.Height(44).MarginX(8).Padding(0, 8, 0, 10).Radius(6).AlignItems(ui.Center)
 	if active {
 		row.Background(p.active)
 	}
@@ -315,17 +315,15 @@ func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status di
 	}
 	row.Children(func() {
 		if active {
-			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(0).Top(0).Bottom(0)
+			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(0).Bottom(0)
 		}
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, name).Bold().TextColor(rowInk(p, status)).SingleLine().Grow(1)
-				statusBadge(c, p, status)
-			})
+		ui.Column(c).Gap(1).Grow(1).Children(func() {
+			ui.Text(c, name).Bold().TextColor(rowInk(p, status)).SingleLine()
 			if sub != "" {
 				ui.Text(c, sub).FontSize(11).TextColor(rowSub(p, status)).FontFeatures("tnum").SingleLine()
 			}
 		})
+		statusBadge(c, p, status)
 	})
 	if row.Clicked() {
 		m.SelectAgent(id)
@@ -406,7 +404,7 @@ func rowSub(p paint, s discover.Status) ui.Color {
 // semantic color; the ones that cannot take a task use the text colors, so a
 // badge stays legible without borrowing a warning color it did not earn.
 func statusBadge(c *ui.Context, p paint, s discover.Status) {
-	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		statusDot(c, statusTone(p, s))
 		ui.Text(c, statusLabel(s)).FontSize(11).TextColor(p.ink2).SingleLine()
 	})
@@ -452,18 +450,20 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	canDraft := st == core.StateRepoOpen || st == core.StateTaskDraft || st == core.StateKept ||
 		st == core.StateReverted || st == core.StateFailed || st == core.StateCancelled
 	blocked := m.selectedBlocked() || m.session.ConflictGate()
-	ui.Column(c).Padding(columnPadX, columnPadX, 8, columnPadX).Gap(8).
-		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
-		area := ui.TextArea(c, &m.draft).MinHeight(72)
+	ui.Column(c).Height(112).Padding(8, 10).Radius(12).Background(p.elevated).
+		Absolute().Left(12).Right(12).Bottom(0).
+		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
+		area := ui.TextArea(c, &m.draft).Grow(1)
 		area.Placeholder("给当前 Agent 发一个小改动…")
 		if !canDraft || blocked {
 			area.Disabled(true)
 		}
 		submit := c.Shortcut(ui.Cmd, ui.KeyEnter) && canDraft && !blocked && strings.TrimSpace(m.draft) != ""
-		ui.Row(c).Height(m.currentDensity().controlHeight()).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "⌘↵ 发送").FontSize(11).TextColor(p.ink3)
+		ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "⌘↵ 发送").Font("monospace").FontSize(11).TextColor(p.ink3)
 			ui.Box(c).Grow(1)
-			btn := ui.PrimaryButton(c, "发送任务").Height(m.currentDensity().controlHeight())
+			btn := ui.PrimaryButton(c, "").Size(28, 28).Radius(999).Label("发送任务")
+			btn.Children(func() { ui.Icon(c, iconPlay).FontSize(13).TextColor(p.onPrimary) })
 			if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
 				btn.Disabled(true)
 			}
@@ -699,7 +699,7 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 		list.Rows(func(row ui.ListRow) {
 			ev := rows[row.Index]
 			ui.Row(row.Context).Gap(8).Padding(2, 4).Children(func() {
-				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).Font("monospace").
+				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).
 					FontFeatures("tnum").FontSize(11).TextColor(p.ink3)
 				ui.Text(row.Context, ev.Name).Font("monospace").FontSize(12)
 				ui.Text(row.Context, eventSummary(ev)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
@@ -1076,9 +1076,11 @@ func (m *Model) recoveryFooter(c *ui.Context, p paint) {
 	gated := m.session.ConflictGate()
 	m.footer(c, p, func() {
 		if gated {
-			m.actionButton(c, p, "修改描述后重试", iconRetry, false, true, nil)
-			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "已解决冲突，重新建立基准", iconReady, true, false, m.ResolveConflicts)
+			ui.Text(c, "解决冲突前已锁定重试闸门").FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				m.actionButton(c, p, "修改描述后重试", iconRetry, false, true, nil)
+				m.actionButton(c, p, "已解决冲突，重新建立基准", iconReady, true, false, m.ResolveConflicts)
+			})
 			return
 		}
 		m.actionButton(c, p, "修改描述后重试", iconRetry, true, false, m.Retry)

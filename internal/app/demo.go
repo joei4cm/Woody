@@ -51,7 +51,7 @@ func (m *Model) seedDemoAgents() {
 
 func (m *Model) seedDemoProvider() {
 	m.seedDemoAgents()
-	if m.editModel == "" {
+	if m.editModel == "" || m.editName == "" {
 		m.editProvider = "anthropic"
 		m.editModel = "claude-haiku-4-5"
 		m.editName = "reviewer"
@@ -76,28 +76,33 @@ func (m *Model) demoComposer(c *ui.Context, p paint) {
 			m.demoMessage(c, p, "你", "给登录补上邮箱格式校验，非法时返回 400。", true)
 		})
 	})
-	ui.Column(c).Padding(columnPadX, columnPadX, 8, columnPadX).Gap(8).
-		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
-		ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.ink3)
-		ui.Row(c).Height(m.currentDensity().controlHeight()).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "⌘↵ 发送").FontSize(11).TextColor(p.ink3)
+	ui.Column(c).Height(112).Padding(8, 10).Radius(12).Background(p.elevated).
+		Absolute().Left(12).Right(12).Bottom(0).
+		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
+		ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.placeholder).Grow(1)
+		ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "⌘↵ 发送").Font("monospace").FontSize(11).TextColor(p.ink3)
 			ui.Box(c).Grow(1)
-			ui.PrimaryButton(c, "发送任务").Height(m.currentDensity().controlHeight())
+			ui.PrimaryButton(c, "").Size(28, 28).Radius(999).Label("发送任务").Children(func() {
+				ui.Icon(c, iconPlay).FontSize(13).TextColor(p.onPrimary)
+			})
 		})
 	})
 }
 
 func (m *Model) demoMessage(c *ui.Context, p paint, who, text string, mine bool) {
-	bg := p.subtle
 	if mine {
-		bg = p.infoBg
-	}
-	ui.Column(c).Gap(2).Padding(p.spacing*1.5, p.spacing*2).Radius(p.radius).Background(bg).Children(func() {
 		ui.Row(c).Children(func() {
-			ui.Text(c, who).FontSize(11).Bold().TextColor(p.ink2)
 			ui.Box(c).Grow(1)
-			ui.Text(c, "21:48").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.ink3)
+			ui.Column(c).MaxWidth(320).Padding(8, 12).Radius(12).Background(p.infoBg).Children(func() {
+				ui.Text(c, text)
+				ui.Text(c, "21:48").FontSize(11).FontFeatures("tnum").TextColor(p.ink3).TextAlign(ui.End)
+			})
 		})
+		return
+	}
+	ui.Column(c).Gap(2).Children(func() {
+		ui.Text(c, who).FontSize(11).Bold().TextColor(p.ink2)
 		ui.Text(c, text)
 	})
 }
@@ -200,8 +205,8 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 			fg = p.focus
 		}
 		ui.Row(row.Context).Background(bg).AlignItems(ui.Center).Children(func() {
-			ui.Text(row.Context, lineNumbers[row.Index]).Width(38).Font("monospace").
-				FontFeatures("tnum").FontSize(12).TextColor(p.ink3)
+			ui.Text(row.Context, lineNumbers[row.Index]).Width(40).TextAlign(ui.End).
+				Font("monospace").FontFeatures("tnum").FontSize(12).TextColor(p.ink3).BorderWidth(0, 1, 0, 0).Border(1, p.line)
 			ui.Text(row.Context, marker).Width(18).Font("monospace").FontSize(12).TextColor(fg)
 			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Font("monospace").FontSize(12).TextColor(fg).SingleLine().Grow(1)
 		})
@@ -242,12 +247,14 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 		})
 	})
 	m.footer(c, p, func() {
-		retry := ui.Button(c, "").Height(m.currentDensity().controlHeight())
-		retry.Disabled(true)
-		retry.Tooltip("冲突解决之前不能重试")
-		retry.Children(func() { iconText(c, iconRetry, "修改描述后重试", 13) })
-		ui.Box(c).Grow(1)
-		ui.PrimaryButton(c, "").Height(m.currentDensity().controlHeight()).Children(func() { iconText(c, iconReady, "已解决冲突，重新建立基准", 13) })
+		ui.Text(c, "解决冲突前已锁定重试闸门").FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			retry := ui.Button(c, "").Height(m.currentDensity().controlHeight())
+			retry.Disabled(true)
+			retry.Tooltip("冲突解决之前不能重试")
+			retry.Children(func() { iconText(c, iconRetry, "修改描述后重试", 13) })
+			ui.PrimaryButton(c, "").Height(m.currentDensity().controlHeight()).Children(func() { iconText(c, iconReady, "已解决冲突，重新建立基准", 13) })
+		})
 	})
 }
 

@@ -37,13 +37,13 @@ type tokens struct {
 
 type themeTokens struct {
 	Surface struct {
-		Chrome, Canvas, Subtle, Hover, Active string
+		Chrome, Canvas, Subtle, Elevated, Hover, Active string
 	} `json:"surface"`
 	Text struct {
-		Primary, Secondary, Tertiary, Inverse string
+		Primary, Description, Secondary, Tertiary, Placeholder, Inverse string
 	} `json:"text"`
 	Border struct {
-		Subtle, Default, Strong string
+		Subtle, Default, Control, Strong string
 	} `json:"border"`
 	Action struct {
 		PrimaryBg, PrimaryHover, PrimaryText string
@@ -120,11 +120,11 @@ const columnPadX float32 = 16
 func (d density) headerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 44
+		return 38
 	case densityComfortable:
-		return 52
+		return 44
 	}
-	return 48
+	return 40
 }
 func (d density) headerControlHeight() float32 {
 	switch d {
@@ -138,61 +138,61 @@ func (d density) headerControlHeight() float32 {
 func (d density) subHeaderHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 40
+		return 34
 	case densityComfortable:
-		return 48
+		return 40
 	}
-	return 44
+	return 36
 }
 func (d density) footerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 48
+		return 44
 	case densityComfortable:
-		return 56
+		return 52
 	}
-	return 52
+	return 48
 }
 func (d density) controlHeight() float32 {
 	switch d {
 	case densityCompact:
 		return 28
 	case densityComfortable:
-		return 34
+		return 36
 	}
-	return 30
+	return 32
 }
 
-// frameFor is the v3 window rule: 960–1119, 1120–1399, and 1400 and wider.
+// frameFor is the v4 window rule: 960–1119, 1120–1399, and 1400 and wider.
 func frameFor(width float32) (left, dm, providerRatio float32) {
 	switch {
 	case width >= 1400:
-		return 264, 392, 0.45
+		return 260, 396, 0.44
 	case width >= 1120:
-		return 244, 356, 0.46
+		return 240, 356, 0.45
 	default:
-		return 216, 308, 0.44
+		return 212, 312, 0.44
 	}
 }
 
 // paint is the slice of the token set the layout paints itself with.
 type paint struct {
-	chrome, canvas, subtle, hover, active ui.Color
-	track, thumb                          ui.Color
-	ink, ink2, ink3, inverse              ui.Color
-	line, lineStrong                      ui.Color
-	primaryBg, primaryHover, onPrimary    ui.Color
-	brand, onBrand                        ui.Color
-	greenDot, amberDot, redDot            ui.Color
-	focus                                 ui.Color
-	green, greenBg, greenEdge             ui.Color
-	amber, amberBg, amberEdge             ui.Color
-	red, redBg, redEdge                   ui.Color
-	info, infoBg                          ui.Color
-	addBg, addGutter                      ui.Color
-	delBg, delGutter                      ui.Color
-	radius                                float32
-	spacing                               float32
+	chrome, canvas, elevated, subtle, hover, active ui.Color
+	track, thumb                                    ui.Color
+	ink, inkDesc, ink2, ink3, placeholder, inverse  ui.Color
+	line, control, lineStrong                       ui.Color
+	primaryBg, primaryHover, onPrimary              ui.Color
+	brand, onBrand                                  ui.Color
+	greenDot, amberDot, redDot                      ui.Color
+	focus                                           ui.Color
+	green, greenBg, greenEdge                       ui.Color
+	amber, amberBg, amberEdge                       ui.Color
+	red, redBg, redEdge                             ui.Color
+	info, infoBg                                    ui.Color
+	addBg, addGutter                                ui.Color
+	delBg, delGutter                                ui.Color
+	radius                                          float32
+	spacing                                         float32
 }
 
 // themeFor derives the window theme from the tokens, the appearance and the
@@ -215,7 +215,7 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 	t.Surface = ui.Hex(src.Surface.Canvas)
 	t.SurfaceHover = ui.Hex(src.Surface.Hover)
 	t.SurfacePressed = ui.Hex(src.Surface.Active)
-	t.Border = translucentBorder(dark, true)
+	t.Border = ui.Hex(src.Border.Default)
 	t.Text = ui.Hex(src.Text.Primary)
 	t.TextMuted = ui.Hex(src.Text.Secondary)
 	t.Focus = ui.Hex(src.Focus.RingColor)
@@ -259,14 +259,13 @@ func paints(c *ui.Context, d density) paint {
 	}
 	p := paint{
 		chrome: ui.Hex(src.Surface.Chrome), canvas: ui.Hex(src.Surface.Canvas),
-		subtle: ui.Hex(src.Surface.Subtle), hover: ui.Hex(src.Surface.Hover),
-		active:       ui.Hex(src.Surface.Active),
-		ink:          ui.Hex(src.Text.Primary),
-		ink2:         ui.Hex(src.Text.Secondary),
-		ink3:         ui.Hex(src.Text.Tertiary),
-		inverse:      ui.Hex(src.Text.Inverse),
-		line:         translucentBorder(dark, false),
-		lineStrong:   translucentBorder(dark, true),
+		elevated: ui.Hex(src.Surface.Elevated), subtle: ui.Hex(src.Surface.Subtle),
+		hover: ui.Hex(src.Surface.Hover), active: ui.Hex(src.Surface.Active),
+		ink: ui.Hex(src.Text.Primary), inkDesc: ui.Hex(src.Text.Description),
+		ink2: ui.Hex(src.Text.Secondary), ink3: ui.Hex(src.Text.Tertiary),
+		placeholder: ui.Hex(src.Text.Placeholder), inverse: ui.Hex(src.Text.Inverse),
+		line: ui.Hex(src.Border.Default), control: ui.Hex(src.Border.Control),
+		lineStrong:   ui.Hex(src.Border.Strong),
 		track:        trackColor(dark),
 		thumb:        thumbColor(dark),
 		primaryBg:    ui.Hex(src.Action.PrimaryBg),

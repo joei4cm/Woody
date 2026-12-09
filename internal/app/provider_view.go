@@ -28,8 +28,8 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 	m.subHeader(c, p, true, func() {
 		ui.Text(c, "Provider 与模型目录（models.dev）").Bold().SingleLine()
 	})
-	ui.Column(c).Padding(15, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
-		if ui.TextInput(c, &m.modelQuery).Placeholder("搜索模型，例如 claude / gemini").Changed() {
+	ui.Column(c).Padding(40, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
+		if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder("搜索模型，例如 claude / gemini").Changed() {
 			m.refilter()
 		}
 		ui.Row(c).Gap(p.spacing).Children(func() {
@@ -106,10 +106,10 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		m.actionButton(c, p, "新建", iconAgentWoody, false, false, m.NewProvider)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(columnPadX, columnPadX).Gap(p.spacing * 2).Children(func() {
-			ui.TextInput(c, &m.editName).Placeholder("例如 reviewer")
-			ui.Text(c, "代理名称").FontSize(11).Bold().TextColor(p.ink3)
-			ui.Text(c, "保存在本地 JSON。凭据本身不入库。").FontSize(12).TextColor(p.ink2)
+		ui.Column(c).Padding(columnPadX, columnPadX).Gap(formFieldGroupGap).Children(func() {
+			formField(c, p, "代理名称", "保存在本地 JSON。凭据本身不入库。", func() {
+				singleInput(c, &m.editName, m.currentDensity(), p).Placeholder("例如 reviewer")
+			})
 			if m.saveNotice != "" {
 				banner(c, p, "good", m.saveNotice, "")
 			}
@@ -167,20 +167,21 @@ func (m *Model) agentChip(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 }
 
 func (m *Model) boundModel(c *ui.Context, p paint) {
-	ui.Row(c).Padding(p.spacing*1.5, p.spacing*2).Radius(p.radius).
-		Background(p.subtle).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		if m.editModel == "" {
 			ui.Text(c, "还没选模型。在左侧点一行。").TextColor(p.ink2).Grow(1)
 			return
 		}
 		ui.Text(c, m.editProvider+" / "+m.editModel).Font("monospace").FontSize(12).Grow(1)
-		if provider.CredentialFound() {
-			statusDot(c, p.greenDot)
-			ui.Text(c, "已找到凭据").FontSize(12).TextColor(p.green)
-		} else {
-			statusDot(c, p.amberDot)
-			ui.Text(c, "未找到凭据").FontSize(12).TextColor(p.amber)
-		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if provider.CredentialFound() {
+				statusDot(c, p.greenDot)
+				ui.Text(c, "已找到凭据").FontSize(12).Bold().TextColor(p.green)
+			} else {
+				statusDot(c, p.amberDot)
+				ui.Text(c, "未找到凭据").FontSize(12).Bold().TextColor(p.amber)
+			}
+		})
 	})
 	note := "端点：默认"
 	if provider.EndpointConfigured() {
@@ -202,7 +203,7 @@ func (m *Model) comparison(c *ui.Context, p paint) {
 			FontSize(12).TextColor(p.ink2)
 		running := m.compareOff.Running || m.compareOn.Running
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &m.compareTask).Height(m.currentDensity().controlHeight()).Grow(1).Placeholder("要对照的任务，例如：用两个词回复 PINE CONE")
+			singleInput(c, &m.compareTask, m.currentDensity(), p).Grow(1).Placeholder("要对照的任务，例如：用两个词回复 PINE CONE")
 			m.actionButton(c, p, "运行对照", nil, true, running, m.RunComparison)
 		})
 		ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Stretch).Children(func() {

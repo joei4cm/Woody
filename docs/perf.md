@@ -173,6 +173,12 @@ The original `woody-perf.json` and the earlier table remain unchanged. The v2 ru
 
 The v2 `diff.present` mark begins when the review data is ready and ends when the review view is built; it is not a GPU presentation timestamp. The single worst scroll frame was higher than before; the median and p95 remain close, and this single run cannot establish the cause. GPU memory remains unavailable per process. A separate single-run headless check reported 20,261 allocations for the event-stream fixture, 57 for review, and 34 for Provider filter, against the earlier six-run medians of 20,261, 57 and 50 respectively; these checks cover the fixture screens and do not prove allocation behavior for every possible live state.
 
+## v4 native alignment
+
+The v4 record is [`woody-perf-v4.json`](woody-perf-v4.json). The same harness ran twice for scrolling: 1,001 frames over 4.25 s and 1,067 frames over 4.31 s. Both medians were 1.60 ms; p95 values were 3.20 and 3.50 ms. The worst frames were 14.50 and 25.40 ms. The second sample confirms that the spike changes between runs, so this measurement does not identify a layout regression. Timestamp reconstruction and host scheduling remain limits, and GPU memory is still unavailable per process.
+
+The other single-run results were window.interactive median 256 ms, window.shown median 432 ms, repo.open median 7 ms, click-to-plan median 91 ms, agent.first_progress 0 ms, diff.ready 5 ms, and diff.present 5 ms. Idle, running, and diff RSS were 155.1, 174.0, and 181.1 MiB at 0%, 1%, and 2% CPU. Headless fixture checks remain separate from presented-frame measurements and do not establish allocation behavior for every live state.
+
 ## For upstream
 
 Two mygo issue candidates came out of this round:
