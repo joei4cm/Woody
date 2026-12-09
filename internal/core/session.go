@@ -52,6 +52,7 @@ type Session struct {
 	agent     agent.Agent
 	agentRef  AgentRef
 	events    []Event
+	seenSteps map[string]struct{}
 	clock     func() time.Time
 	runCancel context.CancelFunc
 	done      chan struct{}
@@ -379,6 +380,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 		return ErrState
 	}
 	s.state = StateRunning
+	s.seenSteps = make(map[string]struct{})
 	task := *s.task
 	repo := s.repo
 	worker := s.agent
@@ -404,6 +406,14 @@ func (s *Session) Confirm(ctx context.Context) error {
 		if status == "" {
 			status = "started"
 		}
+		key := name + "\x00" + status
+		if _, seen := s.seenSteps[key]; seen {
+			return
+		}
+		if s.seenSteps == nil {
+			s.seenSteps = map[string]struct{}{}
+		}
+		s.seenSteps[key] = struct{}{}
 		s.emitLocked("task.step_updated", map[string]any{
 			"task_id": task.ID,
 			"step_id": name,
@@ -501,6 +511,13 @@ func (s *Session) RerunTests(onRunning func()) error {
 		if err != nil {
 			review.TestStatus = TestFailed
 		}
+		s.task.Writeback.TestExitCode = &review.ExitCode
+		s.emitLocked("test.finished", map[string]any{
+			"task_id":   s.task.ID,
+			"exit_code": review.ExitCode,
+			"status":    string(review.TestStatus),
+			"rerun":     true,
+		})
 	}
 	return nil
 }
@@ -630,12 +647,17 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 	s.emitLocked("task.diff_ready", map[string]any{
 		"task_id": s.task.ID,
 		"files":   append([]string(nil), files...),
+		"empty":   len(files) == 0,
 	})
 	if res.TestExit != nil {
 		s.emitLocked("test.finished", map[string]any{
 			"task_id":   s.task.ID,
 			"exit_code": code,
+			"status":    string(status),
 		})
+	}
+	if len(files) == 0 {
+		s.emitLocked("task.no_changes", map[string]any{"task_id": s.task.ID})
 	}
 }
 

@@ -129,6 +129,7 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 	}
 	if emit != nil && code == 0 {
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "done", SummaryLine: "claude exited 0"})
+		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: "started"})
 	}
 	rd := redactor()
 	rec := trace{
@@ -144,6 +145,22 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		return agent.Result{}, err
 	}
 	res := agent.Result{ExitCode: code, AgentOutput: rd.String(lastText)}
+	if code == 0 && ctx.Err() == nil {
+		testCode, tail, testErr := runTests(ctx, req.Repo)
+		if testErr != nil {
+			return agent.Result{}, testErr
+		}
+		res.TestCommand = "go test ."
+		res.TestExit = &testCode
+		res.OutputTail = tail
+		if emit != nil {
+			status := "done"
+			if testCode != 0 {
+				status = "failed"
+			}
+			emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: status})
+		}
+	}
 	if code != 0 {
 		detail := rd.String(strings.TrimSpace(<-errLines))
 		res.Reason = fmt.Sprintf("claude exited %d", code)
@@ -155,6 +172,34 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		<-errLines
 	}
 	return res, nil
+}
+
+func runTests(ctx context.Context, repo string) (int, string, error) {
+	cmd := exec.CommandContext(ctx, goBin(), "test", ".")
+	cmd.Dir = repo
+	out, err := cmd.CombinedOutput()
+	tail := strings.TrimSpace(string(out))
+	if err == nil {
+		return 0, tail, nil
+	}
+	if ctx.Err() != nil {
+		return 0, tail, ctx.Err()
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), tail, nil
+	}
+	return 1, tail, nil
+}
+
+func goBin() string {
+	if p := os.Getenv("WOODY_GO"); p != "" {
+		return p
+	}
+	if _, err := os.Stat("/snap/bin/go"); err == nil {
+		return "/snap/bin/go"
+	}
+	return "go"
 }
 
 type trace struct {

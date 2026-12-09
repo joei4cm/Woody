@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -828,8 +829,49 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	}
 	if emit != nil {
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "done"})
+		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: "started"})
 	}
-	return agent.Result{OutputTail: tail}, nil
+	code, testTail, testErr := runLocalTests(ctx, req.Repo)
+	if testErr != nil {
+		return agent.Result{}, testErr
+	}
+	status := "done"
+	if code != 0 {
+		status = "failed"
+	}
+	if emit != nil {
+		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: status})
+	}
+	return agent.Result{TestCommand: "go test .", TestExit: &code, OutputTail: testTail}, nil
+}
+
+func runLocalTests(ctx context.Context, repo string) (int, string, error) {
+	return runCommandTests(ctx, repo)
+}
+
+func runCommandTests(ctx context.Context, repo string) (int, string, error) {
+	bin := os.Getenv("WOODY_GO")
+	if bin == "" {
+		bin = "/snap/bin/go"
+		if _, err := os.Stat(bin); err != nil {
+			bin = "go"
+		}
+	}
+	cmd := exec.CommandContext(ctx, bin, "test", ".")
+	cmd.Dir = repo
+	out, err := cmd.CombinedOutput()
+	tail := strings.TrimSpace(string(out))
+	if err == nil {
+		return 0, tail, nil
+	}
+	if ctx.Err() != nil {
+		return 0, tail, ctx.Err()
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), tail, nil
+	}
+	return 1, tail, nil
 }
 
 // providerAgent runs one configured provider agent. Plan is one step; Run
