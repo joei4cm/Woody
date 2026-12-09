@@ -22,10 +22,12 @@ func (m *Model) demoBody(c *ui.Context, p paint) {
 		m.providerPage(c, p)
 	default:
 		m.seedDemoAgents()
+		w, _ := c.Size()
+		left, dm, _ := frameFor(w)
 		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			ui.Column(c).Width(244).Background(p.chrome).
+			ui.Column(c).Width(left).Background(p.chrome).
 				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
-			ui.Column(c).Width(360).Background(p.canvas).
+			ui.Column(c).Width(dm).Background(p.canvas).
 				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.demoComposer(c, p) })
 			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.demoWorkbench(c, p) })
 		})
@@ -60,29 +62,27 @@ func (m *Model) seedDemoProvider() {
 }
 
 func (m *Model) demoComposer(c *ui.Context, p paint) {
-	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.selectedTitle()).Bold()
-			statusBadge(c, p, discover.InstalledUnverified)
-		})
-
+	m.subHeader(c, p, false, func() {
+		ui.Text(c, m.selectedTitle()).Bold().SingleLine()
+		statusBadge(c, p, discover.InstalledUnverified)
+		ui.Text(c, "/usr/local/bin/codex").FontSize(11).TextColor(p.ink2).SingleLine().Grow(1)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing * 1.5).Children(func() {
-			ui.Text(c, "已安装 · 登录未验证，可直接发送").FontSize(12).TextColor(p.ink3)
+		ui.Column(c).Padding(columnPadX, columnPadX).Gap(p.spacing * 1.5).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				statusDot(c, p.amberDot)
+				ui.Text(c, "已安装 · 登录未验证，可直接发送").FontSize(12).TextColor(p.ink3)
+			})
 			m.demoMessage(c, p, "你", "给登录补上邮箱格式校验，非法时返回 400。", true)
 		})
 	})
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3, 12-p.spacing*1.5, p.spacing*3).Children(func() {
-		ui.Column(c).Padding(p.spacing*1.5).Gap(p.spacing).Radius(p.radius).
-			Background(p.canvas).Border(1, p.line).Children(func() {
-			ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.ink3)
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "⌘↵ 发送").FontSize(11).TextColor(p.ink3)
-				ui.Box(c).Grow(1)
-				ui.PrimaryButton(c, "发送任务").Height(m.currentDensity().controlHeight())
-			})
+	ui.Column(c).Padding(columnPadX, columnPadX, 8, columnPadX).Gap(8).
+		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
+		ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.ink3)
+		ui.Row(c).Height(m.currentDensity().controlHeight()).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "⌘↵ 发送").FontSize(11).TextColor(p.ink3)
+			ui.Box(c).Grow(1)
+			ui.PrimaryButton(c, "发送任务").Height(m.currentDensity().controlHeight())
 		})
 	})
 }
@@ -124,8 +124,7 @@ func (m *Model) demoWorkbench(c *ui.Context, p paint) {
 
 // demoPlannedView is the plan confirmation the DM shot shows.
 func (m *Model) demoPlannedView(c *ui.Context, p paint) {
-	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconPlan).FontSize(15)
 		ui.Text(c, "查看并确认计划").Bold().Grow(1)
 		pill(c, "确认前不改文件", p.ink2, p.subtle, p.line)
@@ -156,16 +155,22 @@ func (m *Model) demoPlannedView(c *ui.Context, p paint) {
 }
 
 func (m *Model) demoReviewView(c *ui.Context, p paint) {
-	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDiff).FontSize(15)
 		ui.Text(c, "差异审查与测试").Bold().Grow(1)
 		m.runTestsButton(c, p, "go test .")
 	})
-	ui.Row(c).Padding(p.spacing, p.spacing*3).Children(func() {
-		ui.Row(c).Padding(2).Gap(2).Radius(7).Background(p.subtle).Children(func() {
-			ui.Text(c, "src/auth/login.go").Padding(4, 8).Radius(6).Background(p.canvas).FontSize(12)
-			ui.Text(c, "src/auth/login_test.go").Padding(4, 8).FontSize(12).TextColor(p.ink2)
+	ui.Row(c).Padding(p.spacing, columnPadX).Children(func() {
+		ui.Row(c).Padding(2).Gap(2).Radius(8).Background(p.track).Children(func() {
+			ui.Row(c).Padding(4, 8).Gap(6).Radius(6).Background(p.thumb).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "src/auth/login.go").FontSize(12)
+				ui.Text(c, "+17").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.green)
+				ui.Text(c, "-2").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.red)
+			})
+			ui.Row(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "src/auth/login_test.go").FontSize(12).TextColor(p.ink2)
+				ui.Text(c, "+9").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.green)
+			})
 		})
 	})
 	lines := []string{
@@ -181,28 +186,31 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 		"+  }",
 		"   user, err := store.Find(email)",
 	}
+	lineNumbers := [...]string{"   1", "   2", "   3", "   4", "   5", "   6", "   7", "   8", "   9", "  10", "  11"}
 	var state ui.ListState
 	ui.List(c, &state, len(lines)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
 		line := lines[row.Index]
-		bg, fg := ui.Color{}, p.ink
+		bg, fg, marker := ui.Color{}, p.ink, " "
 		switch {
 		case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
-			bg, fg = p.addBg, p.green
+			bg, fg, marker = p.addBg, p.green, "+"
 		case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
-			bg, fg = p.delBg, p.red
+			bg, fg, marker = p.delBg, p.red, "-"
 		case strings.HasPrefix(line, "@@"):
 			fg = p.focus
 		}
-		ui.Row(row.Context).Background(bg).Children(func() {
-			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Font("monospace").
-				FontFeatures("tnum").FontSize(12).TextColor(p.ink3).Padding(0, 8).Background(gutter(p, line))
-			ui.Text(row.Context, line).Font("monospace").FontSize(12).TextColor(fg).Padding(0, 8).SingleLine().Grow(1)
+		ui.Row(row.Context).Background(bg).AlignItems(ui.Center).Children(func() {
+			ui.Text(row.Context, lineNumbers[row.Index]).Width(38).Font("monospace").
+				FontFeatures("tnum").FontSize(12).TextColor(p.ink3)
+			ui.Text(row.Context, marker).Width(18).Font("monospace").FontSize(12).TextColor(fg)
+			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Font("monospace").FontSize(12).TextColor(fg).SingleLine().Grow(1)
 		})
 	})
-	ui.Column(c).Padding(p.spacing, p.spacing*3).Gap(p.spacing / 2).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconTest).FontSize(13).TextColor(p.ink2)
-			ui.Text(c, "go test .").Font("monospace").FontSize(12).TextColor(p.ink2).SingleLine()
+	ui.Column(c).Padding(columnPadX, columnPadX, 0, columnPadX).Gap(p.spacing/2).BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "测试").Bold()
+			ui.Box(c).Grow(1)
+			ui.Text(c, "go test ./...").Font("monospace").FontSize(12).TextColor(p.ink2).SingleLine()
 		})
 		banner(c, p, "bad", "测试失败（exit_code 1）· 仍在差异审查，不进入失败恢复",
 			"--- FAIL: TestLoginRejectsBadEmail (0.00s)\n    login_test.go:32: got 401, want 400")
@@ -215,8 +223,7 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 }
 
 func (m *Model) demoConflictView(c *ui.Context, p paint) {
-	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+	m.subHeader(c, p, false, func() {
 		colorIcon(c, conflictColorIcon, 18)
 		ui.Text(c, "代理执行失败 · 同文件冲突").Bold()
 	})
@@ -225,9 +232,9 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 			banner(c, p, "bad", "已停止自动撤销，保留你的内容",
 				"代理中途停下，有文件无法安全恢复。工作区仍有本轮 Woody 残留。")
 			ui.Text(c, "冲突文件").FontSize(12).Bold().TextColor(p.ink2)
-			ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).
-				Border(1, p.line).Children(func() {
-				ui.Text(c, "src/auth/login.go").Font("monospace").SingleLine()
+			ui.Row(c).Padding(8, 10).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "src/auth/login.go").Font("monospace").SingleLine().Grow(1)
+				ui.Text(c, "已保留用户内容").FontSize(12).TextColor(p.ink2).SingleLine()
 			})
 			ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
 			ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
@@ -235,11 +242,12 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 		})
 	})
 	m.footer(c, p, func() {
-		ui.PrimaryButton(c, "").Height(m.currentDensity().controlHeight()).Children(func() { iconText(c, iconReady, "已解决冲突，重新建立基准", 13) })
 		retry := ui.Button(c, "").Height(m.currentDensity().controlHeight())
 		retry.Disabled(true)
 		retry.Tooltip("冲突解决之前不能重试")
 		retry.Children(func() { iconText(c, iconRetry, "修改描述后重试", 13) })
+		ui.Box(c).Grow(1)
+		ui.PrimaryButton(c, "").Height(m.currentDensity().controlHeight()).Children(func() { iconText(c, iconReady, "已解决冲突，重新建立基准", 13) })
 	})
 }
 

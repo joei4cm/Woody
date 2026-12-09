@@ -194,3 +194,12 @@ Two mygo issue candidates came out of this round:
   the caller knows to give it a fixed height. A note in the list
   documentation, or an estimate the caller can set before the first
   layout, would make the fast path the one people hit first.
+
+
+## v3 native polish
+
+The native-window run is recorded in [`woody-perf-v3.json`](woody-perf-v3.json); the independent second scroll sample is in [`woody-perf-v3-scroll-repeat.json`](woody-perf-v3-scroll-repeat.json). The two scroll passes recorded 938 and 1,078 frames: median 1.70 and 1.60 ms, p95 3.80 and 3.50 ms, and worst 9.10 ms in both. The repeat reduces reliance on a single sample but does not establish the cause of scheduling variation. The repeat-only merge command reports missing moments data because that directory deliberately contains only scroll data; the complete first run merged successfully. Frame timestamps retain the reconstruction limits described above.
+
+Three cold starts gave medians of 275 ms interactive, 413 ms shown, and 5 ms repository open. Five click-to-plan cycles had a median of 82 ms. Idle, running and diff samples were 152.6, 171.5 and 178.8 MiB RSS, respectively, each at approximately 1% CPU. GPU memory remains unavailable.
+
+Six 300 ms headless runs gave approximately 20,260 allocations per event-stream frame, 67 per review frame, 405,213 per event-scroll benchmark operation and 35 per provider-filter operation. The initial review result exceeded the v2 figure of 57. Reusing the fixed demo line numbers reduced a subsequent single-run check to 57 allocations per review frame; the six-run timing above predates that optimization. These headless figures are fixture results, not a count of presented native frames, and do not establish allocation behavior for every live state.

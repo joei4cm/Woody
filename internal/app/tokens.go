@@ -115,10 +115,12 @@ func (d density) label() string {
 	}
 }
 
+const columnPadX float32 = 16
+
 func (d density) headerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 42
+		return 44
 	case densityComfortable:
 		return 52
 	}
@@ -136,7 +138,7 @@ func (d density) headerControlHeight() float32 {
 func (d density) subHeaderHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 38
+		return 40
 	case densityComfortable:
 		return 48
 	}
@@ -145,7 +147,7 @@ func (d density) subHeaderHeight() float32 {
 func (d density) footerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 46
+		return 48
 	case densityComfortable:
 		return 56
 	}
@@ -154,20 +156,34 @@ func (d density) footerHeight() float32 {
 func (d density) controlHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 26
+		return 28
 	case densityComfortable:
 		return 34
 	}
 	return 30
 }
 
+// frameFor is the v3 window rule: 960–1119, 1120–1399, and 1400 and wider.
+func frameFor(width float32) (left, dm, providerRatio float32) {
+	switch {
+	case width >= 1400:
+		return 264, 392, 0.45
+	case width >= 1120:
+		return 244, 356, 0.46
+	default:
+		return 216, 308, 0.44
+	}
+}
+
 // paint is the slice of the token set the layout paints itself with.
 type paint struct {
 	chrome, canvas, subtle, hover, active ui.Color
+	track, thumb                          ui.Color
 	ink, ink2, ink3, inverse              ui.Color
 	line, lineStrong                      ui.Color
 	primaryBg, primaryHover, onPrimary    ui.Color
-	brand                                 ui.Color
+	brand, onBrand                        ui.Color
+	greenDot, amberDot, redDot            ui.Color
 	focus                                 ui.Color
 	green, greenBg, greenEdge             ui.Color
 	amber, amberBg, amberEdge             ui.Color
@@ -199,7 +215,7 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 	t.Surface = ui.Hex(src.Surface.Canvas)
 	t.SurfaceHover = ui.Hex(src.Surface.Hover)
 	t.SurfacePressed = ui.Hex(src.Surface.Active)
-	t.Border = ui.Hex(src.Border.Default)
+	t.Border = translucentBorder(dark, true)
 	t.Text = ui.Hex(src.Text.Primary)
 	t.TextMuted = ui.Hex(src.Text.Secondary)
 	t.Focus = ui.Hex(src.Focus.RingColor)
@@ -249,12 +265,18 @@ func paints(c *ui.Context, d density) paint {
 		ink2:         ui.Hex(src.Text.Secondary),
 		ink3:         ui.Hex(src.Text.Tertiary),
 		inverse:      ui.Hex(src.Text.Inverse),
-		line:         ui.Hex(src.Border.Default),
-		lineStrong:   ui.Hex(src.Border.Strong),
+		line:         translucentBorder(dark, false),
+		lineStrong:   translucentBorder(dark, true),
+		track:        trackColor(dark),
+		thumb:        thumbColor(dark),
 		primaryBg:    ui.Hex(src.Action.PrimaryBg),
 		primaryHover: ui.Hex(src.Action.PrimaryHover),
 		onPrimary:    ui.Hex(src.Action.PrimaryText),
 		brand:        ui.Hex(src.Action.BrandBg),
+		onBrand:      onBrand(dark),
+		greenDot:     dotColor(dark, "#16A34A", "#22C55E"),
+		amberDot:     dotColor(dark, "#D97706", "#F59E0B"),
+		redDot:       dotColor(dark, "#DC2626", "#EF4444"),
 		focus:        ui.Hex(src.Focus.RingColor),
 		green:        ui.Hex(src.Semantic.SuccessText),
 		greenBg:      ui.Hex(src.Semantic.SuccessBg),
@@ -284,4 +306,43 @@ func paints(c *ui.Context, d density) paint {
 		p.focus = ui.Hex(over.FocusRingColor)
 	}
 	return p
+}
+
+func translucentBorder(dark, control bool) ui.Color {
+	a := float32(0.08)
+	if control {
+		a = 0.13
+	}
+	if dark {
+		return ui.RGBA(255, 255, 255, a)
+	}
+	return ui.RGBA(24, 24, 27, a)
+}
+
+func trackColor(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#1B1B1F")
+	}
+	return ui.Hex("#E8E7E3")
+}
+
+func thumbColor(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#2C2C32")
+	}
+	return ui.Hex("#FFFFFF")
+}
+
+func onBrand(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#18181B")
+	}
+	return ui.Hex("#FFFFFF")
+}
+
+func dotColor(dark bool, light, night string) ui.Color {
+	if dark {
+		return ui.Hex(night)
+	}
+	return ui.Hex(light)
 }

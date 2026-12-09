@@ -77,11 +77,12 @@ type Model struct {
 	page page
 
 	// Repo opening.
-	repoPath       string
-	repoError      string
-	opening        bool
-	protectedDirty int
-	protectedLabel string
+	repoPath        string
+	repoError       string
+	opening         bool
+	protectedDirty  int
+	protectedNarrow bool
+	protectedLabel  string
 
 	// The draft text, kept across states so a return to task-draft shows it.
 	draft string
@@ -104,13 +105,15 @@ type Model struct {
 	saveNotice   string
 
 	// Catalog.
-	catalog      provider.Catalog
-	catalogNote  string
-	modelQuery   string
-	providerPick string
-	models       []modelRow
-	filtered     []modelRow
-	modelState   ui.ListState
+	catalog         provider.Catalog
+	catalogNote     string
+	modelQuery      string
+	providerPick    string
+	models          []modelRow
+	filtered        []modelRow
+	modelCountLabel string
+	modelCountValue int
+	modelState      ui.ListState
 
 	// Prompt comparison.
 	compareTask string

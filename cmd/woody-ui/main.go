@@ -28,6 +28,8 @@ func main() {
 	dark := flag.Bool("dark", false, "draw in the dark appearance")
 	density := flag.String("density", "", "spacing preset: compact, standard, comfortable")
 	out := flag.String("out", "", "PNG path; with --shot, capture and exit")
+	width := flag.Int("width", 1280, "window width in dp")
+	height := flag.Int("height", 800, "window height in dp")
 	exitAfter := flag.Duration("exit-after", 0, "exit after this long, for measurement")
 	repo := flag.String("repo", "", "repository to open on start")
 	sample := flag.String("sample", "", "record the process at one moment: idle, running or diff")
@@ -62,8 +64,8 @@ func main() {
 		}
 		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Woody",
-			Width:   1280,
-			Height:  800,
+			Width:   *width,
+			Height:  *height,
 			Content: ui.View(m.View),
 		})
 		m.OnFrame(func() { win.Invalidate() })
