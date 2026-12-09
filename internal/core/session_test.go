@@ -35,13 +35,33 @@ func TestHappyKeepAndRevert(t *testing.T) {
 	}
 	assertNo(t, kept.events, "task.failed")
 
-	reverted := drive(t, repo, "add Sub again", false)
-	if reverted.state != StateReverted {
-		t.Fatalf("state %s, want reverted", reverted.state)
+	// Sub is already present, so this run changes no file. Revert is
+	// refused and the kept edit stays the baseline.
+	empty := New(fakeagent.New())
+	if _, err := empty.OpenRepo(repo); err != nil {
+		t.Fatal(err)
 	}
-	eq, report := baseline.BaselineEqual(repo, reverted.base)
+	base := empty.Baseline()
+	if err := empty.DraftTask("add Sub again"); err != nil {
+		t.Fatal(err)
+	}
+	if err := empty.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := empty.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := empty.Revert(); err != ErrNoChanges {
+		t.Fatalf("revert empty diff: %v", err)
+	}
+	state, _ := empty.State()
+	if state != StateReviewing {
+		t.Fatalf("state %s, want reviewing", state)
+	}
+	assertNo(t, empty.Events(), "changes.reverted")
+	eq, report := baseline.BaselineEqual(repo, base)
 	if !eq {
-		t.Fatalf("baseline not restored:\n%s", report)
+		t.Fatalf("empty run changed the baseline:\n%s", report)
 	}
 	if read(t, repo, "LOCAL_NOTES.txt") != notes {
 		t.Fatalf("LOCAL_NOTES.txt changed on revert")
@@ -139,12 +159,19 @@ func TestFailTestStaysInReview(t *testing.T) {
 	if err := again.Confirm(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := again.Revert(); err != nil {
-		t.Fatal(err)
+	// The agent writes the opened baseline back, so the review has no
+	// file changes and revert is refused. The tree is already the baseline.
+	if err := again.Revert(); err != ErrNoChanges {
+		t.Fatalf("revert empty diff: %v", err)
 	}
+	state, _ = again.State()
+	if state != StateReviewing {
+		t.Fatalf("state %s, want reviewing", state)
+	}
+	assertNo(t, again.Events(), "changes.reverted")
 	eq, report := baseline.BaselineEqual(repo, base)
 	if !eq {
-		t.Fatalf("revert did not return to the baseline:\n%s", report)
+		t.Fatalf("empty run left the baseline:\n%s", report)
 	}
 }
 

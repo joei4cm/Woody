@@ -70,8 +70,32 @@ func TestRealAgentTestEventAndNoChanges(t *testing.T) {
 	if countEvent(s.Events(), "task.no_changes") != 1 {
 		t.Fatal("missing no-changes event")
 	}
-	if err := s.Keep(); err != nil {
+	if err := s.Keep(); err != ErrNoChanges {
+		t.Fatalf("keep empty diff: %v", err)
+	}
+	if err := s.Revert(); err != ErrNoChanges {
+		t.Fatalf("revert empty diff: %v", err)
+	}
+	state, _ = s.State()
+	if state != StateReviewing {
+		t.Fatalf("state after refused keep/revert: %s", state)
+	}
+	if countEvent(s.Events(), "changes.kept") != 0 || countEvent(s.Events(), "changes.reverted") != 0 {
+		t.Fatalf("empty diff emitted a decision: %+v", s.Events())
+	}
+	if err := s.Redraft(); err != nil {
 		t.Fatal(err)
+	}
+	state, _ = s.State()
+	if state != StateTaskDraft {
+		t.Fatalf("state after redraft: %s", state)
+	}
+	task := s.Task()
+	if task == nil || task.Description != "make no edit" {
+		t.Fatalf("description lost: %+v", task)
+	}
+	if countEvent(s.Events(), "changes.kept") != 0 || countEvent(s.Events(), "changes.reverted") != 0 {
+		t.Fatal("redraft emitted a decision")
 	}
 }
 
@@ -90,8 +114,15 @@ func TestNoChangesRevertRestoresBaseline(t *testing.T) {
 	if err := s.Confirm(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Revert(); err != nil {
-		t.Fatal(err)
+	if err := s.Revert(); err != ErrNoChanges {
+		t.Fatalf("revert empty diff: %v", err)
+	}
+	state, _ := s.State()
+	if state != StateReviewing {
+		t.Fatalf("state %s", state)
+	}
+	if countEvent(s.Events(), "changes.reverted") != 0 {
+		t.Fatal("empty revert emitted changes.reverted")
 	}
 	if _, err := os.Stat(filepath.Join(repo, "add.go")); err != nil {
 		t.Fatal(err)

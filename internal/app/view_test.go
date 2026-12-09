@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/agent"
 	"woody/internal/core"
 
 	"woody/internal/perf"
@@ -274,5 +275,101 @@ func TestScrollOffsetMark(t *testing.T) {
 	}
 	if offsets != 1 {
 		t.Fatalf("a scrolled frame recorded %d perf.scroll_offset marks, want 1", offsets)
+	}
+}
+
+type quietAgent struct{ tail string }
+
+func (quietAgent) Plan(context.Context, agent.Request) ([]string, error) {
+	return []string{"edit"}, nil
+}
+
+func (a quietAgent) Run(context.Context, agent.Request, func(agent.Step)) (agent.Result, error) {
+	return agent.Result{OutputTail: a.tail}, nil
+}
+
+func TestEmptyDiffHidesKeepAndKeepsDraft(t *testing.T) {
+	repo := fixture(t)
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	if _, err := m.session.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	m.repoPath = repo
+	m.session.SetAgent(quietAgent{tail: "stopped sk-abcdefghijklmnop"}, core.AgentRef{
+		Kind: core.AgentLocalInstalled, ID: "quiet", Name: "quiet",
+	})
+	m.draft = "keep this wording"
+	if err := m.session.DraftTask(m.draft); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.session.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.session.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(m.View, 1280, 800)
+	if !tt.HasText("Agent 已完成，但工作区没有文件改动") {
+		t.Fatalf("empty review title missing: %v", tt.Texts())
+	}
+	if !tt.HasText("[redacted]") {
+		t.Fatalf("output tail was not redacted: %v", tt.Texts())
+	}
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, "sk-abcdefghijklmnop") {
+			t.Fatalf("credential-shaped output is visible: %q", text)
+		}
+	}
+	if tt.HasText("保留改动") || tt.HasText("撤销改动") {
+		t.Fatal("empty review still offers keep or revert")
+	}
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyR)
+	tt.Frame()
+	st, _ := m.session.State()
+	if st != core.StateReviewing || m.draft != "keep this wording" {
+		t.Fatalf("shortcut changed state %s draft %q", st, m.draft)
+	}
+	if err := tt.Click("返回修改描述"); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = m.session.State()
+	if st != core.StateTaskDraft {
+		t.Fatalf("redraft landed in %s", st)
+	}
+	if m.draft != "keep this wording" {
+		t.Fatalf("draft was cleared: %q", m.draft)
+	}
+	for _, ev := range m.session.Events() {
+		if ev.Name == "changes.kept" || ev.Name == "changes.reverted" {
+			t.Fatalf("empty review emitted %s", ev.Name)
+		}
+	}
+}
+
+func TestEmptyDiffWithoutReason(t *testing.T) {
+	repo := fixture(t)
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	if _, err := m.session.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	m.repoPath = repo
+	m.session.SetAgent(quietAgent{}, core.AgentRef{Kind: core.AgentLocalInstalled, ID: "quiet", Name: "quiet"})
+	if err := m.session.DraftTask("nothing"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.session.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.session.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(m.View, 1024, 720)
+	if !tt.HasText("Agent 未提供原因") {
+		t.Fatalf("missing empty reason: %v", tt.Texts())
+	}
+	if tt.HasText("保留改动") || tt.HasText("撤销改动") {
+		t.Fatal("empty review still offers keep or revert")
 	}
 }

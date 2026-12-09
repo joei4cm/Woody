@@ -631,24 +631,37 @@ func (m *Model) loginCommand() string {
 }
 
 // AskKeep opens the second confirmation when tests failed, else keeps.
+// An empty diff has nothing to keep, so the draft stays and the review stays.
 func (m *Model) AskKeep() {
 	rev := m.session.Review()
-	if rev != nil && rev.TestStatus == core.TestFailed {
+	if rev == nil || len(rev.Files) == 0 {
+		return
+	}
+	if rev.TestStatus == core.TestFailed {
 		m.confirmKeep = true
 		return
 	}
 	m.Keep()
 }
 
-// Keep accepts the review. Nothing is committed.
+// Keep accepts the review. Nothing is committed. A refused keep, including an
+// empty diff, leaves the draft text where it is.
 func (m *Model) Keep() {
 	m.confirmKeep = false
-	_ = m.session.Keep()
+	if err := m.session.Keep(); err != nil {
+		return
+	}
 	m.draft = ""
 }
 
-// AskRevert opens the revert confirmation.
-func (m *Model) AskRevert() { m.confirmRevert = true }
+// AskRevert opens the revert confirmation. An empty diff cannot be reverted.
+func (m *Model) AskRevert() {
+	rev := m.session.Review()
+	if rev == nil || len(rev.Files) == 0 {
+		return
+	}
+	m.confirmRevert = true
+}
 
 // Revert restores the baseline. A conflict stops it and raises the gate.
 func (m *Model) Revert() {

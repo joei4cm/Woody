@@ -32,6 +32,10 @@ var ErrNoRepo = errors.New("no repository is open")
 // resolve them first; the gate clears on ResolveConflicts.
 var ErrConflictGate = errors.New("a file conflict must be resolved before a new task can start")
 
+// ErrNoChanges is returned when Keep or Revert is asked to accept an empty
+// diff. The review stays open and no kept or reverted event is emitted.
+var ErrNoChanges = errors.New("no file changes to keep")
+
 // Session is one open repository and, at most, one task.
 type Session struct {
 	mu           sync.Mutex
@@ -523,12 +527,16 @@ func (s *Session) RerunTests(onRunning func()) error {
 }
 
 // Keep accepts the review. It is the explicit confirmation a failing test
-// also needs. Nothing is committed.
+// also needs. Nothing is committed. An empty diff is refused: there is
+// nothing to keep, and the review stays open.
 func (s *Session) Keep() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != StateReviewing || s.task == nil || (s.review != nil && s.review.TestStatus == TestRunning) {
 		return ErrState
+	}
+	if s.review == nil || len(s.review.Files) == 0 {
+		return ErrNoChanges
 	}
 	s.state = StateKept
 	s.task.Writeback.Status = string(StateKept)
@@ -538,11 +546,15 @@ func (s *Session) Keep() error {
 }
 
 // Revert restores the baseline from reviewing and lands in reverted.
+// An empty diff is refused, same as Keep: there is no change set to undo.
 func (s *Session) Revert() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != StateReviewing || s.task == nil || (s.review != nil && s.review.TestStatus == TestRunning) {
 		return ErrState
+	}
+	if s.review == nil || len(s.review.Files) == 0 {
+		return ErrNoChanges
 	}
 	rep, err := baseline.Restore(s.repo, s.base, s.exitSnap)
 	if err != nil {
@@ -579,12 +591,19 @@ func (s *Session) Revert() error {
 	return nil
 }
 
-// Redraft returns from failed or cancelled to task-draft, keeping the text.
-// The conflict stop-gate has to be cleared first.
+// Redraft returns from failed, cancelled, planned, or an empty review to
+// task-draft, keeping the description. The conflict stop-gate has to be
+// cleared first. An empty review emits neither kept nor reverted.
 func (s *Session) Redraft() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state != StateFailed && s.state != StateCancelled && s.state != StatePlanned {
+	switch s.state {
+	case StateFailed, StateCancelled, StatePlanned:
+	case StateReviewing:
+		if s.review == nil || len(s.review.Files) != 0 || s.review.TestStatus == TestRunning {
+			return ErrState
+		}
+	default:
 		return ErrState
 	}
 	if s.conflictGate {

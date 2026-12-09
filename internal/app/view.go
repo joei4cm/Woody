@@ -13,6 +13,7 @@ import (
 	"woody/internal/discover"
 	"woody/internal/perf"
 	"woody/internal/provider"
+	"woody/internal/redact"
 )
 
 // View builds one frame. It is what the window shows.
@@ -774,6 +775,10 @@ func eventSummary(ev core.Event) string {
 
 func (m *Model) reviewView(c *ui.Context, p paint) {
 	rev := m.session.Review()
+	if rev != nil && len(rev.Files) == 0 {
+		m.emptyReviewView(c, p, rev)
+		return
+	}
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDiff).FontSize(15)
 		ui.Text(c, "差异审查与测试").Bold().Grow(1)
@@ -813,6 +818,32 @@ func (m *Model) reviewView(c *ui.Context, p paint) {
 	if c.Shortcut(ui.Cmd, ui.KeyEnter) {
 		m.AskKeep()
 	}
+}
+
+// emptyReviewView is a finished run that changed no file. Keep and revert are
+// absent, including their shortcuts, and the draft can be edited again.
+func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
+	m.subHeader(c, p, false, func() {
+		ui.Icon(c, iconDiff).FontSize(15)
+		ui.Text(c, "Agent 已完成，但工作区没有文件改动").Bold().Grow(1)
+		if rev.TestCommand != "" {
+			m.runTestsButton(c, p, rev.TestCommand)
+		}
+	})
+	reason := strings.TrimSpace((&redact.Redactor{}).String(rev.OutputTail))
+	if reason == "" {
+		reason = "Agent 未提供原因"
+	}
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
+			banner(c, p, "info", "Agent 已完成，但工作区没有文件改动", reason)
+			ui.Text(c, "没有可保留的代码改动。返回修改描述后可以重新发送，草稿会原样留着。").TextColor(p.ink2)
+		})
+	})
+	m.footer(c, p, func() {
+		ui.Text(c, "没有文件变化，不能保留或撤销").FontSize(12).TextColor(p.ink2).Grow(1)
+		m.actionButton(c, p, "返回修改描述", iconRetry, true, false, m.BackToDraft)
+	})
 }
 
 // runTestsButton is the review header's test action: a labeled secondary
