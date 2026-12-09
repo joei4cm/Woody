@@ -40,10 +40,14 @@ func (m *Model) View(c *ui.Context) {
 		m.header(c, p)
 		m.subHeaderLine(c, p)
 		switch {
-		case m.demo != demoNone:
+		case m.demo != demoNone && m.demo != demoBoard && m.demo != demoDelivery:
 			m.demoBody(c, p)
 		case m.page == pageProvider:
 			m.providerPage(c, p)
+		case m.page == pageBoard:
+			m.workspace(c, p, m.placeholderPage)
+		case m.page == pageDelivery:
+			m.workspace(c, p, m.placeholderPage)
 		default:
 			m.dmPage(c, p)
 		}
@@ -51,6 +55,7 @@ func (m *Model) View(c *ui.Context) {
 	if m.demo == demoNone {
 		m.confirmDialog(c)
 		m.shortcuts(c)
+		m.commandPalette(c, p)
 	}
 }
 
@@ -64,8 +69,22 @@ func (m *Model) shortcuts(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.Key1) {
 		m.page = pageDM
 	}
+	if c.Shortcut(ui.Cmd, ui.Key2) {
+		m.page = pageBoard
+	}
+	if c.Shortcut(ui.Cmd, ui.Key3) {
+		m.page = pageDelivery
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyK) {
+		m.commandOpen = !m.commandOpen
+	}
 	st, _ := m.session.State()
 	if c.Shortcut(0, ui.KeyEscape) && !m.confirmKeep && !m.confirmRevert {
+		if m.page == pageProvider || m.commandOpen {
+			m.page = pageDM
+			m.commandOpen = false
+			return
+		}
 		switch st {
 		case core.StatePlanning, core.StateRunning:
 			m.CancelTask()
@@ -106,7 +125,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 					ui.Icon(c, iconRepo).FontSize(14)
 					ui.Text(c, name).SingleLine()
 					if branch != "" {
-						ui.Text(c, branch).Font("monospace").FontSize(11).TextColor(p.ink2).SingleLine()
+						ui.Text(c, branch).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()
 					}
 				})
 				if repo.Clicked() {
@@ -133,13 +152,23 @@ func (m *Model) header(c *ui.Context, p paint) {
 			})
 		})
 		ui.Row(c).Height(d.headerControlHeight()).Padding(2).Gap(2).Radius(8).Background(p.track).AlignItems(ui.Center).Children(func() {
-			m.headerButton(c, p, "DM", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
-			m.headerButton(c, p, "Provider", iconSettings, m.page == pageProvider, false, func() { m.page = pageProvider })
+			m.headerButton(c, p, "对话", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
+			m.headerButton(c, p, "协作板", iconBoard, m.page == pageBoard, false, func() { m.page = pageBoard })
+			m.headerButton(c, p, "交付物", iconCanvas, m.page == pageDelivery, false, func() { m.page = pageDelivery })
 		})
 		ui.Box(c).Grow(1).Children(func() {
-			ui.Row(c).Grow(1).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				m.densityButton(c, p)
+				jobs := "空闲"
+				if busy {
+					jobs = "1 个作业"
+				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					statusDot(c, map[bool]ui.Color{true: p.amberDot, false: p.greenDot}[busy])
+					ui.Text(c, jobs).FontSize(12).FontFeatures("tnum").TextColor(p.ink2).SingleLine()
+				})
+				m.headerButton(c, p, "命令", iconPrompt, m.commandOpen, false, func() { m.commandOpen = !m.commandOpen })
+				ui.Text(c, "⌘K").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
 			})
 		})
 	})
@@ -260,10 +289,83 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 	})
 }
 
+func (m *Model) workspace(c *ui.Context, p paint, main func(*ui.Context, paint)) {
+	w, _ := c.Size()
+	left, _, _ := frameFor(w)
+	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c).Width(left).Background(p.chrome).
+			BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
+		ui.Column(c).Grow(1).Background(p.canvas).Children(func() { main(c, p) })
+	})
+}
+
+func (m *Model) placeholderPage(c *ui.Context, p paint) {
+	title, body := "协作板", "看板和画板派工属于第二批。这一页只是占位，不创建任务，也不交接。"
+	if m.page == pageDelivery {
+		title, body = "交付物", "图像、视频和统一交付审查属于第二批。代码差异仍在对话里的审查页。"
+	}
+	m.subHeader(c, p, true, func() {
+		ui.Text(c, title).Bold().Grow(1)
+		pill(c, "占位 · 第二批", p.ink2, p.subtle, p.line)
+	})
+	ui.Column(c).Grow(1).Center().Gap(8).Padding(columnPadX, columnPadX).Children(func() {
+		ui.Text(c, title+"尚未实现").FontSize(16).Bold()
+		ui.Text(c, body).TextColor(p.ink2)
+	})
+}
+
+func (m *Model) commandPalette(c *ui.Context, p paint) {
+	if !m.commandOpen {
+		return
+	}
+	ui.Column(c).Width(360).Padding(12, 12).Gap(8).Radius(14).Background(p.elevated).
+		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Right(16).Top(48).Children(func() {
+		ui.Text(c, "命令").Bold()
+		m.commandItem(c, p, "对话", "⌘1", func() { m.page = pageDM })
+		m.commandItem(c, p, "协作板（占位）", "⌘2", func() { m.page = pageBoard })
+		m.commandItem(c, p, "交付物（占位）", "⌘3", func() { m.page = pageDelivery })
+		m.commandItem(c, p, "设置 · Provider", "⌘,", func() { m.page = pageProvider })
+		ui.Text(c, "Esc 关闭").Font(fontMono).FontSize(11).TextColor(p.ink3)
+	})
+}
+
+func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn func()) {
+	btn := ui.ButtonBase(c)
+	btn.Height(32).Padding(0, 8).Radius(8).AlignItems(ui.Center)
+	btn.Children(func() {
+		ui.Text(c, label).Grow(1).SingleLine()
+		ui.Text(c, shortcut).Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
+	})
+	if btn.Clicked() {
+		fn()
+		m.commandOpen = false
+	}
+}
+
+func (m *Model) railFooter(c *ui.Context, p paint) {
+	ui.Row(c).Height(m.currentDensity().footerHeight()).Padding(0, 8).Gap(8).AlignItems(ui.Center).
+		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
+		btn := ui.ButtonBase(c)
+		btn.Grow(1).Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center)
+		if m.page == pageProvider {
+			btn.Background(p.active)
+		}
+		btn.Children(func() {
+			ui.Icon(c, iconSettings).FontSize(14)
+			ui.Text(c, "设置 · Provider").SingleLine().Grow(1)
+			ui.Text(c, "⌘,").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
+		})
+		if btn.Clicked() {
+			m.page = pageProvider
+		}
+		m.densityButton(c, p)
+	})
+}
+
 // roster lists discovered CLIs and Woody's own provider agents.
 func (m *Model) roster(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
-		sectionLabel(c, p, "本机代理")
+		sectionLabel(c, p, "项目空间")
 		ui.Box(c).Grow(1)
 		label := "重新扫描"
 		if m.scanning {
@@ -293,15 +395,16 @@ func (m *Model) roster(c *ui.Context, p paint) {
 				m.agentRow(c, p, a.ID, a.Name, a.Version, a.Status, selectable(a.Status))
 			}
 			ui.Box(c).Height(p.spacing)
-			ui.Text(c, "自管代理").Padding(0, columnPadX).FontSize(11).Bold().TextColor(p.ink3)
+			ui.Text(c, "个性化 Agent").Padding(0, columnPadX).FontSize(11).Bold().TextColor(p.ink3)
 			for _, a := range m.own {
 				m.ownRow(c, p, a)
 			}
 			if len(m.own) == 0 {
-				ui.Text(c, "还没有。在 Provider 页新建一个。").Padding(0, columnPadX).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, "还没有。在设置 · Provider 新建一个。").Padding(0, columnPadX).FontSize(12).TextColor(p.ink2)
 			}
 		})
 	})
+	m.railFooter(c, p)
 }
 
 func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
@@ -320,9 +423,12 @@ func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status di
 		}
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Text(c, name).Bold().TextColor(rowInk(p, status)).SingleLine()
-			if sub != "" {
-				ui.Text(c, sub).FontSize(11).TextColor(rowSub(p, status)).FontFeatures("tnum").SingleLine()
-			}
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				if sub != "" {
+					ui.Text(c, sub).FontSize(11).TextColor(rowSub(p, status)).FontFeatures("tnum").SingleLine()
+				}
+				modalityMark(c, p, "LLM")
+			})
 		})
 		statusBadge(c, p, status)
 	})
@@ -344,17 +450,45 @@ func (m *Model) ownRow(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(0).Top(0).Bottom(0)
 		}
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, a.ID).Bold().SingleLine()
+			ui.Text(c, a.ID).Bold().SingleLine()
+			role := a.Role
+			if role == "" {
+				role = "未设角色"
+			}
+			ui.Text(c, role).FontSize(11).TextColor(p.ink2).SingleLine()
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				modes := a.Modalities
+				if len(modes) == 0 {
+					modes = []string{"LLM"}
+				}
+				for _, mode := range modes {
+					modalityMark(c, p, mode)
+				}
 				statusDot(c, p.brand)
 				ui.Text(c, "自管").FontSize(11).TextColor(p.ink2).SingleLine()
 			})
-			ui.Text(c, a.ProviderID+" · "+a.ModelID).FontSize(11).TextColor(p.ink2).SingleLine()
 		})
 	})
 	if row.Clicked() {
 		m.SelectAgent(id)
 	}
+}
+
+func modalityMark(c *ui.Context, p paint, mode string) {
+	fg, bg := p.ink2, p.subtle
+	switch mode {
+	case "VLM":
+		fg, bg = p.vlm, p.vlmBg
+	case "Omni":
+		fg, bg = p.omni, p.omniBg
+	case "生图":
+		fg, bg = p.img, p.imgBg
+	case "生视频":
+		fg, bg = p.vid, p.vidBg
+	case "LLM":
+		fg, bg = p.info, p.infoBg
+	}
+	ui.Text(c, mode).FontSize(10).TextColor(fg).Background(bg).Padding(0, 4).Radius(4).SingleLine()
 }
 
 func statusIcon(s discover.Status) *ui.SVG {
@@ -451,7 +585,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	canDraft := st == core.StateRepoOpen || st == core.StateTaskDraft || st == core.StateKept ||
 		st == core.StateReverted || st == core.StateFailed || st == core.StateCancelled
 	blocked := m.selectedBlocked() || m.session.ConflictGate()
-	ui.Column(c).Height(112).Padding(8, 10).Radius(12).Background(p.elevated).
+	ui.Column(c).Height(112).Padding(8, 10).Radius(14).Background(p.elevated).
 		Absolute().Left(12).Right(12).Bottom(0).
 		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
 		area := ui.TextArea(c, &m.draft).Grow(1)
@@ -461,10 +595,10 @@ func (m *Model) composer(c *ui.Context, p paint) {
 		}
 		submit := c.Shortcut(ui.Cmd, ui.KeyEnter) && canDraft && !blocked && strings.TrimSpace(m.draft) != ""
 		ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "⌘↵ 发送").Font("monospace").FontSize(11).TextColor(p.ink3)
+			ui.Text(c, "⌘↵ 发送").Font(fontMono).FontSize(11).TextColor(p.ink3)
 			ui.Box(c).Grow(1)
 			btn := ui.PrimaryButton(c, "").Size(28, 28).Radius(999).Label("发送任务")
-			btn.Children(func() { ui.Icon(c, iconPlay).FontSize(13).TextColor(p.onPrimary) })
+			btn.Children(func() { ui.Icon(c, iconSend).FontSize(13).TextColor(p.onPrimary) })
 			if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
 				btn.Disabled(true)
 			}
@@ -630,10 +764,10 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 			mark := m.stepState[id]
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
 				glyph, col := stepGlyph(p, mark.Status, i)
-				ui.Text(c, glyph).Font("monospace").FontFeatures("tnum").TextColor(col)
+				ui.Text(c, glyph).Font(fontMono).FontFeatures("tnum").TextColor(col)
 				ui.Text(c, id).Grow(1)
 				if mark.Status != "" && mark.Status != "pending" {
-					ui.Text(c, mark.Status).Font("monospace").FontSize(11).TextColor(p.ink3)
+					ui.Text(c, mark.Status).Font(fontMono).FontSize(11).TextColor(p.ink3)
 				}
 			})
 		}
@@ -702,7 +836,7 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 			ui.Row(row.Context).Gap(8).Padding(2, 4).Children(func() {
 				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).
 					FontFeatures("tnum").FontSize(11).TextColor(p.ink3)
-				ui.Text(row.Context, ev.Name).Font("monospace").FontSize(12)
+				ui.Text(row.Context, ev.Name).Font(fontMono).FontSize(12)
 				ui.Text(row.Context, eventSummary(ev)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			})
 		})
@@ -892,8 +1026,8 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 				button.Children(func() {
 					ui.Text(c, f).FontSize(12).SingleLine()
 					if added > 0 || removed > 0 {
-						ui.Text(c, fmt.Sprintf("+%d", added)).Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.green)
-						ui.Text(c, fmt.Sprintf("-%d", removed)).Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.red)
+						ui.Text(c, fmt.Sprintf("+%d", added)).Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.green)
+						ui.Text(c, fmt.Sprintf("-%d", removed)).Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.red)
 					}
 				})
 				if button.Clicked() {
@@ -942,10 +1076,10 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 			fg = p.focus
 		}
 		ui.Row(row.Context).Background(bg).AlignItems(ui.Center).Children(func() {
-			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Width(38).Font("monospace").
+			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Width(diffLineNumWidth).TextAlign(ui.End).Font(fontMono).
 				FontFeatures("tnum").FontSize(12).TextColor(p.ink3)
-			ui.Text(row.Context, marker).Width(18).Font("monospace").FontSize(12).TextColor(fg)
-			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Font("monospace").FontSize(12).
+			ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center).Font(fontMono).FontSize(12).TextColor(fg)
+			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 0, 0, diffCodePad).Font(fontMono).FontSize(12).
 				TextColor(fg).SingleLine().Grow(1)
 		})
 	})
@@ -1000,7 +1134,7 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 			ui.Text(c, "测试").Bold()
 			ui.Box(c).Grow(1)
 			if rev.TestCommand != "" {
-				ui.Text(c, rev.TestCommand).Font("monospace").FontSize(12).TextColor(p.ink2).SingleLine()
+				ui.Text(c, rev.TestCommand).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine()
 			}
 		})
 		banner(c, p, tone, title, rev.OutputTail)
@@ -1087,7 +1221,7 @@ func (m *Model) conflictFiles(c *ui.Context, p paint, files []string) {
 	ui.Column(c).Gap(4).Children(func() {
 		for _, f := range files {
 			ui.Row(c).Padding(8, 10).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, f).Font("monospace").SingleLine().Grow(1)
+				ui.Text(c, f).Font(fontMono).SingleLine().Grow(1)
 				ui.Text(c, "已保留用户内容").FontSize(12).TextColor(p.ink2).SingleLine()
 			})
 		}
@@ -1100,7 +1234,7 @@ func (m *Model) technicalDetail(c *ui.Context, p paint, detail string) {
 		return
 	}
 	ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
-	ui.Text(c, detail).Font("monospace").FontSize(12)
+	ui.Text(c, detail).Font(fontMono).FontSize(12)
 }
 
 func (m *Model) recoveryFooter(c *ui.Context, p paint) {

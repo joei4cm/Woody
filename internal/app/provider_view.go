@@ -26,7 +26,7 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 		m.modelCountLabel = fmt.Sprintf("共 %d 个模型", m.modelCountValue)
 	}
 	m.subHeader(c, p, true, func() {
-		ui.Text(c, "Provider 与模型目录（models.dev）").Bold().SingleLine()
+		ui.Text(c, "设置 · Provider（models.dev）").Bold().SingleLine()
 	})
 	ui.Column(c).Padding(40, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
 		if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder("搜索模型，例如 claude / gemini").Changed() {
@@ -42,12 +42,55 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 			ui.Box(c).Grow(1)
 			countText(c, fmt.Sprintf("%d", len(m.filtered)), p.ink3)
 		})
+		ui.Text(c, "模态筛选只选择默认路由槽。目录没有模态字段。VLM、Omni、生图、生视频还不能真实调用。").FontSize(11).TextColor(p.ink3)
+		ui.Row(c).Gap(p.spacing).Children(func() {
+			for _, mode := range modalities {
+				m.modalityChip(c, p, mode)
+			}
+		})
 	})
 	m.modelList(c, p)
 	m.footer(c, p, func() {
 		ui.Text(c, m.catalogNote).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 		ui.Text(c, m.modelCountLabel).FontSize(12).TextColor(p.ink3).SingleLine()
 	})
+}
+
+func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
+	btn := ui.ButtonBase(c)
+	btn.Padding(p.spacing/2, p.spacing*2).Radius(999)
+	if m.editMods[mode] {
+		btn.Background(p.primaryBg)
+		btn.Children(func() { ui.Text(c, mode).FontSize(12).TextColor(p.onPrimary).SingleLine() })
+	} else {
+		btn.Border(1, p.lineStrong)
+		btn.Children(func() { ui.Text(c, mode).FontSize(12).SingleLine() })
+	}
+	if btn.Clicked() {
+		if m.editMods == nil {
+			m.editMods = map[string]bool{}
+		}
+		m.editMods[mode] = !m.editMods[mode]
+	}
+}
+
+func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
+	btn := ui.ButtonBase(c)
+	btn.Padding(p.spacing/2, p.spacing*2).Radius(999)
+	label := mode
+	if m.route[mode] != "" {
+		label = mode + " 已设"
+	}
+	if m.routeFocus == mode {
+		btn.Background(p.primaryBg)
+		btn.Children(func() { ui.Text(c, label).FontSize(12).TextColor(p.onPrimary).SingleLine() })
+	} else {
+		btn.Border(1, p.lineStrong)
+		btn.Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
+	}
+	if btn.Clicked() {
+		m.routeFocus = mode
+	}
 }
 
 func (m *Model) filterChip(c *ui.Context, p paint, id, label string) {
@@ -88,7 +131,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 					ui.Text(row.Context, r.ModelName).Bold().SingleLine()
 					ui.Text(row.Context, r.ProviderName).FontSize(12).TextColor(p.ink3).SingleLine()
 				})
-				ui.Text(row.Context, r.ModelID).Font("monospace").FontSize(11).TextColor(p.ink2).SingleLine()
+				ui.Text(row.Context, r.ModelID).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 			if chosen {
 				ui.Text(row.Context, "当前绑定").FontSize(11).TextColor(p.brand)
@@ -110,6 +153,15 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			formField(c, p, "代理名称", "保存在本地 JSON。凭据本身不入库。", func() {
 				singleInput(c, &m.editName, m.currentDensity(), p).Placeholder("例如 reviewer")
 			})
+			formField(c, p, "角色", "显示在左栏副标题。", func() {
+				singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder("例如 全模态主程")
+			})
+			ui.Text(c, "这个 Agent 的模态。除 LLM 外，保存后也不能真实调用。").FontSize(11).TextColor(p.ink3)
+			ui.Row(c).Gap(p.spacing).Children(func() {
+				for _, mode := range modalities {
+					m.modalityToggle(c, p, mode)
+				}
+			})
 			if m.saveNotice != "" {
 				banner(c, p, "good", m.saveNotice, "")
 			}
@@ -122,6 +174,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			}
 			sectionLabel(c, p, "绑定模型（来自左侧目录）")
 			m.boundModel(c, p)
+			m.routeSlots(c, p)
 			sectionLabel(c, p, "系统提示词")
 			ui.Text(c, "对下一次任务生效，不影响正在跑的任务。").FontSize(12).TextColor(p.ink3)
 			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("给这个 Agent 的角色与输出要求")
@@ -140,7 +193,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		}
 		ui.Box(c).Grow(1)
 		m.actionButton(c, p, "仅保存", nil, false, false, m.SaveProvider)
-		m.brandButton(c, p, "保存并开启 DM", false, func() {
+		m.brandButton(c, p, "保存并开启对话", false, func() {
 			m.SaveProvider()
 			if m.editingID != "" {
 				m.SelectAgent("provider:" + m.editingID)
@@ -172,7 +225,7 @@ func (m *Model) boundModel(c *ui.Context, p paint) {
 			ui.Text(c, "还没选模型。在左侧点一行。").TextColor(p.ink2).Grow(1)
 			return
 		}
-		ui.Text(c, m.editProvider+" / "+m.editModel).Font("monospace").FontSize(12).Grow(1)
+		ui.Text(c, m.editProvider+" / "+m.editModel).Font(fontMono).FontSize(12).Grow(1)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			if provider.CredentialFound() {
 				statusDot(c, p.greenDot)
@@ -239,6 +292,18 @@ func (m *Model) compareCard(c *ui.Context, p paint, title string, r promptRun) {
 			}
 		}
 	})
+}
+
+func (m *Model) routeSlots(c *ui.Context, p paint) {
+	sectionLabel(c, p, "五模态默认路由")
+	ui.Text(c, "点左侧模态后再点模型即可写入。VLM、Omni、生图、生视频只保存槽位，真实调用尚未实现。").FontSize(11).TextColor(p.ink3)
+	for _, mode := range modalities {
+		value := "未设置"
+		if got := m.route[mode]; got != "" {
+			value = got
+		}
+		ui.Text(c, mode+"  "+value).Font(fontMono).FontFeatures("tnum").FontSize(12).SingleLine()
+	}
 }
 
 func oneLine(s string) string {

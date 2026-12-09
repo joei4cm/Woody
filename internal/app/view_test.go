@@ -373,3 +373,39 @@ func TestEmptyDiffWithoutReason(t *testing.T) {
 		t.Fatal("empty review still offers keep or revert")
 	}
 }
+
+func TestV5Keyboard(t *testing.T) {
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	tt := ui.NewTester(m.View, 1280, 800)
+	tt.Key(ui.Cmd, ui.Key2)
+	tt.Frame()
+	if !tt.HasText("协作板尚未实现") || !tt.HasText("占位 · 第二批") {
+		t.Fatalf("board placeholder missing: %v", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.Key3)
+	tt.Frame()
+	if !tt.HasText("交付物尚未实现") {
+		t.Fatalf("delivery placeholder missing: %v", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyComma)
+	tt.Frame()
+	if !tt.HasText("设置 · Provider（models.dev）") {
+		t.Fatalf("settings did not open: %v", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	if !tt.HasText("协作板（占位）") {
+		t.Fatal("command palette did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("协作板（占位）") {
+		t.Fatal("escape left the command palette open")
+	}
+	if !tt.HasText("选择仓库目录…") && !tt.HasText("仓库已就绪") {
+		t.Fatalf("escape did not leave settings: %v", tt.Texts())
+	}
+	if diffLineNumWidth != 44 || diffSignWidth != 20 || diffCodePad != 12 {
+		t.Fatalf("diff geometry %v %v %v", diffLineNumWidth, diffSignWidth, diffCodePad)
+	}
+}

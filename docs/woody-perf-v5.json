@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "label": "v5",
+    "measured": "2026-12-09T22:35:46+0800",
+    "note": "startup and repo.open from woody-measure; presented scroll frames and RSS/CPU not rerun because mygo-automation is absent"
+  },
+  "startup": {
+    "runs": 3,
+    "window_interactive_ms": {
+      "runs": [
+        305,
+        249,
+        302
+      ],
+      "median": 302
+    },
+    "window_shown_ms": {
+      "runs": [
+        478,
+        424,
+        495
+      ],
+      "median": 478
+    },
+    "repo_open_ms": {
+      "runs": [
+        8,
+        6,
+        6
+      ],
+      "median": 6
+    }
+  },
+  "headless": {
+    "event_stream": {
+      "ns_per_op": 2604293,
+      "allocs_per_op": 20245,
+      "bytes_per_op": 1701943
+    },
+    "event_scroll": {
+      "ns_per_op": 56567536,
+      "allocs_per_op": 404903,
+      "bytes_per_op": 34036996
+    },
+    "provider_filter": {
+      "ns_per_op": 297219,
+      "allocs_per_op": 40,
+      "bytes_per_op": 1744
+    },
+    "note": "single 200ms bench run, fixture screens only"
+  },
+  "scroll_frames": {
+    "status": "not rerun",
+    "reason": "mygo-automation is not installed; v4 presented-frame numbers remain the last measured sample"
+  },
+  "samples": {
+    "status": "not rerun",
+    "reason": "mygo-automation is not installed; v4 RSS/CPU samples remain the last measured sample"
+  }
+}

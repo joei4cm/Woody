@@ -43,6 +43,9 @@ var svgPlan []byte
 //go:embed assets/svg/mono/play.svg
 var svgPlay []byte
 
+//go:embed assets/svg/mono/send-up.svg
+var svgSend []byte
+
 //go:embed assets/svg/mono/stop.svg
 var svgStop []byte
 
@@ -109,6 +112,7 @@ var (
 	iconScan       = ui.MustParseSVG(svgScan)
 	iconPlan       = ui.MustParseSVG(svgPlan)
 	iconPlay       = ui.MustParseSVG(svgPlay)
+	iconSend       = ui.MustParseSVG(svgSend)
 	iconStop       = ui.MustParseSVG(svgStop)
 	iconRetry      = ui.MustParseSVG(svgRetry)
 	iconKeep       = ui.MustParseSVG(svgKeep)

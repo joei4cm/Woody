@@ -21,7 +21,7 @@ This audit compares the current single-repository workbench with the intended pr
 
 ## Agent behavior corrections
 
-Successful local CLI and Claude runs now execute `go test .` and return `TestCommand` and `TestExit`, so the session emits `test.finished` with both exit code and status. A review with no changed files emits `task.no_changes` and remains available for explicit keep or revert; failure and cancellation still restore the baseline. Identical step ID and status updates are recorded once per run. Test reruns emit another `test.finished` marked as a rerun rather than silently changing the review.
+Successful local CLI and Claude runs now execute `go test .` and return `TestCommand` and `TestExit`, so the session emits `test.finished` with both exit code and status. A review with no changed files emits `task.no_changes`. `Keep` and `Revert` return `ErrNoChanges` and stay in reviewing, emitting neither `changes.kept` nor `changes.reverted`. Returning to the description moves that review to task-draft and keeps the draft text unchanged. Failure and cancellation still restore the baseline. Identical step ID and status updates are recorded once per run. Test reruns emit another `test.finished` marked as a rerun rather than silently changing the review.
 
 ## Phased work
 

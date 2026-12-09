@@ -40,14 +40,23 @@ const (
 	demoReview   demoShot = "review"
 	demoConflict demoShot = "conflict"
 	demoProvider demoShot = "provider"
+	demoBoard    demoShot = "board"
+	demoDelivery demoShot = "delivery"
 	demoStream   demoShot = "stream"
 	demoIcons    demoShot = "icons"
 )
 
 const (
-	pageDM page = iota
+	pageThread page = iota
+	pageBoard
+	pageDelivery
 	pageProvider
 )
+
+// pageDM remains the name the existing flow uses for the conversation page.
+const pageDM = pageThread
+
+var modalities = []string{"LLM", "VLM", "Omni", "生图", "生视频"}
 
 // modelRow is one model of the catalog, flattened so the settings list can
 // virtualize it.
@@ -103,6 +112,11 @@ type Model struct {
 	editPrompt   string
 	editProvider string
 	editModel    string
+	editRole     string
+	editAccent   string
+	editMods     map[string]bool
+	route        map[string]string
+	routeFocus   string
 	saveNotice   string
 
 	// Catalog.
@@ -176,6 +190,9 @@ type Model struct {
 	themeDensity density
 	themeDark    bool
 
+	// commandOpen shows the command palette. It switches views; it does not run a task.
+	commandOpen bool
+
 	// interactiveDone guards the in-interface startup mark: the first frame
 	// that built the open-repository control ends window.interactive, and
 	// only the first.
@@ -195,9 +212,12 @@ type stepMark struct {
 // the provider store at path.
 func NewModel(storePath string) *Model {
 	m := &Model{
-		session:   core.New(fakeagent.New()),
-		stepState: map[string]stepMark{},
-		density:   densityStandard,
+		session:    core.New(fakeagent.New()),
+		stepState:  map[string]stepMark{},
+		density:    densityStandard,
+		editMods:   map[string]bool{"LLM": true},
+		route:      map[string]string{},
+		routeFocus: "LLM",
 	}
 	m.session.SetAgent(fakeagent.New(), core.AgentRef{
 		Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
@@ -269,6 +289,14 @@ func (m *Model) SetDemo(name string) {
 	case demoProvider:
 		m.demo = demoProvider
 		m.page = pageProvider
+	case demoBoard:
+		m.demo = demoBoard
+		m.page = pageBoard
+		m.seedDemoAgents()
+	case demoDelivery:
+		m.demo = demoDelivery
+		m.page = pageDelivery
+		m.seedDemoAgents()
 	case demoStream:
 		m.demo = demoStream
 		m.page = pageDM
@@ -388,6 +416,18 @@ func (m *Model) loadEdit(id string) {
 			m.editPrompt = a.SystemPrompt
 			m.editProvider = a.ProviderID
 			m.editModel = a.ModelID
+			m.editRole = a.Role
+			m.editAccent = a.AvatarAccent
+			m.editMods = map[string]bool{}
+			for _, mode := range a.Modalities {
+				m.editMods[mode] = true
+			}
+			if m.route == nil {
+				m.route = map[string]string{}
+			}
+			for mode, model := range a.ModelBindings {
+				m.route[mode] = model
+			}
 			return
 		}
 	}
@@ -709,6 +749,10 @@ func (m *Model) SaveProvider() {
 		PromptID:          "custom",
 		PromptName:        "custom",
 		SystemPrompt:      m.editPrompt,
+		Role:              strings.TrimSpace(m.editRole),
+		AvatarAccent:      strings.TrimSpace(m.editAccent),
+		Modalities:        selectedModalities(m.editMods),
+		ModelBindings:     copyBindings(m.route),
 	}
 	if err := m.store.Save(a); err != nil {
 		m.saveNotice = err.Error()
@@ -729,6 +773,26 @@ func (m *Model) DeleteProvider() {
 	m.reloadOwn()
 }
 
+func selectedModalities(selected map[string]bool) []string {
+	out := make([]string, 0, len(modalities))
+	for _, mode := range modalities {
+		if selected[mode] {
+			out = append(out, mode)
+		}
+	}
+	return out
+}
+
+func copyBindings(in map[string]string) map[string]string {
+	out := map[string]string{}
+	for mode, model := range in {
+		if strings.TrimSpace(model) != "" {
+			out[mode] = model
+		}
+	}
+	return out
+}
+
 // NewProvider starts a blank agent.
 func (m *Model) NewProvider() {
 	m.editingID = ""
@@ -736,6 +800,9 @@ func (m *Model) NewProvider() {
 	m.editPrompt = ""
 	m.editProvider = "anthropic"
 	m.editModel = ""
+	m.editRole = ""
+	m.editAccent = ""
+	m.editMods = map[string]bool{"LLM": true}
 	m.saveNotice = ""
 }
 
@@ -743,6 +810,14 @@ func (m *Model) NewProvider() {
 func (m *Model) PickModel(row modelRow) {
 	m.editProvider = row.ProviderID
 	m.editModel = row.ModelID
+	if m.route == nil {
+		m.route = map[string]string{}
+	}
+	focus := m.routeFocus
+	if focus == "" {
+		focus = "LLM"
+	}
+	m.route[focus] = row.ProviderID + "/" + row.ModelID
 }
 
 // RunComparison calls the endpoint twice for the same task: once with no

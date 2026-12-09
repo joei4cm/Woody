@@ -11,7 +11,7 @@ import (
 func TestV3FrameBreakpoints(t *testing.T) {
 	for _, tc := range []struct{ width, left, dm, ratio float32 }{
 		{960, 212, 312, .44}, {1119, 212, 312, .44},
-		{1120, 240, 356, .45}, {1399, 240, 356, .45}, {1400, 260, 396, .44},
+		{1120, 244, 356, .45}, {1399, 244, 356, .45}, {1400, 244, 396, .44},
 	} {
 		left, dm, ratio := frameFor(tc.width)
 		if left != tc.left || dm != tc.dm || ratio != tc.ratio {
@@ -137,7 +137,7 @@ func TestV4AgentRowAndDiffGutter(t *testing.T) {
 		t.Fatalf("status is not vertically centered: content center %g status %g", rowCenter, statusCenter)
 	}
 	gutter, ok := tt.Find("   1")
-	if !ok || gutter.W < 39 || gutter.W > 41 {
+	if !ok || gutter.W < 43 || gutter.W > 45 {
 		t.Fatalf("diff number gutter is %+v", gutter)
 	}
 }
@@ -181,7 +181,7 @@ func TestV3ReviewFooterFits(t *testing.T) {
 		{"review", 1280, 800, []string{"运行测试", "撤销改动", "保留改动"}},
 		{"review", 1440, 800, []string{"运行测试", "撤销改动", "保留改动"}},
 		{"conflict", 1024, 720, []string{"解决冲突前已锁定重试闸门", "修改描述后重试", "已解决冲突，重新建立基准"}},
-		{"provider", 1024, 720, []string{"代理名称", "删除", "仅保存", "保存并开启 DM"}},
+		{"provider", 1024, 720, []string{"代理名称", "删除", "仅保存", "保存并开启对话"}},
 	} {
 		m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
 		m.SetDemo(tc.shot)

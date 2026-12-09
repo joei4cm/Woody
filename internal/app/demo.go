@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/discover"
+
+	"woody/internal/provider"
 )
 
 // demoBody draws a fixed screen for screenshots, so a picture can be taken
@@ -47,6 +49,13 @@ func (m *Model) seedDemoAgents() {
 	if m.selectedID == "" {
 		m.selectedID = "codex"
 	}
+	if len(m.own) == 0 {
+		m.own = []provider.ConfiguredAgent{
+			{ID: "Nova", Role: "全模态主程", AvatarAccent: "cedar", Modalities: []string{"LLM", "VLM", "Omni"}, ProviderID: "anthropic", ModelID: "claude-sonnet-5"},
+			{ID: "Lin", Role: "后端与测试", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-sonnet-5"},
+			{ID: "Mina", Role: "视觉与导演", Modalities: []string{"VLM", "生图", "生视频"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"},
+		}
+	}
 }
 
 func (m *Model) seedDemoProvider() {
@@ -81,10 +90,10 @@ func (m *Model) demoComposer(c *ui.Context, p paint) {
 		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
 		ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.placeholder).Grow(1)
 		ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "⌘↵ 发送").Font("monospace").FontSize(11).TextColor(p.ink3)
+			ui.Text(c, "⌘↵ 发送").Font(fontMono).FontSize(11).TextColor(p.ink3)
 			ui.Box(c).Grow(1)
 			ui.PrimaryButton(c, "").Size(28, 28).Radius(999).Label("发送任务").Children(func() {
-				ui.Icon(c, iconPlay).FontSize(13).TextColor(p.onPrimary)
+				ui.Icon(c, iconSend).FontSize(13).TextColor(p.onPrimary)
 			})
 		})
 	})
@@ -145,7 +154,7 @@ func (m *Model) demoPlannedView(c *ui.Context, p paint) {
 					"生成工作区统一差异并准备测试",
 				} {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
-						ui.Text(c, fmt.Sprintf("%d", i+1)).Font("monospace").FontFeatures("tnum").TextColor(p.ink3)
+						ui.Text(c, fmt.Sprintf("%d", i+1)).Font(fontMono).FontFeatures("tnum").TextColor(p.ink3)
 						ui.Text(c, step)
 					})
 				}
@@ -169,12 +178,12 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 		ui.Row(c).Padding(2).Gap(2).Radius(8).Background(p.track).Children(func() {
 			ui.Row(c).Padding(4, 8).Gap(6).Radius(6).Background(p.thumb).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "src/auth/login.go").FontSize(12)
-				ui.Text(c, "+17").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.green)
-				ui.Text(c, "-2").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.red)
+				ui.Text(c, "+17").Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.green)
+				ui.Text(c, "-2").Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.red)
 			})
 			ui.Row(c).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "src/auth/login_test.go").FontSize(12).TextColor(p.ink2)
-				ui.Text(c, "+9").Font("monospace").FontFeatures("tnum").FontSize(11).TextColor(p.green)
+				ui.Text(c, "+9").Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.green)
 			})
 		})
 	})
@@ -205,17 +214,17 @@ func (m *Model) demoReviewView(c *ui.Context, p paint) {
 			fg = p.focus
 		}
 		ui.Row(row.Context).Background(bg).AlignItems(ui.Center).Children(func() {
-			ui.Text(row.Context, lineNumbers[row.Index]).Width(40).TextAlign(ui.End).
-				Font("monospace").FontFeatures("tnum").FontSize(12).TextColor(p.ink3).BorderWidth(0, 1, 0, 0).Border(1, p.line)
-			ui.Text(row.Context, marker).Width(18).Font("monospace").FontSize(12).TextColor(fg)
-			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Font("monospace").FontSize(12).TextColor(fg).SingleLine().Grow(1)
+			ui.Text(row.Context, lineNumbers[row.Index]).Width(diffLineNumWidth).TextAlign(ui.End).
+				Font(fontMono).FontFeatures("tnum").FontSize(12).TextColor(p.ink3)
+			ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center).Font(fontMono).FontSize(12).TextColor(fg)
+			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 0, 0, diffCodePad).Font(fontMono).FontSize(12).TextColor(fg).SingleLine().Grow(1)
 		})
 	})
 	ui.Column(c).Padding(columnPadX, columnPadX, 0, columnPadX).Gap(p.spacing/2).BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "测试").Bold()
 			ui.Box(c).Grow(1)
-			ui.Text(c, "go test ./...").Font("monospace").FontSize(12).TextColor(p.ink2).SingleLine()
+			ui.Text(c, "go test ./...").Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine()
 		})
 		banner(c, p, "bad", "测试失败（exit_code 1）· 仍在差异审查，不进入失败恢复",
 			"--- FAIL: TestLoginRejectsBadEmail (0.00s)\n    login_test.go:32: got 401, want 400")
@@ -238,12 +247,12 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 				"代理中途停下，有文件无法安全恢复。工作区仍有本轮 Woody 残留。")
 			ui.Text(c, "冲突文件").FontSize(12).Bold().TextColor(p.ink2)
 			ui.Row(c).Padding(8, 10).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "src/auth/login.go").Font("monospace").SingleLine().Grow(1)
+				ui.Text(c, "src/auth/login.go").Font(fontMono).SingleLine().Grow(1)
 				ui.Text(c, "已保留用户内容").FontSize(12).TextColor(p.ink2).SingleLine()
 			})
 			ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
 			ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
-			ui.Text(c, "agent exited 2: context canceled while writing src/auth/login.go").Font("monospace").FontSize(12)
+			ui.Text(c, "agent exited 2: context canceled while writing src/auth/login.go").Font(fontMono).FontSize(12)
 		})
 	})
 	m.footer(c, p, func() {
@@ -288,7 +297,7 @@ func (m *Model) demoIcons(c *ui.Context, p paint) {
 				ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Center).Children(func() {
 					colorIcon(c, r.svg, 28)
 					ui.Column(c).Gap(2).Children(func() {
-						ui.Text(c, r.name).Font("monospace").FontSize(13)
+						ui.Text(c, r.name).Font(fontMono).FontSize(13)
 						ui.Text(c, r.use).FontSize(12).TextColor(p.ink2)
 					})
 				})

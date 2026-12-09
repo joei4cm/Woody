@@ -132,13 +132,17 @@ func Builtin() Catalog {
 // ConfiguredAgent is one provider agent Woody manages. The key itself is
 // never stored; ConfiguredKeyBool only says a credential was found.
 type ConfiguredAgent struct {
-	ID                string `json:"id"`
-	ProviderID        string `json:"provider_id"`
-	ModelID           string `json:"model_id"`
-	ConfiguredKeyBool bool   `json:"configured_key_bool"`
-	PromptID          string `json:"prompt_id"`
-	PromptName        string `json:"prompt_name"`
-	SystemPrompt      string `json:"system_prompt"`
+	ID                string            `json:"id"`
+	ProviderID        string            `json:"provider_id"`
+	ModelID           string            `json:"model_id"`
+	ConfiguredKeyBool bool              `json:"configured_key_bool"`
+	PromptID          string            `json:"prompt_id"`
+	PromptName        string            `json:"prompt_name"`
+	SystemPrompt      string            `json:"system_prompt"`
+	Role              string            `json:"role,omitempty"`
+	AvatarAccent      string            `json:"avatar_accent,omitempty"`
+	Modalities        []string          `json:"modalities,omitempty"`
+	ModelBindings     map[string]string `json:"model_bindings,omitempty"`
 }
 
 // Store is the local JSON file of configured agents. There is no remote.

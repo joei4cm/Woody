@@ -7,8 +7,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-//go:embed assets/tokens.json
+//go:embed assets/tokens-v5.json
 var tokensJSON []byte
+
+// fontUI prefers Inter and falls back to the system sans and the embedded
+// CJK face. fontMono prefers JetBrains Mono and falls back to the system
+// monospace. Neither family is installed on this machine.
+const (
+	fontUI   = "Inter, system-ui, Noto Sans CJK SC"
+	fontMono = "JetBrains Mono, Liberation Mono, DejaVu Sans Mono, monospace"
+)
 
 // tokens is the design source. Peter's tokens.json is the only place the
 // numbers live; the theme below is derived from it.
@@ -47,7 +55,7 @@ type themeTokens struct {
 	} `json:"border"`
 	Action struct {
 		PrimaryBg, PrimaryHover, PrimaryText string
-		BrandBg                              string
+		BrandBg, BrandText                   string
 	} `json:"action"`
 	Focus struct {
 		RingColor  string `json:"ringColor"`
@@ -61,6 +69,10 @@ type themeTokens struct {
 		DiffAddBg, DiffAddGutter              string
 		DiffDelBg, DiffDelGutter              string
 		InfoText, InfoBg                      string
+		VlmText, VlmBg                        string
+		OmniText, OmniBg                      string
+		ImgText, ImgBg                        string
+		VidText, VidBg                        string
 	} `json:"semantic"`
 }
 
@@ -71,12 +83,109 @@ type contrastTokens struct {
 	FocusRingWidth int    `json:"focusRingWidth"`
 }
 
+type v5File struct {
+	Semantic struct {
+		Light v5Sem `json:"light"`
+		Dark  v5Sem `json:"dark"`
+	} `json:"semantic"`
+	Layout struct {
+		DensitySpacing map[string]int `json:"densitySpacing"`
+		Radii          struct {
+			Button int `json:"button"`
+		} `json:"concentricRadii"`
+	} `json:"layout"`
+}
+
+type v5Sem struct {
+	BgBase, BgSurface, BgElevated, BgHover, BgSelected, BgChip            string
+	BorderDefault, BorderInput, BorderStrong                              string
+	InkPrimary, InkDescription, InkSecondary, InkTertiary, InkPlaceholder string
+	AccentSolid, AccentOnSolid, CtaNeutral, CtaOnNeutral, FocusRing       string
+	OkBg, OkText, WarnBg, WarnText, ErrBg, ErrText                        string
+	VlmBg, VlmText, OmniBg, OmniText, ImgBg, ImgText, VidBg, VidText      string
+	DiffAddBg, DiffAddText, DiffDelBg, DiffDelText                        string
+}
+
 func loadTokens() tokens {
-	var t tokens
-	if err := json.Unmarshal(tokensJSON, &t); err != nil {
-		panic("tokens.json: " + err.Error())
+	var raw v5File
+	if err := json.Unmarshal(tokensJSON, &raw); err != nil {
+		panic("tokens-v5.json: " + err.Error())
 	}
+	t := tokens{}
+	t.Brand.AccentLight = raw.Semantic.Light.AccentSolid
+	t.Brand.AccentDark = raw.Semantic.Dark.AccentSolid
+	t.Themes.Light = raw.Semantic.Light.theme()
+	t.Themes.Dark = raw.Semantic.Dark.theme()
+	t.Themes.HighContrastOverrides.Light = contrastTokens{
+		BorderDefault: raw.Semantic.Light.InkSecondary, TextSecondary: raw.Semantic.Light.InkDescription,
+		FocusRingColor: raw.Semantic.Light.FocusRing, FocusRingWidth: 3,
+	}
+	t.Themes.HighContrastOverrides.Dark = contrastTokens{
+		BorderDefault: raw.Semantic.Dark.InkSecondary, TextSecondary: raw.Semantic.Dark.InkPrimary,
+		FocusRingColor: raw.Semantic.Dark.FocusRing, FocusRingWidth: 3,
+	}
+	t.Density.Presets = map[string]struct {
+		Spacing int `json:"mygoSpacingUnit"`
+	}{}
+	for name, n := range raw.Layout.DensitySpacing {
+		t.Density.Presets[name] = struct {
+			Spacing int `json:"mygoSpacingUnit"`
+		}{Spacing: n}
+	}
+	radius := raw.Layout.Radii.Button
+	if radius == 0 {
+		radius = 8
+	}
+	t.Radius.Sm = radius
 	return t
+}
+
+func (s v5Sem) theme() themeTokens {
+	var out themeTokens
+	out.Surface.Chrome = s.BgBase
+	out.Surface.Canvas = s.BgSurface
+	out.Surface.Subtle = s.BgChip
+	out.Surface.Elevated = s.BgElevated
+	out.Surface.Hover = s.BgHover
+	out.Surface.Active = s.BgSelected
+	out.Text.Primary = s.InkPrimary
+	out.Text.Description = s.InkDescription
+	out.Text.Secondary = s.InkSecondary
+	out.Text.Tertiary = s.InkTertiary
+	out.Text.Placeholder = s.InkPlaceholder
+	out.Text.Inverse = s.CtaOnNeutral
+	out.Border.Subtle = s.BorderDefault
+	out.Border.Default = s.BorderDefault
+	out.Border.Control = s.BorderInput
+	out.Border.Strong = s.BorderStrong
+	out.Action.PrimaryBg = s.CtaNeutral
+	out.Action.PrimaryHover = s.InkDescription
+	out.Action.PrimaryText = s.CtaOnNeutral
+	out.Action.BrandBg = s.AccentSolid
+	out.Action.BrandText = s.AccentOnSolid
+	out.Focus.RingColor = s.FocusRing
+	out.Focus.RingWidth = 2
+	out.Focus.RingOffset = 2
+	out.Semantic.SuccessText = s.OkText
+	out.Semantic.SuccessBg = s.OkBg
+	out.Semantic.SuccessBorder = s.OkText
+	out.Semantic.WarningText = s.WarnText
+	out.Semantic.WarningBg = s.WarnBg
+	out.Semantic.WarningBorder = s.WarnText
+	out.Semantic.DangerText = s.ErrText
+	out.Semantic.DangerBg = s.ErrBg
+	out.Semantic.DangerBorder = s.ErrText
+	out.Semantic.DiffAddBg = s.DiffAddBg
+	out.Semantic.DiffAddGutter = s.DiffAddBg
+	out.Semantic.DiffDelBg = s.DiffDelBg
+	out.Semantic.DiffDelGutter = s.DiffDelBg
+	out.Semantic.InfoText = s.VlmText
+	out.Semantic.InfoBg = s.VlmBg
+	out.Semantic.VlmText, out.Semantic.VlmBg = s.VlmText, s.VlmBg
+	out.Semantic.OmniText, out.Semantic.OmniBg = s.OmniText, s.OmniBg
+	out.Semantic.ImgText, out.Semantic.ImgBg = s.ImgText, s.ImgBg
+	out.Semantic.VidText, out.Semantic.VidBg = s.VidText, s.VidBg
+	return out
 }
 
 var design = loadTokens()
@@ -116,6 +225,12 @@ func (d density) label() string {
 }
 
 const columnPadX float32 = 16
+
+const (
+	diffLineNumWidth float32 = 44
+	diffSignWidth    float32 = 20
+	diffCodePad      float32 = 12
+)
 
 func (d density) headerHeight() float32 {
 	switch d {
@@ -167,9 +282,9 @@ func (d density) controlHeight() float32 {
 func frameFor(width float32) (left, dm, providerRatio float32) {
 	switch {
 	case width >= 1400:
-		return 260, 396, 0.44
+		return 244, 396, 0.44
 	case width >= 1120:
-		return 240, 356, 0.45
+		return 244, 356, 0.45
 	default:
 		return 212, 312, 0.44
 	}
@@ -189,6 +304,8 @@ type paint struct {
 	amber, amberBg, amberEdge                       ui.Color
 	red, redBg, redEdge                             ui.Color
 	info, infoBg                                    ui.Color
+	vlm, vlmBg, omni, omniBg                        ui.Color
+	img, imgBg, vid, vidBg                          ui.Color
 	addBg, addGutter                                ui.Color
 	delBg, delGutter                                ui.Color
 	radius                                          float32
@@ -224,7 +341,7 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 	// CJK falls back to a sans face registered with the app, listed after
 	// the interface font so Latin stays the desktop's own and the marks
 	// sit on the line instead of in a serif fallback's gap.
-	t.Font = "system-ui, Noto Sans CJK SC"
+	t.Font = fontUI
 	t.Success = ui.Hex(src.Semantic.SuccessText)
 	t.Warning = ui.Hex(src.Semantic.WarningText)
 	t.Danger = ui.Hex(src.Semantic.DangerText)
@@ -272,7 +389,7 @@ func paints(c *ui.Context, d density) paint {
 		primaryHover: ui.Hex(src.Action.PrimaryHover),
 		onPrimary:    ui.Hex(src.Action.PrimaryText),
 		brand:        ui.Hex(src.Action.BrandBg),
-		onBrand:      onBrand(dark),
+		onBrand:      ui.Hex(src.Action.BrandText),
 		greenDot:     dotColor(dark, "#16A34A", "#22C55E"),
 		amberDot:     dotColor(dark, "#D97706", "#F59E0B"),
 		redDot:       dotColor(dark, "#DC2626", "#EF4444"),
@@ -288,6 +405,14 @@ func paints(c *ui.Context, d density) paint {
 		redEdge:      ui.Hex(src.Semantic.DangerBorder),
 		info:         ui.Hex(src.Semantic.InfoText),
 		infoBg:       ui.Hex(src.Semantic.InfoBg),
+		vlm:          ui.Hex(src.Semantic.VlmText),
+		vlmBg:        ui.Hex(src.Semantic.VlmBg),
+		omni:         ui.Hex(src.Semantic.OmniText),
+		omniBg:       ui.Hex(src.Semantic.OmniBg),
+		img:          ui.Hex(src.Semantic.ImgText),
+		imgBg:        ui.Hex(src.Semantic.ImgBg),
+		vid:          ui.Hex(src.Semantic.VidText),
+		vidBg:        ui.Hex(src.Semantic.VidBg),
 		addBg:        ui.Hex(src.Semantic.DiffAddBg),
 		addGutter:    ui.Hex(src.Semantic.DiffAddGutter),
 		delBg:        ui.Hex(src.Semantic.DiffDelBg),

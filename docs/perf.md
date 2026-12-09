@@ -209,3 +209,9 @@ The native-window run is recorded in [`woody-perf-v3.json`](woody-perf-v3.json);
 Three cold starts gave medians of 275 ms interactive, 413 ms shown, and 5 ms repository open. Five click-to-plan cycles had a median of 82 ms. Idle, running and diff samples were 152.6, 171.5 and 178.8 MiB RSS, respectively, each at approximately 1% CPU. GPU memory remains unavailable.
 
 Six 300 ms headless runs gave approximately 20,260 allocations per event-stream frame, 67 per review frame, 405,213 per event-scroll benchmark operation and 35 per provider-filter operation. The initial review result exceeded the v2 figure of 57. Reusing the fixed demo line numbers reduced a subsequent single-run check to 57 allocations per review frame; the six-run timing above predates that optimization. These headless figures are fixture results, not a count of presented native frames, and do not establish allocation behavior for every live state.
+
+## v5 shell
+
+The v5 startup record is [`woody-perf-v5.json`](woody-perf-v5.json). Three cold starts on the same harness gave window.interactive median 302 ms (305, 249, 302), window.shown median 478 ms (478, 424, 495), and repo.open median 6 ms (8, 6, 6). v4 was 256, 432, and 7 ms. The interactive increase is about 46 ms on this one sample and stays inside the earlier run-to-run spread; it is not treated as a virtualization regression.
+
+Presented scroll frames and RSS/CPU were not rerun: `mygo-automation` is not installed, and those passes need it. The last measured presented-frame and resource numbers remain the v4 samples. A single 200 ms headless run of the unchanged event fixture built 20,245 allocations per steady frame and 404,903 per scroll benchmark operation, against the v4 six-run figures of about 20,260 and 405,213. Provider filter was 40 allocations. These counts cover the fixture screens only. ui.List and Cache() were not removed.
