@@ -614,6 +614,7 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 			status = TestFailed
 		}
 	}
+	perf.MarkStart("diff.present")
 	s.review = &Review{
 		Diff:        diff,
 		Files:       files,

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,31 @@ import (
 
 	"woody/internal/perf"
 )
+
+func TestProviderListKeepsScrollPosition(t *testing.T) {
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	m.SetDemo("provider")
+	m.editModel = "selected"
+	m.filtered = nil
+	for i := range 40 {
+		id := fmt.Sprintf("model-%02d", i)
+		m.filtered = append(m.filtered, modelRow{ProviderID: "test", ProviderName: "Test", ModelID: id, ModelName: id})
+	}
+	tt := ui.NewTester(m.View, 1280, 800)
+	tt.Frame()
+	tt.Wheel(200, 650, 0, 5000)
+	tt.Advance(time.Second)
+	tt.Frame()
+	_, last := m.modelState.Visible()
+	if last < 39 {
+		t.Fatalf("last model remains out of view after scrolling: visible end %d", last)
+	}
+	tt.Frame()
+	_, last = m.modelState.Visible()
+	if last < 39 {
+		t.Fatalf("model list lost its scroll position on the next frame: visible end %d", last)
+	}
+}
 
 // TestWorkbenchFlow drives the window's view without a window: open the
 // fixture, send a task to the scripted agent, confirm the plan, and read the
@@ -66,6 +92,19 @@ func TestWorkbenchFlow(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the diff view does not show func Sub")
+	}
+	if err := tt.Click("add_test.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	found = false
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, "func TestSub") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("switching diff files did not show the test changes")
 	}
 
 	if err := tt.Click("保留改动"); err != nil {

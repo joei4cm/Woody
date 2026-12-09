@@ -77,9 +77,11 @@ type Model struct {
 	page page
 
 	// Repo opening.
-	repoPath  string
-	repoError string
-	opening   bool
+	repoPath       string
+	repoError      string
+	opening        bool
+	protectedDirty int
+	protectedLabel string
 
 	// The draft text, kept across states so a return to task-draft shows it.
 	draft string
@@ -108,6 +110,7 @@ type Model struct {
 	providerPick string
 	models       []modelRow
 	filtered     []modelRow
+	modelState   ui.ListState
 
 	// Prompt comparison.
 	compareTask string
@@ -115,9 +118,11 @@ type Model struct {
 	compareOn   promptRun
 
 	// Review confirmation and the conflict gate.
-	confirmKeep   bool
-	confirmRevert bool
-	conflictNote  string
+	confirmKeep     bool
+	confirmRevert   bool
+	conflictNote    string
+	diffFile        string
+	presentedReview bool
 
 	// The long event list the progress view virtualizes.
 	events []core.Event
@@ -160,6 +165,12 @@ type Model struct {
 
 	// densityShot overrides the Spacing preset for one screenshot.
 	densityShot *density
+
+	// Theme is immutable once built and is refreshed whenever system preferences change.
+	cachedTheme  *ui.Theme
+	themePrefs   ui.Preferences
+	themeDensity density
+	themeDark    bool
 
 	// interactiveDone guards the in-interface startup mark: the first frame
 	// that built the open-repository control ends window.interactive, and

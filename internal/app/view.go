@@ -25,7 +25,12 @@ func (m *Model) View(c *ui.Context) {
 	if m.densityShot != nil {
 		d = *m.densityShot
 	}
-	c.SetTheme(themeFor(dark, c.Preferences(), d))
+	prefs := c.Preferences()
+	if m.cachedTheme == nil || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
+		m.cachedTheme = themeFor(dark, prefs, d)
+		m.themePrefs, m.themeDensity, m.themeDark = prefs, d, dark
+	}
+	c.SetTheme(m.cachedTheme)
 	m.refresh()
 	m.EndClick("ui.click_response")
 	p := paints(c, d)
@@ -70,65 +75,66 @@ func (m *Model) shortcuts(c *ui.Context) {
 
 // header is the context bar: mark, repo, branch, dirty count, pages.
 func (m *Model) header(c *ui.Context, p paint) {
-	h := float32(48)
-	d := m.density
-	if m.densityShot != nil {
-		d = *m.densityShot
-	}
-	switch d {
-	case densityCompact:
-		h = 42
-	case densityComfortable:
-		h = 54
-	}
+	d := m.currentDensity()
 	_, info := m.session.Repo()
 	st, cancelling := m.session.State()
-	ui.Row(c).Height(h).Padding(0, p.spacing*3).Gap(p.spacing*2).AlignItems(ui.Center).
+	ui.Row(c).Height(d.headerHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		Background(p.chrome).BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
-		ui.Row(c).Gap(p.spacing * 1.5).AlignItems(ui.Center).Children(func() {
-			colorIcon(c, markColor, 22)
-			ui.Text(c, "Woody").Bold().FontSize(15)
-		})
-		if m.repoPath != "" || m.demo != demoNone {
-			ui.Box(c).Size(1, 18).Background(p.lineStrong)
-			name, branch := info.RepoName, info.Branch
-			dirty := info.DirtyFilesCount
+		busy := st == core.StatePlanning || st == core.StateRunning || cancelling
+		repo := ui.ButtonBase(c)
+		repo.Width(360).Height(d.headerControlHeight()).Padding(0, 8).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(7)
+		if busy {
+			repo.Disabled(true)
+		}
+		repo.Children(func() {
+			colorIcon(c, markColor, 20)
+			ui.Text(c, "Woody").Bold().SingleLine()
+			name, branch, dirty := info.RepoName, info.Branch, info.DirtyFilesCount
 			if m.demo != demoNone {
 				name, branch, dirty = "payments-api", "main", 2
 			}
-			ui.Icon(c, iconRepo).FontSize(15)
-			ui.Text(c, name).Bold().SingleLine()
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(1, 6).Radius(5).
-				Background(p.subtle).Border(1, p.line).Children(func() {
-				ui.Icon(c, iconBranch).FontSize(12).TextColor(p.ink2)
-				ui.Text(c, branch).Font("monospace").FontSize(11).TextColor(p.ink2)
-			})
-			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-				if dirty > 0 {
-					colorIcon(c, protectedColor, 15)
-					ui.Text(c, fmt.Sprintf("%d 个已有未提交改动受保护", dirty)).
-						FontSize(12).TextColor(p.ink2).FontFeatures("tnum").SingleLine()
-				} else {
-					ui.Icon(c, iconReady).FontSize(13).TextColor(p.green)
-					ui.Text(c, "工作区干净").FontSize(12).TextColor(p.ink2).SingleLine()
+			if name == "" {
+				name = "选择仓库"
+			}
+			ui.Text(c, name).SingleLine()
+			if branch != "" {
+				ui.Text(c, branch).Font("monospace").FontSize(11).TextColor(p.ink2).SingleLine()
+			}
+			if dirty > 0 {
+				if m.protectedDirty != dirty || m.protectedLabel == "" {
+					m.protectedDirty = dirty
+					m.protectedLabel = fmt.Sprintf("%d 个改动受保护", dirty)
 				}
-			})
+				ui.Text(c, m.protectedLabel).FontSize(11).TextColor(p.ink2).SingleLine()
+			} else if m.repoPath != "" {
+				ui.Text(c, "工作区干净").FontSize(11).TextColor(p.ink2).SingleLine()
+			}
+		})
+		if repo.Clicked() {
+			m.pickRepo()
 		}
-		ui.Box(c).Grow(1)
-		busy := st == core.StatePlanning || st == core.StateRunning || cancelling
-		m.headerButton(c, p, "打开仓库", iconRepo, false, busy, func() { m.pickRepo() })
-		// The open-repository control is built, so it can take input: end
-		// the startup mark the process clock started. This is the
-		// in-interface moment the measurement contract asks for; the
-		// ready-to-show callback lands the comparable window.shown mark.
 		if !m.interactiveDone {
 			m.interactiveDone = true
 			perf.MarkEnd("window.interactive")
 		}
-		m.headerButton(c, p, "DM", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
-		m.headerButton(c, p, "Provider", iconSettings, m.page == pageProvider, false, func() { m.page = pageProvider })
-		m.densityButton(c, p)
+		ui.Box(c).Grow(1)
+		ui.Row(c).Height(d.headerControlHeight()).Padding(2).Gap(2).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
+			m.headerButton(c, p, "DM", iconDM, m.page == pageDM, false, func() { m.page = pageDM })
+			m.headerButton(c, p, "Provider", iconSettings, m.page == pageProvider, false, func() { m.page = pageProvider })
+		})
+		ui.Box(c).Grow(1)
+		ui.Row(c).Width(360).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Grow(1)
+			m.densityButton(c, p)
+		})
 	})
+}
+
+func (m *Model) currentDensity() density {
+	if m.densityShot != nil {
+		return *m.densityShot
+	}
+	return m.density
 }
 
 // densityButton switches the Spacing preset. It is text only: the sliders
@@ -139,11 +145,11 @@ func (m *Model) densityButton(c *ui.Context, p paint) {
 		d = *m.densityShot
 	}
 	btn := ui.ButtonBase(c)
-	btn.Padding(p.spacing, p.spacing*2).Radius(p.radius).Gap(4)
+	btn.Height(d.headerControlHeight()).Padding(0, p.spacing*2).Radius(p.radius).Gap(4)
 	btn.Border(1, p.line)
 	btn.Tooltip("切换密度：紧凑、标准、宽舒")
 	btn.Children(func() {
-		ui.Text(c, "密度").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, "密度：").FontSize(12).TextColor(p.ink2)
 		ui.Text(c, d.label()).SingleLine()
 	})
 	if btn.Clicked() {
@@ -153,9 +159,9 @@ func (m *Model) densityButton(c *ui.Context, p paint) {
 
 func (m *Model) headerButton(c *ui.Context, p paint, label string, icon *ui.SVG, active, disabled bool, fn func()) {
 	btn := ui.ButtonBase(c)
-	btn.Padding(p.spacing, p.spacing*2).Radius(p.radius).Gap(p.spacing)
+	btn.Height(m.currentDensity().headerControlHeight()-4).Padding(0, p.spacing*2).Radius(p.radius).Gap(p.spacing)
 	if active {
-		btn.Background(p.canvas).Border(1, p.line)
+		btn.Background(p.canvas)
 	}
 	if disabled {
 		btn.Disabled(true)
@@ -190,7 +196,7 @@ func (m *Model) dmPage(c *ui.Context, p paint) {
 		return
 	}
 	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Width(280).Padding(p.spacing*2).Gap(p.spacing*2).Background(p.chrome).
+		ui.Column(c).Width(244).Background(p.chrome).
 			BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
 		ui.Column(c).Width(360).Background(p.canvas).
 			BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.composer(c, p) })
@@ -223,8 +229,8 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 
 // roster lists discovered CLIs and Woody's own provider agents.
 func (m *Model) roster(c *ui.Context, p paint) {
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		sectionLabel(c, p, "本机已安装 AGENT")
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, 12).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		sectionLabel(c, p, "本机代理")
 		ui.Box(c).Grow(1)
 		label := "重新扫描"
 		if m.scanning {
@@ -248,13 +254,13 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			FontSize(12).TextColor(p.ink2)
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(p.spacing).Children(func() {
+		ui.Column(c).Padding(8, 8, 16, 8).Gap(p.spacing).Children(func() {
 			m.agentRow(c, p, "fake", "scripted fake", "脚本假代理", discover.Ready, true)
 			for _, a := range m.agents {
 				m.agentRow(c, p, a.ID, a.Name, a.Version, a.Status, selectable(a.Status))
 			}
 			ui.Box(c).Height(p.spacing)
-			sectionLabel(c, p, "WOODY 自管 AGENT")
+			sectionLabel(c, p, "自管代理")
 			for _, a := range m.own {
 				m.ownRow(c, p, a)
 			}
@@ -268,9 +274,9 @@ func (m *Model) roster(c *ui.Context, p paint) {
 func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
 	active := m.selectedID == id || (m.selectedID == "" && id == "fake")
 	row := ui.ButtonBase(c)
-	row.Padding(p.spacing*1.5, p.spacing*2).Radius(p.radius).AlignItems(ui.Stretch)
+	row.Padding(p.spacing*1.5, p.spacing*2).Radius(7).AlignItems(ui.Stretch)
 	if active {
-		row.Background(p.canvas).Border(1, p.lineStrong)
+		row.Background(p.active)
 	}
 	if !enabled {
 		// Disabled keeps the row from taking a task, but the default dimming
@@ -282,11 +288,6 @@ func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status di
 	row.Children(func() {
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if id == "fake" || status == discover.Ready || status == discover.InstalledUnverified {
-					colorIcon(c, agentLocalColor, 16)
-				} else {
-					ui.Icon(c, statusIcon(status)).FontSize(13).TextColor(statusTone(p, status))
-				}
 				ui.Text(c, name).Bold().TextColor(rowInk(p, status)).SingleLine().Grow(1)
 				statusBadge(c, p, status)
 			})
@@ -303,9 +304,9 @@ func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status di
 func (m *Model) ownRow(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	id := "provider:" + a.ID
 	row := ui.ButtonBase(c)
-	row.Padding(p.spacing*1.5, p.spacing*2).Radius(p.radius).Gap(8)
+	row.Padding(p.spacing*1.5, p.spacing*2).Radius(7).Gap(8)
 	if m.selectedID == id {
-		row.Background(p.canvas).Border(1, p.lineStrong)
+		row.Background(p.active)
 	}
 	row.Children(func() {
 		colorIcon(c, agentWoodyColor, 18)
@@ -339,8 +340,10 @@ func statusTone(p paint, s discover.Status) ui.Color {
 	switch s {
 	case discover.Ready:
 		return p.green
-	case discover.InstalledUnverified, discover.NotLoggedIn:
+	case discover.InstalledUnverified:
 		return p.amber
+	case discover.NotLoggedIn:
+		return p.red
 	default:
 		return p.ink3
 	}
@@ -368,16 +371,11 @@ func rowSub(p paint, s discover.Status) ui.Color {
 // semantic color; the ones that cannot take a task use the text colors, so a
 // badge stays legible without borrowing a warning color it did not earn.
 func statusBadge(c *ui.Context, p paint, s discover.Status) {
-	switch s {
-	case discover.Ready:
-		pill(c, statusLabel(s), p.green, p.greenBg, p.greenEdge)
-	case discover.InstalledUnverified:
-		pill(c, statusLabel(s), p.amber, p.amberBg, p.amberEdge)
-	case discover.NotLoggedIn:
-		pill(c, statusLabel(s), p.amber, p.amberBg, p.amberEdge)
-	default:
-		pill(c, statusLabel(s), p.ink2, p.subtle, p.lineStrong)
-	}
+	tone := statusTone(p, s)
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Size(6, 6).Radius(3).Background(tone)
+		ui.Text(c, statusLabel(s)).FontSize(11).TextColor(p.ink2).SingleLine()
+	})
 }
 
 func statusLabel(s discover.Status) string {
@@ -398,17 +396,15 @@ func statusLabel(s discover.Status) string {
 // composer is the DM input. It stays usable in every state that can draft.
 func (m *Model) composer(c *ui.Context, p paint) {
 	st, _ := m.session.State()
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(2).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Cache().Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			if strings.HasPrefix(m.selectedID, "provider:") {
 				colorIcon(c, agentWoodyColor, 16)
-			} else {
-				ui.Icon(c, iconAgentLocal).FontSize(14)
 			}
 			ui.Text(c, m.selectedTitle()).Bold()
 		})
-		ui.Text(c, m.selectedSubtitle()).FontSize(11).TextColor(p.ink2).SingleLine()
+		ui.Text(c, m.selectedSubtitle()).FontSize(11).TextColor(p.ink2).SingleLine().Grow(1)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing * 1.5).Children(func() {
@@ -420,7 +416,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	blocked := m.selectedBlocked() || m.session.ConflictGate()
 	// The input sits in its own bordered box, so the message list and the
 	// place you type read as two regions rather than one split by a hairline.
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() {
+	ui.Column(c).Padding(p.spacing*2, p.spacing*3, 12-p.spacing*1.5, p.spacing*3).Children(func() {
 		ui.Column(c).Padding(p.spacing*1.5).Gap(p.spacing*1.5).Radius(p.radius).
 			Background(p.canvas).Border(1, p.line).Children(func() {
 			area := ui.TextArea(c, &m.draft).MinHeight(72)
@@ -430,33 +426,25 @@ func (m *Model) composer(c *ui.Context, p paint) {
 			}
 			submit := c.Shortcut(ui.Cmd, ui.KeyEnter) && canDraft && !blocked && strings.TrimSpace(m.draft) != ""
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "source: dm").FontSize(11).TextColor(p.ink3)
+				ui.Text(c, "⌘↵ 发送").FontSize(11).TextColor(p.ink3)
 				ui.Box(c).Grow(1)
-				btn := ui.PrimaryButton(c, "")
-				btn.Children(func() { iconText(c, iconPlay, "发送任务", 13) })
+				btn := ui.PrimaryButton(c, "发送任务").Height(m.currentDensity().controlHeight())
 				if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
 					btn.Disabled(true)
 				}
 				if btn.Clicked() || submit {
 					m.SubmitDraft()
 				}
-				ui.Text(c, "Ctrl+Enter").Font("monospace").FontSize(11).TextColor(p.ink3)
 			})
 		})
 	})
 }
 
 func (m *Model) composerNotices(c *ui.Context, p paint, st core.State) {
-	_, info := m.session.Repo()
-	if info.DirtyFilesCount > 0 {
-		banner(c, p, "warn", fmt.Sprintf("检测到 %d 个未提交改动", info.DirtyFilesCount),
-			"Woody 只追踪并撤销本轮任务写入的变更，不会覆盖你原有的未提交文件。")
-	}
 	if a, ok := m.selectedDiscovered(); ok {
 		switch a.Status {
 		case discover.InstalledUnverified:
-			banner(c, p, "info", "已安装 · 登录未验证（可直接发起 DM）",
-				"检测到可执行文件，但无法提前判断登录状态。可以直接发送；若调用时鉴权失败，这里会给出登录命令。")
+			ui.Text(c, "已安装 · 登录未验证，可直接发送").FontSize(12).TextColor(p.ink3)
 		case discover.NotLoggedIn:
 			banner(c, p, "warn", a.Name+" 未登录", "在终端执行："+a.LoginHint+"，然后点「重新扫描」。")
 		case discover.Missing:
@@ -525,6 +513,9 @@ func (m *Model) selectedBlocked() bool {
 // workbench is the right canvas: plan, progress, review, or recovery.
 func (m *Model) workbench(c *ui.Context, p paint) {
 	st, cancelling := m.session.State()
+	if st != core.StateReviewing {
+		m.presentedReview = false
+	}
 	switch {
 	case cancelling:
 		m.cancellingView(c, p)
@@ -570,7 +561,7 @@ func (m *Model) planningView(c *ui.Context, p paint) {
 
 func (m *Model) plannedView(c *ui.Context, p paint) {
 	task := m.session.Task()
-	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		ui.Icon(c, iconPlan).FontSize(15)
 		ui.Text(c, "查看并确认计划").Bold().Grow(1)
@@ -597,7 +588,7 @@ func (m *Model) plannedView(c *ui.Context, p paint) {
 
 // stepList draws the plan steps with the latest status of each.
 func (m *Model) stepList(c *ui.Context, p paint) {
-	ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).Border(1, p.line).Children(func() {
+	ui.Column(c).Gap(2).Padding(p.spacing * 1.5).Radius(p.radius).Background(p.subtle).Children(func() {
 		for i, id := range m.stepOrder {
 			mark := m.stepState[id]
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
@@ -632,7 +623,7 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 			done++
 		}
 	}
-	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		ui.Icon(c, iconPlay).FontSize(14).TextColor(p.amber)
 		ui.Text(c, "正在执行").Bold()
@@ -668,7 +659,7 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 		})
 		m.eventState.FollowEnd = true
 		m.eventState.Key = func(i int) any { return i }
-		list := ui.List(c, &m.eventState, len(rows)).Grow(1)
+		list := ui.List(c, &m.eventState, len(rows)).Grow(1).Padding(0, 0, 16, 0)
 		list.TrackScroll(&m.eventScroll)
 		list.Rows(func(row ui.ListRow) {
 			ev := rows[row.Index]
@@ -748,7 +739,7 @@ func eventSummary(ev core.Event) string {
 
 func (m *Model) reviewView(c *ui.Context, p paint) {
 	rev := m.session.Review()
-	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		ui.Icon(c, iconDiff).FontSize(15)
 		ui.Text(c, "差异审查与测试").Bold().Grow(1)
@@ -763,6 +754,10 @@ func (m *Model) reviewView(c *ui.Context, p paint) {
 	} else {
 		m.diffView(c, p, rev)
 		m.testDrawer(c, p, rev)
+		if !m.presentedReview {
+			m.presentedReview = true
+			perf.MarkEnd("diff.present")
+		}
 	}
 	m.footer(c, p, func() {
 		hint := "保留只写入工作区，不自动 git commit"
@@ -809,17 +804,59 @@ func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 // diffView shows the unified diff as text, additions and deletions tinted.
 // The file strip is cached: it does not change while the diff scrolls.
 func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
-	ui.Row(c).Padding(p.spacing, p.spacing*3).Gap(6).Cache().Children(func() {
-		for _, f := range rev.Files {
-			pill(c, f, p.ink, p.subtle, p.line)
+	selected := m.diffFile
+	found := false
+	for _, f := range rev.Files {
+		if f == selected {
+			found = true
+			break
 		}
+	}
+	if !found && len(rev.Files) > 0 {
+		selected = rev.Files[0]
+	}
+	ui.Row(c).Padding(p.spacing, p.spacing*3).Cache().Children(func() {
+		ui.Row(c).Padding(2).Gap(2).Radius(7).Background(p.subtle).Children(func() {
+			for _, f := range rev.Files {
+				button := ui.ButtonBase(c)
+				button.Padding(4, 8).Radius(6)
+				if f == selected {
+					button.Background(p.canvas)
+				}
+				button.Children(func() { ui.Text(c, f).FontSize(12).SingleLine() })
+				if button.Clicked() {
+					m.diffFile = f
+				}
+			}
+		})
 		if len(rev.Files) == 0 {
 			ui.Text(c, "没有文件变化").FontSize(12).TextColor(p.ink2)
 		}
 	})
 	lines := strings.Split(rev.Diff, "\n")
+	if selected != "" {
+		start, end := -1, len(lines)
+		for i, line := range lines {
+			if strings.HasPrefix(line, "diff --git ") {
+				if start >= 0 {
+					end = i
+					break
+				}
+				name := strings.TrimPrefix(line, "diff --git a/")
+				if strings.HasPrefix(name, selected) {
+					rest := strings.TrimPrefix(name, selected)
+					if strings.HasPrefix(rest, " b/") && strings.TrimPrefix(rest, " b/") == selected {
+						start = i
+					}
+				}
+			}
+		}
+		if start >= 0 {
+			lines = lines[start:end]
+		}
+	}
 	var state ui.ListState
-	ui.List(c, &state, len(lines)).Grow(1).Rows(func(row ui.ListRow) {
+	ui.List(c, &state, len(lines)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
 		line := lines[row.Index]
 		bg := ui.Color{}
 		fg := p.ink
@@ -882,7 +919,7 @@ func (m *Model) failedView(c *ui.Context, p paint) {
 	if conflict {
 		title = "代理执行失败 · 同文件冲突"
 	}
-	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		if conflict {
 			colorIcon(c, conflictColorIcon, 18)
@@ -906,7 +943,7 @@ func (m *Model) failedView(c *ui.Context, p paint) {
 
 func (m *Model) cancelledView(c *ui.Context, p paint) {
 	can := m.session.Cancellation()
-	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		ui.Icon(c, iconStop).FontSize(15)
 		ui.Text(c, "任务已取消").Bold()
@@ -957,7 +994,7 @@ func (m *Model) conflictFiles(c *ui.Context, p paint, files []string) {
 	ui.Column(c).Gap(2).Padding(p.spacing*1.5).Radius(p.radius).
 		Border(1, p.line).Children(func() {
 		for _, f := range files {
-			ui.Text(c, f).Font("monospace")
+			ui.Text(c, f).Font("monospace").SingleLine()
 		}
 	})
 	ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
@@ -984,7 +1021,7 @@ func (m *Model) recoveryFooter(c *ui.Context, p paint) {
 }
 
 func (m *Model) footer(c *ui.Context, p paint, fn func()) {
-	ui.Row(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing*1.5).AlignItems(ui.Center).
+	ui.Row(c).Height(m.currentDensity().footerHeight()).Padding(0, p.spacing*3, 12, p.spacing*3).Gap(p.spacing*1.5).AlignItems(ui.End).
 		BorderWidth(1, 0, 0, 0).Border(1, p.line).Background(p.chrome).Children(fn)
 }
 
@@ -997,8 +1034,9 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 	} else {
 		btn = ui.Button(c, "")
 	}
+	btn.Height(m.currentDensity().controlHeight())
 	btn.Children(func() {
-		if icon == nil {
+		if icon == nil || icon == iconPlay {
 			ui.Text(c, label).SingleLine()
 			return
 		}

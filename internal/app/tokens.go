@@ -115,6 +115,52 @@ func (d density) label() string {
 	}
 }
 
+func (d density) headerHeight() float32 {
+	switch d {
+	case densityCompact:
+		return 42
+	case densityComfortable:
+		return 52
+	}
+	return 48
+}
+func (d density) headerControlHeight() float32 {
+	switch d {
+	case densityCompact:
+		return 26
+	case densityComfortable:
+		return 32
+	}
+	return 28
+}
+func (d density) subHeaderHeight() float32 {
+	switch d {
+	case densityCompact:
+		return 38
+	case densityComfortable:
+		return 48
+	}
+	return 44
+}
+func (d density) footerHeight() float32 {
+	switch d {
+	case densityCompact:
+		return 46
+	case densityComfortable:
+		return 56
+	}
+	return 52
+}
+func (d density) controlHeight() float32 {
+	switch d {
+	case densityCompact:
+		return 26
+	case densityComfortable:
+		return 34
+	}
+	return 30
+}
+
 // paint is the slice of the token set the layout paints itself with.
 type paint struct {
 	chrome, canvas, subtle, hover, active ui.Color

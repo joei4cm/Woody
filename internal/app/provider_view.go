@@ -19,14 +19,13 @@ func (m *Model) providerPage(c *ui.Context, p paint) {
 }
 
 func (m *Model) catalogPane(c *ui.Context, p paint) {
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(2).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Cache().Children(func() {
-		ui.Text(c, "Provider 与模型目录（models.dev）").Bold()
-		ui.Text(c, m.catalogNote).FontSize(12).TextColor(p.ink2)
-		ui.Text(c, "「已找到凭据」只说明环境里有它，不代表端点已连通").
-			FontSize(12).TextColor(p.ink3)
+		ui.Text(c, "Provider 与模型目录（models.dev）").Bold().SingleLine()
 	})
 	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(p.spacing * 1.5).Children(func() {
+		ui.Text(c, m.catalogNote).FontSize(12).TextColor(p.ink2).SingleLine()
+		ui.Text(c, "「已找到凭据」只说明环境里有它，不代表端点已连通").FontSize(12).TextColor(p.ink3)
 		if ui.TextInput(c, &m.modelQuery).Placeholder("搜索模型，例如 claude / gemini").Changed() {
 			m.refilter()
 		}
@@ -64,15 +63,14 @@ func (m *Model) filterChip(c *ui.Context, p paint, id, label string) {
 // only the rows in view are built.
 func (m *Model) modelList(c *ui.Context, p paint) {
 	rows := m.filtered
-	var state ui.ListState
-	state.Key = func(i int) any { return rows[i].ProviderID + "/" + rows[i].ModelID }
-	ui.List(c, &state, len(rows)).Grow(1).Rows(func(row ui.ListRow) {
+	m.modelState.Key = func(i int) any { return rows[i].ProviderID + "/" + rows[i].ModelID }
+	ui.List(c, &m.modelState, len(rows)).Grow(1).Padding(0, 8, 16, 8).Rows(func(row ui.ListRow) {
 		r := rows[row.Index]
 		chosen := r.ProviderID == m.editProvider && r.ModelID == m.editModel
 		line := ui.ButtonBase(row.Context)
-		line.Padding(p.spacing, p.spacing*3).Radius(0).AlignItems(ui.Center)
+		line.Padding(p.spacing, p.spacing*2).Radius(7).AlignItems(ui.Center)
 		if chosen {
-			line.Background(p.brand.Alpha(0.1))
+			line.Background(p.active)
 		}
 		line.Children(func() {
 			ui.Column(row.Context).Gap(1).Grow(1).Children(func() {
@@ -83,7 +81,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 				ui.Text(row.Context, r.ModelID).Font("monospace").FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 			if chosen {
-				pill(row.Context, "当前绑定", p.brand, p.brand.Alpha(0.12), p.brand.Alpha(0.4))
+				ui.Text(row.Context, "当前绑定").FontSize(11).TextColor(p.ink2)
 			}
 		})
 		if line.Clicked() {
@@ -93,18 +91,14 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 }
 
 func (m *Model) promptPane(c *ui.Context, p paint) {
-	ui.Column(c).Padding(p.spacing*2, p.spacing*3).Gap(2).
+	ui.Row(c).Height(m.currentDensity().subHeaderHeight()).Padding(0, p.spacing*3).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Gap(2).Grow(1).Children(func() {
-				ui.Text(c, "Woody 自管 Agent 与系统提示词").Bold()
-				ui.Text(c, "保存在本地 JSON。凭据本身不入库。").FontSize(12).TextColor(p.ink2)
-			})
-			m.actionButton(c, p, "新建", iconAgentWoody, false, false, m.NewProvider)
-		})
+		ui.Text(c, "Woody 自管 Agent 与系统提示词").Bold().SingleLine().Grow(1)
+		m.actionButton(c, p, "新建", iconAgentWoody, false, false, m.NewProvider)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
+			ui.Text(c, "保存在本地 JSON。凭据本身不入库。").FontSize(12).TextColor(p.ink2)
 			if m.saveNotice != "" {
 				banner(c, p, "good", m.saveNotice, "")
 			}
@@ -191,9 +185,11 @@ func (m *Model) comparison(c *ui.Context, p paint) {
 		})
 		ui.Text(c, "同一个任务跑两遍：一遍不带系统提示词，一遍用上面的自定义提示词。自定义提示词里放 WOODY-PROMPT-ON 就能看出它有没有生效。").
 			FontSize(12).TextColor(p.ink2)
-		ui.TextInput(c, &m.compareTask).Placeholder("要对照的任务，例如：用两个词回复 PINE CONE")
 		running := m.compareOff.Running || m.compareOn.Running
-		m.actionButton(c, p, "各跑一遍", iconPlay, true, running, m.RunComparison)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &m.compareTask).Height(m.currentDensity().controlHeight()).Grow(1).Placeholder("要对照的任务，例如：用两个词回复 PINE CONE")
+			m.actionButton(c, p, "运行对照", nil, true, running, m.RunComparison)
+		})
 		ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Stretch).Children(func() {
 			m.compareCard(c, p, "默认提示词", m.compareOff)
 			m.compareCard(c, p, "自定义提示词", m.compareOn)

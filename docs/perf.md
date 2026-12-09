@@ -154,6 +154,25 @@ The file is the after run's record, in the shape `perf.File` defines:
 `perf.scroll_frame` records come only from the render side's log. The
 offset annotations never enter `scroll_frames`.
 
+## Native design v2 comparison
+
+The original `woody-perf.json` and the earlier table remain unchanged. The v2 run uses the same prebuilt-binary passes and fixture on this machine; its raw merged record is [`woody-perf-v2.json`](woody-perf-v2.json). One run is useful for detecting large changes, but host scheduling and the renderer's frame-log timestamp reconstruction limit comparisons of individual frames.
+
+| Measure | Before v2 (bf737bc) | Native v2 |
+| --- | --- | --- |
+| window.interactive, median of 3 | 393 ms | 289 ms (294, 266, 289) |
+| window.shown, median of 3 | 562 ms | 446 ms (446, 400, 503) |
+| repo.open, median of 3 | 7 ms | 4 ms (3, 4, 6) |
+| Scroll frames / window / rate | 1,072 / 4.28 s / 251 fps | 1,056 / 4.26 s / 248 fps |
+| Scroll median / p95 / worst | 1.60 / 3.60 / 5.90 ms | 1.70 / 3.80 / 13.90 ms |
+| Idle RSS / CPU | 153.4 MiB / 0% | 152.7 MiB / 0% |
+| Running RSS / CPU | 176.8 MiB / 2% | 171.7 MiB / 1% |
+| Diff RSS / CPU | 180.2 MiB / 1% | 174.4 MiB / 1% |
+| Scripted agent first progress | See earlier live marks | 0 ms (rounded to milliseconds) |
+| Diff ready → review view built | Not previously instrumented | 6 ms |
+
+The v2 `diff.present` mark begins when the review data is ready and ends when the review view is built; it is not a GPU presentation timestamp. The single worst scroll frame was higher than before; the median and p95 remain close, and this single run cannot establish the cause. GPU memory remains unavailable per process. A separate single-run headless check reported 20,261 allocations for the event-stream fixture, 57 for review, and 34 for Provider filter, against the earlier six-run medians of 20,261, 57 and 50 respectively; these checks cover the fixture screens and do not prove allocation behavior for every possible live state.
+
 ## For upstream
 
 Two mygo issue candidates came out of this round:
