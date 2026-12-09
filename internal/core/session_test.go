@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -729,4 +730,237 @@ func waitFor(t *testing.T, path, needle string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("%s never contained %q", path, needle)
+}
+
+type gatingAgent struct {
+	fail    bool
+	steps   int
+	started chan struct{}
+	release chan struct{}
+	wrote   sync.Once
+}
+
+func (g *gatingAgent) Plan(context.Context, agent.Request) ([]string, error) {
+	return []string{"edit"}, nil
+}
+
+func (g *gatingAgent) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	for i := 0; i < g.steps; i++ {
+		emit(agent.Step{StepID: "edit", Status: "started"})
+		body, err := os.ReadFile(filepath.Join(req.Repo, "add.go"))
+		if err != nil {
+			return agent.Result{}, err
+		}
+		body = append(body, []byte("\nfunc Mul(a, b int) int { return a * b }\n")...)
+		if i > 0 {
+			body = append(body, []byte("// second write\n")...)
+		}
+		if err := os.WriteFile(filepath.Join(req.Repo, "add.go"), body, 0o644); err != nil {
+			return agent.Result{}, err
+		}
+		if i == 0 {
+			g.wrote.Do(func() { close(g.started) })
+			select {
+			case <-g.release:
+			case <-ctx.Done():
+				return agent.Result{}, ctx.Err()
+			}
+		}
+	}
+	if g.fail {
+		return agent.Result{}, context.Canceled
+	}
+	return agent.Result{}, nil
+}
+
+func waitSample() { time.Sleep(120 * time.Millisecond) }
+
+func TestConcurrentEditSurvivesRevert(t *testing.T) {
+	repo := prepare(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	agent := &gatingAgent{steps: 1, started: started, release: release}
+	s := New(agent)
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	base := s.Baseline()
+	if err := s.DraftTask("add Mul"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		<-started
+		waitSample()
+		path := filepath.Join(repo, "add.go")
+		body, err := os.ReadFile(path)
+		if err != nil {
+			done <- err
+			close(release)
+			return
+		}
+		if err := os.WriteFile(path, append(body, []byte("// user concurrent edit\n")...), 0o644); err != nil {
+			done <- err
+			close(release)
+			return
+		}
+		waitSample()
+		close(release)
+		done <- nil
+	}()
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := s.State()
+	if state != StateFailed {
+		t.Fatalf("state %s", state)
+	}
+	if !s.ConflictGate() {
+		t.Fatal("retry was not blocked")
+	}
+	failed := s.Failure()
+	if failed == nil || !failed.WorkspaceDirty || len(failed.ConflictFiles) != 1 || failed.ConflictFiles[0] != "add.go" {
+		t.Fatalf("failure %+v", failed)
+	}
+	body := read(t, repo, "add.go")
+	if !strings.Contains(body, "func Mul") || !strings.Contains(body, "user concurrent edit") {
+		t.Fatalf("user edit was overwritten:\n%s", body)
+	}
+	eq, _ := baseline.BaselineEqual(repo, base)
+	if eq {
+		t.Fatal("conflict restore reported the baseline")
+	}
+	for _, ev := range s.Events() {
+		if ev.Name == "changes.reverted" || ev.Name == "changes.kept" {
+			t.Fatalf("emitted %s", ev.Name)
+		}
+		if ev.Name == "task.failed" && ev.Data["restored"] != false {
+			t.Fatalf("restored %+v", ev.Data)
+		}
+		if ev.Name == "task.failed" && ev.Data["retry_blocked"] != true {
+			t.Fatalf("retry_blocked %+v", ev.Data)
+		}
+	}
+}
+
+func TestConcurrentEditOnFailureAndCancel(t *testing.T) {
+	for _, fail := range []bool{true, false} {
+		t.Run(map[bool]string{true: "fail", false: "cancel"}[fail], func(t *testing.T) {
+			repo := prepare(t)
+			started, release := make(chan struct{}), make(chan struct{})
+			agent := &gatingAgent{steps: 1, fail: fail, started: started, release: release}
+			s := New(agent)
+			if _, err := s.OpenRepo(repo); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.DraftTask("add Mul"); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Plan(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			go func() {
+				<-started
+				waitSample()
+				path := filepath.Join(repo, "add.go")
+				body, _ := os.ReadFile(path)
+				_ = os.WriteFile(path, append(body, []byte("// user concurrent edit\n")...), 0o644)
+				waitSample()
+				if fail {
+					close(release)
+					return
+				}
+				_ = s.Cancel()
+			}()
+			if err := s.Confirm(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			body := read(t, repo, "add.go")
+			if !strings.Contains(body, "user concurrent edit") || !strings.Contains(body, "func Mul") {
+				t.Fatalf("user edit was overwritten:\n%s", body)
+			}
+			if !s.ConflictGate() {
+				t.Fatal("retry was not blocked")
+			}
+			for _, ev := range s.Events() {
+				if ev.Name == "changes.reverted" {
+					t.Fatal("emitted changes.reverted")
+				}
+			}
+		})
+	}
+}
+
+func TestStepBoundaryWritesStillRevert(t *testing.T) {
+	repo := prepare(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	close(release)
+	agent := &gatingAgent{steps: 2, started: started, release: release}
+	s := New(agent)
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	base := s.Baseline()
+	if err := s.DraftTask("add Mul twice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	eq, report := baseline.BaselineEqual(repo, base)
+	if !eq {
+		t.Fatalf("step-bounded writes did not revert:\n%s", report)
+	}
+}
+
+func TestUntouchedEditSurvivesRevert(t *testing.T) {
+	repo := prepare(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	agent := &gatingAgent{steps: 1, started: started, release: release}
+	s := New(agent)
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DraftTask("add Mul"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		<-started
+		waitSample()
+		_ = os.WriteFile(filepath.Join(repo, "LOCAL_NOTES.txt"), []byte("do-not-touch\nuser added\n"), 0o644)
+		waitSample()
+		close(release)
+	}()
+	if err := s.Confirm(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, repo, "LOCAL_NOTES.txt") != "do-not-touch\nuser added\n" {
+		t.Fatalf("untouched edit was lost: %q", read(t, repo, "LOCAL_NOTES.txt"))
+	}
+	if strings.Contains(read(t, repo, "add.go"), "func Mul") {
+		t.Fatal("agent write was not reverted")
+	}
+	if s.ConflictGate() {
+		t.Fatal("an untouched edit blocked retry")
+	}
 }

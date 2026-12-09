@@ -395,6 +395,12 @@ func (s *Session) Confirm(ctx context.Context) error {
 	done := s.done
 	s.mu.Unlock()
 
+	fp := baseline.NewFootprint(base)
+	if cur, err := baseline.CaptureBaseline(repo); err == nil {
+		fp.Observe(cur)
+	}
+	watchStop, watchDone := make(chan struct{}), make(chan struct{})
+	go sampleFootprint(repo, fp, watchStop, watchDone)
 	req := agent.Request{Repo: repo, TaskID: task.ID, Description: task.Description}
 	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
 		s.mu.Lock()
@@ -414,6 +420,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 		if _, seen := s.seenSteps[key]; seen {
 			return
 		}
+		fp.NoteStep()
 		if s.seenSteps == nil {
 			s.seenSteps = map[string]struct{}{}
 		}
@@ -424,10 +431,14 @@ func (s *Session) Confirm(ctx context.Context) error {
 			"status":  status,
 		})
 	})
+	close(watchStop)
+	<-watchDone
+	exitFootprint := fp.Exit()
 
 	s.mu.Lock()
 	defer func() { close(done) }()
 	defer s.mu.Unlock()
+	s.exitSnap = &exitFootprint
 	s.runCancel = nil
 	if s.state != StateRunning {
 		return nil
@@ -578,6 +589,7 @@ func (s *Session) Revert() error {
 			"reason":          "conflict",
 			"workspace_dirty": true,
 			"conflict_files":  fileList(rep.ConflictFiles),
+			"retry_blocked":   len(rep.ConflictFiles) > 0,
 		})
 		return nil
 	}
@@ -634,12 +646,14 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 		s.finishFailLocked(err)
 		return
 	}
-	exit, err := baseline.CaptureBaseline(s.repo)
-	if err != nil {
-		s.finishFailLocked(err)
-		return
+	if s.exitSnap == nil {
+		exit, err := baseline.CaptureBaseline(s.repo)
+		if err != nil {
+			s.finishFailLocked(err)
+			return
+		}
+		s.exitSnap = &exit
 	}
-	s.exitSnap = &exit
 	status := TestIdle
 	code := 0
 	if res.TestExit != nil {
@@ -680,12 +694,46 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 	}
 }
 
-func (s *Session) finishFailLocked(err error) {
-	exit, capErr := baseline.CaptureBaseline(s.repo)
-	var exitSnap *baseline.Baseline
-	if capErr == nil {
-		exitSnap = &exit
+const footprintSample = 20 * time.Millisecond
+
+func sampleFootprint(repo string, fp *baseline.Footprint, stop, done chan struct{}) {
+	defer close(done)
+	sample := func() {
+		cur, err := baseline.CaptureBaseline(repo)
+		if err != nil {
+			return
+		}
+		fp.Observe(cur)
 	}
+	tick := time.NewTicker(footprintSample)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			sample()
+			return
+		case <-tick.C:
+			sample()
+		}
+	}
+}
+
+// snapshotExitLocked returns the footprint captured while the agent ran.
+// Planning has none, so it captures the tree at the moment of restore.
+func (s *Session) snapshotExitLocked() *baseline.Baseline {
+	if s.exitSnap != nil {
+		return s.exitSnap
+	}
+	exit, err := baseline.CaptureBaseline(s.repo)
+	if err != nil {
+		return nil
+	}
+	s.exitSnap = &exit
+	return s.exitSnap
+}
+
+func (s *Session) finishFailLocked(err error) {
+	exitSnap := s.snapshotExitLocked()
 	if s.beforeRestore != nil {
 		s.beforeRestore()
 	}
@@ -717,16 +765,13 @@ func (s *Session) finishFailLocked(err error) {
 			"reason":          err.Error(),
 			"workspace_dirty": !restored,
 			"conflict_files":  fileList(rep.ConflictFiles),
+			"retry_blocked":   len(rep.ConflictFiles) > 0,
 		})
 	}
 }
 
 func (s *Session) finishCancelLocked() {
-	exit, capErr := baseline.CaptureBaseline(s.repo)
-	var exitSnap *baseline.Baseline
-	if capErr == nil {
-		exitSnap = &exit
-	}
+	exitSnap := s.snapshotExitLocked()
 	if s.beforeRestore != nil {
 		s.beforeRestore()
 	}
@@ -749,6 +794,7 @@ func (s *Session) finishCancelLocked() {
 			"restored":        restored,
 			"workspace_dirty": !restored,
 			"conflict_files":  fileList(rep.ConflictFiles),
+			"retry_blocked":   len(rep.ConflictFiles) > 0,
 		})
 	}
 }
