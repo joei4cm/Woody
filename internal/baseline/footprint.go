@@ -203,8 +203,22 @@ func (f *Footprint) Reconcile() {
 		}
 		delete(f.clash, name)
 		if file, ok := f.last[name]; ok {
+			// The last sample can land inside a truncate-then-write and hold
+			// empty bytes. The snapshot taken at close time is complete; use
+			// it when the sampled content is empty and the snapshot is not.
+			if raw, hasSnap := f.snap[name]; hasSnap && !file.IsLink && len(file.Content) == 0 && len(raw) > 0 {
+				file.Content = raw
+				if file.Mode == 0 {
+					if base, inBase := f.base[name]; inBase {
+						file.Mode = base.Mode
+					}
+				}
+			}
 			f.owned[name] = ownedFile{ok: true, file: file}
 		} else {
+			// The path is gone at the end: the agent deleted or renamed it
+			// away. A snapshot left from an earlier write must not bring it
+			// back.
 			f.owned[name] = ownedFile{}
 		}
 	}
@@ -320,6 +334,24 @@ func (f *Footprint) observe(cur Baseline, closePending bool) {
 			if _, stray := f.stray[name]; stray || f.wave[name] > 1 {
 				f.clash[name] = struct{}{}
 				continue
+			}
+			// A write that truncates first (open O_TRUNC, then write) shows a
+			// momentary empty file, and the sample can land inside that
+			// window while the close has already been counted by the time the
+			// comparison runs. Event counts cannot tell the two apart, so the
+			// content does: an empty sample over previously non-empty bytes
+			// is deferred, the boundary stays open, and the next sample
+			// attributes the complete content. A file legitimately emptied
+			// and left empty therefore stays unowned, which restore treats as
+			// user content — conservative, never destructive.
+			if file, ok := cur.Files[name]; ok && !file.IsLink && len(file.Content) == 0 {
+				prev, prevOK := f.last[name]
+				if !prevOK {
+					prev, prevOK = f.base[name]
+				}
+				if prevOK && !prev.IsLink && len(prev.Content) > 0 {
+					continue
+				}
 			}
 			if file, ok := cur.Files[name]; ok {
 				f.owned[name] = ownedFile{ok: true, file: file}
