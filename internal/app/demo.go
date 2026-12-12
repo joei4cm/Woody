@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/discover"
-
 	"woody/internal/provider"
+	"woody/internal/workspace"
 )
 
 // demoBody draws a fixed screen for screenshots, so a picture can be taken
@@ -22,6 +22,45 @@ func (m *Model) demoBody(c *ui.Context, p paint) {
 	case demoProvider:
 		m.seedDemoProvider()
 		m.providerPage(c, p)
+	case demoEmptyWG:
+		m.seedDemoEmptyWorkgroup()
+		w, _ := c.Size()
+		left, dm, _ := frameFor(w)
+		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Width(left).Background(p.chrome).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
+			ui.Column(c).Width(dm).Background(p.canvas).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.demoComposer(c, p) })
+			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.demoWorkbench(c, p) })
+		})
+	case demoNewGroup:
+		m.seedDemoAgents()
+		m.newWorkgroupOpen = true
+		m.newWorkgroupName = "登录与鉴权组"
+		m.newWorkgroupMembers = map[string]bool{"claude": true, "provider:reviewer": true}
+		w, _ := c.Size()
+		left, dm, _ := frameFor(w)
+		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Width(left).Background(p.chrome).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
+			ui.Column(c).Width(dm).Background(p.canvas).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.demoComposer(c, p) })
+			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.demoWorkbench(c, p) })
+		})
+		m.newWorkgroupDialog(c, p)
+	case demoSwitcher:
+		m.seedDemoAgents()
+		w, _ := c.Size()
+		left, dm, _ := frameFor(w)
+		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Width(left).Background(p.chrome).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.roster(c, p) })
+			ui.Column(c).Width(dm).Background(p.canvas).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.demoComposer(c, p) })
+			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.demoWorkbench(c, p) })
+		})
+		m.projectMenuOpen = true
+		m.projectMenu(c, p)
 	default:
 		m.seedDemoAgents()
 		w, _ := c.Size()
@@ -36,24 +75,51 @@ func (m *Model) demoBody(c *ui.Context, p paint) {
 	}
 }
 
+func (m *Model) seedDemoEmptyWorkgroup() {
+	m.fixture = true
+	m.agents = []discover.Agent{
+		{ID: "claude", Name: "Claude Code", BinaryPath: "/usr/local/bin/claude", Version: "v2.0.14", Status: discover.Ready},
+		{ID: "codex", Name: "Codex", BinaryPath: "/usr/local/bin/codex", Version: "v0.19.0", Status: discover.InstalledUnverified},
+	}
+	m.projects = []workspace.Project{{ID: "p-demo", Name: "payments-api", Kind: workspace.KindGitRepo, RootPath: "/tmp/payments-api"}}
+	m.currentProjectID = "p-demo"
+	m.workgroups = nil
+	m.currentWorkgroupID = ""
+	m.dispatchWorkgroup = false
+	m.selectedID = "claude"
+	m.own = []provider.ConfiguredAgent{{ID: "reviewer", Role: "代码审查", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"}}
+}
+
 func (m *Model) seedDemoAgents() {
 	if len(m.agents) > 0 {
 		return
 	}
+	m.fixture = true
 	m.agents = []discover.Agent{
 		{ID: "claude", Name: "Claude Code", BinaryPath: "/usr/local/bin/claude", Version: "v2.0.14", Status: discover.Ready, Detection: "claude auth status reported loggedIn"},
 		{ID: "codex", Name: "Codex", BinaryPath: "/usr/local/bin/codex", Version: "v0.19.0", Status: discover.InstalledUnverified, Detection: "找到二进制，无法探测登录态"},
 		{ID: "pi", Name: "Pi", BinaryPath: "/usr/local/bin/pi", Version: "v0.8.1", Status: discover.NotLoggedIn, Detection: "明确未登录", LoginHint: "pi auth login <provider>"},
 		{ID: "agy", Name: "Antigravity", Status: discover.Missing, Detection: "PATH 未命中"},
 	}
-	if m.selectedID == "" {
+	if m.selectedID == "" || m.selectedID == "fake" {
 		m.selectedID = "codex"
 	}
+	// Fixture workgroup for screenshots only; no Nova/Lin/Mina fake members.
+	if len(m.workgroups) == 0 {
+		m.projects = []workspace.Project{{ID: "p-demo", Name: "payments-api", Kind: workspace.KindGitRepo, RootPath: "/tmp/payments-api"}}
+		m.currentProjectID = "p-demo"
+		m.workgroups = []workspace.Workgroup{{
+			ID: "wg-demo", ProjectID: "p-demo", Name: "登录与鉴权组",
+			MemberAgentIDs: []string{"claude", "provider:reviewer"},
+			TaskIDs:        []string{"t-demo"},
+		}}
+		m.currentWorkgroupID = "wg-demo"
+		m.dispatchWorkgroup = true
+	}
+	// A real-looking configured member for fixture screenshots (not Nova/Lin/Mina).
 	if len(m.own) == 0 {
 		m.own = []provider.ConfiguredAgent{
-			{ID: "Nova", Role: "全模态主程", AvatarAccent: "cedar", Modalities: []string{"LLM", "VLM", "Omni"}, ProviderID: "anthropic", ModelID: "claude-sonnet-5"},
-			{ID: "Lin", Role: "后端与测试", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-sonnet-5"},
-			{ID: "Mina", Role: "视觉与导演", Modalities: []string{"VLM", "生图", "生视频"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"},
+			{ID: "reviewer", Role: "代码审查", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"},
 		}
 	}
 }
@@ -71,29 +137,46 @@ func (m *Model) seedDemoProvider() {
 }
 
 func (m *Model) demoComposer(c *ui.Context, p paint) {
+	breadcrumb := "payments-api / 登录与鉴权组"
 	m.subHeader(c, p, false, func() {
-		ui.Text(c, m.selectedTitle()).Bold().SingleLine()
-		statusBadge(c, p, discover.InstalledUnverified)
-		ui.Text(c, "/usr/local/bin/codex").FontSize(11).TextColor(p.ink2).SingleLine().Grow(1)
+		ui.Text(c, breadcrumb).Bold().SingleLine().Grow(1)
+		ui.Text(c, "2人").FontSize(11).TextColor(p.ink3).SingleLine()
+	})
+	ui.Row(c).Height(34).Padding(0, columnPadX).Gap(6).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		ui.Row(c).Padding(2, 8).Gap(4).Radius(999).Background(p.subtle).Border(1, p.line).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "整组").FontSize(10).TextColor(p.ink3)
+			ui.Text(c, "登录校验").FontSize(11).SingleLine()
+			ui.Text(c, "规划中").FontSize(10).TextColor(p.ink2).SingleLine()
+		})
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(columnPadX, columnPadX).Gap(p.spacing * 1.5).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				statusDot(c, p.amberDot)
-				ui.Text(c, "已安装 · 登录未验证，可直接发送").FontSize(12).TextColor(p.ink3)
+				ui.Text(c, "Codex 已安装 · 登录未验证，可直接发送").FontSize(12).TextColor(p.ink3)
 			})
 			m.demoMessage(c, p, "你", "给登录补上邮箱格式校验，非法时返回 400。", true)
 		})
 	})
-	ui.Column(c).Height(112).Padding(8, 10).Radius(12).Background(p.elevated).
+	ui.Column(c).Height(148).Padding(8, 10).Radius(14).Background(p.elevated).
 		Absolute().Left(12).Right(12).Bottom(0).
 		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
+		ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "派发给：").FontSize(11).TextColor(p.ink3)
+			ui.Row(c).Padding(2, 8).Radius(999).Background(p.primaryBg).Children(func() {
+				ui.Text(c, "整个工作组：登录与鉴权组 (2人)").FontSize(11).TextColor(p.onPrimary).SingleLine()
+			})
+			ui.Row(c).Padding(2, 8).Radius(999).Border(1, p.lineStrong).Children(func() {
+				ui.Text(c, "个人：Codex").FontSize(11).TextColor(p.ink2).SingleLine()
+			})
+		})
 		ui.Text(c, "给当前 Agent 发一个小改动…").TextColor(p.placeholder).Grow(1)
 		ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "⌘↵ 发送").Font(fontMono).FontSize(11).TextColor(p.ink3)
 			ui.Box(c).Grow(1)
 			ui.PrimaryButton(c, "").Size(28, 28).Radius(999).Label("发送任务").Children(func() {
-				ui.Icon(c, iconSend).FontSize(13).TextColor(p.onPrimary)
+				ui.Icon(c, iconSend).FontSize(14).TextColor(p.onPrimary)
 			})
 		})
 	})
@@ -256,7 +339,12 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 		})
 	})
 	m.footer(c, p, func() {
-		ui.Text(c, "解决冲突前已锁定重试闸门").FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+		msg := "解决冲突前已锁定重试闸门"
+		w, _ := c.Size()
+		if w == 0 || w < 1120 {
+			msg = "解决冲突前锁定重试"
+		}
+		ui.Text(c, msg).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			retry := ui.Button(c, "").Height(m.currentDensity().controlHeight())
 			retry.Disabled(true)

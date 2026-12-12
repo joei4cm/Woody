@@ -82,6 +82,13 @@ var svgConflict []byte
 //go:embed assets/svg/color/woody-mark-color.svg
 var svgMark []byte
 
+// Brand marks (Peter v5.2): theme-bound light/dark, zero filter/animation.
+//go:embed assets/brand/woody-mark-light.svg
+var svgBrandLight []byte
+
+//go:embed assets/brand/woody-mark-dark.svg
+var svgBrandDark []byte
+
 //go:embed assets/svg/color/agent-local-duotone.svg
 var svgAgentLocalColor []byte
 
@@ -126,6 +133,8 @@ var (
 	iconConflict   = ui.MustParseSVG(svgConflict)
 
 	markColor         = ui.MustParseSVG(svgMark)
+	brandMarkLight    = ui.MustParseSVG(svgBrandLight)
+	brandMarkDark     = ui.MustParseSVG(svgBrandDark)
 	agentLocalColor   = ui.MustParseSVG(svgAgentLocalColor)
 	agentWoodyColor   = ui.MustParseSVG(svgAgentWoodyColor)
 	protectedColor    = ui.MustParseSVG(svgProtected)
@@ -151,4 +160,13 @@ func colorIcon(c *ui.Context, svg *ui.SVG, size float32) {
 		variant = 1
 	}
 	ui.Image(c, colorSchemes[svg][variant]).Size(size, size)
+}
+
+// brandMark draws the Woody top-bar mark bound to the current theme.
+func brandMark(c *ui.Context, size float32) {
+	svg := brandMarkLight
+	if c.Theme().Dark {
+		svg = brandMarkDark
+	}
+	ui.Image(c, svg).Size(size, size)
 }

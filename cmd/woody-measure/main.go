@@ -426,7 +426,7 @@ func clicks(c config) {
 		fatalf("%v", err)
 	}
 	a, err := startApp(c.bin,
-		[]string{"--repo", c.repo, "--exit-after", "60s"},
+		[]string{"--repo", c.repo, "--fixture", "--exit-after", "60s"},
 		[]string{"WOODY_PERF=1", "MYGO_AUTOMATION=" + c.socket},
 		raw, filepath.Join(raw, "stderr.log"))
 	if err != nil {
@@ -517,7 +517,7 @@ func moments(c config) {
 		fatalf("%v", err)
 	}
 	a, err := startApp(c.bin,
-		[]string{"--repo", c.repo, "--exit-after", "90s"},
+		[]string{"--repo", c.repo, "--fixture", "--exit-after", "90s"},
 		[]string{
 			"WOODY_PERF=1",
 			"MYGO_AUTOMATION=" + c.socket,

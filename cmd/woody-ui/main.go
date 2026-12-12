@@ -32,6 +32,7 @@ func main() {
 	height := flag.Int("height", 800, "window height in dp")
 	exitAfter := flag.Duration("exit-after", 0, "exit after this long, for measurement")
 	repo := flag.String("repo", "", "repository to open on start")
+	fixture := flag.Bool("fixture", false, "show the scripted fake agent (measurement only)")
 	sample := flag.String("sample", "", "record the process at one moment: idle, running or diff")
 	sampleOut := flag.String("sample-out", "", "JSON file the sample is appended to")
 	flag.Parse()
@@ -55,6 +56,9 @@ func main() {
 	}
 	if *density != "" {
 		m.SetDensity(*density)
+	}
+	if *fixture || os.Getenv("WOODY_FIXTURE") == "1" {
+		m.SetFixture(true)
 	}
 
 	var win *mygo.Window

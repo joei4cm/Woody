@@ -14,6 +14,7 @@ import (
 	"woody/internal/perf"
 	"woody/internal/provider"
 	"woody/internal/redact"
+	"woody/internal/workspace"
 )
 
 // View builds one frame. It is what the window shows.
@@ -56,6 +57,9 @@ func (m *Model) View(c *ui.Context) {
 		m.confirmDialog(c)
 		m.shortcuts(c)
 		m.commandPalette(c, p)
+		m.projectMenu(c, p)
+		m.newProjectDialog(c, p)
+		m.newWorkgroupDialog(c, p)
 	}
 }
 
@@ -113,7 +117,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 		Background(p.chrome).BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
 		ui.Box(c).Grow(1).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				colorIcon(c, markColor, 20)
+				brandMark(c, 22)
 				ui.Text(c, "Woody").Bold().SingleLine()
 				ui.Box(c).Size(1, 16).Background(p.lineStrong)
 				repo := ui.ButtonBase(c)
@@ -123,13 +127,24 @@ func (m *Model) header(c *ui.Context, p paint) {
 				}
 				repo.Children(func() {
 					ui.Icon(c, iconRepo).FontSize(14)
-					ui.Text(c, name).SingleLine()
+					proj := m.currentProjectName()
+					if m.demo != demoNone {
+						proj = "payments-api"
+					}
+					ui.Text(c, proj).SingleLine()
+					kind := m.currentProjectKindLabel()
+					if m.demo != demoNone {
+						kind = "代码库"
+					}
+					ui.Text(c, "·").TextColor(p.ink3).SingleLine()
+					ui.Text(c, kind).FontSize(11).TextColor(p.ink2).SingleLine()
+					ui.Text(c, "▾").FontSize(11).TextColor(p.ink3).SingleLine()
 					if branch != "" {
 						ui.Text(c, branch).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()
 					}
 				})
 				if repo.Clicked() {
-					m.pickRepo()
+					m.projectMenuOpen = !m.projectMenuOpen
 				}
 				if !m.interactiveDone {
 					m.interactiveDone = true
@@ -305,12 +320,18 @@ func (m *Model) placeholderPage(c *ui.Context, p paint) {
 		title, body = "交付物", "图像、视频和统一交付审查属于第二批。代码差异仍在对话里的审查页。"
 	}
 	m.subHeader(c, p, true, func() {
-		ui.Text(c, title).Bold().Grow(1)
+		ui.Text(c, m.currentProjectName()+" / "+title).Bold().Grow(1)
 		pill(c, "占位 · 第二批", p.ink2, p.subtle, p.line)
 	})
-	ui.Column(c).Grow(1).Center().Gap(8).Padding(columnPadX, columnPadX).Children(func() {
+	ui.Column(c).Grow(1).Center().Gap(10).Padding(columnPadX, columnPadX).Children(func() {
 		ui.Text(c, title+"尚未实现").FontSize(16).Bold()
 		ui.Text(c, body).TextColor(p.ink2)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if ui.Button(c, "返回对话 ⌘1").Clicked() { m.page = pageDM }
+			if m.page == pageDelivery {
+				m.actionButton(c, p, "查看当前代码审查", nil, false, false, func() { m.page = pageDM })
+			}
+		})
 	})
 }
 
@@ -324,10 +345,231 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 		m.commandItem(c, p, "对话", "⌘1", func() { m.page = pageDM })
 		m.commandItem(c, p, "协作板（占位）", "⌘2", func() { m.page = pageBoard })
 		m.commandItem(c, p, "交付物（占位）", "⌘3", func() { m.page = pageDelivery })
-		m.commandItem(c, p, "设置 · Provider", "⌘,", func() { m.page = pageProvider })
+		m.commandItem(c, p, "设置 · Provider 与外观", "⌘,", func() { m.page = pageProvider })
 		ui.Text(c, "Esc 关闭").Font(fontMono).FontSize(11).TextColor(p.ink3)
 	})
 }
+
+func (m *Model) projectMenu(c *ui.Context, p paint) {
+	if !m.projectMenuOpen {
+		return
+	}
+	ui.Column(c).Width(320).Padding(10, 10).Gap(6).Radius(12).Background(p.elevated).
+		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Left(90).Top(44).Children(func() {
+		ui.Text(c, "项目").Bold()
+		if len(m.projects) == 0 {
+			ui.Text(c, "还没有项目。打开一个代码仓库或新建素材项目。").FontSize(12).TextColor(p.ink2)
+		}
+		for _, proj := range m.projects {
+			proj := proj
+			btn := ui.ButtonBase(c)
+			btn.Height(36).Padding(0, 8).Radius(8).Gap(8).AlignItems(ui.Center)
+			if proj.ID == m.currentProjectID {
+				btn.Background(p.active)
+			}
+			btn.Children(func() {
+				ui.Icon(c, iconRepo).FontSize(13)
+				ui.Column(c).Gap(1).Grow(1).Children(func() {
+					ui.Text(c, proj.Name).SingleLine()
+					ui.Text(c, workspaceKindLabel(proj.Kind)).FontSize(10).TextColor(p.ink3).SingleLine()
+				})
+			})
+			if btn.Clicked() {
+				m.SelectProject(proj.ID)
+			}
+		}
+		ui.Box(c).Height(1).Background(p.line)
+		m.menuAction(c, p, "+ 打开代码仓库", func() { m.projectMenuOpen = false; m.pickProjectAsRepo() })
+		m.menuAction(c, p, "+ 新建素材项目", func() { m.projectMenuOpen = false; m.newProjectKind = "asset_folder"; m.OpenProjectDialog() })
+	})
+}
+
+func workspaceKindLabel(kind string) string {
+	return workspace.KindLabel(kind)
+}
+
+func (m *Model) menuAction(c *ui.Context, p paint, label string, fn func()) {
+	btn := ui.ButtonBase(c)
+	btn.Height(30).Padding(0, 8).Radius(8).AlignItems(ui.Center)
+	btn.Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
+	if btn.Clicked() {
+		fn()
+	}
+}
+
+func (m *Model) pickProjectAsRepo() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title: "选择本地 Git 仓库", Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		root := paths[0]
+		m.mu.Lock()
+		if m.ws != nil {
+			name := filepathBase(root)
+			p, err := m.ws.CreateProject(name, "git_repo", root)
+			if err == nil {
+				m.currentProjectID = p.ID
+				m.reloadWorkspace()
+			} else {
+				// existing root: select it
+				for _, ex := range m.ws.Projects() {
+					if ex.RootPath == root {
+						m.currentProjectID = ex.ID
+						m.reloadWorkspace()
+						break
+					}
+				}
+			}
+		}
+		m.mu.Unlock()
+		m.OpenRepo(root)
+		m.poke()
+	}()
+}
+
+func filepathBase(path string) string {
+	base := path
+	for len(base) > 0 && (base[len(base)-1] == '/' || base[len(base)-1] == '\\') {
+		base = base[:len(base)-1]
+	}
+	i := strings.LastIndexAny(base, "/\\")
+	if i >= 0 {
+		return base[i+1:]
+	}
+	if base == "" {
+		return "项目"
+	}
+	return base
+}
+
+func (m *Model) newProjectDialog(c *ui.Context, p paint) {
+	if !m.newProjectOpen {
+		return
+	}
+	ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).Background(ui.RGBA(0, 0, 0, 0.18)).Children(func() {
+		ui.Column(c).Width(480).Padding(20, 20).Gap(14).Radius(14).Background(p.elevated).
+			Border(1, p.control).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.18)).Absolute().Left(200).Top(120).Children(func() {
+			ui.Text(c, "新建项目").FontSize(16).Bold()
+			formField(c, p, "项目名称", "真实业务或目录名，不能是代理/提供方名称。", func() {
+				singleInput(c, &m.newProjectName, m.currentDensity(), p).Placeholder("例如 payments-api")
+			})
+			ui.Text(c, "关联类型").FontSize(12.5).Bold()
+			ui.Row(c).Gap(8).Children(func() {
+				m.projectKindChip(c, p, "git_repo", "本地 Git 代码库")
+				m.projectKindChip(c, p, "asset_folder", "本地素材目录")
+				m.projectKindChip(c, p, "hybrid", "混合目录")
+			})
+			formField(c, p, "本地路径", "项目绑定的本地目录。", func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					singleInput(c, &m.newProjectRoot, m.currentDensity(), p).Grow(1).Placeholder("/path/to/project")
+					if ui.Button(c, "选择目录").Clicked() {
+						m.pickProjectRoot()
+					}
+				})
+			})
+			if m.newProjectError != "" {
+				banner(c, p, "bad", m.newProjectError, "")
+			}
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Grow(1)
+				if ui.Button(c, "取消").Clicked() { m.newProjectOpen = false; m.newProjectError = "" }
+				m.brandButton(c, p, "创建项目", false, m.CreateProject)
+			})
+		})
+	})
+}
+
+func (m *Model) projectKindChip(c *ui.Context, p paint, kind, label string) {
+	btn := ui.ButtonBase(c)
+	btn.Padding(4, 10).Radius(999)
+	if m.newProjectKind == kind {
+		btn.Background(p.primaryBg)
+		btn.Children(func() { ui.Text(c, label).FontSize(12).TextColor(p.onPrimary) })
+	} else {
+		btn.Border(1, p.lineStrong)
+		btn.Children(func() { ui.Text(c, label).FontSize(12) })
+	}
+	if btn.Clicked() { m.newProjectKind = kind }
+}
+
+func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
+	if !m.newWorkgroupOpen {
+		return
+	}
+	ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).Background(ui.RGBA(0, 0, 0, 0.18)).Children(func() {
+		ui.Column(c).Width(520).Padding(20, 20).Gap(14).Radius(14).Background(p.elevated).
+			Border(1, p.control).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.18)).Absolute().Left(180).Top(100).Children(func() {
+			ui.Text(c, "新建工作组").FontSize(16).Bold()
+			formField(c, p, "工作组名称", "例如 登录与鉴权组。", func() {
+				singleInput(c, &m.newWorkgroupName, m.currentDensity(), p).Placeholder("例如 登录与鉴权组")
+			})
+			ui.Text(c, "选择成员 Agent").FontSize(12.5).Bold()
+			ui.Text(c, "只显示真实成员；右侧标注模型来源。").FontSize(11).TextColor(p.ink3)
+			ui.Scroll(c).MaxHeight(220).Children(func() {
+				ui.Column(c).Gap(4).Children(func() {
+					has := false
+					for _, a := range m.agents {
+						has = true
+						m.memberPickRow(c, p, a.ID, a.Name, "本机 CLI · "+a.Version, selectable(a.Status))
+					}
+					for _, a := range m.own {
+						has = true
+						source := "未绑定模型"
+						if a.ProviderID != "" && a.ModelID != "" {
+							source = "来源：" + a.ProviderID + "/" + a.ModelID
+						}
+						m.memberPickRow(c, p, "provider:"+a.ID, a.ID, source, true)
+					}
+					if m.fixture {
+						has = true
+						m.memberPickRow(c, p, "fake", "[测试夹具] scripted fake", "测试夹具", true)
+					}
+					if !has {
+						ui.Text(c, "还没有可选成员。先扫描本机 CLI 或新建自管成员。").FontSize(12).TextColor(p.ink2)
+					}
+				})
+			})
+			if m.newWorkgroupError != "" {
+				banner(c, p, "bad", m.newWorkgroupError, "")
+			}
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Grow(1)
+				if ui.Button(c, "取消").Clicked() { m.newWorkgroupOpen = false; m.newWorkgroupError = "" }
+				m.brandButton(c, p, "创建工作组", false, m.CreateWorkgroup)
+			})
+		})
+	})
+}
+
+func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source string, enabled bool) {
+	selected := m.newWorkgroupMembers[id]
+	btn := ui.ButtonBase(c)
+	btn.Height(36).Padding(0, 8).Radius(8).Gap(8).AlignItems(ui.Center)
+	if selected {
+		btn.Background(p.active)
+	}
+	if !enabled {
+		btn.Disabled(true).DimDisabled(false)
+	}
+	btn.Children(func() {
+		box := ui.Box(c).Size(16, 16).Radius(4).Border(1, p.lineStrong)
+		if selected {
+			box.Background(p.brand)
+		}
+		ui.Text(c, name).SingleLine().Grow(1)
+		ui.Text(c, source).FontSize(11).TextColor(p.ink3).SingleLine()
+	})
+	if btn.Clicked() && enabled {
+		if m.newWorkgroupMembers == nil {
+			m.newWorkgroupMembers = map[string]bool{}
+		}
+		m.newWorkgroupMembers[id] = !m.newWorkgroupMembers[id]
+	}
+}
+
 
 func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn func()) {
 	btn := ui.ButtonBase(c)
@@ -343,8 +585,12 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 }
 
 func (m *Model) railFooter(c *ui.Context, p paint) {
-	ui.Row(c).Height(m.currentDensity().footerHeight()).Padding(0, 8).Gap(8).AlignItems(ui.Center).
-		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
+	w, _ := c.Size()
+	label := "设置 · Provider 与外观"
+	if w > 0 && w < 1120 {
+		label = "设置 · Provider"
+	}
+	m.footer(c, p, func() {
 		btn := ui.ButtonBase(c)
 		btn.Grow(1).Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center)
 		if m.page == pageProvider {
@@ -352,60 +598,240 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 		}
 		btn.Children(func() {
 			ui.Icon(c, iconSettings).FontSize(14)
-			ui.Text(c, "设置 · Provider").SingleLine().Grow(1)
+			ui.Text(c, label).SingleLine().Grow(1)
 			ui.Text(c, "⌘,").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
 		})
 		if btn.Clicked() {
 			m.page = pageProvider
 		}
-		m.densityButton(c, p)
 	})
 }
 
-// roster lists discovered CLIs and Woody's own provider agents.
+// roster lists workgroups and real member agents for the current project.
 func (m *Model) roster(c *ui.Context, p paint) {
+	projectName := m.currentProjectName()
+	if m.demo != demoNone {
+		projectName = "payments-api"
+	}
 	m.subHeader(c, p, false, func() {
-		sectionLabel(c, p, "项目空间")
+		sectionLabel(c, p, "工作组 · "+projectName)
 		ui.Box(c).Grow(1)
-		label := "重新扫描"
-		if m.scanning {
-			label = "扫描中…"
-		}
 		btn := ui.ButtonBase(c)
-		btn.Padding(2, 6).Radius(p.radius).Gap(4)
-		if m.scanning {
-			btn.Disabled(true)
-		}
-		btn.Children(func() {
-			ui.Icon(c, iconScan).FontSize(13)
-			ui.Text(c, label).FontSize(12)
-		})
+		btn.Padding(2, 6).Radius(p.radius)
+		btn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand) })
 		if btn.Clicked() {
-			m.ScanAgents()
+			m.OpenWorkgroupDialog()
 		}
 	})
-	if len(m.agents) == 0 && !m.scanning {
-		ui.Text(c, "还没扫描过。点「重新扫描」查看本机的 claude、codex、agy、pi。").
-			Padding(0, columnPadX).FontSize(12).TextColor(p.ink2)
-	}
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(8, 0, 16, 0).Gap(p.spacing).Children(func() {
-			m.agentRow(c, p, "fake", "scripted fake", "脚本假代理", discover.Ready, true)
+			// Group A: workgroups
+			if len(m.workgroups) == 0 {
+				ui.Column(c).Padding(10, columnPadX).Gap(6).Children(func() {
+					ui.Text(c, "当前项目还没有工作组").FontSize(12).TextColor(p.ink2)
+					newWG := ui.ButtonBase(c)
+					newWG.Padding(4, 0).Radius(4)
+					newWG.Children(func() { ui.Text(c, "+ 新建工作组").FontSize(12).TextColor(p.brand) })
+					if newWG.Clicked() {
+						m.OpenWorkgroupDialog()
+					}
+				})
+			} else {
+				for _, w := range m.workgroups {
+					m.workgroupRow(c, p, w)
+				}
+			}
+
+			ui.Box(c).Height(16)
+			// Group B: member agents
+			ui.Row(c).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
+				sectionLabel(c, p, "成员 Agent（真实状态）")
+				ui.Box(c).Grow(1)
+				scan := ui.ButtonBase(c)
+				scan.Padding(2, 4).Radius(p.radius).Gap(4)
+				if m.scanning {
+					scan.Disabled(true)
+				}
+				label := "重新扫描"
+				if m.scanning {
+					label = "扫描中…"
+				}
+				scan.Children(func() {
+					ui.Icon(c, iconScan).FontSize(12)
+					ui.Text(c, label).FontSize(11).TextColor(p.ink2)
+				})
+				if scan.Clicked() {
+					m.ScanAgents()
+				}
+				newBtn := ui.ButtonBase(c)
+				newBtn.Padding(2, 6).Radius(p.radius)
+				newBtn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand) })
+				if newBtn.Clicked() {
+					m.NewProvider()
+					m.page = pageProvider
+				}
+			})
+
+			if m.fixture {
+				m.fixtureAgentRow(c, p)
+			}
+			// real local CLIs
 			for _, a := range m.agents {
-				m.agentRow(c, p, a.ID, a.Name, a.Version, a.Status, selectable(a.Status))
+				m.memberRowCLI(c, p, a)
 			}
-			ui.Box(c).Height(p.spacing)
-			ui.Text(c, "个性化 Agent").Padding(0, columnPadX).FontSize(11).Bold().TextColor(p.ink3)
+			if len(m.agents) == 0 && !m.scanning && !m.fixture && len(m.own) == 0 {
+				ui.Text(c, "还没扫描到本机 CLI。点「重新扫描」，或新建一个自管成员。").
+					Padding(0, columnPadX).FontSize(12).TextColor(p.ink2)
+			}
+			// configured own agents (real)
 			for _, a := range m.own {
-				m.ownRow(c, p, a)
-			}
-			if len(m.own) == 0 {
-				ui.Text(c, "还没有。在设置 · Provider 新建一个。").Padding(0, columnPadX).FontSize(12).TextColor(p.ink2)
+				m.memberRowOwn(c, p, a)
 			}
 		})
 	})
 	m.railFooter(c, p)
 }
+
+func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
+	active := m.currentWorkgroupID == w.ID
+	row := ui.ButtonBase(c)
+	row.MarginX(8).Padding(8, 10).Radius(8).AlignItems(ui.Start)
+	if active {
+		row.Background(p.active)
+	}
+	row.Children(func() {
+		if active {
+			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
+		}
+		ui.Column(c).Gap(2).Grow(1).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, w.Name).Bold().SingleLine().Grow(1)
+				countText(c, fmt.Sprintf("%d 任务", len(w.TaskIDs)), p.ink3)
+			})
+			ui.Text(c, m.workgroupMembersLabel(w)).FontSize(11).TextColor(p.ink2).SingleLine()
+		})
+	})
+	if row.Clicked() {
+		m.selectWorkgroup(w.ID)
+	}
+}
+
+func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
+	active := m.selectedID == "fake"
+	row := ui.ButtonBase(c)
+	row.MarginX(8).Padding(8, 10).Radius(8).AlignItems(ui.Center)
+	if active {
+		row.Background(p.active)
+	}
+	row.Children(func() {
+		if active {
+			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
+		}
+		m.avatar(c, p, "S", p.amber)
+		ui.Column(c).Gap(1).Grow(1).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "[测试夹具] scripted fake").Bold().SingleLine()
+			})
+			ui.Text(c, "测试夹具 · 不是真实 Agent").FontSize(11).TextColor(p.ink2).SingleLine()
+		})
+		statusBadge(c, p, discover.Ready)
+	})
+	if row.Clicked() {
+		m.SelectAgent("fake")
+	}
+}
+
+func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
+	active := m.selectedID == a.ID
+	enabled := selectable(a.Status)
+	row := ui.ButtonBase(c)
+	row.MarginX(8).Padding(8, 10).Radius(8).AlignItems(ui.Center)
+	if active {
+		row.Background(p.active)
+	}
+	if !enabled {
+		row.Disabled(true).DimDisabled(false)
+	}
+	row.Children(func() {
+		if active {
+			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
+		}
+		m.avatar(c, p, avatarInitial(a.Name), p.ink2)
+		ui.Column(c).Gap(1).Grow(1).Children(func() {
+			ui.Text(c, a.Name).Bold().TextColor(rowInk(p, a.Status)).SingleLine()
+			sub := "本机 CLI"
+			if a.Version != "" {
+				sub = "本机 CLI · " + a.Version
+			}
+			ui.Text(c, sub).FontSize(11).TextColor(rowSub(p, a.Status)).SingleLine()
+		})
+		statusBadge(c, p, a.Status)
+	})
+	if row.Clicked() {
+		m.SelectAgent(a.ID)
+	}
+}
+
+func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent) {
+	id := "provider:" + a.ID
+	active := m.selectedID == id
+	row := ui.ButtonBase(c)
+	row.MarginX(8).Padding(8, 10).Radius(8).AlignItems(ui.Center)
+	if active {
+		row.Background(p.active)
+	}
+	row.Children(func() {
+		if active {
+			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
+		}
+		m.avatar(c, p, avatarInitial(a.ID), p.brand)
+		ui.Column(c).Gap(1).Grow(1).Children(func() {
+			ui.Text(c, a.ID).Bold().SingleLine()
+			role := a.Role
+			if role == "" {
+				role = "未设角色"
+			}
+			source := "未绑定模型"
+			if a.ProviderID != "" && a.ModelID != "" {
+				source = "来源：" + a.ProviderID + "/" + a.ModelID
+			}
+			ui.Text(c, role+" · "+source).FontSize(11).TextColor(p.ink2).SingleLine()
+		})
+		m.ownStatus(c, p)
+	})
+	if row.Clicked() {
+		m.SelectAgent(id)
+	}
+}
+
+func (m *Model) ownStatus(c *ui.Context, p paint) {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		statusDot(c, p.greenDot)
+		ui.Text(c, "已配置").FontSize(11).TextColor(p.ink2).SingleLine()
+	})
+}
+
+func (m *Model) avatar(c *ui.Context, p paint, letter string, fg ui.Color) {
+	ui.Column(c).Size(28, 28).Radius(8).Background(p.subtle).Border(1, p.line).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Grow(1)
+		ui.Text(c, letter).FontSize(12).Bold().TextColor(fg)
+		ui.Box(c).Grow(1)
+	})
+}
+
+func avatarInitial(name string) string {
+	r := []rune(strings.TrimSpace(name))
+	if len(r) == 0 {
+		return "?"
+	}
+	// use first rune uppercased ASCII-ish; for CJK just return it
+	ch := r[0]
+	if ch >= 'a' && ch <= 'z' {
+		ch = ch - 'a' + 'A'
+	}
+	return string(ch)
+}
+
 
 func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
 	active := m.selectedID == id || (m.selectedID == "" && id == "fake")
@@ -568,15 +994,18 @@ func statusLabel(s discover.Status) string {
 func (m *Model) composer(c *ui.Context, p paint) {
 	st, _ := m.session.State()
 	m.subHeader(c, p, true, func() {
-		if strings.HasPrefix(m.selectedID, "provider:") {
-			colorIcon(c, agentWoodyColor, 16)
+		breadcrumb := m.currentProjectName()
+		if w, ok := m.currentWorkgroup(); ok {
+			breadcrumb += " / " + w.Name
+		} else {
+			breadcrumb += " / 成员：" + m.selectedTitle()
 		}
-		ui.Text(c, m.selectedTitle()).Bold().SingleLine()
-		if a, ok := m.selectedDiscovered(); ok {
-			statusBadge(c, p, a.Status)
+		ui.Text(c, breadcrumb).Bold().SingleLine().Grow(1)
+		if w, ok := m.currentWorkgroup(); ok {
+			ui.Text(c, fmt.Sprintf("%d人", len(w.MemberAgentIDs))).FontSize(11).TextColor(p.ink3).SingleLine()
 		}
-		ui.Text(c, m.selectedSubtitle()).FontSize(11).TextColor(p.ink2).SingleLine().Grow(1)
 	})
+	m.taskStrip(c, p)
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(columnPadX, columnPadX).Gap(p.spacing * 1.5).Children(func() {
 			m.composerNotices(c, p, st)
@@ -585,9 +1014,10 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	canDraft := st == core.StateRepoOpen || st == core.StateTaskDraft || st == core.StateKept ||
 		st == core.StateReverted || st == core.StateFailed || st == core.StateCancelled
 	blocked := m.selectedBlocked() || m.session.ConflictGate()
-	ui.Column(c).Height(112).Padding(8, 10).Radius(14).Background(p.elevated).
+	ui.Column(c).Height(148).Padding(8, 10).Radius(14).Background(p.elevated).
 		Absolute().Left(12).Right(12).Bottom(0).
 		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
+		m.dispatchRow(c, p)
 		area := ui.TextArea(c, &m.draft).Grow(1)
 		area.Placeholder("给当前 Agent 发一个小改动…")
 		if !canDraft || blocked {
@@ -598,7 +1028,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 			ui.Text(c, "⌘↵ 发送").Font(fontMono).FontSize(11).TextColor(p.ink3)
 			ui.Box(c).Grow(1)
 			btn := ui.PrimaryButton(c, "").Size(28, 28).Radius(999).Label("发送任务")
-			btn.Children(func() { ui.Icon(c, iconSend).FontSize(13).TextColor(p.onPrimary) })
+			btn.Children(func() { ui.Icon(c, iconSend).FontSize(14).TextColor(p.onPrimary) })
 			if blocked || strings.TrimSpace(m.draft) == "" || !canDraft {
 				btn.Disabled(true)
 			}
@@ -608,6 +1038,87 @@ func (m *Model) composer(c *ui.Context, p paint) {
 		})
 	})
 }
+
+func (m *Model) taskStrip(c *ui.Context, p paint) {
+	tasks := m.projectTasks()
+	if len(tasks) == 0 && m.demo == demoNone {
+		return
+	}
+	ui.Row(c).Height(34).Padding(0, columnPadX).Gap(6).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).Border(1, p.line).Children(func() {
+		if len(tasks) == 0 {
+			ui.Text(c, "还没有任务").FontSize(11).TextColor(p.ink3)
+			return
+		}
+		for _, t := range tasks {
+			label := t.Description
+			r := []rune(label)
+			if len(r) > 10 {
+				label = string(r[:10]) + "…"
+			}
+			who := "个人"
+			if t.AssigneeKind == string(core.AssigneeWorkgroup) {
+				who = "整组"
+			}
+			ui.Row(c).Padding(2, 8).Gap(4).Radius(999).Background(p.subtle).Border(1, p.line).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, who).FontSize(10).TextColor(p.ink3)
+				ui.Text(c, label).FontSize(11).SingleLine()
+				if t.Status != "" {
+					ui.Text(c, taskStatusLabel(t.Status)).FontSize(10).TextColor(p.ink2).SingleLine()
+				}
+			})
+		}
+	})
+}
+
+func taskStatusLabel(s string) string {
+	switch s {
+	case "planning":
+		return "规划中"
+	case "running":
+		return "执行中"
+	case "reviewing":
+		return "待审查"
+	case "kept":
+		return "已保留"
+	case "reverted":
+		return "已撤销"
+	case "failed":
+		return "失败"
+	case "cancelled":
+		return "已取消"
+	default:
+		return s
+	}
+}
+
+func (m *Model) dispatchRow(c *ui.Context, p paint) {
+	ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "派发给：").FontSize(11).TextColor(p.ink3)
+		if w, ok := m.currentWorkgroup(); ok {
+			groupLabel := fmt.Sprintf("整个工作组：%s (%d人)", w.Name, len(w.MemberAgentIDs))
+			m.dispatchChip(c, p, groupLabel, m.dispatchWorkgroup, func() { m.dispatchWorkgroup = true })
+			m.dispatchChip(c, p, "个人："+m.selectedTitle(), !m.dispatchWorkgroup, func() { m.dispatchWorkgroup = false })
+		} else {
+			m.dispatchChip(c, p, "成员："+m.selectedTitle(), true, func() {})
+			ui.Text(c, "（无工作组时直接派给成员）").FontSize(11).TextColor(p.ink3).SingleLine()
+		}
+	})
+}
+
+func (m *Model) dispatchChip(c *ui.Context, p paint, label string, active bool, fn func()) {
+	btn := ui.ButtonBase(c)
+	btn.Padding(2, 8).Radius(999)
+	if active {
+		btn.Background(p.primaryBg)
+		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.onPrimary).SingleLine() })
+	} else {
+		btn.Border(1, p.lineStrong)
+		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.ink2).SingleLine() })
+	}
+	if btn.Clicked() { fn() }
+}
+
 
 func (m *Model) composerNotices(c *ui.Context, p paint, st core.State) {
 	if a, ok := m.selectedDiscovered(); ok {
@@ -648,7 +1159,16 @@ func (m *Model) selectedTitle() string {
 	if a, ok := m.selectedDiscovered(); ok {
 		return a.Name
 	}
-	return "scripted fake"
+	if m.fixture {
+		return "scripted fake"
+	}
+	if m.selectedID == "" || m.selectedID == "fake" {
+		if len(m.own) > 0 {
+			return m.own[0].ID
+		}
+		return "未选择成员"
+	}
+	return m.selectedID
 }
 
 func (m *Model) selectedSubtitle() string {
@@ -1076,8 +1596,10 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 			fg = p.focus
 		}
 		ui.Row(row.Context).Background(bg).AlignItems(ui.Center).Children(func() {
-			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Width(diffLineNumWidth).TextAlign(ui.End).Font(fontMono).
-				FontFeatures("tnum").FontSize(12).TextColor(p.ink3)
+			ui.Row(row.Context).Width(diffLineNumWidth).AlignItems(ui.Center).BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() {
+				ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Grow(1).TextAlign(ui.End).Font(fontMono).
+					FontFeatures("tnum").FontSize(12).TextColor(p.ink3)
+			})
 			ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center).Font(fontMono).FontSize(12).TextColor(fg)
 			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 0, 0, diffCodePad).Font(fontMono).FontSize(12).
 				TextColor(fg).SingleLine().Grow(1)
@@ -1241,7 +1763,12 @@ func (m *Model) recoveryFooter(c *ui.Context, p paint) {
 	gated := m.session.ConflictGate()
 	m.footer(c, p, func() {
 		if gated {
-			ui.Text(c, "解决冲突前已锁定重试闸门").FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			msg := "解决冲突前已锁定重试闸门"
+			w, _ := c.Size()
+			if w == 0 || w < 1120 {
+				msg = "解决冲突前锁定重试"
+			}
+			ui.Text(c, msg).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				m.actionButton(c, p, "修改描述后重试", iconRetry, false, true, nil)
 				m.actionButton(c, p, "已解决冲突，重新建立基准", iconReady, true, false, m.ResolveConflicts)
@@ -1253,8 +1780,13 @@ func (m *Model) recoveryFooter(c *ui.Context, p paint) {
 }
 
 func (m *Model) footer(c *ui.Context, p paint, fn func()) {
-	ui.Row(c).Height(m.currentDensity().footerHeight()).Padding(0, columnPadX).Gap(p.spacing*1.5).AlignItems(ui.Center).
-		BorderWidth(1, 0, 0, 0).Border(1, p.line).Background(p.chrome).Children(fn)
+	// Explicit 1px top line + content row avoids a 1dp cross-column rounding
+	// step (audit P1-4d): every footer shares the same top edge.
+	h := m.currentDensity().footerHeight()
+	ui.Column(c).Height(h).Background(p.chrome).Children(func() {
+		ui.Box(c).Height(1).Background(p.line)
+		ui.Row(c).Height(h - 1).Padding(0, columnPadX).Gap(p.spacing*1.5).AlignItems(ui.Center).Children(fn)
+	})
 }
 
 // actionButton is a labeled button with a mono icon. primary uses the ink

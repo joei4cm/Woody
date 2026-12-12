@@ -44,26 +44,32 @@ type Session struct {
 	conflictGate bool
 	// redrafted marks a task-draft that Redraft backed into, where sending
 	// again must work. A plain double draft stays busy.
-	redrafted bool
-	repo      string
-	repoInfo  RepoOpen
-	base      baseline.Baseline
+	redrafted  bool
+	repo       string
+	repoInfo   RepoOpen
+	base       baseline.Baseline
 	exitSnap   *baseline.Baseline
 	runClashes []string
 	task       *Task
-	review    *Review
-	failure   *Failure
-	cancelled *Cancellation
-	agent     agent.Agent
-	agentRef  AgentRef
-	events    []Event
-	seenSteps map[string]struct{}
+	review     *Review
+	failure    *Failure
+	cancelled  *Cancellation
+	agent      agent.Agent
+	agentRef   AgentRef
+	events     []Event
+	seenSteps  map[string]struct{}
 	// notedSteps holds the step ids that already opened an ownership
 	// boundary, so a terminal status cannot open another one.
 	notedSteps map[string]struct{}
-	clock      func() time.Time
-	runCancel context.CancelFunc
-	done      chan struct{}
+	// assignProjectID, assignWorkgroupID and assign place the next drafted
+	// task in the project tree. Empty strings mean no project and a
+	// workgroup-less direct dispatch.
+	assignProjectID   string
+	assignWorkgroupID string
+	assign            Assignee
+	clock             func() time.Time
+	runCancel         context.CancelFunc
+	done              chan struct{}
 	// beforeRestore is a test seam run after the exit snapshot is taken
 	// and before the tree is put back, the window a user write can land
 	// in. It runs under the session lock and must not call back into the
@@ -282,8 +288,20 @@ func git(dir string, args ...string) (string, error) {
 	return string(out), nil
 }
 
+// SetAssignment records where the next drafted task belongs. An empty
+// workgroup id means the task is given straight to a member of the project.
+// The provider is not stored here; it stays on the agent that runs the task.
+func (s *Session) SetAssignment(projectID, workgroupID string, assignee Assignee) {
+	s.mu.Lock()
+	s.assignProjectID = projectID
+	s.assignWorkgroupID = workgroupID
+	s.assign = assignee
+	s.mu.Unlock()
+}
+
 // DraftTask records a description. It is refused while a task is open and
-// while the conflict stop-gate is set.
+// while the conflict stop-gate is set. The assignment last set is copied onto
+// the task.
 func (s *Session) DraftTask(description string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -307,6 +325,9 @@ func (s *Session) DraftTask(description string) error {
 		return ErrBusy
 	}
 	s.task = &Task{
+		ProjectID:   s.assignProjectID,
+		WorkgroupID: s.assignWorkgroupID,
+		Assignee:    s.assign,
 		Description: strings.TrimSpace(description),
 		AgentRef:    s.agentRef,
 		Source:      Source{Surface: SurfaceDM, ContextRefs: []ContextRef{}},

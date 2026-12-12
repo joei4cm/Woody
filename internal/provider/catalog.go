@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -133,6 +134,13 @@ func Builtin() Catalog {
 // never stored; ConfiguredKeyBool only says a credential was found.
 type ConfiguredAgent struct {
 	ID                string            `json:"id"`
+	DisplayName       string            `json:"display_name,omitempty"`
+	Personality       string            `json:"personality,omitempty"`
+	Specialty         string            `json:"specialty,omitempty"`
+	Skills            []string          `json:"skills,omitempty"`
+	AvatarID          string            `json:"avatar_id,omitempty"`
+	ExecKind          string            `json:"exec_kind,omitempty"` // "provider" or "cli"
+	ExecCLI           string            `json:"exec_cli,omitempty"`  // local CLI id when ExecKind=="cli"
 	ProviderID        string            `json:"provider_id"`
 	ModelID           string            `json:"model_id"`
 	ConfiguredKeyBool bool              `json:"configured_key_bool"`
@@ -143,6 +151,15 @@ type ConfiguredAgent struct {
 	AvatarAccent      string            `json:"avatar_accent,omitempty"`
 	Modalities        []string          `json:"modalities,omitempty"`
 	ModelBindings     map[string]string `json:"model_bindings,omitempty"`
+	Disabled          bool              `json:"disabled,omitempty"`
+}
+
+// Name returns the user-facing name, falling back to the stable id.
+func (a ConfiguredAgent) Name() string {
+	if strings.TrimSpace(a.DisplayName) != "" {
+		return strings.TrimSpace(a.DisplayName)
+	}
+	return a.ID
 }
 
 // Store is the local JSON file of configured agents. There is no remote.

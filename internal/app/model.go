@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
@@ -24,6 +25,7 @@ import (
 	"woody/internal/perf"
 	"woody/internal/provider"
 	"woody/internal/runner"
+	"woody/internal/workspace"
 )
 
 // page is which surface the window shows. The task machine is independent of
@@ -35,15 +37,18 @@ type page int
 type demoShot string
 
 const (
-	demoNone     demoShot = ""
-	demoDM       demoShot = "dm"
-	demoReview   demoShot = "review"
-	demoConflict demoShot = "conflict"
-	demoProvider demoShot = "provider"
-	demoBoard    demoShot = "board"
-	demoDelivery demoShot = "delivery"
-	demoStream   demoShot = "stream"
-	demoIcons    demoShot = "icons"
+	demoNone      demoShot = ""
+	demoDM        demoShot = "dm"
+	demoReview    demoShot = "review"
+	demoConflict  demoShot = "conflict"
+	demoProvider  demoShot = "provider"
+	demoBoard     demoShot = "board"
+	demoDelivery  demoShot = "delivery"
+	demoStream    demoShot = "stream"
+	demoIcons     demoShot = "icons"
+	demoEmptyWG    demoShot = "emptywg"
+	demoNewGroup   demoShot = "newgroup"
+	demoSwitcher   demoShot = "switcher"
 )
 
 const (
@@ -86,6 +91,28 @@ type Model struct {
 
 	page page
 
+	// Workspace registry: projects, workgroups, and the recorded task lines.
+	ws               *workspace.Store
+	projects         []workspace.Project
+	workgroups       []workspace.Workgroup
+	currentProjectID string
+	// currentWorkgroupID is the group in view. Empty means direct-to-member.
+	currentWorkgroupID string
+	dispatchWorkgroup  bool
+	fixture            bool
+
+	// Project/workgroup creation dialogs.
+	projectMenuOpen     bool
+	newProjectOpen      bool
+	newProjectName      string
+	newProjectKind      string
+	newProjectRoot      string
+	newProjectError     string
+	newWorkgroupOpen    bool
+	newWorkgroupName    string
+	newWorkgroupMembers map[string]bool
+	newWorkgroupError   string
+
 	// Repo opening.
 	repoPath        string
 	repoError       string
@@ -105,19 +132,25 @@ type Model struct {
 	authDetail string
 
 	// Provider agents Woody manages.
-	store        *provider.Store
-	own          []provider.ConfiguredAgent
-	editingID    string
-	editName     string
-	editPrompt   string
-	editProvider string
-	editModel    string
-	editRole     string
-	editAccent   string
-	editMods     map[string]bool
-	route        map[string]string
-	routeFocus   string
-	saveNotice   string
+	store         *provider.Store
+	own           []provider.ConfiguredAgent
+	editingID     string
+	editName      string
+	editPersonality string
+	editSpecialty string
+	editSkills    string
+	editAvatarID  string
+	editExecKind  string
+	editExecCLI   string
+	editPrompt    string
+	editProvider  string
+	editModel     string
+	editRole      string
+	editAccent    string
+	editMods      map[string]bool
+	route         map[string]string
+	routeFocus    string
+	saveNotice    string
 
 	// Catalog.
 	catalog         provider.Catalog
@@ -212,13 +245,18 @@ type stepMark struct {
 // the provider store at path.
 func NewModel(storePath string) *Model {
 	m := &Model{
-		session:    core.New(fakeagent.New()),
-		stepState:  map[string]stepMark{},
-		density:    densityStandard,
-		editMods:   map[string]bool{"LLM": true},
-		route:      map[string]string{},
-		routeFocus: "LLM",
+		session:             core.New(fakeagent.New()),
+		stepState:           map[string]stepMark{},
+		density:             densityStandard,
+		editMods:            map[string]bool{"LLM": true},
+		route:               map[string]string{},
+		routeFocus:          "LLM",
+		newProjectKind:      workspace.KindGitRepo,
+		newWorkgroupMembers: map[string]bool{},
+		selectedID:          "fake",
 	}
+	// Internal default keeps programmatic/test flows working; the fake agent
+	// is not shown in the member list unless fixture mode is on.
 	m.session.SetAgent(fakeagent.New(), core.AgentRef{
 		Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
 		RuntimeStatus: string(discover.Ready),
@@ -228,7 +266,50 @@ func NewModel(storePath string) *Model {
 		m.store = store
 		m.reloadOwn()
 	}
+	wsPath := os.Getenv("WOODY_WORKSPACE")
+	if wsPath == "" {
+		wsPath = filepath.Join(filepath.Dir(storePath), "workspace.json")
+	}
+	if ws, err := workspace.Open(wsPath); err == nil {
+		m.ws = ws
+		m.reloadWorkspace()
+	}
+	if os.Getenv("WOODY_FIXTURE") == "1" {
+		m.fixture = true
+		m.seedFixtureIdentity()
+	}
 	return m
+}
+
+// SetFixture marks the window as a fixture/demo measurement run. Only fixture
+// mode shows the scripted agent and fake workgroup members.
+func (m *Model) SetFixture(v bool) {
+	m.fixture = v
+	if v {
+		m.seedFixtureIdentity()
+	}
+}
+
+func (m *Model) seedFixtureIdentity() {
+	m.session.SetAgent(fakeagent.New(), core.AgentRef{
+		Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
+		RuntimeStatus: string(discover.Ready),
+	})
+	m.selectedID = "fake"
+}
+
+func (m *Model) reloadWorkspace() {
+	if m.ws == nil {
+		return
+	}
+	m.projects = m.ws.Projects()
+	if m.currentProjectID == "" && len(m.projects) > 0 {
+		m.currentProjectID = m.projects[0].ID
+	}
+	m.workgroups = nil
+	if m.currentProjectID != "" {
+		m.workgroups = m.ws.Workgroups(m.currentProjectID)
+	}
 }
 
 // OnFrame is called on the UI goroutine when background work changed state.
@@ -303,6 +384,15 @@ func (m *Model) SetDemo(name string) {
 	case demoIcons:
 		m.demo = demoIcons
 		m.page = pageDM
+	case demoEmptyWG:
+		m.demo = demoEmptyWG
+		m.page = pageDM
+	case demoNewGroup:
+		m.demo = demoNewGroup
+		m.page = pageDM
+	case demoSwitcher:
+		m.demo = demoSwitcher
+		m.page = pageDM
 	default:
 		m.demo = demoNone
 	}
@@ -330,6 +420,213 @@ func (m *Model) Density() density { return m.density }
 // CycleDensity steps compact, standard, comfortable. The header offers it.
 func (m *Model) CycleDensity() {
 	m.density = (m.density + 1) % 3
+}
+
+
+func (m *Model) currentProject() (workspace.Project, bool) {
+	for _, p := range m.projects {
+		if p.ID == m.currentProjectID {
+			return p, true
+		}
+	}
+	return workspace.Project{}, false
+}
+
+func (m *Model) currentWorkgroup() (workspace.Workgroup, bool) {
+	for _, w := range m.workgroups {
+		if w.ID == m.currentWorkgroupID {
+			return w, true
+		}
+	}
+	return workspace.Workgroup{}, false
+}
+
+func (m *Model) SelectProject(id string) {
+	m.currentProjectID = id
+	m.currentWorkgroupID = ""
+	m.dispatchWorkgroup = false
+	m.projectMenuOpen = false
+	m.reloadWorkspace()
+	if p, ok := m.currentProject(); ok && p.Kind == workspace.KindGitRepo && p.RootPath != "" && p.RootPath != m.repoPath {
+		m.OpenRepo(p.RootPath)
+	}
+}
+
+func (m *Model) OpenProjectDialog() { m.newProjectOpen = true; m.newProjectError = ""; m.projectMenuOpen = false }
+func (m *Model) OpenWorkgroupDialog() { m.newWorkgroupOpen = true; m.newWorkgroupError = ""; m.newWorkgroupName = ""; m.newWorkgroupMembers = map[string]bool{} }
+
+func (m *Model) CreateProject() {
+	if m.ws == nil {
+		m.newProjectError = "workspace store unavailable"
+		return
+	}
+	p, err := m.ws.CreateProject(m.newProjectName, m.newProjectKind, m.newProjectRoot)
+	if err != nil {
+		m.newProjectError = err.Error()
+		return
+	}
+	m.newProjectOpen = false
+	m.newProjectName = ""
+	m.newProjectRoot = ""
+	m.newProjectError = ""
+	m.currentProjectID = p.ID
+	m.reloadWorkspace()
+	if p.Kind == workspace.KindGitRepo {
+		m.OpenRepo(p.RootPath)
+	}
+}
+
+func (m *Model) pickProjectRoot() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title: "选择项目目录", Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		m.mu.Lock()
+		m.newProjectRoot = paths[0]
+		if m.newProjectName == "" {
+			m.newProjectName = filepath.Base(paths[0])
+		}
+		m.mu.Unlock()
+		m.poke()
+	}()
+}
+
+func (m *Model) CreateWorkgroup() {
+	if m.ws == nil {
+		m.newWorkgroupError = "workspace store unavailable"
+		return
+	}
+	if m.currentProjectID == "" {
+		m.newWorkgroupError = "请先选择一个项目"
+		return
+	}
+	var members []string
+	for id, on := range m.newWorkgroupMembers {
+		if on {
+			members = append(members, id)
+		}
+	}
+	sort.Strings(members)
+	w, err := m.ws.CreateWorkgroup(m.currentProjectID, m.newWorkgroupName, members)
+	if err != nil {
+		m.newWorkgroupError = err.Error()
+		return
+	}
+	m.newWorkgroupOpen = false
+	m.newWorkgroupName = ""
+	m.newWorkgroupMembers = map[string]bool{}
+	m.newWorkgroupError = ""
+	m.currentWorkgroupID = w.ID
+	m.dispatchWorkgroup = true
+	m.reloadWorkspace()
+}
+
+func (m *Model) selectWorkgroup(id string) {
+	m.currentWorkgroupID = id
+	m.dispatchWorkgroup = id != ""
+}
+
+func (m *Model) workgroupMembersLabel(w workspace.Workgroup) string {
+	if len(w.MemberAgentIDs) == 0 {
+		return "成员：尚未选择"
+	}
+	names := make([]string, 0, len(w.MemberAgentIDs))
+	for _, id := range w.MemberAgentIDs {
+		names = append(names, m.agentDisplayName(id))
+	}
+	return "成员：" + strings.Join(names, " · ")
+}
+
+func (m *Model) agentDisplayName(id string) string {
+	if id == "fake" {
+		return "scripted fake"
+	}
+	for _, a := range m.agents {
+		if a.ID == id {
+			return a.Name
+		}
+	}
+	if strings.HasPrefix(id, "provider:") {
+		id = strings.TrimPrefix(id, "provider:")
+	}
+	for _, a := range m.own {
+		if a.ID == id {
+			return a.ID
+		}
+	}
+	return id
+}
+
+func (m *Model) selectedAgentSource() string {
+	if m.selectedID == "" || m.selectedID == "fake" {
+		return "测试夹具"
+	}
+	if strings.HasPrefix(m.selectedID, "provider:") {
+		for _, a := range m.own {
+			if "provider:"+a.ID == m.selectedID {
+				return "来源：" + a.ProviderID + "/" + a.ModelID
+			}
+		}
+	}
+	if a, ok := m.selectedDiscovered(); ok {
+		v := a.Version
+		if v == "" {
+			v = "已安装"
+		}
+		return "本机 CLI · " + v
+	}
+	return "本机 CLI"
+}
+
+func (m *Model) dispatchTargetLabel() string {
+	if w, ok := m.currentWorkgroup(); ok && m.dispatchWorkgroup {
+		return fmt.Sprintf("整个工作组：%s (%d人)", w.Name, len(w.MemberAgentIDs))
+	}
+	return "成员：" + m.selectedTitle()
+}
+
+func (m *Model) assignmentForSubmit() (string, string, core.Assignee) {
+	pid := m.currentProjectID
+	wid := ""
+	kind := core.AssigneeAgent
+	id := m.selectedID
+	if w, ok := m.currentWorkgroup(); ok && m.dispatchWorkgroup {
+		wid = w.ID
+		kind = core.AssigneeWorkgroup
+		id = w.ID
+	}
+	return pid, wid, core.Assignee{Kind: kind, ID: id}
+}
+
+func (m *Model) recordTask(status core.State) {
+	if m.ws == nil {
+		return
+	}
+	task := m.session.Task()
+	if task == nil || task.ID == "" {
+		return
+	}
+	rec := workspace.TaskRecord{
+		ID:           task.ID,
+		ProjectID:    task.ProjectID,
+		WorkgroupID:  task.WorkgroupID,
+		AssigneeKind: string(task.Assignee.Kind),
+		AssigneeID:   task.Assignee.ID,
+		Description:  task.Description,
+		Status:       string(status),
+	}
+	_ = m.ws.RecordTask(rec)
+	m.reloadWorkspace()
+}
+
+func (m *Model) projectTasks() []workspace.TaskRecord {
+	if m.ws == nil || m.currentProjectID == "" {
+		return nil
+	}
+	return m.ws.Tasks(m.currentProjectID)
 }
 
 func (m *Model) loadCatalog() {
@@ -412,7 +709,13 @@ func (m *Model) loadEdit(id string) {
 	for _, a := range m.own {
 		if a.ID == id {
 			m.editingID = a.ID
-			m.editName = a.ID
+			m.editName = a.Name()
+			m.editPersonality = a.Personality
+			m.editSpecialty = a.Specialty
+			m.editSkills = strings.Join(a.Skills, ", ")
+			m.editAvatarID = a.AvatarID
+			m.editExecKind = a.ExecKind
+			m.editExecCLI = a.ExecCLI
 			m.editPrompt = a.SystemPrompt
 			m.editProvider = a.ProviderID
 			m.editModel = a.ModelID
@@ -512,12 +815,23 @@ func (m *Model) ScanAgents() {
 		m.mu.Lock()
 		m.agents = found
 		m.scanning = false
-		if m.selectedID == "" {
+		if m.selectedID == "" || m.selectedID == "fake" && !m.fixture {
 			for _, a := range found {
 				if a.Status == discover.Ready || a.Status == discover.InstalledUnverified {
 					m.selectedID = a.ID
-					break
+					m.mu.Unlock()
+					m.applySelection()
+					m.poke()
+					return
 				}
+			}
+			// No selectable local agent: keep a real configured member if any.
+			if len(m.own) > 0 {
+				m.selectedID = "provider:" + m.own[0].ID
+				m.mu.Unlock()
+				m.applySelection()
+				m.poke()
+				return
 			}
 		}
 		m.mu.Unlock()
@@ -540,7 +854,15 @@ func (m *Model) applySelection() {
 		m.applyProvider(strings.TrimPrefix(id, "provider:"))
 		return
 	}
-	if id == "" || id == "fake" {
+	if id == "fake" {
+		m.session.SetAgent(fakeagent.New(), core.AgentRef{
+			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
+			RuntimeStatus: string(discover.Ready),
+		})
+		return
+	}
+	if id == "" {
+		// No real agent selected yet; keep the scripted fallback for tests.
 		m.session.SetAgent(fakeagent.New(), core.AgentRef{
 			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
 			RuntimeStatus: string(discover.Ready),
@@ -548,11 +870,21 @@ func (m *Model) applySelection() {
 		return
 	}
 	var found discover.Agent
+	ok := false
 	for _, a := range m.agents {
 		if a.ID == id {
 			found = a
+			ok = true
 			break
 		}
+	}
+	if !ok {
+		// Unknown id (e.g. fixture before scan) — keep the fake fallback.
+		m.session.SetAgent(fakeagent.New(), core.AgentRef{
+			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
+			RuntimeStatus: string(discover.Ready),
+		})
+		return
 	}
 	switch id {
 	case "claude":
@@ -598,14 +930,21 @@ func (m *Model) SubmitDraft() {
 		return
 	}
 	m.applySelection()
+	pid, wid, assignee := m.assignmentForSubmit()
+	m.session.SetAssignment(pid, wid, assignee)
 	if err := m.session.DraftTask(text); err != nil {
 		m.conflictNote = err.Error()
 		return
 	}
+	m.recordTask(core.StateTaskDraft)
 	m.conflictNote = ""
 	go func() {
 		_ = m.session.Plan(context.Background())
 		m.noteAuth()
+		m.mu.Lock()
+		st, _ := m.session.State()
+		m.recordTask(st)
+		m.mu.Unlock()
 		m.poke()
 	}()
 }
@@ -615,6 +954,10 @@ func (m *Model) ConfirmPlan() {
 	go func() {
 		_ = m.session.Confirm(context.Background())
 		m.noteAuth()
+		m.mu.Lock()
+		st, _ := m.session.State()
+		m.recordTask(st)
+		m.mu.Unlock()
 		m.poke()
 	}()
 }
@@ -622,6 +965,7 @@ func (m *Model) ConfirmPlan() {
 // BackToDraft returns from planned to the draft, text kept.
 func (m *Model) BackToDraft() {
 	_ = m.session.Redraft()
+	m.recordTask(core.StateTaskDraft)
 }
 
 // CancelTask asks the plan or the run to stop.
@@ -691,6 +1035,7 @@ func (m *Model) Keep() {
 	if err := m.session.Keep(); err != nil {
 		return
 	}
+	m.recordTask(core.StateKept)
 	m.draft = ""
 }
 
@@ -707,6 +1052,7 @@ func (m *Model) AskRevert() {
 func (m *Model) Revert() {
 	m.confirmRevert = false
 	_ = m.session.Revert()
+	m.recordTask(m.sessionState())
 }
 
 // DismissConfirm closes an open confirmation without acting.
@@ -732,17 +1078,52 @@ func (m *Model) Retry() {
 		return
 	}
 	m.conflictNote = ""
+	m.recordTask(core.StateTaskDraft)
+}
+
+func (m *Model) sessionState() core.State {
+	st, _ := m.session.State()
+	return st
+}
+
+func (m *Model) currentProjectName() string {
+	if p, ok := m.currentProject(); ok {
+		return p.Name
+	}
+	if m.repoPath != "" {
+		return filepath.Base(m.repoPath)
+	}
+	return "未选择项目"
+}
+
+func (m *Model) currentProjectKindLabel() string {
+	if p, ok := m.currentProject(); ok {
+		return workspace.KindLabel(p.Kind)
+	}
+	return "代码库"
 }
 
 // ---- provider settings ---------------------------------------------------
 
 // SaveProvider writes the provider agent being edited. The key is not stored.
 func (m *Model) SaveProvider() {
-	if m.store == nil || m.editName == "" {
+	if m.store == nil || strings.TrimSpace(m.editName) == "" {
 		return
 	}
+	id := m.editingID
+	if id == "" {
+		id = newAgentID()
+	}
+	skills := splitSkills(m.editSkills)
 	a := provider.ConfiguredAgent{
-		ID:                strings.TrimSpace(m.editName),
+		ID:                id,
+		DisplayName:       strings.TrimSpace(m.editName),
+		Personality:       strings.TrimSpace(m.editPersonality),
+		Specialty:         strings.TrimSpace(m.editSpecialty),
+		Skills:            skills,
+		AvatarID:          strings.TrimSpace(m.editAvatarID),
+		ExecKind:          strings.TrimSpace(m.editExecKind),
+		ExecCLI:           strings.TrimSpace(m.editExecCLI),
 		ProviderID:        m.editProvider,
 		ModelID:           m.editModel,
 		ConfiguredKeyBool: provider.CredentialFound(),
@@ -761,6 +1142,35 @@ func (m *Model) SaveProvider() {
 	m.editingID = a.ID
 	m.reloadOwn()
 	m.saveNotice = "已保存到本地 JSON。凭据本身不入库，「已找到凭据」只说明环境变量里有它。"
+}
+
+func splitSkills(s string) []string {
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '，' || r == ' ' || r == '\n' || r == '\t' })
+	out := make([]string, 0, len(parts))
+	seen := map[string]bool{}
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] { continue }
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+func newAgentID() string {
+	b := make([]byte, 8)
+	_, _ = randRead(b)
+	const hex = "0123456789abcdef"
+	out := make([]byte, 16)
+	for i, v := range b { out[i*2] = hex[v>>4]; out[i*2+1] = hex[v&0x0f] }
+	return string(out)
+}
+
+func randRead(b []byte) (int, error) {
+	f, err := os.Open("/dev/urandom")
+	if err != nil { return 0, err }
+	defer f.Close()
+	return f.Read(b)
 }
 
 // DeleteProvider removes the agent being edited.
@@ -797,6 +1207,12 @@ func copyBindings(in map[string]string) map[string]string {
 func (m *Model) NewProvider() {
 	m.editingID = ""
 	m.editName = ""
+	m.editPersonality = ""
+	m.editSpecialty = ""
+	m.editSkills = ""
+	m.editAvatarID = ""
+	m.editExecKind = "provider"
+	m.editExecCLI = ""
 	m.editPrompt = ""
 	m.editProvider = "anthropic"
 	m.editModel = ""

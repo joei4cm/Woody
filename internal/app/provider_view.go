@@ -26,12 +26,22 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 		m.modelCountLabel = fmt.Sprintf("共 %d 个模型", m.modelCountValue)
 	}
 	m.subHeader(c, p, true, func() {
+		back := ui.ButtonBase(c)
+		back.Padding(2, 4).Radius(6).Gap(4).AlignItems(ui.Center)
+		back.Children(func() {
+			ui.Text(c, "← 返回工作区").FontSize(12).TextColor(p.ink2).SingleLine()
+		})
+		if back.Clicked() { m.page = pageDM }
+		ui.Text(c, "(Esc)").FontSize(11).TextColor(p.ink3).SingleLine()
+		ui.Box(c).Width(1).Height(16).Background(p.line)
 		ui.Text(c, "设置 · Provider（models.dev）").Bold().SingleLine()
 	})
-	ui.Column(c).Padding(40, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
-		if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder("搜索模型，例如 claude / gemini").Changed() {
-			m.refilter()
-		}
+	ui.Column(c).Padding(16, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
+		formField(c, p, "搜索模型", "", func() {
+			if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder("例如 claude / gemini").Changed() {
+				m.refilter()
+			}
+		})
 		ui.Row(c).Gap(p.spacing).Children(func() {
 			m.filterChip(c, p, "", "全部")
 			for _, id := range m.ProviderIDs() {
@@ -145,18 +155,44 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 
 func (m *Model) promptPane(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
-		ui.Text(c, "Woody 自管 Agent 与系统提示词").Bold().SingleLine().Grow(1)
-		m.actionButton(c, p, "新建", iconAgentWoody, false, false, m.NewProvider)
+		ui.Text(c, "Woody 自管成员与系统提示词").Bold().SingleLine().Grow(1)
+		m.actionButton(c, p, "新建成员", iconAgentWoody, false, false, m.NewProvider)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(columnPadX, columnPadX).Gap(formFieldGroupGap).Children(func() {
-			formField(c, p, "代理名称", "保存在本地 JSON。凭据本身不入库。", func() {
-				singleInput(c, &m.editName, m.currentDensity(), p).Placeholder("例如 reviewer")
+			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "成员名称").FontSize(12.5).Bold()
+					singleInput(c, &m.editName, m.currentDensity(), p).Placeholder("例如 reviewer")
+					ui.Text(c, "保存在本地 JSON。凭据本身不入库。").FontSize(11.5).TextColor(p.ink3)
+				})
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "角色 / 专长").FontSize(12.5).Bold()
+					singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder("例如 代码审查")
+					ui.Text(c, "显示在左栏成员行。").FontSize(11.5).TextColor(p.ink3)
+				})
 			})
-			formField(c, p, "角色", "显示在左栏副标题。", func() {
-				singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder("例如 全模态主程")
+			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "人格 / 行为说明").FontSize(12.5).Bold()
+					singleInput(c, &m.editPersonality, m.currentDensity(), p).Placeholder("例如 严谨、直接、先验证再下结论")
+				})
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "技能标签（逗号分隔）").FontSize(12.5).Bold()
+					singleInput(c, &m.editSkills, m.currentDensity(), p).Placeholder("例如 go, review, tests")
+				})
 			})
-			ui.Text(c, "这个 Agent 的模态。除 LLM 外，保存后也不能真实调用。").FontSize(11).TextColor(p.ink3)
+			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "头像 ID（固定选择，可选）").FontSize(12.5).Bold()
+					singleInput(c, &m.editAvatarID, m.currentDensity(), p).Placeholder("留空则使用通用头像/首字母")
+				})
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "执行来源").FontSize(12.5).Bold()
+					ui.Text(c, "Provider/model 来源（下方绑定）；本机 CLI 作为真实成员时在左栏显示为成员身份。").FontSize(11.5).TextColor(p.ink3)
+				})
+			})
+			ui.Text(c, "这个成员的模态。除 LLM 外，保存后也不能真实调用。").FontSize(11).TextColor(p.ink3)
 			ui.Row(c).Gap(p.spacing).Children(func() {
 				for _, mode := range modalities {
 					m.modalityToggle(c, p, mode)
@@ -166,19 +202,23 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				banner(c, p, "good", m.saveNotice, "")
 			}
 			if len(m.own) > 0 {
+				ui.Text(c, "已保存成员（点击编辑）").FontSize(11).TextColor(p.ink3)
 				ui.Row(c).Gap(p.spacing).Children(func() {
 					for _, a := range m.own {
 						m.agentChip(c, p, a)
 					}
 				})
+			} else {
+				ui.Text(c, "还没有自管成员。新建后会出现在左栏成员列表。").FontSize(11).TextColor(p.ink3)
 			}
 			sectionLabel(c, p, "绑定模型（来自左侧目录）")
 			m.boundModel(c, p)
 			m.routeSlots(c, p)
 			sectionLabel(c, p, "系统提示词")
 			ui.Text(c, "对下一次任务生效，不影响正在跑的任务。").FontSize(12).TextColor(p.ink3)
-			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("给这个 Agent 的角色与输出要求")
+			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("给这个成员的角色与输出要求")
 			m.comparison(c, p)
+			m.appearanceSection(c, p)
 		})
 	})
 	m.footer(c, p, func() {
@@ -202,6 +242,27 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		})
 	})
 }
+
+func (m *Model) appearanceSection(c *ui.Context, p paint) {
+	sectionLabel(c, p, "外观与密度")
+	ui.Text(c, "只影响显示密度；不改变任务状态。").FontSize(12).TextColor(p.ink3)
+	ui.Row(c).Gap(8).Children(func() {
+		for _, d := range []density{densityCompact, densityStandard, densityComfortable} {
+			d := d
+			btn := ui.ButtonBase(c)
+			btn.Padding(6, 12).Radius(8)
+			if m.density == d {
+				btn.Background(p.primaryBg)
+				btn.Children(func() { ui.Text(c, d.label()).FontSize(12).TextColor(p.onPrimary) })
+			} else {
+				btn.Border(1, p.lineStrong)
+				btn.Children(func() { ui.Text(c, d.label()).FontSize(12) })
+			}
+			if btn.Clicked() { m.density = d }
+		}
+	})
+}
+
 
 func (m *Model) agentChip(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	btn := ui.ButtonBase(c)
@@ -297,12 +358,25 @@ func (m *Model) compareCard(c *ui.Context, p paint, title string, r promptRun) {
 func (m *Model) routeSlots(c *ui.Context, p paint) {
 	sectionLabel(c, p, "五模态默认路由")
 	ui.Text(c, "点左侧模态后再点模型即可写入。VLM、Omni、生图、生视频只保存槽位，真实调用尚未实现。").FontSize(11).TextColor(p.ink3)
-	for _, mode := range modalities {
-		value := "未设置"
-		if got := m.route[mode]; got != "" {
-			value = got
-		}
-		ui.Text(c, mode+"  "+value).Font(fontMono).FontFeatures("tnum").FontSize(12).SingleLine()
+	// 2-column compact grid to save vertical space (v5.1 audit fix).
+	for i := 0; i < len(modalities); i += 2 {
+		ui.Row(c).Gap(8).Children(func() {
+			for j := 0; j < 2 && i+j < len(modalities); j++ {
+				mode := modalities[i+j]
+				value := "未设置"
+				if got := m.route[mode]; got != "" {
+					value = got
+				}
+				modeCopy, valueCopy := mode, value
+				ui.Column(c).Grow(1).Padding(8, 10).Gap(2).Radius(8).Background(p.subtle).Border(1, p.line).Children(func() {
+					ui.Text(c, modeCopy).FontSize(11).Bold().TextColor(p.ink2).SingleLine()
+					ui.Text(c, valueCopy).Font(fontMono).FontFeatures("tnum").FontSize(11).SingleLine()
+				})
+			}
+			if i+1 >= len(modalities) {
+				ui.Box(c).Grow(1)
+			}
+		})
 	}
 }
 

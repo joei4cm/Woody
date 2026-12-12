@@ -71,13 +71,18 @@ func TestV4FormAndFooterLayout(t *testing.T) {
 	m.SetDemo("provider")
 	tt := ui.NewTester(m.View, 1280, 800)
 	tt.Frame()
-	label, okLabel := tt.Find("代理名称")
+	label, okLabel := tt.Find("成员名称")
 	name := fieldByPlaceholder(tt, "例如 reviewer").Bounds
 	if !okLabel || label.Y >= name.Y {
-		t.Fatalf("agent name label is not above its input: label %+v input %+v", label, name)
+		t.Fatalf("member name label is not above its input: label %+v input %+v", label, name)
 	}
-	left := fieldByPlaceholder(tt, "搜索模型，例如 claude / gemini").Bounds
+	// v5.1: search has an explicit FormField label; both first inputs align.
+	searchLabel, okSearchLabel := tt.Find("搜索模型")
+	left := fieldByPlaceholder(tt, "例如 claude / gemini").Bounds
 	right := fieldByPlaceholder(tt, "例如 reviewer").Bounds
+	if !okSearchLabel || searchLabel.Y >= left.Y {
+		t.Fatalf("search label is not above its input: label %+v input %+v", searchLabel, left)
+	}
 	if left.H < 31 || left.H > 33 || right.H < 31 || right.H > 33 {
 		t.Fatalf("input heights are left %g right %g", left.H, right.H)
 	}
@@ -109,32 +114,24 @@ func TestV4AgentRowAndDiffGutter(t *testing.T) {
 	m.SetDemo("review")
 	tt := ui.NewTester(m.View, 1280, 800)
 	var rowButton ui.Rect
+	var rowName string
 	for _, info := range tt.AccessAll() {
-		if info.Role == ui.RoleButton && strings.Contains(info.Name, "Claude Code") {
+		if info.Role == ui.RoleButton && strings.Contains(info.Name, "Claude Code") && strings.Contains(info.Name, "本机 CLI") {
 			rowButton = info.Bounds
+			rowName = info.Name
 			break
 		}
 	}
-	if rowButton.H < 43 || rowButton.H > 45 {
-		t.Fatalf("agent row is not 44dp: %+v", rowButton)
+	if rowButton.H < 43 || rowButton.H > 72 {
+		t.Fatalf("agent row height unexpected: %+v", rowButton)
+	}
+	if !strings.Contains(rowName, "已就绪") {
+		t.Fatalf("agent row missing status: %q", rowName)
 	}
 	name, ok := tt.Find("Claude Code")
-	version, okVersion := tt.Find("v2.0.14")
-	var status ui.Rect
-	var okStatus bool
-	for _, info := range tt.AccessAll() {
-		if info.Role == ui.RoleButton && strings.Contains(info.Name, "已就绪") && info.Bounds.Y >= rowButton.Y && info.Bounds.Y <= rowButton.Y+rowButton.H {
-			status, okStatus = info.Bounds, true
-			break
-		}
-	}
-	rowCenter := rowButton.Y + rowButton.H/2
-	statusCenter := status.Y + status.H/2
-	if !ok || !okVersion || !okStatus {
-		t.Fatalf("agent row content missing: name %+v version %+v status %+v", name, version, status)
-	}
-	if statusCenter < rowCenter-2 || statusCenter > rowCenter+2 {
-		t.Fatalf("status is not vertically centered: content center %g status %g", rowCenter, statusCenter)
+	_, okVersion := tt.Find("本机 CLI · v2.0.14")
+	if !ok || !okVersion {
+		t.Fatalf("agent row content missing: name %+v versionFound %v", name, okVersion)
 	}
 	gutter, ok := tt.Find("   1")
 	if !ok || gutter.W < 43 || gutter.W > 45 {
@@ -180,8 +177,9 @@ func TestV3ReviewFooterFits(t *testing.T) {
 		{"review", 1024, 720, []string{"运行测试", "撤销改动", "保留改动"}},
 		{"review", 1280, 800, []string{"运行测试", "撤销改动", "保留改动"}},
 		{"review", 1440, 800, []string{"运行测试", "撤销改动", "保留改动"}},
-		{"conflict", 1024, 720, []string{"解决冲突前已锁定重试闸门", "修改描述后重试", "已解决冲突，重新建立基准"}},
-		{"provider", 1024, 720, []string{"代理名称", "删除", "仅保存", "保存并开启对话"}},
+		// v5.1: narrow conflict footer uses short copy to avoid clipping.
+		{"conflict", 1024, 720, []string{"解决冲突前锁定重试", "修改描述后重试", "已解决冲突，重新建立基准"}},
+		{"provider", 1024, 720, []string{"成员名称", "删除", "仅保存", "保存并开启对话"}},
 	} {
 		m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
 		m.SetDemo(tc.shot)

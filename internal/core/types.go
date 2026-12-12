@@ -159,9 +159,29 @@ type Writeback struct {
 	Decision     Decision `json:"decision"`
 }
 
-// Task is the one task the machine holds.
+// AssigneeKind says whether a task was given to a whole workgroup or to
+// one agent. The provider behind an agent is not an assignee.
+type AssigneeKind string
+
+const (
+	AssigneeWorkgroup AssigneeKind = "workgroup"
+	AssigneeAgent     AssigneeKind = "agent"
+)
+
+// Assignee is who a task was given to. ID is a workgroup id or an agent id.
+type Assignee struct {
+	Kind AssigneeKind `json:"kind,omitempty"`
+	ID   string       `json:"id,omitempty"`
+}
+
+// Task is the one task the machine holds. ProjectID, WorkgroupID and
+// Assignee place it in the project tree. WorkgroupID is empty when the task
+// was given straight to a member of the project.
 type Task struct {
 	ID          string    `json:"id"`
+	ProjectID   string    `json:"project_id,omitempty"`
+	WorkgroupID string    `json:"workgroup_id,omitempty"`
+	Assignee    Assignee  `json:"assignee,omitempty"`
 	Description string    `json:"description"`
 	Plan        string    `json:"plan"`
 	Steps       []string  `json:"steps"`
