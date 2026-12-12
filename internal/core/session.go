@@ -48,8 +48,9 @@ type Session struct {
 	repo      string
 	repoInfo  RepoOpen
 	base      baseline.Baseline
-	exitSnap  *baseline.Baseline
-	task      *Task
+	exitSnap   *baseline.Baseline
+	runClashes []string
+	task       *Task
 	review    *Review
 	failure   *Failure
 	cancelled *Cancellation
@@ -57,7 +58,10 @@ type Session struct {
 	agentRef  AgentRef
 	events    []Event
 	seenSteps map[string]struct{}
-	clock     func() time.Time
+	// notedSteps holds the step ids that already opened an ownership
+	// boundary, so a terminal status cannot open another one.
+	notedSteps map[string]struct{}
+	clock      func() time.Time
 	runCancel context.CancelFunc
 	done      chan struct{}
 	// beforeRestore is a test seam run after the exit snapshot is taken
@@ -385,6 +389,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	}
 	s.state = StateRunning
 	s.seenSteps = make(map[string]struct{})
+	s.notedSteps = make(map[string]struct{})
 	task := *s.task
 	repo := s.repo
 	worker := s.agent
@@ -400,8 +405,14 @@ func (s *Session) Confirm(ctx context.Context) error {
 		fp.Observe(cur)
 	}
 	watchStop, watchDone := make(chan struct{}), make(chan struct{})
-	go sampleFootprint(repo, fp, watchStop, watchDone)
-	req := agent.Request{Repo: repo, TaskID: task.ID, Description: task.Description}
+	watchReady := make(chan struct{})
+	go watchFootprint(repo, fp, watchStop, watchDone, watchReady)
+	<-watchReady
+	req := agent.Request{
+		Repo: repo, TaskID: task.ID, Description: task.Description,
+		TraceWrites:   fp.NoteAgentWrite,
+		OnTraceActive: func() { fp.SetChildTracing(true) },
+	}
 	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -416,11 +427,39 @@ func (s *Session) Confirm(ctx context.Context) error {
 		if status == "" {
 			status = "started"
 		}
+		// A step callback bounds the writes of the work it reports. A step
+		// that is starting work is always a new boundary: the runner reports
+		// one per assistant round, so a repeated step id bounds a new write.
+		// A step reporting its own end opens the boundary once, for the
+		// writes its work already made, and never on repeats, so a late
+		// status cannot swallow edits that land while the tree is being put
+		// back. Noting happens before the event is deduped for the same
+		// reason. The order follows the boundary that is open: with one
+		// still open it first attributes that round's queued writes, wave
+		// evidence intact, and then opens the next; with none open it opens
+		// first, so writes no sample has caught yet belong to the work this
+		// callback covers, while anything a sample already saw stays where
+		// it was put.
+		_, noted := s.notedSteps[name]
+		if !noted || stepOpens(status) {
+			if fp.PendingOpen() {
+				fp.Sync(capture(repo))
+				fp.NoteStep()
+			} else {
+				fp.NoteStep()
+				fp.Sync(capture(repo))
+			}
+		}
+		if !noted {
+			if s.notedSteps == nil {
+				s.notedSteps = map[string]struct{}{}
+			}
+			s.notedSteps[name] = struct{}{}
+		}
 		key := name + "\x00" + status
 		if _, seen := s.seenSteps[key]; seen {
 			return
 		}
-		fp.NoteStep()
 		if s.seenSteps == nil {
 			s.seenSteps = map[string]struct{}{}
 		}
@@ -433,12 +472,15 @@ func (s *Session) Confirm(ctx context.Context) error {
 	})
 	close(watchStop)
 	<-watchDone
+	fp.Reconcile()
 	exitFootprint := fp.Exit()
+	clashes := fp.Clashes()
 
 	s.mu.Lock()
 	defer func() { close(done) }()
 	defer s.mu.Unlock()
 	s.exitSnap = &exitFootprint
+	s.runClashes = clashes
 	s.runCancel = nil
 	if s.state != StateRunning {
 		return nil
@@ -567,9 +609,17 @@ func (s *Session) Revert() error {
 	if s.review == nil || len(s.review.Files) == 0 {
 		return ErrNoChanges
 	}
-	rep, err := baseline.Restore(s.repo, s.base, s.exitSnap)
+	rep, err := baseline.RestoreKeeping(s.repo, s.base, s.exitSnap, s.runClashes)
 	if err != nil {
 		return err
+	}
+	// Nothing was owned and nothing was written back, but the tree is not
+	// the baseline. A write that landed before the first step looks like
+	// that. Keep the bytes and stop as a conflict instead of claiming the
+	// restore worked.
+	if len(rep.ConflictFiles) == 0 && len(rep.TouchedFiles) == 0 && len(rep.PreservedFiles) > 0 {
+		rep.ConflictFiles = append([]string(nil), rep.PreservedFiles...)
+		rep.Restored = false
 	}
 	if !rep.Restored {
 		s.failure = &Failure{
@@ -696,8 +746,19 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 
 const footprintSample = 20 * time.Millisecond
 
-func sampleFootprint(repo string, fp *baseline.Footprint, stop, done chan struct{}) {
+// watchFootprint uses inotify when the platform has it, and otherwise
+// samples the tree. Either way it observes once more after stop. It reports
+// whether the filesystem watch started, so the caller can fall back.
+func watchFootprint(repo string, fp *baseline.Footprint, stop, done, ready chan struct{}) {
 	defer close(done)
+	if baseline.Watch(repo, fp, stop, func() { close(ready) }) {
+		return
+	}
+	close(ready)
+	sampleFootprint(repo, fp, stop)
+}
+
+func sampleFootprint(repo string, fp *baseline.Footprint, stop chan struct{}) {
 	sample := func() {
 		cur, err := baseline.CaptureBaseline(repo)
 		if err != nil {
@@ -716,6 +777,27 @@ func sampleFootprint(repo string, fp *baseline.Footprint, stop, done chan struct
 			sample()
 		}
 	}
+}
+
+// capture reads the worktree once, ignoring read errors the way the
+// sampler does; the next sample retries.
+func capture(repo string) baseline.Baseline {
+	cur, err := baseline.CaptureBaseline(repo)
+	if err != nil {
+		return baseline.Baseline{}
+	}
+	return cur
+}
+
+// stepOpens reports whether a step status starts work and therefore opens
+// an ownership boundary. Terminal statuses do not: their writes are already
+// behind the boundary their start opened.
+func stepOpens(status string) bool {
+	switch status {
+	case "started", "in_progress", "running":
+		return true
+	}
+	return false
 }
 
 // snapshotExitLocked returns the footprint captured while the agent ran.
@@ -737,7 +819,7 @@ func (s *Session) finishFailLocked(err error) {
 	if s.beforeRestore != nil {
 		s.beforeRestore()
 	}
-	rep, rerr := baseline.Restore(s.repo, s.base, exitSnap)
+	rep, rerr := baseline.RestoreKeeping(s.repo, s.base, exitSnap, s.runClashes)
 	restored := rerr == nil && rep.Restored
 	detail := err.Error()
 	if rerr != nil {
@@ -775,7 +857,7 @@ func (s *Session) finishCancelLocked() {
 	if s.beforeRestore != nil {
 		s.beforeRestore()
 	}
-	rep, err := baseline.Restore(s.repo, s.base, exitSnap)
+	rep, err := baseline.RestoreKeeping(s.repo, s.base, exitSnap, s.runClashes)
 	restored := err == nil && rep.Restored
 	s.cancelled = &Cancellation{
 		WorkspaceDirty: !restored,

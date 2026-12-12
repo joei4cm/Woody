@@ -68,19 +68,55 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		args = append(args, "--model", c.Model)
 	}
 	start := time.Now()
-	cmd := exec.CommandContext(ctx, c.Binary, args...)
-	cmd.Dir = req.Repo
-	cmd.Env = os.Environ()
+	cmd, activate, finish, abandon, traced := straceCommand(ctx, c.Binary, args, req.Repo, req.TraceWrites)
+	if !traced {
+		cmd = exec.CommandContext(ctx, c.Binary, args...)
+		cmd.Dir = req.Repo
+		cmd.Env = os.Environ()
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		if abandon != nil {
+			abandon()
+		}
 		return agent.Result{}, err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
+		if abandon != nil {
+			abandon()
+		}
 		return agent.Result{}, err
 	}
 	if err := cmd.Start(); err != nil {
-		return agent.Result{}, err
+		if abandon != nil {
+			abandon()
+		}
+		if !traced {
+			return agent.Result{}, err
+		}
+		// strace did not start. Run the agent directly and leave the write
+		// trace off, so an unexplained second write stays a conflict.
+		cmd = exec.CommandContext(ctx, c.Binary, args...)
+		cmd.Dir = req.Repo
+		cmd.Env = os.Environ()
+		stdout, err = cmd.StdoutPipe()
+		if err != nil {
+			return agent.Result{}, err
+		}
+		stderr, err = cmd.StderrPipe()
+		if err != nil {
+			return agent.Result{}, err
+		}
+		if err := cmd.Start(); err != nil {
+			return agent.Result{}, err
+		}
+		activate, finish = nil, nil
+	} else if activate != nil {
+		activate()
+		if req.OnTraceActive != nil {
+			req.OnTraceActive()
+		}
 	}
 	counts := map[string]int{}
 	errLines := make(chan string, 1)
@@ -115,11 +151,16 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		if msg.Result != "" {
 			lastText = msg.Result
 		}
-		if emit != nil && (msg.Type == "assistant" || msg.Type == "result") {
+		// result ends the turn. It is not a new edit, so it must not open
+		// another ownership boundary. Each assistant message does.
+		if emit != nil && msg.Type == "assistant" {
 			emit(agent.Step{StepID: "edit", StepName: "edit", Status: "started", SummaryLine: key})
 		}
 	}
 	waitErr := cmd.Wait()
+	if finish != nil {
+		finish()
+	}
 	code := 0
 	var exit *exec.ExitError
 	if errors.As(waitErr, &exit) {

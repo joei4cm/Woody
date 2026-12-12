@@ -5,11 +5,18 @@ package agent
 import "context"
 
 // Request is what the core hands an agent.
+// TraceWrites and OnTraceActive are optional. A subprocess agent that can
+// count its own write syscalls calls OnTraceActive once, then TraceWrites
+// for each successful write inside the repository. An in-process agent
+// leaves both nil: two writes with no new step then stay a conflict, because
+// nothing separates them from a user's write.
 type Request struct {
-	Repo         string
-	TaskID       string
-	Description  string
-	SystemPrompt string
+	Repo          string
+	TaskID        string
+	Description   string
+	SystemPrompt  string
+	TraceWrites   func(path string)
+	OnTraceActive func()
 }
 
 // Step is one progress event. StepID matches an id from Plan.

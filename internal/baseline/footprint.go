@@ -1,6 +1,11 @@
 package baseline
 
-import "sync"
+import (
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+)
 
 // ownedFile is the last content attributed to the agent. ok is false when
 // the agent deleted the path.
@@ -10,43 +15,248 @@ type ownedFile struct {
 }
 
 // Footprint separates an agent's writes from edits made while it ran.
-// The first sample is the tree the run started from. A later change is the
-// agent's only when a step has been reported since the last attributed
-// change; the step stays open across samples that see no change, so a
-// write that lands just after its step is still attributed. A further
-// change to a file the agent already owns, with no new step, is a
-// concurrent edit: the owned bytes stay put and the file is a conflict.
-// A change to a file the agent never owned, with no open step, is the
+//
+// Two attribution paths meet here. When the agent is a traced subprocess,
+// every successful write syscall inside the repository becomes a credit
+// (NoteAgentWrite) and every filesystem write event becomes a disk record
+// (RecordDiskWrite). Neither is judged when it arrives; after the run, each
+// path is settled by pairing the two counts in order: the i-th credit
+// belongs to the i-th disk write. More disk writes than credits means
+// somebody else wrote the file too, and the file is a clash whose bytes
+// stay untouched. More credits than disk events means events were missed or
+// merged, and the last sampled bytes stay the agent's. This pairing is
+// immune to the parser and the watch racing each other.
+//
+// When no trace runs (in-process agents, platforms without strace), the
+// sample-and-step model decides alone: the first sample is the tree the run
+// started from, a later change belongs to the agent only once a step has
+// been reported, and a further change to a file the agent already owns is a
+// clash. Two writes of one path inside one step are then impossible to
+// tell from a concurrent user edit, so they are a clash too.
+//
+// A change to a file the agent never wrote, with no open step, is the
 // user's and is left out of the footprint.
 type Footprint struct {
-	mu      sync.Mutex
-	base    map[string]File
-	last    map[string]File
-	ready   bool
-	pending bool
-	owned   map[string]ownedFile
-	clash   map[string]struct{}
+	mu       sync.Mutex
+	base     map[string]File
+	last     map[string]File
+	ready    bool
+	pending  bool
+	owned    map[string]ownedFile
+	clash    map[string]struct{}
+	disk     map[string]int
+	credits  map[string]int
+	snap     map[string][]byte
+	wave     map[string]int
+	traceOn  bool
+	overflow bool
+	stray    map[string]struct{}
+	moved    bool
+	// flush reads the filesystem watch before a sample. The kernel merges
+	// identical events that are still unread, so a second write is only
+	// visible when the first event has been read. A content sample is the
+	// moment that read has to happen.
+	flush func()
 }
 
 // NewFootprint records base as the tree a run is allowed to restore to.
 func NewFootprint(base Baseline) *Footprint {
 	return &Footprint{
-		base:  base.Files,
-		owned: map[string]ownedFile{},
-		clash: map[string]struct{}{},
+		base:    base.Files,
+		owned:   map[string]ownedFile{},
+		clash:   map[string]struct{}{},
+		stray:   map[string]struct{}{},
+		disk:    map[string]int{},
+		credits: map[string]int{},
+		snap:    map[string][]byte{},
+		wave:    map[string]int{},
 	}
 }
 
 // NoteStep opens an ownership boundary. The next observed change belongs
-// to the agent. Repeated calls leave the boundary open.
+// to the agent, and the per-path write wave starts over, so a later step
+// can own the next write of a file the previous step already wrote.
+// Repeated calls leave the boundary open and keep the wave reset.
 func (f *Footprint) NoteStep() {
 	f.mu.Lock()
 	f.pending = true
+	f.wave = map[string]int{}
 	f.mu.Unlock()
 }
 
-// Observe records one sample of the worktree.
+// PendingOpen reports whether a boundary is still waiting for its change.
+// The step callback reads it to decide which of its writes the boundary
+// still has to catch up on.
+func (f *Footprint) PendingOpen() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pending
+}
+
+// Sync observes one sample without closing the open boundary. A step
+// callback calls it while a boundary is still open, so the writes of the
+// round being closed are attributed with their wave evidence intact, and
+// the boundary stays open for the writes of the round just announced.
+func (f *Footprint) Sync(cur Baseline) {
+	f.observe(cur, false)
+}
+
+// Flush runs the filesystem watch reader, so events already queued are
+// counted before the next content comparison.
+func (f *Footprint) Flush() {
+	f.mu.Lock()
+	flush := f.flush
+	f.mu.Unlock()
+	if flush != nil {
+		flush()
+	}
+}
+
+// SetFlush records the function that reads the filesystem watch. Observe
+// calls it before comparing content, so an event already queued is counted
+// before the bytes are attributed.
+func (f *Footprint) SetFlush(fn func()) {
+	f.mu.Lock()
+	f.flush = fn
+	f.mu.Unlock()
+}
+
+// SetChildTracing reports that successful write syscalls of the agent
+// process tree are being counted, and turns the step model into sampling
+// only: ownership is decided once, after the run, by pairing credits with
+// disk writes.
+func (f *Footprint) SetChildTracing(on bool) {
+	f.mu.Lock()
+	f.traceOn = on
+	f.mu.Unlock()
+}
+
+// RecordDiskWrite records one independent filesystem write: a close after a
+// write, a rename onto or away from the path, or a delete. The matching
+// create event is not counted again. file is the content read right after
+// the event, or nil when there is none. Until the run settles, the
+// step model treats the second event of a path inside one step as a clash.
+func (f *Footprint) RecordDiskWrite(rel string, file []byte) {
+	rel = cleanRel(rel)
+	if rel == "" {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.disk[rel]++
+	if file != nil {
+		f.snap[rel] = file
+	}
+	f.wave[rel]++
+	if f.wave[rel] >= 2 && !f.traceOn {
+		f.clash[rel] = struct{}{}
+	}
+}
+
+// NoteAgentWrite records one credit: a successful write syscall inside the
+// repository by the traced agent process tree. Credits are paired with disk
+// writes when the run settles, so their arrival order does not matter.
+func (f *Footprint) NoteAgentWrite(rel string) {
+	rel = cleanRel(rel)
+	if rel == "" {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.credits[rel]++
+}
+
+// NoteOverflow records that the filesystem watch dropped events. Later
+// content changes are clashes: a missed second write must not be restored
+// over.
+func (f *Footprint) NoteOverflow() {
+	f.mu.Lock()
+	f.overflow = true
+	f.mu.Unlock()
+}
+
+// Reconcile settles every traced path after the process and the watch have
+// both stopped. The i-th credit is the i-th disk write. A path with more
+// disk writes than credits was written by somebody else as well: it is a
+// clash and leaves the owned set, so restore keeps the bytes on disk. A
+// path whose credits cover its disk writes stays the agent's, at the last
+// sampled bytes. Paths the child never wrote are left as the user's.
+func (f *Footprint) Reconcile() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.traceOn || f.overflow {
+		return
+	}
+	for name, credits := range f.credits {
+		disks := f.disk[name]
+		// A staging path that existed only mid-run and is gone at the end was
+		// created and consumed by the trace itself; it is nobody's conflict.
+		if _, inBase := f.base[name]; !inBase {
+			if _, onDisk := f.last[name]; !onDisk {
+				continue
+			}
+		}
+		if disks > credits {
+			f.clash[name] = struct{}{}
+			delete(f.owned, name)
+			continue
+		}
+		delete(f.clash, name)
+		if file, ok := f.last[name]; ok {
+			f.owned[name] = ownedFile{ok: true, file: file}
+		} else {
+			f.owned[name] = ownedFile{}
+		}
+	}
+}
+
+// Clashes lists paths Restore must not write back, in order.
+func (f *Footprint) Clashes() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, 0, len(f.clash)+len(f.stray))
+	for name := range f.clash {
+		out = append(out, name)
+	}
+	// A stray path is only a conflict once a step tries to own it. A file the
+	// run never claimed stays the user's and is left alone.
+	for name := range f.stray {
+		if _, owned := f.owned[name]; !owned {
+			continue
+		}
+		if _, clash := f.clash[name]; clash {
+			continue
+		}
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func cleanRel(rel string) string {
+	rel = filepath.ToSlash(filepath.Clean(rel))
+	if rel == "." || rel == "" || rel == ".." || strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "/") {
+		return ""
+	}
+	if rel == ".git" || strings.HasPrefix(rel, ".git/") {
+		return ""
+	}
+	return rel
+}
+
+// Observe records one sample of the worktree. An attribution closes the
+// open boundary.
 func (f *Footprint) Observe(cur Baseline) {
+	f.observe(cur, true)
+}
+
+func (f *Footprint) observe(cur Baseline, closePending bool) {
+	f.mu.Lock()
+	flush := f.flush
+	f.mu.Unlock()
+	if flush != nil {
+		flush()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.ready {
@@ -54,15 +264,63 @@ func (f *Footprint) Observe(cur Baseline) {
 		f.ready = true
 		return
 	}
+	if f.traceOn {
+		// With a trace running, ownership is decided once, by Reconcile.
+		// Sampling only keeps the last bytes current. Marking strays or
+		// step ownership here would fight the pairing with guesses the
+		// trace already answers.
+		if f.overflow {
+			for _, name := range union(f.last, cur.Files) {
+				if !sameFile(f.last, cur.Files, name) {
+					f.clash[name] = struct{}{}
+				}
+			}
+		}
+		f.last = cur.Files
+		return
+	}
+	// A write that lands before any step is not the agent's, and it is not a
+	// file the user already owned either: it appeared while the run was going.
+	// Remember it, so a later step cannot quietly take it over and a restore
+	// cannot quietly undo it.
+	if !f.pending {
+		for _, name := range union(f.last, cur.Files) {
+			if sameFile(f.last, cur.Files, name) || sameFile(f.base, cur.Files, name) {
+				continue
+			}
+			if _, owned := f.owned[name]; owned {
+				continue
+			}
+			// The first sample is the tree the run started from. A file that
+			// already differed from the baseline there is the user's own edit,
+			// made before the run, and stays theirs.
+			if !f.moved && !sameFile(f.base, f.last, name) {
+				continue
+			}
+			f.stray[name] = struct{}{}
+		}
+	}
+	f.moved = true
 	attributed := false
 	for _, name := range union(f.last, cur.Files) {
 		if sameFile(f.last, cur.Files, name) {
+			continue
+		}
+		if f.overflow {
+			f.clash[name] = struct{}{}
 			continue
 		}
 		if _, clash := f.clash[name]; clash {
 			continue
 		}
 		if f.pending {
+			// A second disk write already arrived before this sample, or the
+			// path changed before any step opened. The bytes belong to
+			// whichever write closed last, so they cannot be given to the step.
+			if _, stray := f.stray[name]; stray || f.wave[name] > 1 {
+				f.clash[name] = struct{}{}
+				continue
+			}
 			if file, ok := cur.Files[name]; ok {
 				f.owned[name] = ownedFile{ok: true, file: file}
 			} else {
@@ -75,7 +333,7 @@ func (f *Footprint) Observe(cur Baseline) {
 			f.clash[name] = struct{}{}
 		}
 	}
-	if attributed {
+	if closePending && attributed {
 		f.pending = false
 	}
 	f.last = cur.Files

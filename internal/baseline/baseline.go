@@ -219,6 +219,15 @@ type Report struct {
 // footprint is unknown; every path that differs from the baseline is
 // put back and no conflict can be detected.
 func Restore(root string, base Baseline, exit *Baseline) (Report, error) {
+	return RestoreKeeping(root, base, exit, nil)
+}
+
+// RestoreKeeping is Restore, and it also refuses to write paths in clashes.
+// A clash was recorded while the agent ran, before the bytes were compared,
+// so the path is a conflict even when the exit snapshot never owned it.
+// Clash paths are not written. A clash path that already matches the
+// baseline is not reported.
+func RestoreKeeping(root string, base Baseline, exit *Baseline, clashes []string) (Report, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return Report{}, err
@@ -226,6 +235,10 @@ func Restore(root string, base Baseline, exit *Baseline) (Report, error) {
 	cur, err := CaptureBaseline(root)
 	if err != nil {
 		return Report{}, err
+	}
+	blocked := map[string]struct{}{}
+	for _, name := range clashes {
+		blocked[name] = struct{}{}
 	}
 	var rep Report
 	names := union(base.Files, cur.Files)
@@ -236,6 +249,10 @@ func Restore(root string, base Baseline, exit *Baseline) (Report, error) {
 		bf, bok := base.Files[name]
 		cf, cok := cur.Files[name]
 		if bok && cok && fileEqual(bf, cf) {
+			continue
+		}
+		if _, clash := blocked[name]; clash {
+			rep.ConflictFiles = append(rep.ConflictFiles, name)
 			continue
 		}
 		if exit != nil {
