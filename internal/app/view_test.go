@@ -379,13 +379,13 @@ func TestV5Keyboard(t *testing.T) {
 	tt := ui.NewTester(m.View, 1280, 800)
 	tt.Key(ui.Cmd, ui.Key2)
 	tt.Frame()
-	if !tt.HasText("协作板尚未实现") || !tt.HasText("占位 · 第二批") {
-		t.Fatalf("board placeholder missing: %v", tt.Texts())
+	if !tt.HasText("协作板") || !tt.HasText("当前项目还没有任务") {
+		t.Fatalf("board page missing honest empty state: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.Key3)
 	tt.Frame()
-	if !tt.HasText("交付物尚未实现") {
-		t.Fatalf("delivery placeholder missing: %v", tt.Texts())
+	if !tt.HasText("交付物") || !tt.HasText("当前没有进行中的交付") || !tt.HasText("占位 · 第二批") {
+		t.Fatalf("delivery page missing real code section and honest placeholder: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyComma)
 	tt.Frame()
@@ -394,12 +394,12 @@ func TestV5Keyboard(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Frame()
-	if !tt.HasText("协作板（占位）") {
+	if !tt.HasText("协作板") {
 		t.Fatal("command palette did not open")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if tt.HasText("协作板（占位）") {
+	if tt.HasText("Esc 关闭") {
 		t.Fatal("escape left the command palette open")
 	}
 	if !tt.HasText("选择仓库目录…") && !tt.HasText("仓库已就绪") {

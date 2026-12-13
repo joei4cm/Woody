@@ -95,6 +95,7 @@ type Model struct {
 	ws               *workspace.Store
 	projects         []workspace.Project
 	workgroups       []workspace.Workgroup
+	taskRecords      []workspace.TaskRecord
 	currentProjectID string
 	// currentWorkgroupID is the group in view. Empty means direct-to-member.
 	currentWorkgroupID string
@@ -309,8 +310,10 @@ func (m *Model) reloadWorkspace() {
 		m.currentProjectID = m.projects[0].ID
 	}
 	m.workgroups = nil
+	m.taskRecords = nil
 	if m.currentProjectID != "" {
 		m.workgroups = m.ws.Workgroups(m.currentProjectID)
+		m.taskRecords = m.ws.Tasks(m.currentProjectID)
 	}
 }
 
@@ -630,10 +633,7 @@ func (m *Model) recordTask(status core.State) {
 }
 
 func (m *Model) projectTasks() []workspace.TaskRecord {
-	if m.ws == nil || m.currentProjectID == "" {
-		return nil
-	}
-	return m.ws.Tasks(m.currentProjectID)
+	return m.taskRecords
 }
 
 func (m *Model) loadCatalog() {

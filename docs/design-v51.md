@@ -1,6 +1,6 @@
 # Native shell v5.1
 
-The v5.1 batch adds the Project → Workgroup → Task information architecture on top of v5, merges the audit's 5 visual fixes, and keeps the concurrent-edit protection fix from 4d14456 intact (plus the torn-sample follow-up). It does not implement the collaboration board, delivery hub, real multi-agent fan-out execution, VLM/Omni/image/video calls, custom-image avatars, or the full v5.2 avatar-object schema (mode/seed/palette/shape).
+The v5.1 batch adds the Project → Workgroup → Task information architecture on top of v5, merges the audit's 5 visual fixes, and keeps the concurrent-edit protection fix from 4d14456 intact (plus the torn-sample and pure-user-edit follow-ups). The collaboration board and the code side of the delivery hub are real registry-backed views; still not implemented: spatial pin canvas, cross-agent handoff chains, image/video delivery, real multi-agent fan-out execution, VLM/Omni/image/video calls, custom-image avatars, and the full v5.2 avatar-object schema (mode/seed/palette/shape).
 
 ## Implemented
 
@@ -31,7 +31,14 @@ The v5.1 batch adds the Project → Workgroup → Task information architecture 
    - P2-5a: send icon uses 14px in the 28px circular button.
    - P2-5b: 1024 conflict footer text becomes “解决冲突前锁定重试”.
    - P2-5c: diff line-number column has a 1px right hairline; review footer shares the same footer structure.
-   - P2-5d: board/delivery placeholders add a return path.
+   - P2-5d: board/delivery pages keep a return path (“返回对话 ⌘1”).
+
+7. **Collaboration board (real, registry-backed)**
+   - Five kanban columns 待办 / 进行中 / 待验收 / 已交付 / 已收尾 mapped over the workspace registry's task records; every session-reported status has a column, and each card keeps its own status pill plus assignee (整组 / 成员) and an updated-at stamp, so grouping never hides state. Empty projects get an honest empty state; the footer states plainly: dispatch happens in the conversation, execution is single-writer, the board only mirrors the registry, no parallel dispatch.
+   - `TaskRecord` gained `updated_at` (RFC3339, backward-compatible); the app caches task records per project instead of re-reading the JSON per frame.
+
+8. **Delivery hub (code side real)**
+   - 代码交付（当前）reads the live session: task description, state pill, review file list, test status, and a jump into the review. 交付历史 lists closed tasks (kept/reverted/failed/cancelled) from the registry. 图像 / 视频交付 keeps an honest “占位 · 第二批” block: the five-modality routes are configurable, only LLM text executes, nothing pretends to call a provider.
 
 5. **Brand mark (Peter asset package)**
    - `internal/app/assets/brand/woody-mark-light.svg` and `woody-mark-dark.svg` (zero filter/animation) are embedded and selected by the active mygo theme for the top-bar 22dp mark. `icon.png` and mono/16 SVGs are copied into the asset folder for packaging follow-up; the running window uses the theme-bound SVG mark.
@@ -46,7 +53,7 @@ The v5.1 batch adds the Project → Workgroup → Task information architecture 
 
 `docs/screenshots/v51-{1280,1024}-{dm,emptywg,newgroup,switcher,review,conflict,settings,board,delivery}-{light,dark}.png`
 
-Covered states: real member rail with workgroup + group/personal dispatch (dm), honest empty workgroup, new-workgroup dialog, project switcher menu, provider/settings, review, conflict, board/delivery placeholders.
+Covered states: real member rail with workgroup + group/personal dispatch (dm), honest empty workgroup, new-workgroup dialog, project switcher menu, provider/settings, review, conflict, real board (kanban over fixture task records), real delivery (history + honest image/video placeholder).
 
 ## Tests / verification
 
@@ -59,7 +66,7 @@ Covered states: real member rail with workgroup + group/personal dispatch (dm), 
 ## Limits / honest boundaries
 
 - Workgroup dispatch records assignee/workgroup/task metadata but does not execute parallel multi-agent orchestration; execution still runs one selected agent through the existing session/runner.
-- Board and delivery remain placeholders.
+- The board mirrors the registry faithfully but dispatch and execution still live in the conversation: one task, one selected member, single-writer. Kanban cards, handoff chains, and a spatial pin canvas are not implemented.
 - Provider credentials remain booleans; no real provider call was made; no credentials/endpoints/real provider responses are recorded.
 - Avatars cover the bundled 30-piece sample manifest: pinned id, deterministic auto pick, and initial-letter fallback all render offline. The full v5.2 avatar object (`mode auto|pinned|custom_image`, seed, palette, bg_color, shape, custom_image_path), the remaining upstream pieces beyond Peter's 30-piece sample set, an LRU raster cache, and 1024 AvatarStack 3+N are follow-ups. Nothing is fetched remotely.
 - The new-project dialog creates registry entries and can open a git repo path; asset-folder projects are stored but have no material-binding workflow yet.

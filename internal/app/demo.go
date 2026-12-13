@@ -115,6 +115,15 @@ func (m *Model) seedDemoAgents() {
 		}}
 		m.currentWorkgroupID = "wg-demo"
 		m.dispatchWorkgroup = true
+		// Fixture task records so the board and delivery pages show a
+		// real-looking registry (fixture mode only).
+		if len(m.taskRecords) == 0 {
+			m.taskRecords = []workspace.TaskRecord{
+				{ID: "t-demo", ProjectID: "p-demo", WorkgroupID: "wg-demo", AssigneeKind: "workgroup", AssigneeID: "wg-demo", Description: "登录校验", Status: "reviewing", UpdatedAt: "2026-12-13T10:22:08+08:00"},
+				{ID: "t-demo2", ProjectID: "p-demo", AssigneeKind: "agent", AssigneeID: "codex", Description: "补齐登录边界测试", Status: "kept", UpdatedAt: "2026-12-12T17:40:11+08:00"},
+				{ID: "t-demo3", ProjectID: "p-demo", AssigneeKind: "agent", AssigneeID: "claude", Description: "支付渠道重试", Status: "failed", UpdatedAt: "2026-12-12T14:05:32+08:00"},
+			}
+		}
 	}
 	// A real-looking configured member for fixture screenshots (not Nova/Lin/Mina).
 	if len(m.own) == 0 {

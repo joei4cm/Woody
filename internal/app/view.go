@@ -46,9 +46,9 @@ func (m *Model) View(c *ui.Context) {
 		case m.page == pageProvider:
 			m.providerPage(c, p)
 		case m.page == pageBoard:
-			m.workspace(c, p, m.placeholderPage)
+			m.workspace(c, p, m.boardPage)
 		case m.page == pageDelivery:
-			m.workspace(c, p, m.placeholderPage)
+			m.workspace(c, p, m.deliveryPage)
 		default:
 			m.dmPage(c, p)
 		}
@@ -335,6 +335,213 @@ func (m *Model) placeholderPage(c *ui.Context, p paint) {
 	})
 }
 
+// boardPage is the collaboration board over the workspace registry's real
+// task records. Dispatch still happens in the conversation; execution is
+// single-writer. The board reflects what the registry actually holds.
+func (m *Model) boardPage(c *ui.Context, p paint) {
+	tasks := m.projectTasks()
+	m.subHeader(c, p, true, func() {
+		ui.Text(c, m.currentProjectName()+" / 协作板").Bold().Grow(1)
+		countText(c, fmt.Sprintf("%d 任务", len(tasks)), p.ink3)
+		pill(c, "对话页派发 · 单写者执行", p.ink2, p.subtle, p.line)
+	})
+	if len(tasks) == 0 {
+		ui.Column(c).Grow(1).Center().Gap(10).Padding(columnPadX, columnPadX).Children(func() {
+			ui.Text(c, "当前项目还没有任务").FontSize(16).Bold()
+			ui.Text(c, "在对话页输入描述派发后，注册表里的真实任务会出现在这里。").TextColor(p.ink2)
+			if ui.Button(c, "返回对话 ⌘1").Clicked() {
+				m.page = pageDM
+			}
+		})
+		return
+	}
+	ui.Row(c).Grow(1).Padding(columnPadX, columnPadX, columnPadX, columnPadX).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		for _, col := range boardColumns {
+			col := col
+			ui.Column(c).Grow(1).Gap(6).Children(func() {
+				count := 0
+				for _, t := range tasks {
+					if boardColumnOf(t.Status) >= 0 && boardColumns[boardColumnOf(t.Status)].label == col.label {
+						count++
+					}
+				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, col.label).FontSize(12.5).Bold().SingleLine()
+					countText(c, fmt.Sprintf("%d", count), p.ink3)
+				})
+				ui.Scroll(c).Grow(1).Children(func() {
+					ui.Column(c).Gap(6).Padding(0, 0, 8, 0).Children(func() {
+						shown := false
+						for _, t := range tasks {
+							if boardColumnOf(t.Status) < 0 || boardColumns[boardColumnOf(t.Status)].label != col.label {
+								continue
+							}
+							shown = true
+							m.taskCard(c, p, t)
+						}
+						if !shown {
+							ui.Text(c, "暂无").FontSize(11.5).TextColor(p.ink3)
+						}
+					})
+				})
+			})
+		}
+	})
+	m.footer(c, p, func() {
+		ui.Text(c, "任务由选中成员在对话页顺序执行；协作板只显示注册表里的真实状态，不做并行派工。").FontSize(12).TextColor(p.ink3).SingleLine().Grow(1)
+		if ui.Button(c, "返回对话 ⌘1").Clicked() {
+			m.page = pageDM
+		}
+	})
+}
+
+func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
+	card := ui.ButtonBase(c)
+	card.Grow(1).Padding(8, 10).Radius(8).Background(p.elevated).Border(1, p.line).
+		AlignItems(ui.Start).Gap(4)
+	card.Children(func() {
+		ui.Column(c).Grow(1).Gap(4).Children(func() {
+			ui.Text(c, t.Description).FontSize(12.5).Bold().SingleLine()
+			who := "成员：" + m.agentDisplayName(t.AssigneeID)
+			if t.AssigneeKind == string(core.AssigneeWorkgroup) || t.WorkgroupID != "" {
+				name := t.WorkgroupID
+				for _, w := range m.workgroups {
+					if w.ID == t.WorkgroupID {
+						name = w.Name
+					}
+				}
+				who = "整组：" + name
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, who).FontSize(11).TextColor(p.ink2).SingleLine().Grow(1)
+				if t.UpdatedAt != "" {
+					countText(c, shortDate(t.UpdatedAt), p.ink3)
+				}
+			})
+			if st := taskStatusLabel(t.Status); st != "" {
+				ui.Row(c).Children(func() {
+					pill(c, st, p.ink2, p.subtle, p.line)
+				})
+			}
+		})
+	})
+	if card.Clicked() {
+		m.page = pageDM
+	}
+}
+
+func shortDate(rfc3339 string) string {
+	// 2026-12-13T10:22:08+08:00 → 12-13 10:22
+	if len(rfc3339) < 16 {
+		return rfc3339
+	}
+	return rfc3339[5:10] + " " + rfc3339[11:16]
+}
+
+// deliveryPage is the delivery hub. Code delivery is real: it reads the
+// live session's review state and the registry's task history. Image and
+// video delivery stay honest placeholders.
+func (m *Model) deliveryPage(c *ui.Context, p paint) {
+	m.subHeader(c, p, true, func() {
+		ui.Text(c, m.currentProjectName()+" / 交付物").Bold().Grow(1)
+		pill(c, "代码 · 真实审查", p.ink2, p.subtle, p.line)
+	})
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Padding(columnPadX, columnPadX, columnPadX, columnPadX).Gap(14).Children(func() {
+			sectionLabel(c, p, "代码交付（当前）")
+			m.deliveryCurrent(c, p)
+			sectionLabel(c, p, "交付历史")
+			m.deliveryHistory(c, p)
+			sectionLabel(c, p, "图像 / 视频交付")
+			ui.Column(c).Gap(6).Padding(10, 12).Radius(10).Background(p.subtle).Border(1, p.line).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "视觉与生图交付、生视频交付尚未实现").FontSize(12.5).Bold()
+					pill(c, "占位 · 第二批", p.ink2, p.subtle, p.line)
+				})
+				ui.Text(c, "五模态路由可在设置里配置；除 LLM 文本外只保存槽位，不做真实调用。").FontSize(11.5).TextColor(p.ink3)
+			})
+		})
+	})
+	m.footer(c, p, func() {
+		ui.Text(c, "代码差异永远不自动提交；保留只写入本地工作区。").FontSize(12).TextColor(p.ink3).SingleLine().Grow(1)
+		if ui.Button(c, "返回对话 ⌘1").Clicked() {
+			m.page = pageDM
+		}
+	})
+}
+
+func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
+	task := m.session.Task()
+	st := m.sessionState()
+	ui.Column(c).Gap(6).Padding(10, 12).Radius(10).Background(p.canvas).Border(1, p.line).Children(func() {
+		if task == nil || task.ID == "" || st == core.StateIdle || st == core.StateRepoOpen {
+			ui.Text(c, "当前没有进行中的交付。在对话页派发一个任务后，这里的审查状态会实时更新。").
+				FontSize(12.5).TextColor(p.ink2)
+			return
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, task.Description).FontSize(12.5).Bold().SingleLine().Grow(1)
+			pill(c, taskStatusLabel(string(st)), p.ink2, p.subtle, p.line)
+		})
+		if rev := m.session.Review(); rev != nil && len(rev.Files) > 0 {
+			ui.Text(c, fmt.Sprintf("%d 个文件待验收", len(rev.Files))).FontSize(12).TextColor(p.ink2)
+			for _, f := range rev.Files {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconDiff).FontSize(12)
+					ui.Text(c, f).Font(fontMono).FontSize(11.5).SingleLine().Grow(1)
+				})
+			}
+			switch rev.TestStatus {
+			case core.TestPassed:
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					statusDot(c, p.greenDot)
+					ui.Text(c, "测试通过").FontSize(12).TextColor(p.green)
+				})
+			case core.TestFailed:
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					statusDot(c, p.redDot)
+					ui.Text(c, "测试失败 · 仍在审查，不自动撤销").FontSize(12).TextColor(p.red)
+				})
+			case core.TestRunning:
+				ui.Text(c, "测试运行中…").FontSize(12).TextColor(p.ink3)
+			}
+			m.actionButton(c, p, "查看当前代码审查", nil, false, false, func() { m.page = pageDM })
+		}
+	})
+}
+
+func (m *Model) deliveryHistory(c *ui.Context, p paint) {
+	closed := 0
+	for _, t := range m.projectTasks() {
+		switch t.Status {
+		case "kept", "reverted", "failed", "cancelled":
+			closed++
+		}
+	}
+	if closed == 0 {
+		ui.Text(c, "还没有已收尾的任务。保留或撤销一个任务后，历史会出现在这里。").FontSize(12).TextColor(p.ink2)
+		return
+	}
+	ui.Column(c).Gap(4).Children(func() {
+		for _, t := range m.projectTasks() {
+			switch t.Status {
+			case "kept", "reverted", "failed", "cancelled":
+			default:
+				continue
+			}
+			t := t
+			ui.Row(c).Gap(8).Padding(6, 8).Radius(8).AlignItems(ui.Center).
+				Background(p.canvas).Border(1, p.line).Children(func() {
+				ui.Text(c, t.Description).FontSize(12.5).SingleLine().Grow(1)
+				if t.UpdatedAt != "" {
+					countText(c, shortDate(t.UpdatedAt), p.ink3)
+				}
+				pill(c, taskStatusLabel(t.Status), p.ink2, p.subtle, p.line)
+			})
+		}
+	})
+}
+
 func (m *Model) commandPalette(c *ui.Context, p paint) {
 	if !m.commandOpen {
 		return
@@ -343,8 +550,8 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Right(16).Top(48).Children(func() {
 		ui.Text(c, "命令").Bold()
 		m.commandItem(c, p, "对话", "⌘1", func() { m.page = pageDM })
-		m.commandItem(c, p, "协作板（占位）", "⌘2", func() { m.page = pageBoard })
-		m.commandItem(c, p, "交付物（占位）", "⌘3", func() { m.page = pageDelivery })
+		m.commandItem(c, p, "协作板", "⌘2", func() { m.page = pageBoard })
+		m.commandItem(c, p, "交付物", "⌘3", func() { m.page = pageDelivery })
 		m.commandItem(c, p, "设置 · Provider 与外观", "⌘,", func() { m.page = pageProvider })
 		ui.Text(c, "Esc 关闭").Font(fontMono).FontSize(11).TextColor(p.ink3)
 	})
@@ -1116,8 +1323,12 @@ func (m *Model) taskStrip(c *ui.Context, p paint) {
 
 func taskStatusLabel(s string) string {
 	switch s {
+	case "task-draft":
+		return "草稿"
 	case "planning":
 		return "规划中"
+	case "planned":
+		return "已规划"
 	case "running":
 		return "执行中"
 	case "reviewing":
@@ -1133,6 +1344,32 @@ func taskStatusLabel(s string) string {
 	default:
 		return s
 	}
+}
+
+// boardColumns is the kanban mapping over real task-record statuses. A
+// record keeps its own status pill, so grouping never hides the truth.
+type boardColumn struct {
+	label    string
+	statuses []string
+}
+
+var boardColumns = []boardColumn{
+	{"待办", []string{"task-draft", "planning", "planned"}},
+	{"进行中", []string{"running"}},
+	{"待验收", []string{"reviewing"}},
+	{"已交付", []string{"kept"}},
+	{"已收尾", []string{"reverted", "cancelled", "failed"}},
+}
+
+func boardColumnOf(status string) int {
+	for i, col := range boardColumns {
+		for _, s := range col.statuses {
+			if s == status {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 func (m *Model) dispatchRow(c *ui.Context, p paint) {

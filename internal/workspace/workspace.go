@@ -13,7 +13,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
+
+// nowRFC3339 is a variable so tests can pin the stamp.
+var nowRFC3339 = func() string { return time.Now().Format(time.RFC3339) }
 
 // Project kinds. A git repo opens with its worktree protected; an asset
 // folder is a plain directory a future batch can bind materials to.
@@ -51,6 +55,7 @@ type TaskRecord struct {
 	AssigneeID   string `json:"assignee_id,omitempty"`
 	Description  string `json:"description"`
 	Status       string `json:"status"`
+	UpdatedAt    string `json:"updated_at,omitempty"`
 }
 
 type data struct {
@@ -227,6 +232,9 @@ func (s *Store) CreateWorkgroup(projectID, name string, members []string) (Workg
 func (s *Store) RecordTask(rec TaskRecord) error {
 	if rec.ID == "" {
 		return errors.New("任务没有 id")
+	}
+	if rec.UpdatedAt == "" {
+		rec.UpdatedAt = nowRFC3339()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
