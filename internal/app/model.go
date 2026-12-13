@@ -144,6 +144,10 @@ type Model struct {
 	editDisabled  bool
 	editExecKind  string
 	editExecCLI   string
+	// avatarPickerOpen expands the 30-piece avatar grid; avatarPackFilter
+	// narrows it to one Winkfold pack ("" = all packs).
+	avatarPickerOpen bool
+	avatarPackFilter string
 	editPrompt    string
 	editProvider  string
 	editModel     string
@@ -446,6 +450,19 @@ func (m *Model) currentWorkgroup() (workspace.Workgroup, bool) {
 	return workspace.Workgroup{}, false
 }
 
+// activeWorkgroup is the workgroup the conversation is really scoped to.
+// A workgroup whose member list is empty is not a dispatch target: the
+// composer and the breadcrumb fall back to the personal member view
+// instead of showing a stale group chip with nobody in it (Peter's
+// empty-workgroup audit, P1-5).
+func (m *Model) activeWorkgroup() (workspace.Workgroup, bool) {
+	w, ok := m.currentWorkgroup()
+	if !ok || len(w.MemberAgentIDs) == 0 {
+		return workspace.Workgroup{}, false
+	}
+	return w, true
+}
+
 func (m *Model) SelectProject(id string) {
 	m.currentProjectID = id
 	m.currentWorkgroupID = ""
@@ -713,6 +730,8 @@ func (m *Model) reloadOwn() {
 }
 
 func (m *Model) loadEdit(id string) {
+	m.avatarPickerOpen = false
+	m.avatarPackFilter = ""
 	for _, a := range m.own {
 		if a.ID == id {
 			m.editingID = a.ID

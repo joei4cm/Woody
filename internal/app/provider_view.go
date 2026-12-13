@@ -185,39 +185,78 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).Gap(6).Children(func() {
 					ui.Text(c, "头像").FontSize(12.5).Bold()
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						m.avatarBadge(c, p, m.editAvatarID, m.editingID, 40, avatarInitial(m.editName), p.brand)
-						ui.Column(c).Gap(3).Children(func() {
-							ui.Text(c, m.avatarPickLabel()).FontSize(12).TextColor(p.ink2).SingleLine()
-							auto := ui.ButtonBase(c)
-							auto.Padding(2, 8).Radius(999)
-							if m.editAvatarID == "" {
-								auto.Background(p.primaryBg)
-								auto.Children(func() { ui.Text(c, "自动").FontSize(11).TextColor(p.onPrimary).SingleLine() })
+					// Collapsed by default: one 48dp preview strip. The
+					// always-open 30-piece grid pushed 绑定模型 and the
+					// system prompt off the first screen at 1280 (Peter's
+					// settings audit, P0-3).
+					ui.Row(c).Height(48).Gap(12).AlignItems(ui.Center).Children(func() {
+						m.avatarBadge(c, p, m.editAvatarID, m.editingID, 44, avatarInitial(m.editName), p.brand)
+						ui.Column(c).Gap(2).Children(func() {
+							label := m.avatarPickLabel()
+							ui.Text(c, label).FontSize(12).TextColor(p.ink).SingleLine()
+							if id := m.editAvatarID; id != "" {
+								if meta, ok := AvatarMeta(id); ok {
+									ui.Text(c, meta.Pack+" / "+meta.Slug).FontSize(11).TextColor(p.ink3).SingleLine()
+								} else {
+									ui.Text(c, "未知 ID").FontSize(11).TextColor(p.ink3).SingleLine()
+								}
 							} else {
-								auto.Border(1, p.lineStrong)
-								auto.Children(func() { ui.Text(c, "自动").FontSize(11).SingleLine() })
-							}
-							if auto.Clicked() {
-								m.editAvatarID = ""
+								ui.Text(c, "按成员 ID 稳定选择").FontSize(11).TextColor(p.ink3).SingleLine()
 							}
 						})
+						ui.Box(c).Grow(1)
+						pick := ui.ButtonBase(c)
+						pick.Height(30).Padding(0, 10).Radius(p.radius).Gap(6).Border(1, p.lineStrong).AlignItems(ui.Center)
+						if m.avatarPickerOpen {
+							pick.Background(p.subtle)
+						}
+						pick.Children(func() {
+							ui.Text(c, "更换头像").FontSize(12).SingleLine()
+							ui.Text(c, "▾").FontSize(11).TextColor(p.ink3)
+						})
+						if pick.Clicked() {
+							m.avatarPickerOpen = !m.avatarPickerOpen
+						}
+						if m.editAvatarID != "" {
+							reset := ui.ButtonBase(c)
+							reset.Height(30).Padding(0, 10).Radius(p.radius).Border(1, p.lineStrong).AlignItems(ui.Center)
+							reset.Children(func() { ui.Text(c, "恢复自动").FontSize(12).SingleLine() })
+							if reset.Clicked() {
+								m.editAvatarID = ""
+							}
+						}
 					})
-					for i := 0; i < len(AvatarIDs()); i += 6 {
-						ui.Row(c).Gap(6).Children(func() {
-							for j := 0; j < 6 && i+j < len(AvatarIDs()); j++ {
-								id := AvatarIDs()[i+j]
-								pick := ui.ButtonBase(c)
-								pick.Size(32, 32).Radius(8).Padding(2).AlignItems(ui.Center)
-								if m.editAvatarID == id {
-									pick.Background(p.active).Border(1, p.brand)
+					if m.avatarPickerOpen {
+						ui.Column(c).Gap(8).Padding(8).Radius(8).Background(p.subtle).Children(func() {
+							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+								m.avatarPackChip(c, p, "", "全部")
+								packs := avatarPacks()
+								for _, pack := range packs {
+									m.avatarPackChip(c, p, pack, pack)
 								}
-								pick.Children(func() {
-									m.avatarBadge(c, p, id, id, 28, "?", p.ink2)
+							})
+							for i := 0; i < len(AvatarIDs()); i += 6 {
+								ui.Row(c).Gap(6).Children(func() {
+									for j := 0; j < 6 && i+j < len(AvatarIDs()); j++ {
+										id := AvatarIDs()[i+j]
+										if m.avatarPackFilter != "" {
+											if meta, ok := AvatarMeta(id); !ok || meta.Pack != m.avatarPackFilter {
+												continue
+											}
+										}
+										pick := ui.ButtonBase(c)
+										pick.Size(32, 32).Radius(8).Padding(2).AlignItems(ui.Center)
+										if m.editAvatarID == id {
+											pick.Background(p.active).Border(2, p.brand)
+										}
+										pick.Children(func() {
+											m.avatarBadge(c, p, id, id, 28, "?", p.ink2)
+										})
+										if pick.Clicked() {
+											m.editAvatarID = id
+										}
+									}
 								})
-								if pick.Clicked() {
-									m.editAvatarID = id
-								}
 							}
 						})
 					}
@@ -225,7 +264,36 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				})
 				ui.Column(c).Grow(1).Gap(6).Children(func() {
 					ui.Text(c, "执行来源").FontSize(12.5).Bold()
-					ui.Text(c, "Provider/model 来源（下方绑定）；本机 CLI 作为真实成员时在左栏显示为成员身份。").FontSize(11.5).TextColor(p.ink3)
+					// A real selector, not a caption: the member runs either
+					// as a bound provider/model or through a local CLI.
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						m.execKindChip(c, p, "provider", "Provider 模型")
+						m.execKindChip(c, p, "cli", "本机 CLI")
+					})
+					if m.editExecKind == "cli" {
+						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, "CLI：").FontSize(11.5).TextColor(p.ink3)
+							if len(m.agents) == 0 {
+								ui.Text(c, "尚未扫描到本机 CLI").FontSize(11.5).TextColor(p.ink3)
+							}
+							for _, a := range m.agents {
+								chip := ui.ButtonBase(c)
+								chip.Padding(2, 8).Radius(999).AlignItems(ui.Center)
+								if m.editExecCLI == a.ID {
+									chip.Background(p.primaryBg)
+									chip.Children(func() { ui.Text(c, a.Name).FontSize(11).TextColor(p.onPrimary).SingleLine() })
+								} else {
+									chip.Border(1, p.lineStrong)
+									chip.Children(func() { ui.Text(c, a.Name).FontSize(11).TextColor(p.ink2).SingleLine() })
+								}
+								if chip.Clicked() {
+									m.editExecCLI = a.ID
+								}
+							}
+						})
+					} else {
+						ui.Text(c, "Provider/model 来源（下方绑定）；本机 CLI 作为真实成员时在左栏显示为成员身份。").FontSize(11.5).TextColor(p.ink3)
+					}
 				})
 			})
 			ui.Text(c, "这个成员的模态。除 LLM 外，保存后也不能真实调用。").FontSize(11).TextColor(p.ink3)
@@ -259,11 +327,25 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 	})
 	m.footer(c, p, func() {
 		delete := ui.ButtonBase(c)
-		delete.Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(p.radius)
+		delete.Height(m.currentDensity().controlHeight()).Padding(0, 10).Radius(p.radius)
+		// Neutral outline at rest; the border and the label turn red on
+		// hover or press so the destructive action reads before it fires
+		// (Peter's settings audit, P1-6).
+		delete.Border(1, p.lineStrong)
+		if m.editingID != "" && (delete.Hovered() || delete.Pressed()) {
+			delete.Border(1, p.red)
+		}
 		if m.editingID == "" {
 			delete.Disabled(true)
 		}
-		delete.Children(func() { ui.Text(c, "删除").TextColor(p.ink2).SingleLine() })
+		delete.Children(func() {
+			txt := ui.Text(c, "删除").SingleLine()
+			if m.editingID != "" && (delete.Hovered() || delete.Pressed()) {
+				txt.TextColor(p.red)
+			} else {
+				txt.TextColor(p.ink2)
+			}
+		})
 		if delete.Clicked() && m.editingID != "" {
 			m.AskDelete()
 		}
@@ -295,6 +377,45 @@ func (m *Model) avatarPickLabel() string {
 		return "未知的头像 ID，显示通用首字母头像"
 	}
 	return "自动（按成员 ID 稳定选择）"
+}
+
+// avatarPackChip is one Winkfold pack filter of the expanded avatar grid.
+func (m *Model) avatarPackChip(c *ui.Context, p paint, pack, label string) {
+	chip := ui.ButtonBase(c)
+	chip.Padding(2, 8).Radius(999).AlignItems(ui.Center)
+	if m.avatarPackFilter == pack {
+		chip.Background(p.primaryBg)
+		chip.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.onPrimary).SingleLine() })
+	} else {
+		chip.Border(1, p.lineStrong)
+		chip.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.ink2).SingleLine() })
+	}
+	if chip.Clicked() {
+		m.avatarPackFilter = pack
+	}
+}
+
+// execKindChip selects how the member executes: a bound provider/model or
+// a local CLI. It replaces the static caption (Peter's settings audit,
+// P1-6).
+func (m *Model) execKindChip(c *ui.Context, p paint, kind, label string) {
+	chip := ui.ButtonBase(c)
+	chip.Padding(3, 10).Radius(999).AlignItems(ui.Center)
+	if (m.editExecKind == "cli") == (kind == "cli") {
+		chip.Background(p.primaryBg)
+		chip.Children(func() { ui.Text(c, label).FontSize(11.5).TextColor(p.onPrimary).SingleLine() })
+	} else {
+		chip.Border(1, p.lineStrong)
+		chip.Children(func() { ui.Text(c, label).FontSize(11.5).TextColor(p.ink2).SingleLine() })
+	}
+	if chip.Clicked() {
+		m.editExecKind = kind
+		if kind == "provider" {
+			m.editExecCLI = ""
+		} else if m.editExecCLI == "" && len(m.agents) > 0 {
+			m.editExecCLI = m.agents[0].ID
+		}
+	}
 }
 
 func (m *Model) appearanceSection(c *ui.Context, p paint) {

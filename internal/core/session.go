@@ -55,7 +55,11 @@ type Session struct {
 	// report success: leftover agent bytes could be presented as the
 	// user's concurrent edits. Every restore of such a run turns into a
 	// conflict gate.
-	traceLost  bool
+	traceLost bool
+	// revertPreserved holds the files the last revert left untouched as
+	// the user's concurrent edits. The UI words that outcome with Peter's
+	// agreed copy instead of a conflict alarm.
+	revertPreserved []string
 	task       *Task
 	review     *Review
 	failure    *Failure
@@ -185,6 +189,15 @@ func (s *Session) ConflictGate() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.conflictGate
+}
+
+// RevertPreservedFiles names the files the last revert left untouched as
+// the user's concurrent edits. Empty unless the reverted run preserved
+// something; the UI uses it to word the outcome without an alarm.
+func (s *Session) RevertPreservedFiles() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string{}, s.revertPreserved...)
 }
 
 // ResolveConflicts clears the conflict stop-gate once the user has dealt
@@ -424,6 +437,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	s.runCancel = cancel
 	s.traceLost = false
+	s.revertPreserved = nil
 	s.done = make(chan struct{})
 	done := s.done
 	s.mu.Unlock()
@@ -700,6 +714,7 @@ func (s *Session) Revert() error {
 	// The event names them so the review can say the tree still differs
 	// from the baseline instead of raising a false conflict gate.
 	s.state = StateReverted
+	s.revertPreserved = fileList(rep.PreservedFiles)
 	s.task.Writeback.Status = string(StateReverted)
 	s.task.Writeback.Decision = DecisionReverted
 	s.emitLocked("changes.reverted", map[string]any{

@@ -308,6 +308,7 @@ type paint struct {
 	img, imgBg, vid, vidBg                          ui.Color
 	addBg, addGutter                                ui.Color
 	delBg, delGutter                                ui.Color
+	avatarEdge                                      ui.Color
 	radius                                          float32
 	spacing                                         float32
 }
@@ -392,6 +393,7 @@ func paints(c *ui.Context, d density) paint {
 		onBrand:      ui.Hex(src.Action.BrandText),
 		greenDot:     dotColor(dark, "#16A34A", "#22C55E"),
 		amberDot:     dotColor(dark, "#D97706", "#F59E0B"),
+		avatarEdge:   avatarEdgeColor(dark),
 		redDot:       dotColor(dark, "#DC2626", "#EF4444"),
 		focus:        ui.Hex(src.Focus.RingColor),
 		green:        ui.Hex(src.Semantic.SuccessText),
@@ -469,4 +471,14 @@ func dotColor(dark bool, light, night string) ui.Color {
 		return ui.Hex(night)
 	}
 	return ui.Hex(light)
+}
+
+// avatarEdgeColor is the neutral hairline every avatar container gets, so
+// light artwork keeps an edge on the dark canvas and dark artwork on the
+// light one (Peter's light-canvas audit, item P2-7).
+func avatarEdgeColor(dark bool) ui.Color {
+	if dark {
+		return ui.RGBA(255, 255, 255, 0.12)
+	}
+	return ui.RGBA(0, 0, 0, 0.10)
 }

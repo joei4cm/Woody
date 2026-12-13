@@ -66,6 +66,20 @@ func AvatarIDs() []string {
 	return out
 }
 
+// avatarPacks lists the distinct Winkfold pack names in manifest order.
+func avatarPacks() []string {
+	var out []string
+	seen := map[string]struct{}{}
+	for _, a := range avatarList {
+		if _, dup := seen[a.Pack]; dup {
+			continue
+		}
+		seen[a.Pack] = struct{}{}
+		out = append(out, a.Pack)
+	}
+	return out
+}
+
 // AvatarMeta looks up one avatar id.
 func AvatarMeta(id string) (avatarMeta, bool) {
 	a, ok := avatarIndex[id]
