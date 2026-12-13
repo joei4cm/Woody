@@ -34,7 +34,10 @@ func straceCommand(ctx context.Context, bin string, args []string, dir string, n
 	argv := append([]string{
 		"--seccomp-bpf", "-f", "-y", "-s", "256",
 		"-o", path,
-		"-e", "trace=openat,open,creat,rename,renameat,renameat2,unlink,unlinkat,truncate",
+		// clone/clone3/fork/vfork let the parser tell threads (which share
+		// one descriptor table) from forked children (which get a copy), so
+		// a write through /proc/self/fd/N resolves to the right directory.
+		"-e", "trace=openat,open,creat,rename,renameat,renameat2,unlink,unlinkat,truncate,clone,clone3,fork,vfork",
 		"--", bin,
 	}, args...)
 	cmd = exec.CommandContext(ctx, "strace", argv...)
@@ -76,9 +79,11 @@ func straceCommand(ctx context.Context, bin string, args []string, dir string, n
 	return cmd, activate, finish, abandon, true
 }
 
-// tailer feeds every complete trace line to note as it lands, and stops
-// once the process is done and the file has been read to the end.
+// tailer feeds every complete trace line through one stateful parser as it
+// lands, and stops once the process is done and the file has been read to
+// the end.
 func tailer(tf *os.File, path, dir string, note func(string), stop <-chan struct{}) {
+	parser := newTraceParser(dir)
 	var pending []byte
 	buf := make([]byte, 64*1024)
 	offset := 0
@@ -94,7 +99,7 @@ func tailer(tf *os.File, path, dir string, note func(string), stop <-chan struct
 				}
 				line := pending[:i]
 				pending = pending[i+1:]
-				for _, p := range parseStraceWrites(string(line), dir) {
+				for _, p := range parser.Feed(string(line)) {
 					note(p)
 				}
 			}
@@ -106,7 +111,7 @@ func tailer(tf *os.File, path, dir string, note func(string), stop <-chan struct
 				// so a stopped tailer only has to flush a trailing partial
 				// line, if one exists.
 				if len(pending) > 0 {
-					for _, p := range parseStraceWrites(string(pending), dir) {
+					for _, p := range parser.Feed(string(pending)) {
 						note(p)
 					}
 				}

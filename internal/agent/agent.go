@@ -7,9 +7,11 @@ import "context"
 // Request is what the core hands an agent.
 // TraceWrites and OnTraceActive are optional. A subprocess agent that can
 // count its own write syscalls calls OnTraceActive once, then TraceWrites
-// for each successful write inside the repository. An in-process agent
-// leaves both nil: without a trace and without process semantics, writes
-// are never attributed (see SubprocessAgent).
+// for each successful write inside the repository. If the trace itself
+// fails or dies mid-run, it calls OnTraceLost instead: attribution can no
+// longer be trusted, and the run must not report a successful restore.
+// An in-process agent leaves all three nil: without a trace and without
+// process semantics, writes are never attributed (see SubprocessAgent).
 type Request struct {
 	Repo          string
 	TaskID        string
@@ -17,6 +19,7 @@ type Request struct {
 	SystemPrompt  string
 	TraceWrites   func(path string)
 	OnTraceActive func()
+	OnTraceLost   func(reason string)
 }
 
 // Step is one progress event. StepID matches an id from Plan.

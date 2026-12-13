@@ -50,6 +50,12 @@ type Session struct {
 	base       baseline.Baseline
 	exitSnap   *baseline.Baseline
 	runClashes []string
+	// traceLost marks a run whose write trace failed or died mid-run. The
+	// write credits are then incomplete, so no restore of that run may
+	// report success: leftover agent bytes could be presented as the
+	// user's concurrent edits. Every restore of such a run turns into a
+	// conflict gate.
+	traceLost  bool
 	task       *Task
 	review     *Review
 	failure    *Failure
@@ -417,6 +423,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	base := s.base
 	ctx, cancel := context.WithCancel(ctx)
 	s.runCancel = cancel
+	s.traceLost = false
 	s.done = make(chan struct{})
 	done := s.done
 	s.mu.Unlock()
@@ -439,6 +446,24 @@ func (s *Session) Confirm(ctx context.Context) error {
 		Repo: repo, TaskID: task.ID, Description: task.Description,
 		TraceWrites:   fp.NoteAgentWrite,
 		OnTraceActive: func() { fp.SetChildTracing(true) },
+		// The trace dying mid-run is the same kind of hole as watch
+		// overflow: write credits are incomplete, so nothing may be
+		// restored as if attribution held. Overflow turns reconciliation
+		// off and marks every observed change a clash, which keeps the
+		// bytes on disk and gates retry. The event says so out loud
+		// instead of reporting a restore that cannot be trusted.
+		OnTraceLost: func(reason string) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.traceLost = true
+			fp.NoteOverflow()
+			if s.state == StateRunning {
+				s.emitLocked("task.trace_lost", map[string]any{
+					"task_id": task.ID,
+					"reason":  reason,
+				})
+			}
+		},
 	}
 	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
 		s.mu.Lock()
@@ -640,6 +665,12 @@ func (s *Session) Revert() error {
 	if err != nil {
 		return err
 	}
+	// A lost write trace makes attribution untrusted for the whole run:
+	// agent bytes left on disk could be presented as the user's concurrent
+	// edits. Never report a successful restore; gate instead and say why.
+	if s.traceLost && rep.Restored {
+		return s.traceLostRevertLocked(rep)
+	}
 	// A task file that changed again after the run is a real conflict: the
 	// user's edit and the undo cannot be separated. Keep the bytes, fail,
 	// and gate the next task.
@@ -677,6 +708,51 @@ func (s *Session) Revert() error {
 		"preserved_files": fileList(rep.PreservedFiles),
 	})
 	return nil
+}
+
+// traceLostRevertLocked turns a revert under a lost write trace into a
+// conflict gate. RestoreKeeping kept every byte (nothing was owned), so
+// the tree is untouched; what is refused is the claim that the agent's
+// changes were put back, because with the trace dead there is no way to
+// tell an agent leftover from the user's edit. The gate stands until the
+// user resolves the tree.
+func (s *Session) traceLostRevertLocked(rep baseline.Report) error {
+	files := mergeFileLists(rep.ConflictFiles, rep.PreservedFiles)
+	s.failure = &Failure{
+		UserMessage:     "The write trace was lost during the run, so the changes cannot be put back reliably.",
+		TechnicalDetail: strings.Join(files, "\n"),
+		WorkspaceDirty:  true,
+		ConflictFiles:   files,
+	}
+	s.conflictGate = true
+	s.state = StateFailed
+	s.task.Writeback.Status = string(StateFailed)
+	s.task.Writeback.Decision = DecisionFailed
+	s.emitLocked("task.failed", map[string]any{
+		"task_id":         s.task.ID,
+		"baseline_id":     s.task.BaselineID,
+		"restored":        false,
+		"reason":          "trace-lost",
+		"workspace_dirty": true,
+		"conflict_files":  files,
+		"retry_blocked":   true,
+	})
+	return nil
+}
+
+// mergeFileLists unions two file lists, preserving order, dropping
+// duplicates.
+func mergeFileLists(a, b []string) []string {
+	seen := map[string]struct{}{}
+	out := []string{}
+	for _, name := range append(append([]string{}, a...), b...) {
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
 }
 
 // Redraft returns from failed, cancelled, planned, or an empty review to
@@ -846,6 +922,13 @@ func (s *Session) finishFailLocked(err error) {
 		s.beforeRestore()
 	}
 	rep, rerr := baseline.RestoreKeeping(s.repo, s.base, exitSnap, s.runClashes)
+	// A lost write trace makes the restore claim untrustworthy for the
+	// whole run: name what was left behind and gate instead of reporting a
+	// successful put-back.
+	if s.traceLost && rep.Restored {
+		rep.Restored = false
+		rep.ConflictFiles = mergeFileLists(rep.ConflictFiles, rep.PreservedFiles)
+	}
 	restored := rerr == nil && rep.Restored
 	detail := err.Error()
 	if rerr != nil {
@@ -857,7 +940,9 @@ func (s *Session) finishFailLocked(err error) {
 		WorkspaceDirty:  !restored,
 		ConflictFiles:   fileList(rep.ConflictFiles),
 	}
-	if !restored {
+	if s.traceLost {
+		s.failure.UserMessage = "The write trace was lost during the run; the changes were left in place."
+	} else if !restored {
 		s.failure.UserMessage = "The agent stopped, and a file could not be put back."
 	}
 	s.state = StateFailed
@@ -884,6 +969,12 @@ func (s *Session) finishCancelLocked() {
 		s.beforeRestore()
 	}
 	rep, err := baseline.RestoreKeeping(s.repo, s.base, exitSnap, s.runClashes)
+	// Same rule as the failure path: a lost write trace means the restore
+	// may not claim success.
+	if s.traceLost && rep.Restored {
+		rep.Restored = false
+		rep.ConflictFiles = mergeFileLists(rep.ConflictFiles, rep.PreservedFiles)
+	}
 	restored := err == nil && rep.Restored
 	s.cancelled = &Cancellation{
 		WorkspaceDirty: !restored,

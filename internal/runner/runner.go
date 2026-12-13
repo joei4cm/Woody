@@ -173,6 +173,19 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 	} else if waitErr != nil {
 		code = 1
 	}
+	// strace writes its own failures to the same stderr the agent uses. A
+	// dead trace means the write credits are incomplete: without this the
+	// run would silently degrade to watch-only, an agent write nobody
+	// credited would be preserved as if it were the user's, and revert
+	// would report restored=true while the agent's bytes stayed on disk.
+	// Treat it like watch overflow: attribution is untrusted, and the
+	// session must not report a successful restore.
+	stderrText := <-errLines
+	if traced {
+		if reason := straceFailure(stderrText); reason != "" && req.OnTraceLost != nil {
+			req.OnTraceLost(reason)
+		}
+	}
 	if emit != nil && code == 0 {
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "done", SummaryLine: "claude exited 0"})
 		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: "started"})
@@ -208,16 +221,29 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		}
 	}
 	if code != 0 {
-		detail := rd.String(strings.TrimSpace(<-errLines))
+		detail := rd.String(strings.TrimSpace(stderrText))
 		res.Reason = fmt.Sprintf("claude exited %d", code)
 		if detail != "" {
 			res.Reason += ": " + detail
 		}
 		res.OutputTail = detail
-	} else {
-		<-errLines
 	}
 	return res, nil
+}
+
+// straceFailure reports whether stderr shows the trace itself failing —
+// strace prefixes its errors with "strace:", and a broken ptrace
+// attachment surfaces as ptrace(...) errors that reach the agent's stderr
+// (they never land in the -o file). The returned reason is a short fixed
+// label; raw stderr is never propagated.
+func straceFailure(stderr string) string {
+	if strings.Contains(stderr, "ptrace(") {
+		return "strace ptrace error"
+	}
+	if strings.Contains(stderr, "strace:") {
+		return "strace error"
+	}
+	return ""
 }
 
 func runTests(ctx context.Context, repo string) (int, string, error) {
