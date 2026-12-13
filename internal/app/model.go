@@ -85,6 +85,10 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	focusMode, focusDraft   bool
+	boardQuery, boardDetail string
+	boardOpenOnly           bool
+
 	mu sync.Mutex
 
 	session *core.Session
@@ -115,15 +119,13 @@ type Model struct {
 	newWorkgroupError   string
 
 	// Repo opening.
-	repoPath        string
-	repoError       string
-	opening         bool
-	protectedDirty  int
-	protectedNarrow bool
-	protectedLabel  string
+	repoPath  string
+	repoError string
+	opening   bool
 
 	// The draft text, kept across states so a return to task-draft shows it.
-	draft string
+	draft  string
+	drafts map[string]string
 
 	// Agents.
 	agents     []discover.Agent
@@ -310,14 +312,12 @@ func (m *Model) reloadWorkspace() {
 		return
 	}
 	m.projects = m.ws.Projects()
-	if m.currentProjectID == "" && len(m.projects) > 0 {
-		m.currentProjectID = m.projects[0].ID
-	}
 	m.workgroups = nil
 	m.taskRecords = nil
 	if m.currentProjectID != "" {
 		m.workgroups = m.ws.Workgroups(m.currentProjectID)
 		m.taskRecords = m.ws.Tasks(m.currentProjectID)
+		sort.SliceStable(m.taskRecords, func(i, j int) bool { return m.taskRecords[i].UpdatedAt > m.taskRecords[j].UpdatedAt })
 	}
 }
 
@@ -463,13 +463,25 @@ func (m *Model) activeWorkgroup() (workspace.Workgroup, bool) {
 }
 
 func (m *Model) SelectProject(id string) {
+	if !m.canSwitchRepo() {
+		return
+	}
+	m.boardQuery, m.boardDetail, m.boardOpenOnly = "", "", false
 	m.currentProjectID = id
 	m.currentWorkgroupID = ""
 	m.dispatchWorkgroup = false
 	m.projectMenuOpen = false
 	m.reloadWorkspace()
-	if p, ok := m.currentProject(); ok && p.Kind == workspace.KindGitRepo && p.RootPath != "" && p.RootPath != m.repoPath {
-		m.OpenRepo(p.RootPath)
+	if p, ok := m.currentProject(); ok {
+		if p.Kind != workspace.KindGitRepo {
+			m.switchDraft("")
+			m.repoPath = ""
+			m.page = pageDM
+			return
+		}
+		if p.RootPath != m.repoPath || m.repoError != "" {
+			m.OpenRepo(p.RootPath)
+		}
 	}
 }
 
@@ -499,11 +511,7 @@ func (m *Model) CreateProject() {
 	m.newProjectName = ""
 	m.newProjectRoot = ""
 	m.newProjectError = ""
-	m.currentProjectID = p.ID
-	m.reloadWorkspace()
-	if p.Kind == workspace.KindGitRepo {
-		m.OpenRepo(p.RootPath)
-	}
+	m.SelectProject(p.ID)
 }
 
 func (m *Model) pickProjectRoot() {
@@ -658,6 +666,21 @@ func (m *Model) recordTask(status core.State) {
 }
 
 func (m *Model) projectTasks() []workspace.TaskRecord {
+	// The persisted record is updated at phase boundaries. During a live run
+	// use its current state without writing to disk on each frame.
+	if task := m.session.Task(); task != nil && task.ID != "" && task.ProjectID == m.currentProjectID {
+		st := m.sessionState()
+		if st == core.StateRunning || st == core.StatePlanning {
+			rows := append([]workspace.TaskRecord(nil), m.taskRecords...)
+			for i, t := range rows {
+				if t.ID == task.ID {
+					rows[i].Status = string(st)
+					return rows
+				}
+			}
+			return append([]workspace.TaskRecord{{ID: task.ID, ProjectID: task.ProjectID, WorkgroupID: task.WorkgroupID, AssigneeID: task.Assignee.ID, AssigneeKind: string(task.Assignee.Kind), Description: task.Description, Status: string(st)}}, rows...)
+		}
+	}
 	return m.taskRecords
 }
 
@@ -773,8 +796,6 @@ func (m *Model) loadEdit(id string) {
 
 // snapshot copies what the view needs under the lock.
 func (m *Model) refresh() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	// A demo screen owns its event list; the pump appends to it, and reading
 	// the session here would throw those rows away.
 	if m.demo == demoNone {
@@ -799,7 +820,7 @@ func (m *Model) rebuildSteps() {
 		}
 	}
 	for _, ev := range m.events {
-		if ev.Name != "task.step_updated" {
+		if ev.Name != "task.step_updated" || task == nil || ev.Data["task_id"] != task.ID {
 			continue
 		}
 		id, _ := ev.Data["step_id"].(string)
@@ -813,23 +834,68 @@ func (m *Model) rebuildSteps() {
 
 // ---- repo ---------------------------------------------------------------
 
+func (m *Model) canSwitchRepo() bool {
+	st := m.sessionState()
+	return !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
+}
+
+// Drafts are local to a repository and live only for this window.
+func (m *Model) switchDraft(next string) {
+	if next == m.repoPath {
+		return
+	}
+	if m.drafts == nil {
+		m.drafts = map[string]string{}
+	}
+	if m.repoPath != "" {
+		m.drafts[m.repoPath] = m.draft
+	}
+	m.draft = m.drafts[next]
+	m.focusDraft = false
+}
+
 // OpenRepo opens path. A baseline that cannot be captured refuses it.
 func (m *Model) OpenRepo(path string) {
 	path = strings.TrimSpace(path)
-	if path == "" {
+	if path == "" || !m.canSwitchRepo() {
 		return
 	}
 	m.opening = true
 	m.repoError = ""
 	go func() {
-		info, err := m.session.OpenRepo(path)
+		_, err := m.session.OpenRepo(path)
 		m.mu.Lock()
 		m.opening = false
 		if err != nil {
+			m.page = pageDM
 			m.repoError = err.Error()
 		} else {
-			m.repoPath = path
-			_ = info
+			next, _ := m.session.Repo()
+			m.switchDraft(next)
+			m.repoPath = next
+			m.currentWorkgroupID, m.dispatchWorkgroup = "", false
+			m.conflictNote = ""
+			m.boardDetail, m.boardQuery, m.boardOpenOnly = "", "", false
+			m.page = pageDM
+			m.focusMode = false
+			m.currentProjectID = ""
+			if m.ws != nil {
+				for _, proj := range m.ws.Projects() {
+					root, err := filepath.Abs(proj.RootPath)
+					if err == nil && root == m.repoPath && proj.Kind == workspace.KindGitRepo {
+						m.currentProjectID = proj.ID
+						break
+					}
+				}
+				if m.currentProjectID == "" {
+					if proj, err := m.ws.CreateProject(filepath.Base(m.repoPath), workspace.KindGitRepo, m.repoPath); err == nil {
+						m.currentProjectID = proj.ID
+					} else {
+						m.conflictNote = "无法登记任务历史 · " + err.Error()
+					}
+				}
+				m.reloadWorkspace()
+			}
 			m.repoError = ""
 		}
 		m.mu.Unlock()
@@ -854,17 +920,20 @@ func (m *Model) ScanAgents() {
 			for _, a := range found {
 				if a.Status == discover.Ready || a.Status == discover.InstalledUnverified {
 					m.selectedID = a.ID
-					m.mu.Unlock()
 					m.applySelection()
+					m.mu.Unlock()
 					m.poke()
 					return
 				}
 			}
 			// No selectable local agent: keep a real configured member if any.
-			if len(m.own) > 0 {
-				m.selectedID = "provider:" + m.own[0].ID
-				m.mu.Unlock()
+			for _, a := range m.own {
+				if a.Disabled {
+					continue
+				}
+				m.selectedID = "provider:" + a.ID
 				m.applySelection()
+				m.mu.Unlock()
 				m.poke()
 				return
 			}
@@ -877,6 +946,9 @@ func (m *Model) ScanAgents() {
 // SelectAgent chooses who the next task goes to. A provider agent id is
 // stored with a "provider:" prefix so the two lists never collide.
 func (m *Model) SelectAgent(id string) {
+	if !m.canSwitchRepo() {
+		return
+	}
 	m.selectedID = id
 	m.authHint = ""
 	m.authDetail = ""
@@ -971,7 +1043,7 @@ func (m *Model) SubmitDraft() {
 		m.conflictNote = err.Error()
 		return
 	}
-	m.recordTask(core.StateTaskDraft)
+	m.diffFile = ""
 	m.conflictNote = ""
 	go func() {
 		_ = m.session.Plan(context.Background())
@@ -999,7 +1071,10 @@ func (m *Model) ConfirmPlan() {
 
 // BackToDraft returns from planned to the draft, text kept.
 func (m *Model) BackToDraft() {
-	_ = m.session.Redraft()
+	if err := m.session.Redraft(); err != nil {
+		return
+	}
+	m.focusDraft = true
 	m.recordTask(core.StateTaskDraft)
 }
 

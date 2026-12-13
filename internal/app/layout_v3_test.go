@@ -25,7 +25,7 @@ func TestV3DensityGeometry(t *testing.T) {
 		density             density
 		header, sub, footer float32
 	}{
-		{densityCompact, 38, 34, 44}, {densityStandard, 40, 36, 48}, {densityComfortable, 44, 40, 52},
+		{densityCompact, 46, 40, 44}, {densityStandard, 52, 46, 48}, {densityComfortable, 56, 50, 52},
 	} {
 		if tc.density.headerHeight() != tc.header || tc.density.subHeaderHeight() != tc.sub || tc.density.footerHeight() != tc.footer {
 			t.Errorf("unexpected geometry for density %v", tc.density)
