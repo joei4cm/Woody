@@ -83,6 +83,7 @@ var svgConflict []byte
 var svgMark []byte
 
 // Brand marks (v5.2): theme-bound light/dark, zero filter/animation.
+//
 //go:embed assets/brand/woody-mark-light.svg
 var svgBrandLight []byte
 

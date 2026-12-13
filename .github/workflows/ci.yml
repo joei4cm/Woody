@@ -1,0 +1,42 @@
+# Continuous checks for Woody.
+#
+# Linux is the tested platform: the native UI builds on the Linux backend
+# and the run tracer is strace-based (internal/runner/strace_linux.go), so
+# checks run on ubuntu-latest and the toolchain comes from go.mod (the
+# pinned 1.27 line) — the same gofmt/go vet/go test/go build as in the
+# README's Verify section.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Format (gofmt, toolchain from go.mod)
+        run: |
+          bad=$(gofmt -l .)
+          if [ -n "$bad" ]; then
+            echo "::error::Not gofmt-clean: $bad"
+            gofmt -d .
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -count=1
+
+      - name: Build
+        run: go build ./...

@@ -31,7 +31,9 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 		back.Children(func() {
 			ui.Text(c, "← 返回工作区").FontSize(12).TextColor(p.ink2).SingleLine()
 		})
-		if back.Clicked() { m.page = pageDM }
+		if back.Clicked() {
+			m.page = pageDM
+		}
 		ui.Text(c, "(Esc)").FontSize(11).TextColor(p.ink3).SingleLine()
 		ui.Box(c).Width(1).Height(16).Background(p.line)
 		ui.Text(c, "设置 · Provider（models.dev）").Bold().SingleLine()
@@ -433,11 +435,12 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 				btn.Border(1, p.lineStrong)
 				btn.Children(func() { ui.Text(c, d.label()).FontSize(12) })
 			}
-			if btn.Clicked() { m.density = d }
+			if btn.Clicked() {
+				m.density = d
+			}
 		}
 	})
 }
-
 
 func (m *Model) agentChip(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	btn := ui.ButtonBase(c)

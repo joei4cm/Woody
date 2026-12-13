@@ -37,18 +37,18 @@ type page int
 type demoShot string
 
 const (
-	demoNone      demoShot = ""
-	demoDM        demoShot = "dm"
-	demoReview    demoShot = "review"
-	demoConflict  demoShot = "conflict"
-	demoProvider  demoShot = "provider"
-	demoBoard     demoShot = "board"
-	demoDelivery  demoShot = "delivery"
-	demoStream    demoShot = "stream"
-	demoIcons     demoShot = "icons"
-	demoEmptyWG    demoShot = "emptywg"
-	demoNewGroup   demoShot = "newgroup"
-	demoSwitcher   demoShot = "switcher"
+	demoNone     demoShot = ""
+	demoDM       demoShot = "dm"
+	demoReview   demoShot = "review"
+	demoConflict demoShot = "conflict"
+	demoProvider demoShot = "provider"
+	demoBoard    demoShot = "board"
+	demoDelivery demoShot = "delivery"
+	demoStream   demoShot = "stream"
+	demoIcons    demoShot = "icons"
+	demoEmptyWG  demoShot = "emptywg"
+	demoNewGroup demoShot = "newgroup"
+	demoSwitcher demoShot = "switcher"
 )
 
 const (
@@ -133,30 +133,30 @@ type Model struct {
 	authDetail string
 
 	// Provider agents Woody manages.
-	store         *provider.Store
-	own           []provider.ConfiguredAgent
-	editingID     string
-	editName      string
+	store           *provider.Store
+	own             []provider.ConfiguredAgent
+	editingID       string
+	editName        string
 	editPersonality string
-	editSpecialty string
-	editSkills    string
-	editAvatarID  string
-	editDisabled  bool
-	editExecKind  string
-	editExecCLI   string
+	editSpecialty   string
+	editSkills      string
+	editAvatarID    string
+	editDisabled    bool
+	editExecKind    string
+	editExecCLI     string
 	// avatarPickerOpen expands the 30-piece avatar grid; avatarPackFilter
 	// narrows it to one Winkfold pack ("" = all packs).
 	avatarPickerOpen bool
 	avatarPackFilter string
-	editPrompt    string
-	editProvider  string
-	editModel     string
-	editRole      string
-	editAccent    string
-	editMods      map[string]bool
-	route         map[string]string
-	routeFocus    string
-	saveNotice    string
+	editPrompt       string
+	editProvider     string
+	editModel        string
+	editRole         string
+	editAccent       string
+	editMods         map[string]bool
+	route            map[string]string
+	routeFocus       string
+	saveNotice       string
 
 	// Catalog.
 	catalog         provider.Catalog
@@ -431,7 +431,6 @@ func (m *Model) CycleDensity() {
 	m.density = (m.density + 1) % 3
 }
 
-
 func (m *Model) currentProject() (workspace.Project, bool) {
 	for _, p := range m.projects {
 		if p.ID == m.currentProjectID {
@@ -474,8 +473,17 @@ func (m *Model) SelectProject(id string) {
 	}
 }
 
-func (m *Model) OpenProjectDialog() { m.newProjectOpen = true; m.newProjectError = ""; m.projectMenuOpen = false }
-func (m *Model) OpenWorkgroupDialog() { m.newWorkgroupOpen = true; m.newWorkgroupError = ""; m.newWorkgroupName = ""; m.newWorkgroupMembers = map[string]bool{} }
+func (m *Model) OpenProjectDialog() {
+	m.newProjectOpen = true
+	m.newProjectError = ""
+	m.projectMenuOpen = false
+}
+func (m *Model) OpenWorkgroupDialog() {
+	m.newWorkgroupOpen = true
+	m.newWorkgroupError = ""
+	m.newWorkgroupName = ""
+	m.newWorkgroupMembers = map[string]bool{}
+}
 
 func (m *Model) CreateProject() {
 	if m.ws == nil {
@@ -1179,7 +1187,9 @@ func splitSkills(s string) []string {
 	seen := map[string]bool{}
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
-		if p == "" || seen[p] { continue }
+		if p == "" || seen[p] {
+			continue
+		}
 		seen[p] = true
 		out = append(out, p)
 	}
@@ -1191,13 +1201,18 @@ func newAgentID() string {
 	_, _ = randRead(b)
 	const hex = "0123456789abcdef"
 	out := make([]byte, 16)
-	for i, v := range b { out[i*2] = hex[v>>4]; out[i*2+1] = hex[v&0x0f] }
+	for i, v := range b {
+		out[i*2] = hex[v>>4]
+		out[i*2+1] = hex[v&0x0f]
+	}
 	return string(out)
 }
 
 func randRead(b []byte) (int, error) {
 	f, err := os.Open("/dev/urandom")
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	defer f.Close()
 	return f.Read(b)
 }

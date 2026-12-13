@@ -37,18 +37,18 @@ type ownedFile struct {
 // A change to a file the agent never wrote, with no open step, is the
 // user's and is left out of the footprint.
 type Footprint struct {
-	mu       sync.Mutex
-	base     map[string]File
-	last     map[string]File
-	ready    bool
-	pending  bool
-	owned    map[string]ownedFile
-	clash    map[string]struct{}
-	disk     map[string]int
-	credits  map[string]int
-	snap     map[string][]byte
-	wave     map[string]int
-	traceOn  bool
+	mu      sync.Mutex
+	base    map[string]File
+	last    map[string]File
+	ready   bool
+	pending bool
+	owned   map[string]ownedFile
+	clash   map[string]struct{}
+	disk    map[string]int
+	credits map[string]int
+	snap    map[string][]byte
+	wave    map[string]int
+	traceOn bool
 	// stepAttr gates the sample-and-step model. It stays on unless the
 	// session turns it off for a run that has no process behind it: without
 	// a process, a disk write inside a step boundary cannot be told from

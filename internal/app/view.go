@@ -332,7 +332,9 @@ func (m *Model) placeholderPage(c *ui.Context, p paint) {
 		ui.Text(c, title+"尚未实现").FontSize(16).Bold()
 		ui.Text(c, body).TextColor(p.ink2)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "返回对话 ⌘1").Clicked() { m.page = pageDM }
+			if ui.Button(c, "返回对话 ⌘1").Clicked() {
+				m.page = pageDM
+			}
 			if m.page == pageDelivery {
 				m.actionButton(c, p, "查看当前代码审查", nil, false, false, func() { m.page = pageDM })
 			}
@@ -687,7 +689,10 @@ func (m *Model) newProjectDialog(c *ui.Context, p paint) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				if ui.Button(c, "取消").Clicked() { m.newProjectOpen = false; m.newProjectError = "" }
+				if ui.Button(c, "取消").Clicked() {
+					m.newProjectOpen = false
+					m.newProjectError = ""
+				}
 				m.brandButton(c, p, "创建项目", false, m.CreateProject)
 			})
 		})
@@ -704,7 +709,9 @@ func (m *Model) projectKindChip(c *ui.Context, p paint, kind, label string) {
 		btn.Border(1, p.lineStrong)
 		btn.Children(func() { ui.Text(c, label).FontSize(12) })
 	}
-	if btn.Clicked() { m.newProjectKind = kind }
+	if btn.Clicked() {
+		m.newProjectKind = kind
+	}
 }
 
 func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
@@ -755,7 +762,10 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				if ui.Button(c, "取消").Clicked() { m.newWorkgroupOpen = false; m.newWorkgroupError = "" }
+				if ui.Button(c, "取消").Clicked() {
+					m.newWorkgroupOpen = false
+					m.newWorkgroupError = ""
+				}
 				m.brandButton(c, p, "创建工作组", false, m.CreateWorkgroup)
 			})
 		})
@@ -806,7 +816,6 @@ func cliSource(version string) string {
 	}
 	return "CLI · " + version
 }
-
 
 func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn func()) {
 	btn := ui.ButtonBase(c)
@@ -1100,7 +1109,7 @@ func (m *Model) avatarBadge(c *ui.Context, p paint, avatarID, seed string, size 
 func (m *Model) avatarAt(c *ui.Context, p paint, size float32, letter string, fg ui.Color) {
 	ui.Column(c).Size(size, size).Radius(size/4).Background(p.subtle).Border(1, p.avatarEdge).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Grow(1)
-		ui.Text(c, letter).FontSize(size*0.43).Bold().TextColor(fg)
+		ui.Text(c, letter).FontSize(size * 0.43).Bold().TextColor(fg)
 		ui.Box(c).Grow(1)
 	})
 }
@@ -1117,7 +1126,6 @@ func avatarInitial(name string) string {
 	}
 	return string(ch)
 }
-
 
 func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
 	active := m.selectedID == id || (m.selectedID == "" && id == "fake")
@@ -1447,9 +1455,10 @@ func (m *Model) dispatchChip(c *ui.Context, p paint, label string, active bool, 
 		btn.Border(1, p.lineStrong)
 		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.ink2).SingleLine() })
 	}
-	if btn.Clicked() { fn() }
+	if btn.Clicked() {
+		fn()
+	}
 }
-
 
 func (m *Model) composerNotices(c *ui.Context, p paint, st core.State) {
 	if a, ok := m.selectedDiscovered(); ok {
@@ -2126,7 +2135,7 @@ func (m *Model) footer(c *ui.Context, p paint, fn func()) {
 	h := m.currentDensity().footerHeight()
 	ui.Column(c).Height(h).Background(p.chrome).Children(func() {
 		ui.Box(c).Height(1).Background(p.line)
-		ui.Row(c).Height(h - 1).Padding(0, columnPadX).Gap(p.spacing*1.5).AlignItems(ui.Center).Children(fn)
+		ui.Row(c).Height(h-1).Padding(0, columnPadX).Gap(p.spacing * 1.5).AlignItems(ui.Center).Children(fn)
 	})
 }
 

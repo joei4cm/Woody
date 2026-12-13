@@ -1,10 +1,12 @@
 # Woody
 
+[![CI](https://github.com/joei4cm/Woody/actions/workflows/ci.yml/badge.svg)](https://github.com/joei4cm/Woody/actions/workflows/ci.yml)
+
 Woody is an agent-centered development environment: a native desktop app where you run AI coding agents on a real repository, review their changes as diffs with tests, and keep or revert them — while concurrent edits of your own are detected and never overwritten.
 
 Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 AI Agent，按 diff 与测试结果验收，Agent 停止或回退时你同时改过的文件不会被覆盖，冲突显式上报。Go + [mygo](https://github.com/egoist/mygo) 实现，无 WebView。
 
-**Status: internal Alpha.** The core run/review/protect loop is implemented and tested end to end. Several visible features are deliberate placeholders — see [Status](#status). No project license has been chosen yet.
+**Status: internal Alpha.** The core run/review/protect loop is implemented and tested end to end; the latest real-CLI restore fix is under independent regression retest. Several visible features are deliberate placeholders — see [Status](#status). No project license has been chosen yet.
 
 ![Woody main window](docs/screenshots/v51-1280-dm-light.png)
 
@@ -16,6 +18,7 @@ Implemented and tested:
 
 - Conversation-driven task lifecycle — plan → confirm → diff → test → keep / revert / fail / cancel — as a JSON event stream, from a scripted agent or a real `claude -p` CLI run
 - Concurrent-edit protection: each run snapshots the worktree; failure, cancel, and revert restore only paths the task touched; files you edited while the agent worked are reported in `conflict_files[]` and set a gate that blocks retry until you resolve it
+- Evidence-based restore: a run reports a successful restore only when its system-call trace proves what the task touched. If tracing fails or dies mid-run, the run reports failure, leaves the workspace untouched, and locks retry — it never guesses
 - Local CLI discovery (`claude`, `codex`, `agy`, `pi`) with login status; redacted per-run traces (`woody-trace.jsonl`) that never record token values or endpoint URLs
 - Projects, workgroups, and personalized agent members in a local registry, with 30 bundled offline avatars and create / edit / disable / delete flows
 - Collaboration board — a **read-only** kanban mirror of task records; delivery view with live code-review state and closed-task history
@@ -26,7 +29,7 @@ Not implemented (visible placeholders or absent):
 - Task assignment records a workgroup or member, but nothing fans out: execution is single-writer, one task on one agent. The board never dispatches work.
 - Image / video delivery and non-LLM modality routes (VLM / Omni / image-gen / video-gen) — UI placeholders and configuration slots only, no real calls
 - Multi-device clients, spatial pin canvas, kanban card dragging, cross-agent handoff chains
-- Custom avatar images; the new brand mark as the application icon (`resources/icon.png` is still the previous image)
+- Custom avatar images (the 30 bundled Winkfold avatars only; your own image files are not supported yet)
 
 ## Requirements
 
@@ -86,7 +89,7 @@ go test -race ./internal/app ./internal/workspace
 go test ./internal/perf -run TestBench -v    # prints the timing report
 ```
 
-All green under Go 1.27.x at the time of writing. Per-feature verification logs: [`docs/design-v51.md`](docs/design-v51.md).
+All green under Go 1.27.x at the time of writing; CI runs the same checks on every push and pull request. Per-feature verification logs: [`docs/design-v51.md`](docs/design-v51.md).
 
 ## Privacy
 

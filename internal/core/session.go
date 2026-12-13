@@ -60,14 +60,14 @@ type Session struct {
 	// the user's concurrent edits. The UI words that outcome with Peter's
 	// agreed copy instead of a conflict alarm.
 	revertPreserved []string
-	task       *Task
-	review     *Review
-	failure    *Failure
-	cancelled  *Cancellation
-	agent      agent.Agent
-	agentRef   AgentRef
-	events     []Event
-	seenSteps  map[string]struct{}
+	task            *Task
+	review          *Review
+	failure         *Failure
+	cancelled       *Cancellation
+	agent           agent.Agent
+	agentRef        AgentRef
+	events          []Event
+	seenSteps       map[string]struct{}
 	// notedSteps holds the step ids that already opened an ownership
 	// boundary, so a terminal status cannot open another one.
 	notedSteps map[string]struct{}
