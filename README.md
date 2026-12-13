@@ -1,138 +1,181 @@
 # Woody
 
-Woody is an agent IDE. This repository is the headless engineering slice plus a one-window native smoke test. It is not an internal Alpha release. Passing this slice does not make Alpha publishable.
+Woody is an agent-centered development environment (Agent ADE): one native desktop window where you talk with AI agents, organize work into projects and workgroups, dispatch tasks, review agent changes against a concurrent-edit-protected baseline, and deliver the result — while your own edits to the same repository stay protected.
 
-The acceptance write-up, shared by both stages, is [`/home/michael/.orca/bots/harry/work/woody-alpha/ACCEPTANCE.md`](/home/michael/.orca/bots/harry/work/woody-alpha/ACCEPTANCE.md).
+> **Status: internal Alpha.** Core flows are implemented and tested; several capabilities are honest placeholders or not built yet. The sections below say exactly which is which. No project license has been chosen yet — see [License](#license).
 
-- Stage A is this slice: a scripted agent, the event stream, the baseline, and the three timings. Passing it only means the slice passed.
-- Stage B is the release gate: a local agent driven from Woody, a real provider with a custom prompt, recorded first-response numbers, and the unguided walkthrough. The canvas, the board, and handing work between two agents come after this batch and are not part of the gate.
+**中文概述**：Woody 是一个以 Agent 为中心的开发环境。原生单窗口（Go + [mygo](https://github.com/egoist/mygo)，非 WebView）承载完整流程：与个性化 Agent 成员对话、按项目/工作组组织任务、协作看板查看进度、代码交付与验收。全程带并发编辑保护——Agent 停止或回退时，你同时改过的文件永远不会被覆盖，冲突会显式上报并阻断重试。图像/视频等多模态交付、多 Agent 并行执行尚未实现，界面中如实标注为占位。
 
-## Toolchain
+## Screenshots
 
-Every build, test, and run uses `/snap/bin/go`, which is Go 1.27.4. `/usr/bin/go` is 1.26.8 and is not used. `go.mod` declares `go 1.27.3`, so the module stays on the 1.27 line. Commands below set `GOTOOLCHAIN=local` so the snap toolchain is the one that runs.
+Real captures of the native window. These were taken in fixture mode: the sample data on screen is scripted demo data, and the window labels it as such.
 
-```sh
-cd /home/michael/codes/Woody
-export PATH="/snap/bin:$PATH"
-export GOTOOLCHAIN=local
-```
+| Main conversation | Collaboration board | Delivery |
+| --- | --- | --- |
+| ![dm light](docs/screenshots/v51-1280-dm-light.png) | ![board dark](docs/screenshots/v51-1280-board-dark.png) | ![delivery light](docs/screenshots/v51-1280-delivery-light.png) |
 
-## Stage A: the headless slice
+More states (review, conflict, provider/settings, new-workgroup dialog, empty states, 1024-width, dark variants) live in [`docs/screenshots/`](docs/screenshots/).
 
-Prepare a fixture first. The script copies the tiny module, commits it, and adds an untracked `LOCAL_NOTES.txt` containing `do-not-touch`. The copy in `testdata/tiny` is what the unit tests use; the acceptance copy is the one the script reads.
+## What works today (implemented and tested)
 
-```sh
-/home/michael/.orca/bots/harry/work/woody-alpha/scripts/prepare-fixture.sh /tmp/woody-fixture
-```
+### Conversational agent runs with concurrent-edit protection
 
-The scripted agent is selected with `WOODY_FAKE_AGENT`:
+- Task lifecycle: planned → running → reviewing → kept / reverted / failed / cancelled, driven entirely by an event stream.
+- Baseline and footprint: every run snapshots the worktree. On failure, cancel, or revert, only paths the task itself touched are restored. A file you edited while the agent worked is never overwritten: it is reported in `conflict_files[]` with `workspace_dirty: true`, and it sets a stop-gate that blocks drafting and retrying until you resolve it explicitly.
+- Write attribution: when an agent runs as a traced subprocess (opt-in `SubprocessAgent` interface), its disk writes are paired with the events that explain them. A run with no process boundary never claims disk writes, so pure user edits survive a revert intact and are named in `changes.reverted.preserved_files`.
+- Torn-write safety: a truncate-then-write observed mid-flight cannot cause a false conflict; complete event-time snapshots reconcile safely, and deleted files are not resurrected.
+- A failing test keeps the change in `reviewing` for your decision. Only an explicit keep leaves changes in the worktree — none of these paths ever creates a git commit.
 
-| value | what it does |
+### Real CLI agents
+
+- Discovery of local CLIs (`claude`, `codex`, `agy`, `pi`) with login status (`missing`, `installed_unverified`, `not_logged_in`, `ready`).
+- `claude -p` headless runs with stream-json output. Every launch appends a redacted record to `woody-trace.jsonl`: agent name, redacted command, session id, event-type counts, exit code, duration. Token values are never written; a configured custom endpoint is recorded as configured, not as its URL.
+
+### Projects, workgroups, personalized agents
+
+- Local registry (JSON on disk) of projects, workgroups, members, and tasks, with project/workgroup/assignee metadata and update timestamps.
+- Personalized members: stable id, display name, personality, specialty, skills, provider/model binding, system prompt; create / edit / disable / delete with confirmation. Existing pre-v5.1 records still load.
+- Avatars: 30 bundled offline SVG avatars (five Winkfold packs, MIT — upstream `LICENSE` and `NOTICE` preserved), deterministic auto-pick by member id, and an initial-letter fallback. Nothing is fetched remotely.
+
+### Collaboration board and delivery
+
+- Board: a kanban view (待办 / 进行中 / 待验收 / 已交付 / 已收尾) over the task registry — a faithful mirror that keeps each card's real status visible.
+- Delivery: live code-review state (task description, state pill, review file list, test status, jump to review) plus closed-task history from the registry.
+- Dispatch: assigning a task to a workgroup or member is recorded as real registry metadata; execution is single-writer — one task runs on one selected agent.
+
+### Providers
+
+- Offline models.dev catalog cache (`internal/provider/catalog.json`) with a small built-in fallback.
+- Configured provider agents are local JSON records: `provider_id`, `model_id`, `configured_key_bool`, prompt fields. The key value is never stored and never logged.
+
+## Honest placeholders and known limits
+
+| Area | State |
 | --- | --- |
-| `happy` | adds `Sub` and `TestSub`, runs `go test .`, exits 0 |
-| `fail_test` | makes `Add` return `a+b+1`, leaves the edit, reports the failing test |
-| `fail_agent` | writes a broken `add.go`, exits 2, emits no diff |
+| Image / video delivery | Labeled placeholder in the UI (占位 · 第二批). Not implemented. |
+| Non-LLM modality routes (VLM / Omni / image-gen / video-gen) | Configuration slots only; no real calls. |
+| Multi-agent fan-out, handoff chains between agents | Not implemented; execution is single-writer. |
+| Spatial pin canvas, kanban card dragging | Not implemented. |
+| Custom avatar images, full avatar object schema, AvatarStack | Not implemented; the bundled 30-piece set only. |
+| Project asset-folder material binding | Registry entry only; no binding workflow. |
+| Project license | Not chosen yet. |
 
-`fail_test` stays in `reviewing`. Keeping it takes an explicit confirmation; reverting restores the baseline. `fail_agent` and a cancel restore the baseline on their own. `LOCAL_NOTES.txt` is never touched.
+The design line and per-feature verification logs are in [`docs/design-v51.md`](docs/design-v51.md) (and the earlier `docs/design-v*.md` revisions).
+
+## Getting started
+
+Requirements:
+
+- Go **1.27.3+** (`go.mod` pins the 1.27 line)
+- Linux with an X11 display (the tested platform; the UI is native mygo — no webview, no Node)
+- Any small git repository to work on
+
+Clone and run the window:
 
 ```sh
-export WOODY_FAKE_AGENT=happy
-go run ./cmd/woody-headless run /tmp/woody-fixture "add Sub" --keep
+git clone https://github.com/joei4cm/Woody
+cd Woody
+go run ./cmd/woody-ui
 ```
 
-The last line is `state kept`. The events on stdout, in order, include `repo.opened`, `task.started`, `task.plan_ready`, `task.step_updated`, `task.diff_ready`, `test.finished`, and `changes.kept`. `add.go` then contains `func Sub`.
+Fixture mode shows the scripted fake agent and demo data, visibly labeled as such inside the window:
 
 ```sh
-/home/michael/.orca/bots/harry/work/woody-alpha/scripts/prepare-fixture.sh /tmp/woody-fixture
-go run ./cmd/woody-headless run /tmp/woody-fixture "add Sub" --revert
+go run ./cmd/woody-ui --fixture    # or WOODY_FIXTURE=1
 ```
 
-The last lines are `state reverted` and `baseline_equal true`. Both edited files are back to the fixture text, and `LOCAL_NOTES.txt` still says `do-not-touch`.
+Single-screen captures (used for all screenshots in this repo):
+
+```sh
+go run ./cmd/woody-ui --shot board --dark --width 1280 --height 800 --out board.png
+```
+
+### Headless walkthrough (scripted agent — no provider involved)
+
+Prepare a scratch repository:
+
+```sh
+rm -rf /tmp/woody-fixture
+cp -r testdata/tiny /tmp/woody-fixture
+cd /tmp/woody-fixture && git init -q && git add -A \
+  && git -c user.email=you@example.com -c user.name=you commit -qm init
+```
+
+Keep a successful change:
+
+```sh
+WOODY_FAKE_AGENT=happy go run ./cmd/woody-headless run /tmp/woody-fixture "add Sub" --keep
+# last line: state kept — add.go now contains func Sub, with the event stream printed above
+```
+
+Revert restores the baseline exactly (re-create the fixture first, then):
+
+```sh
+WOODY_FAKE_AGENT=happy go run ./cmd/woody-headless run /tmp/woody-fixture "add Sub" --revert
+# last lines: state reverted / baseline_equal true
+```
+
+A failing test stays in review (fresh fixture again):
 
 ```sh
 WOODY_FAKE_AGENT=fail_test go run ./cmd/woody-headless run /tmp/woody-fixture "break Add"
-WOODY_FAKE_AGENT=fail_agent go run ./cmd/woody-headless run /tmp/woody-fixture "break the file"
+# ends at: state reviewing, with test.finished exit_code 1
 ```
 
-`fail_test` ends at `state reviewing` and prints `test.finished` with a non-zero `exit_code`. It does not print `task.failed`. `fail_agent` ends at `state failed`, prints `task.failed` with `restored: true`, and `baseline_equal true`.
+`WOODY_FAKE_AGENT` values: `happy` adds `Sub` and passes; `fail_test` breaks `Add`, reports the failing test, and stays in `reviewing`; `fail_agent` writes a broken file and exits non-zero — the baseline is restored on its own.
 
-### The conflict stop-gate
-
-Failure and cancel restore only the paths the task itself touched, and the baseline snapshot holds tracked and untracked files alike. A touched file that was changed again after the agent stopped — a concurrent user write — is never overwritten: it stays as the user left it, is reported in `conflict_files[]` with `workspace_dirty: true`, and sets a stop-gate. While the gate is set, drafting and re-running a task are refused (headless prints `retry_blocked true`); the user resolves the conflict, `ResolveConflicts` re-captures the current tree as the new baseline, and only then can a task start again. Paths the task never touched keep the user's edits, including untracked files. A failing test still stays in `reviewing` and triggers no restore.
-
-Nothing on these paths creates a git commit. Keeping a change leaves it in the worktree.
-
-### Tests
-
-```sh
-go build ./...
-go vet ./...
-go test ./...
-```
-
-All three are green under Go 1.27.4. The core tests cover the happy path, a revert that keeps a pre-existing dirty edit, `fail_test`, `fail_agent`, a cancel after a partial write, a second task being refused, the same-file conflict on failure, cancel, and revert (the user's write is kept, `conflict_files` and `workspace_dirty` are reported, retry is refused until resolve), and a clean failure restore that leaves the user's untracked edits and new files alone.
-
-### The three timings
-
-```sh
-go test ./internal/perf -run TestBench -v
-```
-
-The test prints three lines and does not fail on a duration:
-
-```text
-repo.open 7 ms
-diff.present 4 ms
-agent.first_progress 0 ms
-window.interactive N/A (headless measurement; the window smoke is cmd/woody-ui)
-```
-
-Those numbers are from one run on this machine (`Linux 7.0.0-48-generic`, `go version go1.27.4 linux/amd64`, the command above). `agent.first_progress` is sub-millisecond because the scripted plan returns immediately. They are a record, not a limit.
-
-`repo.open` is from the open call to `repo.opened`. `diff.present` is the time to build the unified diff after the run. `agent.first_progress` is from the plan call to `task.plan_ready`. This run is headless, so `window.interactive` is not part of it.
-
-`WOODY_PERF=1` makes `woody-headless` write `woody-perf.json` in the working directory before it returns. The file is the JSON form of `Snapshot()`: an array of `{name, elapsed_ms}`. Go 1.27.4 has no exported exit hook, so the file is written by the command itself rather than by one.
-
-## The window
-
-```sh
-GOTOOLCHAIN=local /snap/bin/go run ./cmd/woody-ui
-```
-
-Run it with `DISPLAY=:0`. No xvfb. The window is native mygo UI (package `ui`, not a webview). It opens a repository, lists the local agents, takes a task through plan, run, review and keep or revert, and has a provider page for the models.dev catalog and a system prompt. `WOODY_PERF=1` writes `woody-perf.json`, including `window.interactive`, before it returns.
-
-`--shot dm --out f.png` draws one fixed screen and saves it, for the shots under `docs/screenshots`. The names are `dm`, `review`, `conflict`, `provider` and `stream`; `--dark` draws the dark appearance.
-
-How the window was measured, and the numbers before and after the list change, are in [`docs/perf.md`](docs/perf.md).
-
-## Local agents
+Discover local CLIs:
 
 ```sh
 go run ./cmd/woody-headless discover
 ```
 
-Prints one JSON object per CLI (`claude`, `codex`, `agy`, `pi`) with `id`, `name`, `binary_path`, `version`, `status`, and `detection`. `status` is `missing`, `installed_unverified`, `not_logged_in`, or `ready`. `installed_unverified` means the binary is there but the probe could not tell whether anyone is signed in; a DM is still allowed. `configured_key_bool` is not used here.
+## Verification
 
 ```sh
-go run ./cmd/woody-headless run /tmp/woody-fixture "add Sub" --agent claude --keep
+go build ./...
+go vet ./...
+go test ./...
+go test -race ./internal/app ./internal/workspace
+go test ./internal/perf -run TestBench -v    # prints the timing report
 ```
 
-This runs `claude -p` headless in the fixture, with `--output-format stream-json`. Each launch is appended to `woody-trace.jsonl`: agent name, redacted command, session id, event-type counts, exit code, and duration. A token value is never written. `ANTHROPIC_BASE_URL` is recorded as `自定义端点已配置`, not as the URL.
+All green under Go 1.27.x at the time of writing.
 
-## Providers
+## Privacy
 
-The catalog cache is `internal/provider/catalog.json`, fetched from models.dev and trimmed to id, name, env, and models. It is the offline fallback. `Builtin()` is a smaller fallback with the Anthropic entry only, used when no cache is loaded.
+- Provider credentials are stored as booleans; the key value is never stored and never logged.
+- Trace records are redacted: a custom endpoint appears as configured, never as its URL.
+- The scripted-agent and fixture flows make no provider calls. Nothing in this repo's tests calls a real provider.
 
-```sh
-WOODY_CATALOG=internal/provider/catalog.json go run ./cmd/woody-headless providers
-```
+## Repository layout
 
-`configured_key_bool: true` means a credential was found in the environment. It does not mean the endpoint answered. Whether it answers is only known from a real call.
+| Path | What it is |
+| --- | --- |
+| `cmd/woody-ui` | The native desktop window |
+| `cmd/woody-headless` | Headless runner: `run` / `discover` / `providers`, JSON event stream on stdout |
+| `cmd/woody-measure`, `cmd/woody-promptcheck` | Measurement and prompt checks |
+| `internal/core` | Session and task state machine, assignment metadata |
+| `internal/baseline` | Concurrent-edit footprint: write attribution, conflict gate, restore |
+| `internal/agent`, `internal/runner` | Agent interface; real CLI runner (stream-json) |
+| `internal/fakeagent` | Scripted agent for tests and fixture mode |
+| `internal/provider` | Offline models.dev catalog; provider records with boolean credentials |
+| `internal/redact` | Scrubs tokens and endpoints from logs |
+| `internal/workspace` | Local registry: projects, workgroups, members, tasks |
+| `internal/discover` | Local CLI agent discovery |
+| `internal/app` | The native UI, avatars, brand and icon assets |
+| `docs/` | Design docs (v2 → v5.1), performance notes, screenshots |
 
-A configured provider agent is a local JSON file (`list`, `save`, `delete` on `provider.Store`). The record holds `provider_id`, `model_id`, `configured_key_bool`, `prompt_id`, `prompt_name`, and `system_prompt`. The key itself is not stored and not logged.
+## Third-party
 
-## Not done
+- [mygo](https://github.com/egoist/mygo) — MIT.
+- Winkfold sample avatars (`internal/app/assets/avatars/winkfold/`) — MIT; the upstream `LICENSE` and `NOTICE` are bundled alongside the assets.
+- `golang.org/x/*` modules — BSD-style licenses, per their sources (see `go.sum`).
 
-- No real Neon call. There is no Neon credential, and none is invented.
-- Stage B's unguided walkthrough, the five-person timing, and the same-file conflict check on a live session are not done. The conflict stop-gate itself is implemented headlessly with behavior tests (see "The conflict stop-gate" above); what Stage B still owes is watching it work on a real session.
-- The canvas, the board, and a handoff between two agents are fields on the task (`source`, `handoff`, `writeback`) and are not implemented.
+## License
+
+No project license has been chosen yet. Until one is added, all rights are reserved by default; bundled third-party assets remain under their own licenses listed above.
+
+## Contributing
+
+This is an internal Alpha: data formats and behavior will change without notice. Issues and discussion are welcome. For code changes, please open an issue first — the honesty tables above describe what is intentionally not built yet.

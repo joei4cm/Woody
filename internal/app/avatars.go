@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Bundled Winkfold avatars — Peter's v5.2 sample manifest: five packs,
+// Bundled Winkfold avatars — the v5.2 sample manifest: five packs,
 // six pieces each (30 total). MIT; the upstream LICENSE and NOTICE live in
 // assets/avatars/winkfold. The art is static (no filter elements, no style
 // tags, no external references), so it renders offline through ui.Image.

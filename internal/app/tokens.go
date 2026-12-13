@@ -18,7 +18,7 @@ const (
 	fontMono = "JetBrains Mono, Liberation Mono, DejaVu Sans Mono, monospace"
 )
 
-// tokens is the design source. Peter's tokens.json is the only place the
+// tokens is the design source. assets/tokens.json is the only place the
 // numbers live; the theme below is derived from it.
 type tokens struct {
 	Brand struct {

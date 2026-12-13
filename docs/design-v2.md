@@ -1,6 +1,6 @@
 # Native design v2
 
-The native mygo interface uses the neutral light/dark palette and cedar accent in `internal/app/assets/tokens.json`, adapted from Peter's v2 tokens. The existing desktop appearance and high-contrast overrides remain in effect.
+The native mygo interface uses the neutral light/dark palette and cedar accent in `internal/app/assets/tokens.json`, adapted from the v2 token palette. The existing desktop appearance and high-contrast overrides remain in effect.
 
 - `header` combines repository switching, branch and protection status with the Woody mark, centers the DM/Provider segmented control, and keeps density at the right. Header and control heights follow the three density presets.
 - The roster, composer, plan, review, failure and Provider pane headers share the density-specific subheader height and bottom hairline; Provider explanations are in the content area.

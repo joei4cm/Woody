@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Peter's icon pack, embedded. Mono icons are currentColor strokes drawn by
+// Icon pack, embedded. Mono icons are currentColor strokes drawn by
 // ui.Icon; color icons carry their own prefers-color-scheme styles and are
 // drawn by ui.Image, which follows the theme. Names match svg/manifest.json.
 
@@ -82,7 +82,7 @@ var svgConflict []byte
 //go:embed assets/svg/color/woody-mark-color.svg
 var svgMark []byte
 
-// Brand marks (Peter v5.2): theme-bound light/dark, zero filter/animation.
+// Brand marks (v5.2): theme-bound light/dark, zero filter/animation.
 //go:embed assets/brand/woody-mark-light.svg
 var svgBrandLight []byte
 
