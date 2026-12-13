@@ -235,11 +235,11 @@ const (
 func (d density) headerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 46
+		return 52
 	case densityComfortable:
-		return 56
+		return 64
 	}
-	return 52
+	return 58
 }
 func (d density) subHeaderHeight() float32 {
 	switch d {
@@ -307,15 +307,12 @@ type paint struct {
 // themeFor derives the window theme from the tokens, the appearance and the
 // chosen density. Accent, spacing, radius and the focus ring all go through
 // the theme API. WithPreferences keeps the desktop's contrast and text scale.
-func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
-	src := design.Themes.Light
-	accent := ui.Hex(design.Brand.AccentLight)
+func themeFor(src themeTokens, dark bool, prefs ui.Preferences, d density) *ui.Theme {
 	base := ui.LightTheme()
 	if dark {
-		src = design.Themes.Dark
-		accent = ui.Hex(design.Brand.AccentDark)
 		base = ui.DarkTheme()
 	}
+	accent := ui.Hex(src.Action.BrandBg)
 	t := base.WithPreferences(prefs)
 	t = t.WithAccent(accent)
 	t.Spacing = d.spacing()
@@ -347,7 +344,7 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 		}
 		t.Border = ui.Hex(over.BorderDefault)
 		t.TextMuted = ui.Hex(over.TextSecondary)
-		t.Focus = ui.Hex(over.FocusRingColor)
+		t.Focus = accent
 		t.FocusRingWidth = float32(over.FocusRingWidth)
 	}
 	t.Accent = ui.Hex(src.Action.PrimaryBg)
@@ -358,12 +355,8 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 	return t
 }
 
-func paints(c *ui.Context, d density) paint {
+func paints(c *ui.Context, d density, src themeTokens) paint {
 	dark := c.Theme().Dark
-	src := design.Themes.Light
-	if dark {
-		src = design.Themes.Dark
-	}
 	p := paint{
 		chrome: ui.Hex(src.Surface.Chrome), canvas: ui.Hex(src.Surface.Canvas),
 		elevated: ui.Hex(src.Surface.Elevated), subtle: ui.Hex(src.Surface.Subtle),
@@ -373,8 +366,8 @@ func paints(c *ui.Context, d density) paint {
 		placeholder: ui.Hex(src.Text.Placeholder), inverse: ui.Hex(src.Text.Inverse),
 		line: ui.Hex(src.Border.Default), control: ui.Hex(src.Border.Control),
 		lineStrong:   ui.Hex(src.Border.Strong),
-		track:        trackColor(dark),
-		thumb:        thumbColor(dark),
+		track:        ui.Hex(src.Surface.Subtle),
+		thumb:        ui.Hex(src.Surface.Elevated),
 		primaryBg:    ui.Hex(src.Action.PrimaryBg),
 		primaryHover: ui.Hex(src.Action.PrimaryHover),
 		onPrimary:    ui.Hex(src.Action.PrimaryText),
@@ -418,7 +411,7 @@ func paints(c *ui.Context, d density) paint {
 		}
 		p.line = ui.Hex(over.BorderDefault)
 		p.ink2 = ui.Hex(over.TextSecondary)
-		p.focus = ui.Hex(over.FocusRingColor)
+		p.focus = p.brand
 	}
 	return p
 }
@@ -432,20 +425,6 @@ func translucentBorder(dark, control bool) ui.Color {
 		return ui.RGBA(255, 255, 255, a)
 	}
 	return ui.RGBA(24, 24, 27, a)
-}
-
-func trackColor(dark bool) ui.Color {
-	if dark {
-		return ui.Hex("#10201F")
-	}
-	return ui.Hex("#E7F1EE")
-}
-
-func thumbColor(dark bool) ui.Color {
-	if dark {
-		return ui.Hex("#29423E")
-	}
-	return ui.Hex("#FFFFFF")
 }
 
 func onBrand(dark bool) ui.Color {

@@ -23,6 +23,9 @@ func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	dark := c.Theme().Dark
+	if m.appearance.Mode != "" {
+		dark = m.appearance.Mode == "dark"
+	}
 	if m.forced {
 		dark = m.forceDark
 	}
@@ -30,9 +33,12 @@ func (m *Model) View(c *ui.Context) {
 	if m.densityShot != nil {
 		d = *m.densityShot
 	}
+	scene := m.appearance.landscape()
+	src := scene.tokens(dark)
 	prefs := c.Preferences()
-	if m.cachedTheme == nil || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
-		m.cachedTheme = themeFor(dark, prefs, d)
+	if m.cachedScene != scene.id || m.cachedTheme == nil || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
+		m.cachedScene = scene.id
+		m.cachedTheme = themeFor(src, dark, prefs, d)
 		m.themePrefs, m.themeDensity, m.themeDark = prefs, d, dark
 	}
 	c.SetTheme(m.cachedTheme)
@@ -41,7 +47,7 @@ func (m *Model) View(c *ui.Context) {
 		c.After(150 * time.Millisecond)
 	}
 	m.EndClick("ui.click_response")
-	p := paints(c, d)
+	p := paints(c, d, src)
 
 	ui.Column(c).Fill().Background(p.chrome).Children(func() {
 		m.header(c, p)
@@ -54,21 +60,24 @@ func (m *Model) View(c *ui.Context) {
 		case m.page == pageProvider:
 			m.providerPage(c, p)
 		case m.page == pageBoard:
-			m.workspace(c, p, m.boardPage)
+			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.boardPage(c, p) })
 		case m.page == pageDelivery:
-			m.workspace(c, p, m.deliveryPage)
+			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.deliveryPage(c, p) })
 		default:
 			m.dmPage(c, p)
 		}
 	})
 	if m.demo == demoNone {
 		m.confirmDialog(c)
-		m.shortcuts(c)
+		if !m.themeOpen {
+			m.shortcuts(c)
+		}
 		m.commandPalette(c, p)
 		m.projectMenu(c, p)
 		m.newProjectDialog(c, p)
 		m.newWorkgroupDialog(c, p)
 	}
+	m.themeDialog(c, p)
 }
 
 func (m *Model) shortcuts(c *ui.Context) {
@@ -170,17 +179,6 @@ func (m *Model) dmPage(c *ui.Context, p paint) {
 	m.panes(c, p, m.workbench)
 }
 
-func (m *Model) workspace(c *ui.Context, p paint, main func(*ui.Context, paint)) {
-	w, _ := c.Size()
-	left, _, _ := frameFor(w)
-	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		if w >= 940 {
-			m.sidebar(c, p, left)
-		}
-		ui.Column(c).Grow(1).Background(p.canvas).Children(func() { main(c, p) })
-	})
-}
-
 func shortDate(rfc3339 string) string {
 	// 2026-12-13T10:22:08+08:00 → 12-13 10:22
 	if len(rfc3339) < 16 {
@@ -252,21 +250,24 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 					countText(c, fmt.Sprintf("-%d", removed), p.red)
 				})
 			}
-			switch rev.TestStatus {
-			case core.TestPassed:
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					statusDot(c, p.greenDot)
-					ui.Text(c, "测试通过").FontSize(12).TextColor(p.green)
-				})
-			case core.TestFailed:
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					statusDot(c, p.redDot)
-					ui.Text(c, "测试失败 · 仍在审查，不自动撤销").FontSize(12).TextColor(p.red)
-				})
-			case core.TestRunning:
-				ui.Text(c, "测试运行中…").FontSize(12).TextColor(p.ink3)
-			}
-			m.actionButton(c, p, "查看当前代码审查", iconDiff, true, false, func() { m.page = pageDM })
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				switch rev.TestStatus {
+				case core.TestPassed:
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						statusDot(c, p.greenDot)
+						ui.Text(c, "测试通过").FontSize(12).TextColor(p.green)
+					})
+				case core.TestFailed:
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						statusDot(c, p.redDot)
+						ui.Text(c, "测试失败 · 仍在审查，不自动撤销").FontSize(12).TextColor(p.red)
+					})
+				case core.TestRunning:
+					ui.Text(c, "测试运行中…").FontSize(12).TextColor(p.ink3)
+				}
+				ui.Box(c).Grow(1)
+				m.actionButton(c, p, "查看当前代码审查", iconDiff, true, false, func() { m.page = pageDM })
+			})
 		}
 	})
 }
@@ -315,17 +316,24 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 		return
 	}
 	ui.Column(c).Width(360).Padding(12, 12).Gap(8).Radius(14).Background(p.elevated).
-		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Right(16).Top(54).Children(func() {
+		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Right(16).Top(m.currentDensity().headerHeight() + 4).Children(func() {
 		ui.Text(c, "命令").Bold()
 		m.commandItem(c, p, "对话", "Ctrl 1", func() { m.page = pageDM })
 		m.commandItem(c, p, "协作板", "Ctrl 2", func() { m.page = pageBoard })
 		m.commandItem(c, p, "交付物", "Ctrl 3", func() { m.page = pageDelivery })
 		m.commandItem(c, p, "成员与设置", "Ctrl ,", func() { m.page = pageProvider })
-		appearance := "切换到深色"
+		toggleLabel := "切换到深色"
 		if c.Theme().Dark {
-			appearance = "切换到浅色"
+			toggleLabel = "切换到浅色"
 		}
-		m.commandItem(c, p, appearance, "", func() { m.SetDark(!c.Theme().Dark) })
+		m.commandItem(c, p, toggleLabel, "", func() {
+			mode := "dark"
+			if c.Theme().Dark {
+				mode = "light"
+			}
+			m.setAppearance(appearance{Scene: m.appearance.landscape().id, Mode: mode})
+		})
+		m.commandItem(c, p, "自然主题", "", func() { m.themeOpen = true })
 		ui.Text(c, "Esc 关闭").Font(fontMono).FontSize(11).TextColor(p.ink3)
 	})
 }
@@ -335,7 +343,7 @@ func (m *Model) projectMenu(c *ui.Context, p paint) {
 		return
 	}
 	ui.Column(c).Width(320).Padding(10, 10).Gap(6).Radius(12).Background(p.elevated).
-		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Left(90).Top(54).Children(func() {
+		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Left(90).Top(m.currentDensity().headerHeight() + 4).Children(func() {
 		ui.Text(c, "项目").Bold()
 		ui.Scroll(c).MaxHeight(320).Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
@@ -524,7 +532,7 @@ func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source, avatarID
 		// source label right-aligned. The check glyph was missing entirely
 		// before, and the checkbox sat between avatar and name.
 		box := ui.Box(c).Size(16, 16).Radius(4).Shrink(0)
-		box.AlignItems(ui.Center)
+		box.Center()
 		if selected {
 			box.Background(p.brand)
 			box.Children(func() {
@@ -556,7 +564,10 @@ func cliSource(version string) string {
 
 func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn func()) {
 	btn := ui.ButtonBase(c)
-	btn.Height(32).Padding(0, 8).Radius(8).AlignItems(ui.Center)
+	btn.Height(34).Padding(0, 10).Radius(8).AlignItems(ui.Center)
+	if btn.Hovered() {
+		btn.Background(p.subtle)
+	}
 	btn.Children(func() {
 		ui.Text(c, label).Grow(1).SingleLine()
 		ui.Text(c, shortcut).Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
@@ -589,11 +600,11 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 // roster lists workgroups and real member agents for the current project.
 func (m *Model) roster(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconAgentLocal).TextColor(p.brand).FontSize(16)
+		ui.Icon(c, iconGroup).TextColor(p.brand).FontSize(18)
 		ui.Text(c, "工作组").Bold().FontSize(13)
 		ui.Box(c).Grow(1)
 		btn := ui.ButtonBase(c)
-		btn.Padding(2, 6).Radius(p.radius)
+		btn.Height(28).Center().Padding(0, 6).Radius(p.radius)
 		btn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand) })
 		if btn.Clicked() {
 			m.OpenWorkgroupDialog()
@@ -618,31 +629,35 @@ func (m *Model) roster(c *ui.Context, p paint) {
 				}
 			}
 
-			ui.Box(c).Height(16)
+			ui.Box(c).Height(1).Margin(12, 16, 8, 16).Background(p.line)
 			// Group B: member agents
 			ui.Row(c).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
-				sectionLabel(c, p, "执行成员")
+				ui.Icon(c, iconAgentLocal).FontSize(18).TextColor(p.brand)
+				ui.Text(c, "执行成员").Padding(0, 8).FontSize(13).Bold()
 				ui.Box(c).Grow(1)
 				scan := ui.ButtonBase(c)
-				scan.Padding(2, 5).Radius(p.radius)
+				scan.Size(28, 28).Center().Radius(p.radius)
+				if scan.Hovered() {
+					scan.Background(p.active)
+				}
 				if m.scanning {
 					scan.Disabled(true)
 				}
 				scan.Tooltip("重新扫描本机 CLI")
 				scan.Children(func() {
-					ui.Icon(c, iconScan).FontSize(12)
-					if !m.scanning {
-						ui.Text(c, "扫描").FontSize(11).TextColor(p.ink2).SingleLine()
+					if m.scanning {
+						ui.Text(c, "…").TextColor(p.ink2)
 					} else {
-						ui.Text(c, "扫描中…").FontSize(11).TextColor(p.ink2).SingleLine()
+						ui.Icon(c, iconScan).FontSize(16).TextColor(p.brand)
 					}
 				})
+				scan.Label("重新扫描")
 				if scan.Clicked() {
 					m.ScanAgents()
 				}
 				newBtn := ui.ButtonBase(c)
-				newBtn.Padding(2, 6).Radius(p.radius)
-				newBtn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand).SingleLine() })
+				newBtn.Height(28).Center().Padding(0, 6).Radius(p.radius)
+				newBtn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand) })
 				if newBtn.Clicked() {
 					m.NewProvider()
 					m.page = pageProvider
@@ -685,14 +700,11 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 	}
 	active := m.currentWorkgroupID == w.ID
 	row := ui.ButtonBase(c)
-	row.MarginX(8).Padding(8, 10).Radius(8).AlignItems(ui.Start)
+	row.MarginX(10).Padding(12).Radius(10).AlignItems(ui.Center).Background(p.canvas).Border(1, p.line)
 	if active {
 		row.Background(p.active)
 	}
 	row.Children(func() {
-		if active {
-			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
-		}
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, w.Name).FontSize(13).Bold().SingleLine().Grow(1)
@@ -709,7 +721,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 	active := m.selectedID == "fake"
 	row := ui.ButtonBase(c)
-	row.MarginX(8).Padding(9, 10).Gap(8).Radius(10).AlignItems(ui.Center)
+	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -717,9 +729,6 @@ func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 		row.Background(p.active)
 	}
 	row.Children(func() {
-		if active {
-			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
-		}
 		m.avatar(c, p, "S", p.amber)
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -738,7 +747,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 	active := m.selectedID == a.ID
 	enabled := selectable(a.Status)
 	row := ui.ButtonBase(c)
-	row.MarginX(8).Padding(9, 10).Gap(8).Radius(10).AlignItems(ui.Center)
+	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -749,9 +758,6 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
-		if active {
-			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
-		}
 		m.avatarBadge(c, p, "", a.ID, 28, avatarInitial(a.Name), p.ink2)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Text(c, a.Name).FontSize(13).Bold().TextColor(rowInk(p, a.Status)).SingleLine()
@@ -772,7 +778,7 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 	id := "provider:" + a.ID
 	active := m.selectedID == id && !a.Disabled
 	row := ui.ButtonBase(c)
-	row.MarginX(8).Padding(9, 10).Gap(8).Radius(10).AlignItems(ui.Center)
+	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -783,9 +789,6 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
-		if active {
-			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
-		}
 		m.avatarBadge(c, p, a.AvatarID, a.ID, 28, avatarInitial(a.Name()), p.brand)
 		ui.Column(c).Gap(2).Grow(1).Children(func() {
 			ui.Text(c, a.Name()).FontSize(13).Bold().SingleLine()
@@ -818,7 +821,7 @@ func (m *Model) ownStatus(c *ui.Context, p paint) {
 }
 
 func (m *Model) avatar(c *ui.Context, p paint, letter string, fg ui.Color) {
-	ui.Column(c).Size(28, 28).Radius(7).Background(p.subtle).Border(1, p.avatarEdge).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Size(28, 28).Radius(7).Background(p.subtle).Border(1, p.avatarEdge).Center().Children(func() {
 		ui.Box(c).Grow(1)
 		ui.Text(c, letter).FontSize(12).Bold().TextColor(fg)
 		ui.Box(c).Grow(1)
@@ -839,7 +842,7 @@ func (m *Model) avatarBadge(c *ui.Context, p paint, avatarID, seed string, size 
 		if meta.DefaultBg != "" {
 			bg = ui.Hex(meta.DefaultBg)
 		}
-		ui.Column(c).Size(size, size).Radius(size/4).Background(bg).Border(1, p.avatarEdge).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Size(size, size).Radius(size/4).Background(bg).Border(1, p.avatarEdge).Center().Children(func() {
 			ui.Box(c).Grow(1)
 			ui.Image(c, svg).Size(size, size)
 			ui.Box(c).Grow(1)
@@ -850,7 +853,7 @@ func (m *Model) avatarBadge(c *ui.Context, p paint, avatarID, seed string, size 
 }
 
 func (m *Model) avatarAt(c *ui.Context, p paint, size float32, letter string, fg ui.Color) {
-	ui.Column(c).Size(size, size).Radius(size/4).Background(p.subtle).Border(1, p.avatarEdge).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Size(size, size).Radius(size/4).Background(p.subtle).Border(1, p.avatarEdge).Center().Children(func() {
 		ui.Box(c).Grow(1)
 		ui.Text(c, letter).FontSize(size * 0.43).Bold().TextColor(fg)
 		ui.Box(c).Grow(1)
@@ -1080,7 +1083,7 @@ func boardColumnOf(status string) int {
 
 func (m *Model) dispatchChip(c *ui.Context, p paint, label string, active bool, fn func()) {
 	btn := ui.ButtonBase(c)
-	btn.Padding(2, 8).Radius(999)
+	btn.Height(28).Center().Padding(0, 10).Radius(8)
 	if active {
 		btn.Background(p.primaryBg)
 		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.onPrimary).SingleLine() })
@@ -1467,8 +1470,8 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 // here, where a long one was clipped off the window's edge.
 func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 	btn := ui.Button(c, "")
-	btn.Shrink(0)
-	btn.Children(func() { iconText(c, iconTest, "运行测试", 13) })
+	btn.Shrink(0).Height(m.currentDensity().controlHeight()).Padding(0, 12).Center()
+	btn.Children(func() { iconText(c, iconTest, "运行测试", 16) })
 	btn.Tooltip(command)
 	review := m.session.Review()
 	if m.demo == demoNone && (command != "go test ." || review == nil || review.TestStatus == core.TestRunning) {
@@ -1712,16 +1715,13 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 	} else {
 		btn = ui.Button(c, "")
 	}
-	btn.Height(m.currentDensity().controlHeight())
-	// A left icon visually indents the label, so the left padding runs
-	// 2dp lighter than the right (optical compensation, Peter's item 7).
-	btn.Padding(0, 12, 0, 10)
+	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Center()
 	btn.Children(func() {
 		if icon == nil {
 			ui.Text(c, label).SingleLine()
 			return
 		}
-		iconText(c, icon, label, 13)
+		iconText(c, icon, label, 16)
 	})
 	if disabled {
 		btn.Disabled(true)
@@ -1734,7 +1734,7 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 // brandButton uses the theme accent for the main form action.
 func (m *Model) brandButton(c *ui.Context, p paint, label string, disabled bool, fn func()) {
 	btn := ui.ButtonBase(c)
-	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Radius(p.radius).
+	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Center().Radius(p.radius).
 		Background(p.brand).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14))
 	btn.Children(func() { ui.Text(c, label).TextColor(p.onBrand).SingleLine() })
 	if disabled {

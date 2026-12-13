@@ -6,9 +6,9 @@ import "github.com/egoist/mygo/ui"
 // color. The gap is the shared 6dp: icon-and-text pairs across buttons and
 // titles keep one rhythm (Peter's icon/type audit, item 7).
 func iconText(c *ui.Context, svg *ui.SVG, label string, size float32) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(6).Center().Children(func() {
 		ui.Icon(c, svg).FontSize(size)
-		ui.Text(c, label).SingleLine()
+		ui.Text(c, label).FontSize(13).SingleLine()
 	})
 }
 
@@ -54,8 +54,9 @@ func sectionLabel(c *ui.Context, p paint, text string) {
 
 // pill is a small status chip: text on a tinted ground.
 func pill(c *ui.Context, text string, fg, bg, edge ui.Color) {
-	ui.Text(c, text).FontSize(11).TextColor(fg).FontFeatures("tnum").
-		Padding(1, 6).Radius(5).Background(bg).Border(1, edge)
+	ui.Box(c).Height(22).Padding(0, 7).Radius(6).Background(bg).Border(1, edge).Center().Children(func() {
+		ui.Text(c, text).SingleLine().FontSize(11).TextColor(fg).FontFeatures("tnum")
+	})
 }
 
 // countText draws a number in tabular figures.

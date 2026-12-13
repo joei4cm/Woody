@@ -44,7 +44,7 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 				m.refilter()
 			}
 		})
-		ui.Row(c).Gap(p.spacing).Children(func() {
+		ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 			m.filterChip(c, p, "", "全部")
 			for _, id := range m.ProviderIDs() {
 				if id == "anthropic" || id == "openai" || id == "google" || id == "deepseek" {
@@ -55,7 +55,7 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 			countText(c, fmt.Sprintf("%d", len(m.filtered)), p.ink3)
 		})
 		ui.Text(c, "模态筛选只选择默认路由槽。目录没有模态字段。VLM、Omni、生图、生视频还不能真实调用。").FontSize(11).TextColor(p.ink3)
-		ui.Row(c).Gap(p.spacing).Children(func() {
+		ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 			for _, mode := range modalities {
 				m.modalityChip(c, p, mode)
 			}
@@ -70,7 +70,7 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 
 func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
 	btn := ui.ButtonBase(c)
-	btn.Padding(p.spacing/2, p.spacing*2).Radius(999)
+	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	if m.editMods[mode] {
 		btn.Background(p.primaryBg)
 		btn.Children(func() { ui.Text(c, mode).FontSize(12).TextColor(p.onPrimary).SingleLine() })
@@ -88,7 +88,7 @@ func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
 
 func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
 	btn := ui.ButtonBase(c)
-	btn.Padding(p.spacing/2, p.spacing*2).Radius(999)
+	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	label := mode
 	if m.route[mode] != "" {
 		label = mode + " 已设"
@@ -107,7 +107,7 @@ func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
 
 func (m *Model) filterChip(c *ui.Context, p paint, id, label string) {
 	btn := ui.ButtonBase(c)
-	btn.Padding(p.spacing/2, p.spacing*2).Radius(999)
+	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	if m.providerPick == id {
 		btn.Background(p.primaryBg)
 		btn.Children(func() { ui.Text(c, label).FontSize(12).TextColor(p.onPrimary) })
@@ -299,7 +299,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				})
 			})
 			ui.Text(c, "这个成员的模态。除 LLM 外，保存后也不能真实调用。").FontSize(11).TextColor(p.ink3)
-			ui.Row(c).Gap(p.spacing).Children(func() {
+			ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 				for _, mode := range modalities {
 					m.modalityToggle(c, p, mode)
 				}
@@ -309,7 +309,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			}
 			if len(m.own) > 0 {
 				ui.Text(c, "已保存成员（点击编辑）").FontSize(11).TextColor(p.ink3)
-				ui.Row(c).Gap(p.spacing).Children(func() {
+				ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 					for _, a := range m.own {
 						m.agentChip(c, p, a)
 					}
@@ -329,7 +329,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 	})
 	m.footer(c, p, func() {
 		delete := ui.ButtonBase(c)
-		delete.Height(m.currentDensity().controlHeight()).Padding(0, 10).Radius(p.radius)
+		delete.Height(m.currentDensity().controlHeight()).Center().Padding(0, 10).Radius(p.radius)
 		// Neutral outline at rest; the border and the label turn red on
 		// hover or press so the destructive action reads before it fires
 		// (Peter's settings audit, P1-6).
@@ -422,12 +422,12 @@ func (m *Model) execKindChip(c *ui.Context, p paint, kind, label string) {
 
 func (m *Model) appearanceSection(c *ui.Context, p paint) {
 	sectionLabel(c, p, "外观与密度")
-	ui.Text(c, "只影响显示密度；不改变任务状态。").FontSize(12).TextColor(p.ink3)
+	ui.Row(c).Children(func() { m.actionButton(c, p, "自然主题", iconPalette, false, false, func() { m.themeOpen = true }) })
 	ui.Row(c).Gap(8).Children(func() {
 		for _, d := range []density{densityCompact, densityStandard, densityComfortable} {
 			d := d
 			btn := ui.ButtonBase(c)
-			btn.Padding(6, 12).Radius(8)
+			btn.Height(30).Padding(0, 12).Center().Radius(8)
 			if m.density == d {
 				btn.Background(p.primaryBg)
 				btn.Children(func() { ui.Text(c, d.label()).FontSize(12).TextColor(p.onPrimary) })
@@ -444,7 +444,7 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 
 func (m *Model) agentChip(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	btn := ui.ButtonBase(c)
-	btn.Padding(p.spacing/2, p.spacing*2).Radius(999)
+	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	if a.ID == m.editingID {
 		btn.Background(p.primaryBg)
 		btn.Children(func() { ui.Text(c, a.ID).FontSize(12).TextColor(p.onPrimary) })

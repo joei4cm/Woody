@@ -171,3 +171,17 @@ func brandMark(c *ui.Context, size float32) {
 	}
 	ui.Image(c, svg).Size(size, size)
 }
+
+func strokeIcon(content string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + content + `</svg>`))
+}
+
+var (
+	iconPalette  = strokeIcon(`<path d="M12 3a9 9 0 0 0 0 18c3 0 1-3 1-4 0-3 8 1 8-6 0-4-4-8-9-8z"/><path d="M7 12h.6M9 8h.6M14 7h.6M17 10h.6" stroke-width="2.7"/>`)
+	iconClose    = strokeIcon(`<path d="M6 6l12 12M6 18L18 6"/>`)
+	iconExpand   = strokeIcon(`<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>`)
+	iconCollapse = strokeIcon(`<path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5"/>`)
+	iconDown     = strokeIcon(`<path d="M6 9l6 6 6-6"/>`)
+	iconPlus     = strokeIcon(`<path d="M5 12h14M12 5v14"/>`)
+	iconGroup    = strokeIcon(`<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M17 14q5 1 5 6"/>`)
+)
