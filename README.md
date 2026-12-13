@@ -10,7 +10,11 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
-[观看中文介绍视频 · 56 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
+[观看中文介绍视频 · 64 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
+
+Use the palette in the top bar to choose Forest, Ocean, Dunes or Starry Night. Each supports light, dark and system appearance. Your selection is saved locally.
+
+![Nature themes](docs/ux-polish/picker.png)
 
 These captures use the native mygo renderer and labeled fixture data. The tour runs the scripted agent against a temporary Git repository.
 

@@ -144,13 +144,14 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 			statusPill(c, p, t.Status)
 			ui.Text(c, m.owner(t)).TextColor(p.ink2).SingleLine().Grow(1)
 			ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(12).TextColor(p.ink3)
+
+			if live := m.session.Task(); live != nil && live.ID == t.ID && !canCompose(m.sessionState()) {
+				m.actionButton(c, p, "回到当前任务", iconDM, true, false, func() { m.page = pageDM })
+			} else if canCompose(m.sessionState()) && !m.session.ConflictGate() && m.repoPath != "" {
+				m.actionButton(c, p, "追加到草稿", iconPrompt, true, false, func() { m.appendDraft(t.Description); m.page = pageDM })
+			}
 			m.actionButton(c, p, "关闭", nil, false, false, func() { m.boardDetail = "" })
 		})
 		ui.Scroll(c).MaxHeight(100).Children(func() { ui.Text(c, t.Description).FontSize(15) })
-		if live := m.session.Task(); live != nil && live.ID == t.ID && !canCompose(m.sessionState()) {
-			m.actionButton(c, p, "回到当前任务", iconDM, true, false, func() { m.page = pageDM })
-		} else if canCompose(m.sessionState()) && !m.session.ConflictGate() && m.repoPath != "" {
-			m.actionButton(c, p, "追加到草稿", iconPrompt, false, false, func() { m.appendDraft(t.Description); m.page = pageDM })
-		}
 	})
 }

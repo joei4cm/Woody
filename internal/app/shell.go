@@ -1,7 +1,6 @@
 package app
 
 import (
-	_ "embed"
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
@@ -10,11 +9,6 @@ import (
 	"woody/internal/perf"
 	"woody/internal/workspace"
 )
-
-//go:embed assets/landscape.svg
-var landscapeSVG []byte
-
-var landscape = ui.MustParseSVG(landscapeSVG)
 
 func (m *Model) header(c *ui.Context, p paint) {
 	w, _ := c.Size()
@@ -30,17 +24,22 @@ func (m *Model) header(c *ui.Context, p paint) {
 	}
 	st, cancelling := m.session.State()
 	busy := st == core.StatePlanning || st == core.StateRunning || cancelling
-	white, mint := ui.Hex("#FFFFFF"), ui.Hex("#B6D9CF")
-	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 16).Gap(10).AlignItems(ui.Center).Background(ui.Hex("#103933")).Children(func() {
+	// Keep the three navigation controls centered even when the path changes.
+	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 16).Gap(10).AlignItems(ui.Center).Background(p.canvas).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Image(c, brandMarkDark).Size(28, 28)
-			ui.Text(c, "Woody").FontSize(18).Bold().TextColor(white)
-			ui.Box(c).Size(1, 18).Background(ui.Hex("#41625E"))
-			repo := ui.ButtonBase(c).Padding(6, 6).Gap(6).AlignItems(ui.Center).Radius(7).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
+			brandMark(c, 30)
+			if w >= 920 {
+				ui.Text(c, "Woody").FontSize(19).Bold()
+			}
+			ui.Box(c).Size(1, 18).Background(p.line)
+			repo := ui.ButtonBase(c).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
+			if repo.Hovered() {
+				repo.Background(p.subtle)
+			}
 			repo.Children(func() {
-				ui.Icon(c, iconRepo).FontSize(15).TextColor(mint)
-				ui.Text(c, name).MaxWidth(max(90, w/2-390)).SingleLine().TextColor(white)
-				ui.Text(c, "▾").TextColor(mint)
+				ui.Icon(c, iconRepo).FontSize(16).TextColor(p.ink2)
+				ui.Text(c, name).MaxWidth(max(94, w/2-406)).FontSize(13).Bold().SingleLine()
+				ui.Icon(c, iconDown).FontSize(14).TextColor(p.ink3)
 			})
 			if repo.Clicked() {
 				m.projectMenuOpen = !m.projectMenuOpen
@@ -50,86 +49,138 @@ func (m *Model) header(c *ui.Context, p paint) {
 				m.interactiveDone = true
 				perf.MarkEnd("window.interactive")
 			}
-			if branch != "" && w >= 1000 {
-				ui.Icon(c, iconBranch).FontSize(14).TextColor(mint)
-				ui.Text(c, branch).SingleLine().Font(fontMono).FontSize(12).TextColor(mint).Grow(1)
+			if branch != "" && w >= 1050 {
+				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink3)
+				ui.Text(c, branch).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
 		})
-		nav := func(label string, icon *ui.SVG, active bool, fn func()) {
-			btn := ui.ButtonBase(c).Height(32).Radius(8).Gap(6).Padding(0, 12).AlignItems(ui.Center)
-			fg := mint
-			if active {
-				btn.Background(ui.Hex("#CEFAE8"))
-				fg = ui.Hex("#103933")
-			} else if btn.Hovered() {
-				btn.Background(ui.Hex("#29554C"))
-				fg = white
+		ui.Row(c).Gap(2).Padding(3).Radius(11).Background(p.subtle).Center().Children(func() {
+			for _, item := range []struct {
+				label string
+				icon  *ui.SVG
+				page  page
+			}{{"对话", iconDM, pageDM}, {"协作板", iconBoard, pageBoard}, {"交付物", iconCanvas, pageDelivery}} {
+				b := ui.ButtonBase(c).Width(86).Height(32).Radius(8).Gap(6).Center().Label(item.label)
+				fg := p.ink2
+				if m.page == item.page {
+					fg = p.onBrand
+					b.Background(p.brand)
+				} else if b.Hovered() {
+					b.Background(p.active)
+				}
+				b.Children(func() {
+					ui.Icon(c, item.icon).FontSize(16).TextColor(fg)
+					ui.Text(c, item.label).FontSize(13).TextColor(fg).Bold().SingleLine()
+				})
+				if b.Clicked() {
+					m.page = item.page
+					m.commandOpen = false
+					m.projectMenuOpen = false
+				}
 			}
-			btn.Children(func() {
-				ui.Icon(c, icon).FontSize(15).TextColor(fg)
-				ui.Text(c, label).FontSize(13).Bold().TextColor(fg).SingleLine()
-			})
-			if btn.Clicked() {
-				m.projectMenuOpen = false
-				m.commandOpen = false
-				fn()
-			}
-		}
-		nav("对话", iconDM, m.page == pageDM, func() { m.page = pageDM })
-		nav("协作板", iconBoard, m.page == pageBoard, func() { m.page = pageBoard })
-		nav("交付物", iconCanvas, m.page == pageDelivery, func() { m.page = pageDelivery })
-		ui.Row(c).Basis(0).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
+		})
+		ui.Row(c).Basis(0).Grow(1).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1)
 			if m.fixture || m.demo != demoNone {
-				pill(c, "演示", ui.Hex("#FFDA97"), ui.Hex("#50452C"), ui.Hex("#50452C"))
+				pill(c, "演示", p.amber, p.amberBg, p.amberBg)
 			}
-			if busy || dirty > 0 {
+			if busy || dirty > 0 && w >= 840 {
 				label := fmt.Sprintf("%d 个改动受保护", dirty)
-				if w < 1120 {
+				if w < 1200 {
 					label = fmt.Sprintf("保护 %d 项", dirty)
 				}
 				if busy {
 					label = "执行中"
 				}
-				statusDot(c, ui.Hex("#FFC275"))
-				ui.Text(c, label).FontSize(12).TextColor(mint).SingleLine()
+				ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
 			}
 			if m.page == pageDM && (m.repoPath != "" || m.demo != demoNone) {
-				label := "专注"
+				label, ico := "专注", iconExpand
 				if m.focusMode {
-					label = "展开"
+					label, ico = "展开", iconCollapse
 				}
-				nav(label, iconBoard, m.focusMode, func() { m.focusMode = !m.focusMode })
+				if toolButton(c, p, ico, label, w >= 1100, m.focusMode) {
+					m.focusMode = !m.focusMode
+				}
 			}
-			command := ui.ButtonBase(c).Height(30).Gap(6).Radius(7).Padding(0, 9).Background(ui.Hex("#29554C")).AlignItems(ui.Center).Label("命令")
-			command.Children(func() {
-				ui.Icon(c, iconPrompt).TextColor(mint).FontSize(14)
-				ui.Text(c, "Ctrl K").Font(fontMono).FontSize(11).TextColor(white).SingleLine()
-			})
-			if command.Clicked() {
+			if toolButton(c, p, iconPalette, "主题", w >= 1100, m.themeOpen) {
+				m.themeOpen = true
+				m.commandOpen = false
+				m.projectMenuOpen = false
+			}
+			if toolButton(c, p, iconPrompt, "Ctrl K", w >= 1000, m.commandOpen) {
 				m.commandOpen = !m.commandOpen
 				m.projectMenuOpen = false
 			}
 		})
 	})
+	ui.Box(c).Height(1).Absolute().Left(0).Right(0).Top(m.currentDensity().headerHeight() - 1).Background(p.line)
 }
 
-// The same pane layout serves the live window and the screenshot fixtures.
+func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, selected bool) bool {
+	b := ui.ButtonBase(c).Height(32).Radius(8).Center().Gap(5).Label(label).Tooltip(label)
+	if showText {
+		b.Padding(0, 9)
+	} else {
+		b.Width(32)
+	}
+	fg := p.ink2
+	if selected || b.Hovered() {
+		b.Background(p.active)
+		fg = p.brand
+	} else if label == "Ctrl K" {
+		b.Background(p.subtle)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(17).TextColor(fg)
+		if showText {
+			ui.Text(c, label).FontSize(12).TextColor(fg).SingleLine()
+		}
+	})
+	return b.Clicked()
+}
+
+// A draft shares the window with the roster. Only active tasks need a
+// request summary, and a narrow review gives those columns to the diff.
+func (m *Model) paneWidths(w float32) (left, summary float32) {
+	if m.focusMode {
+		return 0, 0
+	}
+	left, summary, _ = frameFor(w)
+	st := m.sessionState()
+	if m.demo != demoNone {
+		st, _ = m.demoTask()
+	}
+	switch st {
+	case core.StateReviewing:
+		if w < 1100 {
+			summary = 0
+		}
+	case core.StatePlanning, core.StatePlanned, core.StateRunning, core.StateCancelled, core.StateFailed:
+	default:
+		return left, 0
+	}
+	if w < 940 {
+		left = 0
+	}
+	return left, summary
+}
+
 func (m *Model) panes(c *ui.Context, p paint, main func(*ui.Context, paint)) {
 	w, _ := c.Size()
-	left, dm, _ := frameFor(w)
-	review := m.sessionState() == core.StateReviewing || m.demo == demoReview
+	left, summary := m.paneWidths(w)
 	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		if !m.focusMode && w >= 940 {
+		if left > 0 {
 			m.sidebar(c, p, left)
 		}
-		if !review || !m.focusMode {
-			ui.Column(c).Width(dm).Background(p.canvas).Clip().Children(func() { m.composer(c, p) })
+		if summary > 0 {
+			ui.Column(c).Width(summary).Background(p.canvas).Clip().Children(func() { m.composer(c, p) })
 			ui.Box(c).Width(1).Background(p.line)
 		}
 		ui.Column(c).Basis(0).Grow(1).Background(p.canvas).Clip().Children(func() { main(c, p) })
 	})
 }
+
 func (m *Model) sidebar(c *ui.Context, p paint, left float32) {
 	ui.Column(c).Width(left - 1).Background(p.chrome).Children(func() { m.roster(c, p) })
 	ui.Box(c).Width(1).Background(p.line)
@@ -137,10 +188,15 @@ func (m *Model) sidebar(c *ui.Context, p paint, left float32) {
 
 func (m *Model) openPage(c *ui.Context, p paint) {
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(60, 20).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(628).Radius(22).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(15, 58, 46, .07)).Children(func() {
-				ui.Column(c).Height(168).Padding(30, 32).Gap(6).Background(p.active).Children(func() {
-					ui.Image(c, landscape).Size(420, 144).Absolute().Bottom(0).Right(0)
+		_, height := c.Size()
+		top := max(float32(24), (height-m.currentDensity().headerHeight()-362)/2)
+		if len(m.projects) > 0 || m.repoError != "" {
+			top = min(48, top)
+		}
+		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Width(680).Radius(22).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
+				ui.Column(c).Height(174).Padding(0, 32).Justify(ui.Center).Gap(3).Background(p.active).Children(func() {
+					ui.Image(c, m.appearance.landscape().art).Size(420, 144).Absolute().Bottom(0).Right(0)
 					brandMark(c, 40)
 					ui.Text(c, "Woody").Bold().FontSize(32)
 					ui.Text(c, "Agent 开发工作台").FontSize(14).TextColor(p.ink2)

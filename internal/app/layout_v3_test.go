@@ -25,7 +25,7 @@ func TestV3DensityGeometry(t *testing.T) {
 		density             density
 		header, sub, footer float32
 	}{
-		{densityCompact, 46, 40, 44}, {densityStandard, 52, 46, 48}, {densityComfortable, 56, 50, 52},
+		{densityCompact, 52, 40, 44}, {densityStandard, 58, 46, 48}, {densityComfortable, 64, 50, 52},
 	} {
 		if tc.density.headerHeight() != tc.header || tc.density.subHeaderHeight() != tc.sub || tc.density.footerHeight() != tc.footer {
 			t.Errorf("unexpected geometry for density %v", tc.density)
@@ -41,24 +41,20 @@ func TestV3FooterButtonAlignment(t *testing.T) {
 	m.SetDemo("dm")
 	tt := ui.NewTester(m.View, 1280, 800)
 	tt.Frame()
-	var send ui.AccessInfo
-	var ok bool
-	for _, info := range tt.AccessAll() {
-		if info.Role == ui.RoleButton && info.Name == "发送任务" && info.Bounds.Y > 700 {
-			send, ok = info, true
-			break
-		}
+	if _, ok := tt.Access("发送任务"); ok {
+		t.Fatal("locked draft should not show a send action")
 	}
+	edit, ok := tt.Find("返回修改描述")
 	if !ok {
-		t.Fatal("send button missing")
+		t.Fatal("missing edit button")
 	}
 	confirm, ok := tt.Find("确认并执行")
 	if !ok {
 		t.Fatal("footer button missing")
 	}
-	sendCenter := send.Bounds.Y + send.Bounds.H/2
+	editCenter := edit.Y + edit.H/2
 	confirmCenter := confirm.Y + confirm.H/2
-	if d := sendCenter - confirmCenter; d < -1 || d > 1 {
+	if d := editCenter - confirmCenter; d < -1 || d > 1 {
 		t.Fatalf("button centers differ by %g dp", d)
 	}
 	if center := confirm.Y + confirm.H/2; center < 775 || center > 777 {

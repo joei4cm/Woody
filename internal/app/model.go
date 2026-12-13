@@ -85,6 +85,10 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	appearance                                 appearance
+	appearancePath, appearanceErr, cachedScene string
+	themeOpen                                  bool
+
 	focusMode, focusDraft   bool
 	boardQuery, boardDetail string
 	boardOpenOnly           bool
@@ -270,6 +274,7 @@ func NewModel(storePath string) *Model {
 		Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
 		RuntimeStatus: string(discover.Ready),
 	})
+	m.loadAppearance(filepath.Join(filepath.Dir(storePath), "appearance.json"))
 	m.loadCatalog()
 	if store, err := provider.Open(storePath); err == nil {
 		m.store = store
@@ -625,7 +630,7 @@ func (m *Model) selectedAgentSource() string {
 }
 
 func (m *Model) dispatchTargetLabel() string {
-	if w, ok := m.currentWorkgroup(); ok && m.dispatchWorkgroup {
+	if w, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
 		return fmt.Sprintf("整个工作组：%s (%d人)", w.Name, len(w.MemberAgentIDs))
 	}
 	return "成员：" + m.selectedTitle()
@@ -636,7 +641,7 @@ func (m *Model) assignmentForSubmit() (string, string, core.Assignee) {
 	wid := ""
 	kind := core.AssigneeAgent
 	id := m.selectedID
-	if w, ok := m.currentWorkgroup(); ok && m.dispatchWorkgroup {
+	if w, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
 		wid = w.ID
 		kind = core.AssigneeWorkgroup
 		id = w.ID

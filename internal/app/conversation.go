@@ -26,7 +26,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDM).FontSize(16).TextColor(p.brand)
 		title := m.selectedTitle()
-		if wg, ok := m.currentWorkgroup(); ok && m.dispatchWorkgroup {
+		if wg, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
 			title = wg.Name
 		}
 		ui.Text(c, title).Bold().SingleLine().Grow(1)
@@ -35,7 +35,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 		}
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(18, 16).Gap(16).Children(func() {
+		ui.Column(c).Padding(18, 16).Gap(12).Children(func() {
 			if task != nil && st != core.StateTaskDraft {
 				ui.Column(c).Padding(14).Radius(12).Background(p.subtle).Gap(7).Children(func() {
 					sectionLabel(c, p, "我的请求")
@@ -54,7 +54,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 				}
 			} else {
 				ui.Text(c, "准备派发任务").FontSize(18).Bold()
-				ui.Text(c, "描述目标、涉及的文件和验收条件，或从右侧模板开始。").FontSize(13).TextColor(p.ink2)
+				ui.Text(c, "描述目标、涉及的文件和验收条件。").FontSize(13).TextColor(p.ink2)
 			}
 			m.composerNotices(c, p, st)
 			if m.selectedBlocked() && editable {
@@ -63,45 +63,14 @@ func (m *Model) composer(c *ui.Context, p paint) {
 			m.recentTasks(c, p, task)
 		})
 	})
-	ui.Column(c).Height(174).MarginX(12).Padding(12, 12, 9, 12).Radius(14).Background(p.elevated).Border(1, p.control).Shadow(0, 2, 8, 0, ui.RGBA(15, 58, 46, .06)).Children(func() {
-		if editable {
-			m.dispatchRow(c, p)
-		} else {
-			ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconAgentLocal).FontSize(14).TextColor(p.brand)
-				ui.Text(c, m.dispatchTargetLabel()).FontSize(12).SingleLine().Grow(1)
-			})
-		}
-		if editable {
-			area := ui.TextArea(c, &m.draft).Grow(1).Placeholder("描述这次想要的改动…").Border(0, p.line).Padding(6, 0).Background(p.elevated)
-			if m.focusDraft {
-				area.Focus()
-				m.focusDraft = false
-			}
-		} else {
-			hint := "当前任务结束后可发送新请求"
-			if m.session.ConflictGate() || m.demo == demoConflict {
-				hint = "请先解决文件冲突"
-			} else if st == core.StatePlanned {
-				hint = "如需调整，请先返回修改描述"
-			}
-			ui.Text(c, hint).FontSize(13).Padding(10, 0).TextColor(p.ink3).Grow(1)
-		}
-		ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-			if editable {
-				ui.Text(c, "Ctrl Enter  发送").FontSize(11).TextColor(p.ink3)
-			} else {
-				ui.Text(c, "草稿已锁定").FontSize(11).TextColor(p.ink3)
-			}
-			ui.Box(c).Grow(1)
-			send := editable && !m.overlayOpen() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
-			btn := ui.PrimaryButton(c, "").Size(30, 30).Radius(10).Label("发送任务").Disabled(!send)
-			btn.Children(func() { ui.Icon(c, iconSend).FontSize(16).TextColor(p.onPrimary) })
-			if send && (btn.Clicked() || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
-				m.SubmitDraft()
-			}
+	if editable {
+		ui.Column(c).Padding(12).Children(func() { m.editor(c, p, 148) })
+	} else {
+		m.footer(c, p, func() {
+			ui.Icon(c, iconAgentLocal).FontSize(16).TextColor(p.brand)
+			ui.Text(c, m.dispatchTargetLabel()).FontSize(12).SingleLine().TextColor(p.ink2).Grow(1)
 		})
-	})
+	}
 }
 
 func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
@@ -113,7 +82,7 @@ func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
 		if shown == 0 {
 			ui.Box(c).Height(1).Background(p.line)
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				sectionLabel(c, p, "项目任务")
+				ui.Text(c, "最近任务").FontSize(14).Bold()
 				ui.Box(c).Grow(1)
 				b := ui.ButtonBase(c).Padding(2, 4)
 				b.Children(func() { ui.Text(c, "查看全部 →").TextColor(p.brand).FontSize(12) })
@@ -122,12 +91,19 @@ func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
 				}
 			})
 		}
-		b := ui.ButtonBase(c).Gap(8).Padding(6, 4).AlignItems(ui.Center).Radius(6).Tooltip(t.Description)
+		b := ui.ButtonBase(c).Gap(10).Height(40).Padding(0, 8).AlignItems(ui.Center).Radius(6).Tooltip(t.Description)
 		if b.Hovered() {
 			b.Background(p.hover)
 		}
 		b.Children(func() {
+			if task == nil {
+				ui.Icon(c, iconPlan).FontSize(16).TextColor(p.ink3)
+			}
 			ui.Text(c, t.Description).FontSize(13).SingleLine().Grow(1)
+			if task == nil {
+				ui.Text(c, m.owner(t)).Width(128).SingleLine().FontSize(12).TextColor(p.ink2)
+				ui.Text(c, shortDate(t.UpdatedAt)).Width(106).Font(fontMono).FontSize(11).TextColor(p.ink3)
+			}
 			statusPill(c, p, t.Status)
 		})
 		if b.Clicked() {
@@ -147,11 +123,11 @@ func (m *Model) showRecord(id string) {
 
 func (m *Model) dispatchRow(c *ui.Context, p paint) {
 	ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Children(func() {
-		if wg, ok := m.currentWorkgroup(); ok {
+		if wg, ok := m.activeWorkgroup(); ok {
 			m.dispatchChip(c, p, "整组", m.dispatchWorkgroup, func() { m.dispatchWorkgroup = true })
 			m.dispatchChip(c, p, "个人", !m.dispatchWorkgroup, func() { m.dispatchWorkgroup = false })
 			if m.dispatchWorkgroup {
-				ui.Text(c, wg.Name).FontSize(12).TextColor(p.ink2).Grow(1).SingleLine()
+				ui.Text(c, wg.Name+"  /  "+m.selectedTitle()).FontSize(13).TextColor(p.ink2).SingleLine().Grow(1)
 				return
 			}
 		}
@@ -159,47 +135,114 @@ func (m *Model) dispatchRow(c *ui.Context, p paint) {
 	})
 }
 
+// Keep the prompt, recipient and shortcuts in one surface. During a run
+// the editor gives way to the request summary and execution tools.
 func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
+	w, h := c.Size()
+	left, _ := m.paneWidths(w)
+	pad := max(float32(20), (w-left-840)/2)
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconPlan).FontSize(16).TextColor(p.brand)
+		ui.Icon(c, iconDM).FontSize(17).TextColor(p.brand)
 		ui.Text(c, "任务工作台").Bold().Grow(1)
-		pill(c, "仓库已就绪", p.green, p.greenBg, p.greenBg)
+		statusDot(c, p.greenDot)
+		ui.Text(c, "仓库已就绪").FontSize(12).TextColor(p.ink2)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(24).Gap(16).Children(func() {
-			hero(c, p, "开始新任务", "先生成计划，再确认执行")
-			ui.Text(c, "从模板起草").Bold().FontSize(15)
-			for _, t := range []struct {
-				title, body string
-				icon        *ui.SVG
-			}{
-				{"补充测试", "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。", iconTest},
-				{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
-				{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
-			} {
-				b := ui.ButtonBase(c).Gap(12).Padding(14).AlignItems(ui.Center).Radius(12).Border(1, p.line).Disabled(m.session.ConflictGate())
-				if b.Hovered() {
-					b.Background(p.hover).Border(1, p.brand)
-				}
-				b.Children(func() {
-					ui.Box(c).Size(36, 36).Center().Radius(10).Background(p.subtle).Children(func() { ui.Icon(c, t.icon).FontSize(19).TextColor(p.brand) })
-					ui.Column(c).Grow(1).Gap(4).Children(func() { ui.Text(c, t.title).Bold(); ui.Text(c, t.body).FontSize(12).TextColor(p.ink2) })
-					ui.Text(c, "+").FontSize(18).TextColor(p.brand)
-				})
-				if b.Clicked() {
-					m.appendDraft(t.body)
-				}
+		ui.Column(c).Padding(24, pad, 32, pad).Gap(16).Children(func() {
+			title := "开始新任务"
+			if st == core.StateTaskDraft {
+				title = "修改任务描述"
 			}
-			ui.Text(c, "模板会追加到草稿，编辑后再发送。").TextColor(p.ink3).FontSize(12)
+			m.hero(c, p, title, "先生成计划，确认后再修改文件。")
+			m.composerNotices(c, p, st)
+			if m.selectedBlocked() {
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconUnverified).FontSize(16).TextColor(p.amber)
+					ui.Text(c, "可以先写草稿。发送前请选择可用成员。").FontSize(13).Grow(1).TextColor(p.ink2)
+					m.actionButton(c, p, "配置成员", iconSettings, false, false, func() { m.page = pageProvider })
+				})
+			}
+			m.editor(c, p, min(200, max(156, h*.23)))
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "快速起草").FontSize(12).Bold().TextColor(p.ink2)
+				for _, t := range []struct {
+					title, body string
+					icon        *ui.SVG
+				}{
+					{"补充测试", "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。", iconTest},
+					{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
+					{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
+				} {
+					b := ui.ButtonBase(c).Height(34).Padding(0, 13).Gap(6).Center().Radius(9).Border(1, p.line).Tooltip("追加到草稿 · " + t.body)
+					if b.Hovered() {
+						b.Background(p.subtle).Border(1, p.brand)
+					}
+					b.Children(func() {
+						ui.Icon(c, t.icon).FontSize(16).TextColor(p.brand)
+						ui.Text(c, t.title).FontSize(13).SingleLine()
+					})
+					if b.Clicked() {
+						m.appendDraft(t.body)
+						c.After(0)
+					}
+				}
+			})
+			ui.Column(c).Padding(6, 0).Gap(5).Children(func() { m.recentTasks(c, p, nil) })
 		})
 	})
 }
 
-func hero(c *ui.Context, p paint, title, caption string) {
-	ui.Column(c).Height(120).Padding(22, 20).Gap(6).Radius(14).Clip().Background(p.active).Children(func() {
-		ui.Image(c, landscape).Size(280, 96).Absolute().Bottom(0).Right(0)
-		ui.Text(c, title).Bold().FontSize(21)
-		ui.Text(c, caption).FontSize(12).TextColor(p.ink2)
+func (m *Model) editor(c *ui.Context, p paint, height float32) {
+	box := ui.Column(c).Height(height).Padding(12, 16).Gap(6).Radius(16).Background(p.elevated).Border(1, p.control).Shadow(0, 4, 14, 0, ui.RGBA(15, 35, 60, .06))
+	if box.FocusWithin() {
+		box.Border(1, p.brand).FocusRingColor(p.focus)
+	}
+	box.Children(func() {
+		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(6, 2).FontSize(16).Placeholder("想让 Agent 做什么？描述目标、文件或验收条件…").Label("任务描述")
+		if m.focusDraft {
+			area.Focus()
+			m.focusDraft = false
+		}
+		ui.Box(c).Height(1).Background(p.line)
+		ui.Row(c).Height(40).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Grow(1).Children(func() { m.dispatchRow(c, p) })
+			w, _ := c.Size()
+			if w >= 900 && height >= 150 {
+				ui.Text(c, "Ctrl Enter").FontSize(11).Font(fontMono).TextColor(p.ink3)
+			}
+			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
+			b := ui.ButtonBase(c).Label("发送任务").Height(36).Padding(0, 14).Gap(6).Radius(10).Center().Background(p.primaryBg).Disabled(!send)
+			if b.Hovered() && send {
+				b.Background(p.primaryHover)
+			}
+			b.Children(func() {
+				ui.Text(c, "发送").FontSize(13).Bold().TextColor(p.onPrimary)
+				ui.Icon(c, iconSend).FontSize(16).TextColor(p.onPrimary)
+			})
+			if send && (b.Clicked() || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
+				m.SubmitDraft()
+			}
+		})
+	})
+}
+
+func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
+	w, h := c.Size()
+	left, dm := m.paneWidths(w)
+	artW := min(float32(455), max(195, w-left-dm-276))
+	height := min(float32(158), max(110, artW*144/420))
+	if h < 740 {
+		height = min(height, 128)
+	}
+	artW = min(artW, height*420/144)
+	ui.Column(c).Height(height).Radius(16).Clip().Gradient(p.subtle, p.active, 15).Children(func() {
+		ui.Image(c, m.appearance.landscape().art).Size(artW, artW*144/420).Absolute().Bottom(0).Right(0)
+		ui.Row(c).Grow(1).Padding(0, 24).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Gap(7).Children(func() {
+				ui.Text(c, title).Bold().FontSize(25)
+				ui.Text(c, caption).FontSize(13).TextColor(p.ink2)
+			})
+		})
 	})
 }
 
@@ -210,8 +253,22 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 		pill(c, "等待确认", p.amber, p.amberBg, p.amberBg)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(24).Gap(20).Children(func() {
-			hero(c, p, fmt.Sprintf("核对 %d 个步骤", len(steps)), "确认前不会修改文件")
+		w, _ := c.Size()
+		pad := float32(24)
+		if m.focusMode {
+			pad = max(24, (w-840)/2)
+		}
+		ui.Column(c).Padding(24, pad).Gap(20).Children(func() {
+			m.hero(c, p, fmt.Sprintf("核对 %d 个步骤", len(steps)), "确认前不会修改文件")
+			if m.focusMode {
+				task := m.session.Task()
+				if m.demo != demoNone {
+					_, task = m.demoTask()
+				}
+				if task != nil {
+					ui.Text(c, task.Description).TextColor(p.ink2)
+				}
+			}
 			ui.Column(c).Radius(14).Border(1, p.line).Padding(0, 16).Children(func() {
 				for i, s := range steps {
 					if i > 0 {
@@ -248,7 +305,7 @@ func (m *Model) appendDraft(text string) {
 }
 
 func (m *Model) overlayOpen() bool {
-	return m.commandOpen || m.projectMenuOpen || m.newProjectOpen || m.newWorkgroupOpen || m.confirmKeep || m.confirmRevert || m.confirmDelete
+	return m.themeOpen || m.commandOpen || m.projectMenuOpen || m.newProjectOpen || m.newWorkgroupOpen || m.confirmKeep || m.confirmRevert || m.confirmDelete
 }
 
 func stepLabel(id string) string {
