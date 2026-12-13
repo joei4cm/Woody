@@ -87,7 +87,7 @@ func (m *Model) seedDemoEmptyWorkgroup() {
 	m.currentWorkgroupID = ""
 	m.dispatchWorkgroup = false
 	m.selectedID = "claude"
-	m.own = []provider.ConfiguredAgent{{ID: "reviewer", Role: "代码审查", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"}}
+	m.own = []provider.ConfiguredAgent{{ID: "reviewer", DisplayName: "Reviewer", Role: "代码审查", AvatarID: "profiles/blue-visor", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"}}
 }
 
 func (m *Model) seedDemoAgents() {
@@ -119,7 +119,7 @@ func (m *Model) seedDemoAgents() {
 	// A real-looking configured member for fixture screenshots (not Nova/Lin/Mina).
 	if len(m.own) == 0 {
 		m.own = []provider.ConfiguredAgent{
-			{ID: "reviewer", Role: "代码审查", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"},
+			{ID: "reviewer", DisplayName: "Reviewer", Role: "代码审查", AvatarID: "profiles/blue-visor", Modalities: []string{"LLM"}, ProviderID: "anthropic", ModelID: "claude-haiku-4-5"},
 		}
 	}
 }
@@ -163,9 +163,9 @@ func (m *Model) demoComposer(c *ui.Context, p paint) {
 		Absolute().Left(12).Right(12).Bottom(0).
 		Border(1, p.control).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06)).Children(func() {
 		ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "派发给：").FontSize(11).TextColor(p.ink3)
+			ui.Text(c, "派发给：").FontSize(11).TextColor(p.ink3).SingleLine()
 			ui.Row(c).Padding(2, 8).Radius(999).Background(p.primaryBg).Children(func() {
-				ui.Text(c, "整个工作组：登录与鉴权组 (2人)").FontSize(11).TextColor(p.onPrimary).SingleLine()
+				ui.Text(c, "整组：登录与鉴权组 (2人)").FontSize(11).TextColor(p.onPrimary).SingleLine()
 			})
 			ui.Row(c).Padding(2, 8).Radius(999).Border(1, p.lineStrong).Children(func() {
 				ui.Text(c, "个人：Codex").FontSize(11).TextColor(p.ink2).SingleLine()

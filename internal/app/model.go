@@ -140,6 +140,7 @@ type Model struct {
 	editSpecialty string
 	editSkills    string
 	editAvatarID  string
+	editDisabled  bool
 	editExecKind  string
 	editExecCLI   string
 	editPrompt    string
@@ -171,6 +172,7 @@ type Model struct {
 	// Review confirmation and the conflict gate.
 	confirmKeep     bool
 	confirmRevert   bool
+	confirmDelete   bool
 	conflictNote    string
 	diffFile        string
 	presentedReview bool
@@ -554,8 +556,13 @@ func (m *Model) agentDisplayName(id string) string {
 	}
 	for _, a := range m.own {
 		if a.ID == id {
-			return a.ID
+			return a.Name()
 		}
+	}
+	// A workgroup may still reference a member that was deleted; the label
+	// says so instead of showing a bare generated id.
+	if len(id) == 16 {
+		return "已删除成员"
 	}
 	return id
 }
@@ -714,6 +721,7 @@ func (m *Model) loadEdit(id string) {
 			m.editSpecialty = a.Specialty
 			m.editSkills = strings.Join(a.Skills, ", ")
 			m.editAvatarID = a.AvatarID
+			m.editDisabled = a.Disabled
 			m.editExecKind = a.ExecKind
 			m.editExecCLI = a.ExecCLI
 			m.editPrompt = a.SystemPrompt
@@ -1059,6 +1067,7 @@ func (m *Model) Revert() {
 func (m *Model) DismissConfirm() {
 	m.confirmKeep = false
 	m.confirmRevert = false
+	m.confirmDelete = false
 }
 
 // ResolveConflicts clears the stop-gate after the user has dealt with the
@@ -1122,6 +1131,7 @@ func (m *Model) SaveProvider() {
 		Specialty:         strings.TrimSpace(m.editSpecialty),
 		Skills:            skills,
 		AvatarID:          strings.TrimSpace(m.editAvatarID),
+		Disabled:          m.editDisabled,
 		ExecKind:          strings.TrimSpace(m.editExecKind),
 		ExecCLI:           strings.TrimSpace(m.editExecCLI),
 		ProviderID:        m.editProvider,
@@ -1211,6 +1221,7 @@ func (m *Model) NewProvider() {
 	m.editSpecialty = ""
 	m.editSkills = ""
 	m.editAvatarID = ""
+	m.editDisabled = false
 	m.editExecKind = "provider"
 	m.editExecCLI = ""
 	m.editPrompt = ""
@@ -1220,6 +1231,19 @@ func (m *Model) NewProvider() {
 	m.editAccent = ""
 	m.editMods = map[string]bool{"LLM": true}
 	m.saveNotice = ""
+}
+
+// SetAgentDisabled toggles the member and saves immediately.
+func (m *Model) SetAgentDisabled(disabled bool) {
+	m.editDisabled = disabled
+	m.SaveProvider()
+}
+
+// AskDelete opens the delete confirmation for the member being edited.
+func (m *Model) AskDelete() {
+	if m.editingID != "" {
+		m.confirmDelete = true
+	}
 }
 
 // PickModel binds the agent being edited to one catalog row.

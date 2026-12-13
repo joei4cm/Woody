@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Side-Eye Smirk">
+  <rect width="200" height="200" rx="26" fill="#743FE5"/>
+  <rect x="24" y="36" width="74" height="15" rx="0" fill="#1F1F1F"/>
+  <rect x="122" y="36" width="50" height="15" rx="0" fill="#1F1F1F"/>
+  <path d="M 42 70 H 84 A 12 12 0 0 1 96 82 V 100 A 12 12 0 0 1 84 112 H 42 Z" fill="#FAFAFA"/>
+  <path d="M 36 70 H 46 A 6 6 0 0 1 52 76 V 106 A 6 6 0 0 1 46 112 H 36 A 12 12 0 0 1 24 100 V 82 A 12 12 0 0 1 36 70 Z" fill="#1F1F1F"/>
+  <path d="M 134 75 H 158 A 10 10 0 0 1 168 85 V 97 A 10 10 0 0 1 158 107 H 134 Z" fill="#FAFAFA"/>
+  <path d="M 132 75 H 138 A 5 5 0 0 1 143 80 V 102 A 5 5 0 0 1 138 107 H 132 A 10 10 0 0 1 122 97 V 85 A 10 10 0 0 1 132 75 Z" fill="#1F1F1F"/>
+  <path d="M 94 160 L 138 154" fill="none" stroke="#1F1F1F" stroke-width="10" stroke-linecap="butt"/>
+  <path d="M 156 136 A 18 18 0 0 0 156 172" fill="none" stroke="#1F1F1F" stroke-width="10" stroke-linecap="butt"/>
+</svg>

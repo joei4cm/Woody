@@ -83,7 +83,7 @@ func (m *Model) shortcuts(c *ui.Context) {
 		m.commandOpen = !m.commandOpen
 	}
 	st, _ := m.session.State()
-	if c.Shortcut(0, ui.KeyEscape) && !m.confirmKeep && !m.confirmRevert {
+	if c.Shortcut(0, ui.KeyEscape) && !m.confirmKeep && !m.confirmRevert && !m.confirmDelete {
 		if m.page == pageProvider || m.commandOpen {
 			m.page = pageDM
 			m.commandOpen = false
@@ -513,19 +513,22 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 					has := false
 					for _, a := range m.agents {
 						has = true
-						m.memberPickRow(c, p, a.ID, a.Name, "本机 CLI · "+a.Version, selectable(a.Status))
+						m.memberPickRow(c, p, a.ID, a.Name, "本机 CLI · "+a.Version, "", a.ID, selectable(a.Status))
 					}
 					for _, a := range m.own {
+						if a.Disabled {
+							continue
+						}
 						has = true
 						source := "未绑定模型"
 						if a.ProviderID != "" && a.ModelID != "" {
 							source = "来源：" + a.ProviderID + "/" + a.ModelID
 						}
-						m.memberPickRow(c, p, "provider:"+a.ID, a.ID, source, true)
+						m.memberPickRow(c, p, "provider:"+a.ID, a.Name(), source, a.AvatarID, a.ID, true)
 					}
 					if m.fixture {
 						has = true
-						m.memberPickRow(c, p, "fake", "[测试夹具] scripted fake", "测试夹具", true)
+						m.memberPickRow(c, p, "fake", "[测试夹具] scripted fake", "测试夹具", "", "fake", true)
 					}
 					if !has {
 						ui.Text(c, "还没有可选成员。先扫描本机 CLI 或新建自管成员。").FontSize(12).TextColor(p.ink2)
@@ -544,7 +547,7 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 	})
 }
 
-func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source string, enabled bool) {
+func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source, avatarID, seed string, enabled bool) {
 	selected := m.newWorkgroupMembers[id]
 	btn := ui.ButtonBase(c)
 	btn.Height(36).Padding(0, 8).Radius(8).Gap(8).AlignItems(ui.Center)
@@ -555,6 +558,7 @@ func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source string, e
 		btn.Disabled(true).DimDisabled(false)
 	}
 	btn.Children(func() {
+		m.avatarBadge(c, p, avatarID, seed, 20, avatarInitial(name), p.ink2)
 		box := ui.Box(c).Size(16, 16).Radius(4).Border(1, p.lineStrong)
 		if selected {
 			box.Background(p.brand)
@@ -756,7 +760,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 		if active {
 			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
 		}
-		m.avatar(c, p, avatarInitial(a.Name), p.ink2)
+		m.avatarBadge(c, p, "", a.ID, 28, avatarInitial(a.Name), p.ink2)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Text(c, a.Name).Bold().TextColor(rowInk(p, a.Status)).SingleLine()
 			sub := "本机 CLI"
@@ -774,19 +778,22 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 
 func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	id := "provider:" + a.ID
-	active := m.selectedID == id
+	active := m.selectedID == id && !a.Disabled
 	row := ui.ButtonBase(c)
 	row.MarginX(8).Padding(8, 10).Radius(8).AlignItems(ui.Center)
 	if active {
 		row.Background(p.active)
 	}
+	if a.Disabled {
+		row.Disabled(true).DimDisabled(false)
+	}
 	row.Children(func() {
 		if active {
 			ui.Box(c).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(2).Top(6).Bottom(6)
 		}
-		m.avatar(c, p, avatarInitial(a.ID), p.brand)
+		m.avatarBadge(c, p, a.AvatarID, a.ID, 28, avatarInitial(a.Name()), p.brand)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
-			ui.Text(c, a.ID).Bold().SingleLine()
+			ui.Text(c, a.Name()).Bold().SingleLine()
 			role := a.Role
 			if role == "" {
 				role = "未设角色"
@@ -797,9 +804,13 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 			}
 			ui.Text(c, role+" · "+source).FontSize(11).TextColor(p.ink2).SingleLine()
 		})
-		m.ownStatus(c, p)
+		if a.Disabled {
+			ui.Text(c, "已停用").FontSize(11).TextColor(p.ink3).SingleLine()
+		} else {
+			m.ownStatus(c, p)
+		}
 	})
-	if row.Clicked() {
+	if row.Clicked() && !a.Disabled {
 		m.SelectAgent(id)
 	}
 }
@@ -815,6 +826,38 @@ func (m *Model) avatar(c *ui.Context, p paint, letter string, fg ui.Color) {
 	ui.Column(c).Size(28, 28).Radius(8).Background(p.subtle).Border(1, p.line).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Grow(1)
 		ui.Text(c, letter).FontSize(12).Bold().TextColor(fg)
+		ui.Box(c).Grow(1)
+	})
+}
+
+// avatarBadge draws the member's avatar: the pinned Winkfold piece when the
+// id is bundled, an auto-picked piece for an empty id, and the deterministic
+// initial-letter box when the id is unknown or the art fails to parse.
+func (m *Model) avatarBadge(c *ui.Context, p paint, avatarID, seed string, size float32, fallbackLetter string, fallbackFg ui.Color) {
+	id := avatarID
+	if id == "" {
+		id = AutoAvatarID(seed)
+	}
+	if svg, ok := avatarSVG(id); ok {
+		meta, _ := AvatarMeta(id)
+		bg := p.subtle
+		if meta.DefaultBg != "" {
+			bg = ui.Hex(meta.DefaultBg)
+		}
+		ui.Column(c).Size(size, size).Radius(size/4).Background(bg).Border(1, p.line).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Grow(1)
+			ui.Image(c, svg).Size(size, size)
+			ui.Box(c).Grow(1)
+		})
+		return
+	}
+	m.avatarAt(c, p, size, fallbackLetter, fallbackFg)
+}
+
+func (m *Model) avatarAt(c *ui.Context, p paint, size float32, letter string, fg ui.Color) {
+	ui.Column(c).Size(size, size).Radius(size/4).Background(p.subtle).Border(1, p.line).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Grow(1)
+		ui.Text(c, letter).FontSize(size*0.43).Bold().TextColor(fg)
 		ui.Box(c).Grow(1)
 	})
 }
@@ -1093,15 +1136,22 @@ func taskStatusLabel(s string) string {
 }
 
 func (m *Model) dispatchRow(c *ui.Context, p paint) {
+	w, _ := c.Size()
+	short := w > 0 && w < 340
 	ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "派发给：").FontSize(11).TextColor(p.ink3)
-		if w, ok := m.currentWorkgroup(); ok {
-			groupLabel := fmt.Sprintf("整个工作组：%s (%d人)", w.Name, len(w.MemberAgentIDs))
+		ui.Text(c, "派发给：").FontSize(11).TextColor(p.ink3).SingleLine()
+		if wg, ok := m.currentWorkgroup(); ok {
+			groupLabel := fmt.Sprintf("整个工作组：%s (%d人)", wg.Name, len(wg.MemberAgentIDs))
+			if short {
+				groupLabel = fmt.Sprintf("整组：%s (%d人)", wg.Name, len(wg.MemberAgentIDs))
+			}
 			m.dispatchChip(c, p, groupLabel, m.dispatchWorkgroup, func() { m.dispatchWorkgroup = true })
 			m.dispatchChip(c, p, "个人："+m.selectedTitle(), !m.dispatchWorkgroup, func() { m.dispatchWorkgroup = false })
 		} else {
 			m.dispatchChip(c, p, "成员："+m.selectedTitle(), true, func() {})
-			ui.Text(c, "（无工作组时直接派给成员）").FontSize(11).TextColor(p.ink3).SingleLine()
+			if !short {
+				ui.Text(c, "（无工作组时直接派给成员）").FontSize(11).TextColor(p.ink3).SingleLine()
+			}
 		}
 	})
 }
@@ -1829,31 +1879,42 @@ func (m *Model) brandButton(c *ui.Context, p paint, label string, disabled bool,
 	}
 }
 
-// confirmDialog is the second confirmation for keeping a failing test, and
-// the confirmation before a revert. The default button is the safe one.
+// confirmDialog is the second confirmation for keeping a failing test, the
+// confirmation before a revert, and the confirmation before deleting a
+// member. The default button is the safe one.
 func (m *Model) confirmDialog(c *ui.Context) {
-	if !m.confirmKeep && !m.confirmRevert {
+	if !m.confirmKeep && !m.confirmRevert && !m.confirmDelete {
 		return
 	}
 	title := "仍有测试失败"
 	body := "确认保留这些改动？它们只留在本地工作区，不会自动提交。"
 	yes := "仍保留改动"
-	if m.confirmRevert {
+	no := "返回修复"
+	switch {
+	case m.confirmRevert:
 		title = "撤销本轮改动"
 		body = "只撤销本轮任务写入的内容，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。"
 		yes = "确认撤销"
+	case m.confirmDelete:
+		title = "删除成员"
+		body = "从本地配置删除「" + m.editName + "」。不会动磁盘上的任何文件；工作组里对它的引用会显示为已删除成员。"
+		yes = "删除成员"
+		no = "取消"
 	}
 	open := true
-	n := ui.AlertDialog(c, &open, title, body, "返回修复", yes)
+	n := ui.AlertDialog(c, &open, title, body, no, yes)
 	if !open {
 		m.DismissConfirm()
 		return
 	}
 	switch n {
 	case 1:
-		if m.confirmRevert {
+		switch {
+		case m.confirmDelete:
+			m.DeleteProvider()
+		case m.confirmRevert:
 			m.Revert()
-		} else {
+		default:
 			m.Keep()
 		}
 	case 0:

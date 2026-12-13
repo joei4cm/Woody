@@ -1,6 +1,6 @@
 # Native shell v5.1
 
-The v5.1 batch adds the Project → Workgroup → Task information architecture on top of v5, merges the audit's 5 visual fixes, and keeps the concurrent-edit protection fix from 4d14456 intact. It does not implement the collaboration board, delivery hub, real multi-agent fan-out execution, VLM/Omni/image/video calls, or Winkfold avatar rasterization/pack rendering beyond a local fallback placeholder.
+The v5.1 batch adds the Project → Workgroup → Task information architecture on top of v5, merges the audit's 5 visual fixes, and keeps the concurrent-edit protection fix from 4d14456 intact (plus the torn-sample follow-up). It does not implement the collaboration board, delivery hub, real multi-agent fan-out execution, VLM/Omni/image/video calls, custom-image avatars, or the full v5.2 avatar-object schema (mode/seed/palette/shape).
 
 ## Implemented
 
@@ -36,8 +36,11 @@ The v5.1 batch adds the Project → Workgroup → Task information architecture 
 5. **Brand mark (Peter asset package)**
    - `internal/app/assets/brand/woody-mark-light.svg` and `woody-mark-dark.svg` (zero filter/animation) are embedded and selected by the active mygo theme for the top-bar 22dp mark. `icon.png` and mono/16 SVGs are copied into the asset folder for packaging follow-up; the running window uses the theme-bound SVG mark.
 
-6. **Personalized Agent member fields (v5.2 foundation, partial UI)**
-   - `provider.ConfiguredAgent` now carries stable `id`, `display_name`, `personality`, `specialty`, `skills`, `avatar_id`, exec kind/cli, and disabled flag; existing JSON records remain readable (id fallback remains). Save uses stable id (new random hex id for new members). UI exposes name/role, personality, skills, avatar-id placeholder, and provider/model binding/prompt; full v5.2 avatar picker (Winkfold 5-pack manifest, pinned/auto/custom image, clipPath verification/raster fallback, CLI runtime separation as “non-member runtime” section) is not fully implemented in this batch.
+6. **Personalized Agent members (create / edit / disable / delete / avatars)**
+   - `provider.ConfiguredAgent` carries stable `id`, `display_name`, `personality`, `specialty`, `skills`, `avatar_id`, exec kind/cli, and `disabled`; existing JSON records without these fields still load (id fallback remains, `disabled` reads false). Save keeps the stable id (new random 16-hex id only for new members). Credentials stay boolean.
+   - Settings page: name + role/specialty, personality, skills, provider/model binding, prompt; delete goes through a confirmation dialog; 停用/启用 saves immediately.
+   - Rail: member rows show the display name (never overwritten by the provider/CLI name), pinned avatar, `已停用` state for disabled members (not selectable), and honest `已删除成员` labels for workgroup entries referencing a deleted member. Disabled members are excluded from the new-workgroup picker.
+   - Avatars: Peter's v5.2 sample manifest bundled verbatim — five Winkfold packs (blocks/doodles/pixels/profiles/stamps), 30 pieces, embedded offline at `internal/app/assets/avatars/winkfold/` with upstream MIT LICENSE/NOTICE. The picker shows a 40dp preview, an `自动` chip (deterministic hash pick by member id), and a 6-per-row grid of all 30 pieces. Rendering goes through mygo `ui.Image`; the art is verified filter-free, style-free, and free of external references, including the clipPath pixels pack. Unknown ids (or a failed parse) fall back to the deterministic initial-letter box; nothing is fetched remotely.
 
 ## Screenshots (real mygo window captures)
 
@@ -50,15 +53,15 @@ Covered states: real member rail with workgroup + group/personal dispatch (dm), 
 - `GOTOOLCHAIN=local /snap/bin/go build ./...` passed.
 - `GOTOOLCHAIN=local /snap/bin/go vet ./...` passed.
 - `GOTOOLCHAIN=local /snap/bin/go test ./...` passed (app/baseline/core/discover/perf/provider/redact/runner/workspace).
-- `GOTOOLCHAIN=local /snap/bin/go test -race ./internal/core ./internal/baseline ./internal/runner ./internal/provider` passed.
-- Added `internal/workspace/workspace_test.go` (project/workgroup creation, forbidden name, member dedupe).
+- `GOTOOLCHAIN=local /snap/bin/go test -race ./internal/core ./internal/baseline ./internal/runner ./internal/provider` passed; `go test -race -count=2 ./internal/app ./internal/workspace` passed.
+- Added `internal/workspace/workspace_test.go` (project/workgroup creation, forbidden name, member dedupe), `internal/app/avatars_test.go` (30-piece bundle parses, filter/style/external-ref free, unknown id falls back, auto pick stable), `internal/provider` personalized-field round-trip + pre-v5.1 config compatibility.
 
 ## Limits / honest boundaries
 
 - Workgroup dispatch records assignee/workgroup/task metadata but does not execute parallel multi-agent orchestration; execution still runs one selected agent through the existing session/runner.
 - Board and delivery remain placeholders.
 - Provider credentials remain booleans; no real provider call was made; no credentials/endpoints/real provider responses are recorded.
-- Avatar picker/renderer is not complete: avatar_id is stored/displayed as a field and fallback is initial/avatar box; Winkfold SVG pack rendering/clipPath verification/raster cache from the v5.2 manifest is a follow-up. Winkfold MIT LICENSE/NOTICE are preserved at `internal/app/assets/avatars/winkfold/`.
+- Avatars cover the bundled 30-piece sample manifest: pinned id, deterministic auto pick, and initial-letter fallback all render offline. The full v5.2 avatar object (`mode auto|pinned|custom_image`, seed, palette, bg_color, shape, custom_image_path), the remaining upstream pieces beyond Peter's 30-piece sample set, an LRU raster cache, and 1024 AvatarStack 3+N are follow-ups. Nothing is fetched remotely.
 - The new-project dialog creates registry entries and can open a git repo path; asset-folder projects are stored but have no material-binding workflow yet.
 - Footer 1dp-step fix uses a shared footer structure; the previous probe showed left/right footer buttons aligned within the same row metrics in the tester, but real-window pixel review should confirm on Peter's side.
-- Concurrent-edit protection is the 4d14456 implementation (already verified separately); this v5.1 batch does not change its semantics.
+- Concurrent-edit protection: 4d14456 semantics plus the torn-sample fix (empty truncate-window sample no longer self-clashes; reconcile prefers a complete event-time snapshot without resurrecting deleted paths).

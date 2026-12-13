@@ -184,8 +184,44 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).Gap(6).Children(func() {
-					ui.Text(c, "头像 ID（固定选择，可选）").FontSize(12.5).Bold()
-					singleInput(c, &m.editAvatarID, m.currentDensity(), p).Placeholder("留空则使用通用头像/首字母")
+					ui.Text(c, "头像").FontSize(12.5).Bold()
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						m.avatarBadge(c, p, m.editAvatarID, m.editingID, 40, avatarInitial(m.editName), p.brand)
+						ui.Column(c).Gap(3).Children(func() {
+							ui.Text(c, m.avatarPickLabel()).FontSize(12).TextColor(p.ink2).SingleLine()
+							auto := ui.ButtonBase(c)
+							auto.Padding(2, 8).Radius(999)
+							if m.editAvatarID == "" {
+								auto.Background(p.primaryBg)
+								auto.Children(func() { ui.Text(c, "自动").FontSize(11).TextColor(p.onPrimary).SingleLine() })
+							} else {
+								auto.Border(1, p.lineStrong)
+								auto.Children(func() { ui.Text(c, "自动").FontSize(11).SingleLine() })
+							}
+							if auto.Clicked() {
+								m.editAvatarID = ""
+							}
+						})
+					})
+					for i := 0; i < len(AvatarIDs()); i += 6 {
+						ui.Row(c).Gap(6).Children(func() {
+							for j := 0; j < 6 && i+j < len(AvatarIDs()); j++ {
+								id := AvatarIDs()[i+j]
+								pick := ui.ButtonBase(c)
+								pick.Size(32, 32).Radius(8).Padding(2).AlignItems(ui.Center)
+								if m.editAvatarID == id {
+									pick.Background(p.active).Border(1, p.brand)
+								}
+								pick.Children(func() {
+									m.avatarBadge(c, p, id, id, 28, "?", p.ink2)
+								})
+								if pick.Clicked() {
+									m.editAvatarID = id
+								}
+							}
+						})
+					}
+					ui.Text(c, "30 款离线头像（Winkfold，MIT，随项目附带 LICENSE/NOTICE）。未知 ID 显示通用首字母头像。").FontSize(11).TextColor(p.ink3)
 				})
 				ui.Column(c).Grow(1).Gap(6).Children(func() {
 					ui.Text(c, "执行来源").FontSize(12.5).Bold()
@@ -229,7 +265,15 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		}
 		delete.Children(func() { ui.Text(c, "删除").TextColor(p.ink2).SingleLine() })
 		if delete.Clicked() && m.editingID != "" {
-			m.DeleteProvider()
+			m.AskDelete()
+		}
+		if m.editingID != "" {
+			label := "停用"
+			if m.editDisabled {
+				label = "启用"
+			}
+			enable := label
+			m.actionButton(c, p, enable, nil, false, false, func() { m.SetAgentDisabled(!m.editDisabled) })
 		}
 		ui.Box(c).Grow(1)
 		m.actionButton(c, p, "仅保存", nil, false, false, m.SaveProvider)
@@ -241,6 +285,16 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			}
 		})
 	})
+}
+
+func (m *Model) avatarPickLabel() string {
+	if id := m.editAvatarID; id != "" {
+		if meta, ok := AvatarMeta(id); ok {
+			return meta.Pack + " / " + meta.Slug + " · " + meta.Name
+		}
+		return "未知的头像 ID，显示通用首字母头像"
+	}
+	return "自动（按成员 ID 稳定选择）"
 }
 
 func (m *Model) appearanceSection(c *ui.Context, p paint) {
