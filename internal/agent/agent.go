@@ -8,8 +8,8 @@ import "context"
 // TraceWrites and OnTraceActive are optional. A subprocess agent that can
 // count its own write syscalls calls OnTraceActive once, then TraceWrites
 // for each successful write inside the repository. An in-process agent
-// leaves both nil: two writes with no new step then stay a conflict, because
-// nothing separates them from a user's write.
+// leaves both nil: without a trace and without process semantics, writes
+// are never attributed (see SubprocessAgent).
 type Request struct {
 	Repo          string
 	TaskID        string
@@ -42,4 +42,17 @@ type Result struct {
 type Agent interface {
 	Plan(ctx context.Context, req Request) (steps []string, err error)
 	Run(ctx context.Context, req Request, emit func(Step)) (Result, error)
+}
+
+// SubprocessAgent is implemented by agents whose Run is backed by a real
+// child process (a local CLI), or by a scripted fake that simulates one so
+// the same code paths stay exercised. Only such runs may use the
+// step-boundary write model on platforms without a trace: a process
+// boundary is what makes a disk write plausibly the agent's. An agent that
+// does not implement this interface runs with sampling only — nothing is
+// attributed, keep shows the diff, and revert keeps every byte on disk —
+// because without a process there is nothing that separates an in-process
+// write from the user's edit, and claiming it can wipe user data.
+type SubprocessAgent interface {
+	SubprocessRun() bool
 }

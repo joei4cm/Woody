@@ -328,6 +328,10 @@ func TestEventsCarryTimestamps(t *testing.T) {
 // exit, the way a real agent that dies mid-run would.
 type failTwoAgent struct{}
 
+// SubprocessRun opts into the step-boundary write model: this fake
+// simulates a CLI run's attribution contract.
+func (failTwoAgent) SubprocessRun() bool { return true }
+
 func (failTwoAgent) Plan(_ context.Context, _ agent.Request) ([]string, error) {
 	return []string{"edit-add", "edit-test"}, nil
 }
@@ -744,6 +748,10 @@ func (g *gatingAgent) Plan(context.Context, agent.Request) ([]string, error) {
 	return []string{"edit"}, nil
 }
 
+// SubprocessRun opts this fake into the step-boundary write model: these
+// tests simulate a CLI run's attribution contract, not an in-process one.
+func (g *gatingAgent) SubprocessRun() bool { return true }
+
 func (g *gatingAgent) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
 	for i := 0; i < g.steps; i++ {
 		emit(agent.Step{StepID: "edit", Status: "started"})
@@ -896,6 +904,95 @@ func TestConcurrentEditOnFailureAndCancel(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// pureWaitAgent is an in-process agent that writes nothing: it plans one
+// step, waits, and finishes. It deliberately does not implement
+// agent.SubprocessAgent, so the run must use sampling only.
+type pureWaitAgent struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (a *pureWaitAgent) Plan(context.Context, agent.Request) ([]string, error) {
+	return []string{"edit"}, nil
+}
+
+func (a *pureWaitAgent) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	emit(agent.Step{StepID: "edit", Status: "started"})
+	close(a.started)
+	select {
+	case <-a.release:
+	case <-ctx.Done():
+		return agent.Result{}, ctx.Err()
+	}
+	return agent.Result{}, nil
+}
+
+// TestInProcessUserEditSurvivesRevert is the no-process contract: a run
+// with no process behind it must never claim a disk write, so the user's
+// edit made while it waits survives the revert — no conflict gate, no
+// wiped bytes — and the revert still succeeds.
+func TestInProcessUserEditSurvivesRevert(t *testing.T) {
+	repo := prepare(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	s := New(&pureWaitAgent{started: started, release: release})
+	if _, err := s.OpenRepo(repo); err != nil {
+		t.Fatal(err)
+	}
+	base := s.Baseline()
+	if err := s.DraftTask("noop"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Plan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Confirm(context.Background()) }()
+	<-started
+	body, _ := os.ReadFile(filepath.Join(repo, "add.go"))
+	userBody := append(append([]byte(nil), body...), []byte("\n// user only edit\n")...)
+	if err := os.WriteFile(filepath.Join(repo, "add.go"), userBody, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitSample()
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	state, _ := s.State()
+	if state != StateReviewing {
+		t.Fatalf("state=%s failure=%+v", state, s.Failure())
+	}
+	if err := s.Revert(); err != nil {
+		t.Fatalf("revert err=%v", err)
+	}
+	state2, _ := s.State()
+	if state2 != StateReverted {
+		t.Fatalf("state after revert = %s, want reverted; failure=%+v", state2, s.Failure())
+	}
+	if s.ConflictGate() {
+		t.Fatal("a pure user edit set the conflict gate")
+	}
+	if got := read(t, repo, "add.go"); !strings.Contains(got, "user only edit") {
+		t.Fatalf("user edit was wiped on revert:\n%s", got)
+	}
+	if eq, _ := baseline.BaselineEqual(repo, base); eq {
+		t.Fatal("baseline_equal must be false: the user's edit is still on disk")
+	}
+	sawPreserved := false
+	for _, ev := range s.Events() {
+		if ev.Name != "changes.reverted" {
+			continue
+		}
+		files, _ := ev.Data["preserved_files"].([]string)
+		if len(files) == 1 && files[0] == "add.go" {
+			sawPreserved = true
+		}
+	}
+	if !sawPreserved {
+		t.Fatal("changes.reverted did not name the preserved user edit")
 	}
 }
 

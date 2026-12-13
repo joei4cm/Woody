@@ -35,6 +35,11 @@ func New(tracePath string) *Claude {
 	return &Claude{Binary: "claude", Trace: tracePath}
 }
 
+// SubprocessRun reports that this agent runs a real child process, which
+// is what lets the concurrent-edit protection use the step-boundary write
+// model when no trace is available.
+func (c *Claude) SubprocessRun() bool { return true }
+
 // Plan returns the single step a local agent run reports.
 func (c *Claude) Plan(ctx context.Context, _ agent.Request) ([]string, error) {
 	if err := ctx.Err(); err != nil {

@@ -49,6 +49,13 @@ type Footprint struct {
 	snap     map[string][]byte
 	wave     map[string]int
 	traceOn  bool
+	// stepAttr gates the sample-and-step model. It stays on unless the
+	// session turns it off for a run that has no process behind it: without
+	// a process, a disk write inside a step boundary cannot be told from
+	// the user's edit, so claiming it for the agent can wipe user bytes on
+	// restore. With the gate off the run only samples the tree; nothing is
+	// owned, so restore keeps every byte on disk.
+	stepAttr bool
 	overflow bool
 	stray    map[string]struct{}
 	moved    bool
@@ -62,15 +69,25 @@ type Footprint struct {
 // NewFootprint records base as the tree a run is allowed to restore to.
 func NewFootprint(base Baseline) *Footprint {
 	return &Footprint{
-		base:    base.Files,
-		owned:   map[string]ownedFile{},
-		clash:   map[string]struct{}{},
-		stray:   map[string]struct{}{},
-		disk:    map[string]int{},
-		credits: map[string]int{},
-		snap:    map[string][]byte{},
-		wave:    map[string]int{},
+		base:     base.Files,
+		owned:    map[string]ownedFile{},
+		clash:    map[string]struct{}{},
+		stray:    map[string]struct{}{},
+		disk:     map[string]int{},
+		credits:  map[string]int{},
+		snap:     map[string][]byte{},
+		wave:     map[string]int{},
+		stepAttr: true,
 	}
+}
+
+// SetStepAttribution turns the sample-and-step ownership model on or off.
+// A run with no process behind it must turn it off: nothing then separates
+// an agent's write from the user's, so nothing may be claimed.
+func (f *Footprint) SetStepAttribution(on bool) {
+	f.mu.Lock()
+	f.stepAttr = on
+	f.mu.Unlock()
 }
 
 // NoteStep opens an ownership boundary. The next observed change belongs
@@ -148,7 +165,7 @@ func (f *Footprint) RecordDiskWrite(rel string, file []byte) {
 		f.snap[rel] = file
 	}
 	f.wave[rel]++
-	if f.wave[rel] >= 2 && !f.traceOn {
+	if f.wave[rel] >= 2 && f.stepAttr && !f.traceOn {
 		f.clash[rel] = struct{}{}
 	}
 }
@@ -278,12 +295,13 @@ func (f *Footprint) observe(cur Baseline, closePending bool) {
 		f.ready = true
 		return
 	}
-	if f.traceOn {
+	if f.traceOn || !f.stepAttr {
 		// With a trace running, ownership is decided once, by Reconcile.
-		// Sampling only keeps the last bytes current. Marking strays or
-		// step ownership here would fight the pairing with guesses the
-		// trace already answers.
-		if f.overflow {
+		// With no process behind the run, nothing may be claimed at all.
+		// Both only sample: keep the last bytes current, and mark strays or
+		// step ownership never. Overflow clash-marking also only applies to
+		// a tracing run; with nothing owned nothing is ever written back.
+		if f.overflow && f.traceOn {
 			for _, name := range union(f.last, cur.Files) {
 				if !sameFile(f.last, cur.Files, name) {
 					f.clash[name] = struct{}{}

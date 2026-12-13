@@ -422,6 +422,12 @@ func (s *Session) Confirm(ctx context.Context) error {
 	s.mu.Unlock()
 
 	fp := baseline.NewFootprint(base)
+	// A run with no process behind it must not claim disk writes: nothing
+	// separates an in-process write from the user's edit, and a claimed
+	// user edit is wiped on restore. Sampling only; restore keeps bytes.
+	if sa, ok := worker.(agent.SubprocessAgent); !ok || !sa.SubprocessRun() {
+		fp.SetStepAttribution(false)
+	}
 	if cur, err := baseline.CaptureBaseline(repo); err == nil {
 		fp.Observe(cur)
 	}
@@ -634,14 +640,9 @@ func (s *Session) Revert() error {
 	if err != nil {
 		return err
 	}
-	// Nothing was owned and nothing was written back, but the tree is not
-	// the baseline. A write that landed before the first step looks like
-	// that. Keep the bytes and stop as a conflict instead of claiming the
-	// restore worked.
-	if len(rep.ConflictFiles) == 0 && len(rep.TouchedFiles) == 0 && len(rep.PreservedFiles) > 0 {
-		rep.ConflictFiles = append([]string(nil), rep.PreservedFiles...)
-		rep.Restored = false
-	}
+	// A task file that changed again after the run is a real conflict: the
+	// user's edit and the undo cannot be separated. Keep the bytes, fail,
+	// and gate the next task.
 	if !rep.Restored {
 		s.failure = &Failure{
 			UserMessage:     "The task could not be reverted: a file changed again while it ran.",
@@ -664,12 +665,16 @@ func (s *Session) Revert() error {
 		})
 		return nil
 	}
+	// Preserved files are the user's concurrent edits; they stay on disk.
+	// The event names them so the review can say the tree still differs
+	// from the baseline instead of raising a false conflict gate.
 	s.state = StateReverted
 	s.task.Writeback.Status = string(StateReverted)
 	s.task.Writeback.Decision = DecisionReverted
 	s.emitLocked("changes.reverted", map[string]any{
-		"task_id":  s.task.ID,
-		"restored": true,
+		"task_id":         s.task.ID,
+		"restored":        true,
+		"preserved_files": fileList(rep.PreservedFiles),
 	})
 	return nil
 }

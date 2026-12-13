@@ -57,6 +57,11 @@ func (f *Fake) Plan(ctx context.Context, _ agent.Request) ([]string, error) {
 	}
 }
 
+// SubprocessRun reports that this fake simulates a CLI run, attribution
+// contract included: fixture and measurement flows must exercise the same
+// write-ownership model a real local CLI gets.
+func (f *Fake) SubprocessRun() bool { return true }
+
 // Run edits the fixture the way the selected mode describes.
 func (f *Fake) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
 	m, err := mode()
