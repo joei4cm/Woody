@@ -97,13 +97,13 @@ type v5File struct {
 }
 
 type v5Sem struct {
-	BgBase, BgSurface, BgElevated, BgHover, BgSelected, BgChip            string
-	BorderDefault, BorderInput, BorderStrong                              string
-	InkPrimary, InkDescription, InkSecondary, InkTertiary, InkPlaceholder string
-	AccentSolid, AccentOnSolid, CtaNeutral, CtaOnNeutral, FocusRing       string
-	OkBg, OkText, WarnBg, WarnText, ErrBg, ErrText                        string
-	VlmBg, VlmText, OmniBg, OmniText, ImgBg, ImgText, VidBg, VidText      string
-	DiffAddBg, DiffAddText, DiffDelBg, DiffDelText                        string
+	BgBase, BgSurface, BgElevated, BgHover, BgSelected, BgChip                        string
+	BorderDefault, BorderInput, BorderStrong                                          string
+	InkPrimary, InkDescription, InkSecondary, InkTertiary, InkPlaceholder             string
+	AccentSolid, AccentOnSolid, CtaNeutral, CtaOnNeutral, AccentSolidHover, FocusRing string
+	OkBg, OkText, WarnBg, WarnText, ErrBg, ErrText                                    string
+	VlmBg, VlmText, OmniBg, OmniText, ImgBg, ImgText, VidBg, VidText                  string
+	DiffAddBg, DiffAddText, DiffDelBg, DiffDelText                                    string
 }
 
 func loadTokens() tokens {
@@ -159,7 +159,7 @@ func (s v5Sem) theme() themeTokens {
 	out.Border.Control = s.BorderInput
 	out.Border.Strong = s.BorderStrong
 	out.Action.PrimaryBg = s.CtaNeutral
-	out.Action.PrimaryHover = s.InkDescription
+	out.Action.PrimaryHover = s.AccentSolidHover
 	out.Action.PrimaryText = s.CtaOnNeutral
 	out.Action.BrandBg = s.AccentSolid
 	out.Action.BrandText = s.AccentOnSolid
@@ -235,29 +235,20 @@ const (
 func (d density) headerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 38
+		return 46
 	case densityComfortable:
-		return 44
+		return 56
 	}
-	return 40
-}
-func (d density) headerControlHeight() float32 {
-	switch d {
-	case densityCompact:
-		return 26
-	case densityComfortable:
-		return 32
-	}
-	return 28
+	return 52
 }
 func (d density) subHeaderHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 34
-	case densityComfortable:
 		return 40
+	case densityComfortable:
+		return 50
 	}
-	return 36
+	return 46
 }
 func (d density) footerHeight() float32 {
 	switch d {
@@ -359,8 +350,6 @@ func themeFor(dark bool, prefs ui.Preferences, d density) *ui.Theme {
 		t.Focus = ui.Hex(over.FocusRingColor)
 		t.FocusRingWidth = float32(over.FocusRingWidth)
 	}
-	// Primary buttons stay ink, not the brand accent: the accent is reserved
-	// for Woody's own marks. Inactive windows keep the same accent.
 	t.Accent = ui.Hex(src.Action.PrimaryBg)
 	t.AccentHover = ui.Hex(src.Action.PrimaryHover)
 	t.AccentPressed = ui.Hex(src.Action.PrimaryHover)
@@ -447,14 +436,14 @@ func translucentBorder(dark, control bool) ui.Color {
 
 func trackColor(dark bool) ui.Color {
 	if dark {
-		return ui.Hex("#1B1B1F")
+		return ui.Hex("#10201F")
 	}
-	return ui.Hex("#E8E7E3")
+	return ui.Hex("#E7F1EE")
 }
 
 func thumbColor(dark bool) ui.Color {
 	if dark {
-		return ui.Hex("#2C2C32")
+		return ui.Hex("#29423E")
 	}
 	return ui.Hex("#FFFFFF")
 }

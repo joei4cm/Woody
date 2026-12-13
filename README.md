@@ -8,9 +8,17 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 **Status: internal Alpha.** The core run/review/protect loop is implemented and tested end to end; the latest real-CLI restore fix is under independent regression retest. Several visible features are deliberate placeholders — see [Status](#status). No project license has been chosen yet.
 
-![Woody main window](docs/screenshots/v51-1280-dm-light.png)
+## Workspace tour
 
-More captures (review, conflict, board, delivery, settings, dark and 1024-wide variants) are in [`docs/screenshots/`](docs/screenshots/). Screenshots were taken in fixture mode: sample data on screen is scripted demo data, labeled as such in the app.
+[观看中文介绍视频 · 56 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
+
+These captures use the native mygo renderer and labeled fixture data. The tour runs the scripted agent against a temporary Git repository.
+
+| Plan confirmation | Collaboration board | File review |
+| --- | --- | --- |
+| ![Plan](docs/ux-polish/dm.png) | ![Task details](docs/ux-polish/detail.png) | ![Focused review](docs/ux-polish/night.png) |
+
+Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 ## Status
 

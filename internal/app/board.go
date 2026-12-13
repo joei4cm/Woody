@@ -1,0 +1,156 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/core"
+	"woody/internal/workspace"
+)
+
+func (m *Model) owner(t workspace.TaskRecord) string {
+	if t.AssigneeKind == string(core.AssigneeWorkgroup) || t.WorkgroupID != "" {
+		for _, w := range m.workgroups {
+			if w.ID == t.WorkgroupID || w.ID == t.AssigneeID {
+				return w.Name
+			}
+		}
+		return "历史工作组"
+	}
+	if t.AssigneeID == "" {
+		return "未指定成员"
+	}
+	return m.agentDisplayName(t.AssigneeID)
+}
+
+func (m *Model) boardPage(c *ui.Context, p paint) {
+	tasks := m.projectTasks()
+	m.subHeader(c, p, false, func() {
+		ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
+		ui.Text(c, m.currentProjectName()+" / 协作板").Bold().SingleLine().Grow(1)
+		if len(tasks) == 0 {
+			return
+		}
+		singleInput(c, &m.boardQuery, m.currentDensity(), p).Width(216).Placeholder("搜索任务、成员或工作组")
+		m.dispatchChip(c, p, "全部", !m.boardOpenOnly, func() { m.boardOpenOnly = false })
+		m.dispatchChip(c, p, "未完成", m.boardOpenOnly, func() { m.boardOpenOnly = true })
+	})
+	cols := make([][]workspace.TaskRecord, len(boardColumns))
+	query := strings.ToLower(strings.TrimSpace(m.boardQuery))
+	count := 0
+	var detail *workspace.TaskRecord
+	for _, t := range tasks {
+		col := boardColumnOf(t.Status)
+		if col < 0 || (m.boardOpenOnly && col >= 3) {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(t.Description+" "+m.owner(t)), query) {
+			continue
+		}
+		cols[col] = append(cols[col], t)
+		if t.ID == m.boardDetail {
+			detail = &t
+		}
+		count++
+	}
+	if detail == nil {
+		m.boardDetail = ""
+	}
+	if count == 0 {
+		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+			ui.Icon(c, iconBoard).FontSize(32).TextColor(p.brand)
+			if len(tasks) == 0 {
+				ui.Text(c, "当前项目还没有任务").FontSize(18).Bold()
+				ui.Text(c, "在对话中派发第一个任务，回到这里查看进度。").TextColor(p.ink2)
+			} else {
+				ui.Text(c, "没有匹配的任务").FontSize(18).Bold()
+				m.actionButton(c, p, "清除筛选", iconRetry, false, false, func() { m.boardQuery = ""; m.boardOpenOnly = false })
+			}
+		})
+	} else {
+		ui.Row(c).Grow(1).Padding(18, 14).Gap(10).AlignItems(ui.Stretch).Children(func() {
+			for i, col := range boardColumns {
+				if m.boardOpenOnly && i >= 3 {
+					continue
+				}
+				tone := []ui.Color{p.ink3, p.info, p.amberDot, p.brand, p.img}[i]
+				ui.Column(c).Basis(0).Grow(1).Clip().Radius(12).Background(p.chrome).Children(func() {
+					ui.Row(c).Padding(12, 10).Gap(7).AlignItems(ui.Center).Children(func() {
+						statusDot(c, tone)
+						ui.Text(c, col.label).FontSize(13).Bold().Grow(1)
+						pill(c, fmt.Sprint(len(cols[i])), p.ink2, p.canvas, p.line)
+					})
+					ui.Scroll(c).Grow(1).Children(func() {
+						ui.Column(c).Gap(10).Padding(0, 7, 12, 7).Children(func() {
+							for _, t := range cols[i] {
+								m.taskCard(c, p, t)
+							}
+							if len(cols[i]) == 0 {
+								ui.Text(c, "暂无任务").TextAlign(ui.Center).Padding(16, 0).FontSize(12).TextColor(p.ink3)
+							}
+						})
+					})
+				})
+			}
+		})
+	}
+	if detail != nil {
+		m.taskDetail(c, p, *detail)
+	}
+	m.footer(c, p, func() {
+		ui.Text(c, fmt.Sprintf("显示 %d / %d  ·  同一时间执行一个任务", count, len(tasks))).FontSize(12).TextColor(p.ink2).Grow(1)
+		m.actionButton(c, p, "返回对话", iconDM, false, false, func() { m.page = pageDM })
+	})
+}
+
+func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
+	b := ui.ButtonBase(c).Padding(12, 10).Radius(9).Background(p.elevated).Border(1, p.line).Tooltip(t.Description)
+	if b.Hovered() || m.boardDetail == t.ID {
+		b.Border(1, p.brand)
+	}
+	b.Children(func() {
+		ui.Column(c).Grow(1).Gap(10).Children(func() {
+			ui.Row(c).Children(func() { statusPill(c, p, t.Status) })
+			ui.Text(c, t.Description).FontSize(13).Bold().MaxLines(3)
+			ui.Box(c).Height(1).Background(p.line)
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				name := m.owner(t)
+				if t.WorkgroupID != "" {
+					ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
+				} else {
+					m.avatarBadge(c, p, "", t.AssigneeID, 20, avatarInitial(name), p.brand)
+				}
+				ui.Text(c, name).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			})
+			if t.UpdatedAt != "" {
+				ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(11).TextColor(p.ink3)
+			}
+		})
+	})
+	if b.Clicked() {
+		if m.boardDetail == t.ID {
+			m.boardDetail = ""
+		} else {
+			m.boardDetail = t.ID
+		}
+	}
+}
+
+func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
+	ui.Column(c).Padding(16, 20).Gap(10).Background(p.subtle).Children(func() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "任务详情").Bold()
+			statusPill(c, p, t.Status)
+			ui.Text(c, m.owner(t)).TextColor(p.ink2).SingleLine().Grow(1)
+			ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(12).TextColor(p.ink3)
+			m.actionButton(c, p, "关闭", nil, false, false, func() { m.boardDetail = "" })
+		})
+		ui.Scroll(c).MaxHeight(100).Children(func() { ui.Text(c, t.Description).FontSize(15) })
+		if live := m.session.Task(); live != nil && live.ID == t.ID && !canCompose(m.sessionState()) {
+			m.actionButton(c, p, "回到当前任务", iconDM, true, false, func() { m.page = pageDM })
+		} else if canCompose(m.sessionState()) && !m.session.ConflictGate() && m.repoPath != "" {
+			m.actionButton(c, p, "追加到草稿", iconPrompt, false, false, func() { m.appendDraft(t.Description); m.page = pageDM })
+		}
+	})
+}

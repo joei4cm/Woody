@@ -21,7 +21,7 @@ func TestNormalModeHidesFakeAndShowsEmptyWorkgroupState(t *testing.T) {
 	if tt.HasText("scripted fake") {
 		t.Fatalf("fake agent visible in normal mode: %v", tt.Texts())
 	}
-	if !tt.HasText("成员 Agent") {
+	if !tt.HasText("执行成员") {
 		t.Fatalf("member group header missing: %v", tt.Texts())
 	}
 	if !tt.HasText("当前项目还没有工作组") {

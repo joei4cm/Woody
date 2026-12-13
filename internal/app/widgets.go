@@ -79,3 +79,23 @@ func formField(c *ui.Context, p paint, label, hint string, control func()) {
 		}
 	})
 }
+
+func statusColors(p paint, s string) (ui.Color, ui.Color) {
+	switch s {
+	case "kept":
+		return p.green, p.greenBg
+	case "failed":
+		return p.red, p.redBg
+	case "reviewing", "planned":
+		return p.amber, p.amberBg
+	case "running", "planning":
+		return p.info, p.infoBg
+	default:
+		return p.ink2, p.subtle
+	}
+}
+
+func statusPill(c *ui.Context, p paint, s string) {
+	fg, bg := statusColors(p, s)
+	pill(c, taskStatusLabel(s), fg, bg, bg)
+}
