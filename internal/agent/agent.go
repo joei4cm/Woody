@@ -40,6 +40,7 @@ type Step struct {
 // Result is how a run ended. ExitCode is the agent's own status, not the
 // test's. TestExit is set when the agent already ran the tests.
 type Result struct {
+	CallIssue   CallIssue
 	ExitCode    int
 	Reason      string
 	TestCommand string

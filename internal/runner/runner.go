@@ -138,12 +138,15 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		errLines <- b.String()
 	}()
 	var lastText string
+	var failed bool
+	var failureType string
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := scanner.Text()
 		var msg struct {
 			Type    string `json:"type"`
+			IsError bool   `json:"is_error"`
 			Subtype string `json:"subtype"`
 			Result  string `json:"result"`
 		}
@@ -156,6 +159,10 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 			key = msg.Type + "." + msg.Subtype
 		}
 		counts[key]++
+		if msg.Type == "result" && (msg.IsError || strings.HasPrefix(msg.Subtype, "error")) {
+			failed = true
+			failureType = msg.Subtype
+		}
 		if msg.Result != "" {
 			lastText = msg.Result
 		}
@@ -183,6 +190,9 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 	// would report restored=true while the agent's bytes stayed on disk.
 	// Treat it like watch overflow: attribution is untrusted, and the
 	// session must not report a successful restore.
+	if failed && code == 0 {
+		code = 1
+	}
 	stderrText := <-errLines
 	if traced {
 		if reason := straceFailure(stderrText); reason != "" && req.OnTraceLost != nil {
@@ -232,6 +242,9 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 			res.Reason += ": " + detail
 		}
 		res.OutputTail = detail
+		if code > 0 && code < 126 {
+			res.CallIssue = agent.ClassifyCall(0, failureType+"\n"+stderrText+"\n"+lastText)
+		}
 	}
 	return res, nil
 }

@@ -28,7 +28,7 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 Implemented and tested:
 
-- Optional cross-provider handoff from a read-only planner through up to four implementation steps to a read-only reviewer, with approval before execution
+- Editable relays with optional planning and review, one to four implementation steps, and opt-in failover to approved providers or local CLI harnesses. Each replacement starts from completed work in a fresh worktree.
 - Per-member API and local CLI settings, streaming replies, usage estimates and opt-in edits to approved files
 - Workgroup discussions with mentions, quotes, facilitated summaries, optional local history and conversion to reviewable task plans
 - Group execution with per-task Git worktrees, dependency handoffs, scoped changes and a shared review. Up to three workers can run concurrently.

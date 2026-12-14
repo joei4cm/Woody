@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"woody/internal/agent"
@@ -19,7 +20,15 @@ import (
 
 const MaxJobs = 6
 
+const MaxBackups = 2
+
+type Candidate struct {
+	Member, Name, Source string
+	Worker               agent.Agent
+}
 type Job struct {
+	Source                    string
+	Backups                   []Candidate
 	Member, Name, Goal, Scope string
 	After                     []int // indices of earlier jobs only
 	Worker                    agent.Agent
@@ -37,19 +46,24 @@ func (j Job) Label(i int) string {
 	if j.Scope != "" {
 		suffix += " · " + j.Scope
 	}
-	return fmt.Sprintf("#%d %s · %s%s", i+1, j.Name, j.Goal, suffix)
+	names := j.Name
+	for _, backup := range j.Backups {
+		names += " → " + backup.Name
+	}
+	return fmt.Sprintf("#%d %s · %s%s", i+1, names, j.Goal, suffix)
 }
 
 type Batch struct {
+	Relay  bool
 	Leader agent.Agent
 	Jobs   []Job
-	Update func(task string, index int, status, note string)
+	Update func(task string, index int, member, status, note string)
 }
 
 func (b *Batch) SubprocessRun() bool { return true }
 
 func (b *Batch) Validate() error {
-	if len(b.Jobs) < 2 || len(b.Jobs) > MaxJobs {
+	if len(b.Jobs) < 1 || len(b.Jobs) < 2 && !b.Relay || len(b.Jobs) > MaxJobs {
 		return errors.New("请分配 2 至 6 个子任务")
 	}
 	for i, j := range b.Jobs {
@@ -58,6 +72,18 @@ func (b *Batch) Validate() error {
 		}
 		if j.Scope != "" && (!filepath.IsLocal(j.Scope) || filepath.Clean(j.Scope) != j.Scope || j.Scope == "." || strings.Split(j.Scope, "/")[0] == ".git") {
 			return fmt.Errorf("第 %d 项需要仓库内的文件或目录路径", i+1)
+		}
+		if len(j.Backups) > MaxBackups {
+			return fmt.Errorf("第 %d 项最多指定两位候补", i+1)
+		}
+		seenMembers := map[string]bool{j.Member: true}
+		seenSources := map[string]bool{j.Source: true}
+		for _, c := range j.Backups {
+			if c.Worker == nil || c.Member == "" || c.Source == "" || j.Source == "" || seenMembers[c.Member] || seenSources[c.Source] {
+				return fmt.Errorf("第 %d 项需要不同来源的可用候补", i+1)
+			}
+			seenMembers[c.Member] = true
+			seenSources[c.Source] = true
 		}
 		seen := map[int]bool{}
 		for _, d := range j.After {
@@ -88,6 +114,7 @@ func (b *Batch) Plan(ctx context.Context, req agent.Request) ([]string, error) {
 }
 
 type output struct {
+	route string
 	patch []byte
 	note  string
 	err   error
@@ -142,6 +169,7 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 			emit(agent.Step{StepID: id, Status: status})
 		}
 	}
+	var exhausted sync.Map // source -> issue, scoped to this run
 	results := make([]output, len(b.Jobs))
 	done := make([]chan struct{}, len(b.Jobs))
 	slots := make(chan struct{}, 3)
@@ -150,9 +178,10 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 		done[i] = make(chan struct{})
 		wg.Go(func() {
 			defer close(done[i])
+			member := j.Member
 			report := func(status, note string) {
 				if b.Update != nil {
-					b.Update(req.TaskID, i, status, note)
+					b.Update(req.TaskID, i, member, status, note)
 				}
 			}
 			ancestors := make([]bool, i)
@@ -182,19 +211,19 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 				report("cancelled", "")
 				return
 			}
-			report("running", "")
 			step(j.Label(i), "started")
-			path, err := worktree(fmt.Sprintf("job-%d", i+1))
-			if err == nil {
-				results[i], err = runJob(ctx, path, req, i, j, ancestors, results)
-			}
+			r, err := runStage(ctx, req, i, j, ancestors, results, worktree, &exhausted, func(id, route string) {
+				member = id
+				report("running", route)
+			})
+			results[i] = r
 			if err != nil {
 				results[i].err = err
 				report("failed", clean(err.Error()))
 				step(j.Label(i), "failed")
 				return
 			}
-			report("assembled", results[i].note)
+			report("assembled", strings.TrimSpace(r.route+" "+r.note))
 			step(j.Label(i), "done")
 		})
 	}
@@ -218,7 +247,7 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 			step(combine, "failed")
 			return agent.Result{}, fmt.Errorf("合并 #%d 冲突，未写入当前仓库。请调整范围或增加依赖 · %w", i+1, err)
 		}
-		summary = append(summary, fmt.Sprintf("#%d %s · %s", i+1, b.Jobs[i].Name, r.note))
+		summary = append(summary, fmt.Sprintf("#%d %s · %s", i+1, r.route, r.note))
 	}
 	changes, err := collect(ctx, merge, checkout.head, base)
 	if err != nil {
@@ -256,7 +285,55 @@ func clean(s string) string {
 	return s
 }
 
-func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, ancestors []bool, results []output) (output, error) {
+// Each attempt gets a new checkout. Only the successful dependency closure
+// is replayed. No partial files or private model sessions cross this boundary.
+func runStage(ctx context.Context, req agent.Request, i int, j Job, ancestors []bool, results []output, worktree func(string) (string, error), exhausted *sync.Map, running func(string, string)) (output, error) {
+	route := ""
+	chain := append([]Candidate{{Member: j.Member, Name: j.Name, Source: j.Source, Worker: j.Worker}}, j.Backups...)
+	var issue agent.CallIssue
+	for n, c := range chain {
+		if ctx.Err() != nil {
+			return output{}, ctx.Err()
+		}
+		if n > 0 {
+			route += " → "
+		}
+		route += c.Name
+		if prev, skip := exhausted.Load(c.Source); skip && len(chain) > 1 {
+			issue = prev.(agent.CallIssue)
+			route += "（已跳过 · " + string(issue) + "）"
+			continue
+		}
+		running(c.Member, route)
+		path, err := worktree(fmt.Sprintf("job-%d-%d", i+1, n+1))
+		if err != nil {
+			return output{}, err
+		}
+		j.Worker = c.Worker
+		r, err := runJob(ctx, path, req, i, j, ancestors, results, n, issue)
+		if ctx.Err() != nil {
+			return output{}, ctx.Err()
+		}
+		if err == nil {
+			r.route = route
+			return r, nil
+		}
+		issue = agent.Issue(err)
+		if len(chain) == 1 && (issue == "" || j.Source == "") {
+			return output{}, err
+		}
+		if issue == "" {
+			return output{}, fmt.Errorf("%s · %w", route, err)
+		}
+		if c.Source != "" && (issue == agent.Quota || issue == agent.Throttled) {
+			exhausted.Store(c.Source, issue)
+		}
+		route += "（" + string(issue) + "）"
+	}
+	return output{}, fmt.Errorf("%s · 没有更多已确认的候补", route)
+}
+
+func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, ancestors []bool, results []output, attempt int, issue agent.CallIssue) (output, error) {
 	var handoff strings.Builder
 	for k, needed := range ancestors {
 		if !needed {
@@ -275,23 +352,40 @@ func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, a
 	if scope == "" {
 		scope = "当前工作树内与本项直接相关的文件"
 	}
-	sub := agent.Request{Repo: path, TaskID: fmt.Sprintf("%s%02x", req.RunID, i+1), RunID: fmt.Sprintf("%s-%d", req.RunID, i+1),
+	sub := agent.Request{Repo: path, TaskID: fmt.Sprintf("%02x%02x%s", i+1, attempt, req.RunID), RunID: fmt.Sprintf("%s-%d", req.RunID, i+1),
 		Description: j.Goal, Assignment: fmt.Sprintf("你负责 #%d。写入范围为 %s。", i+1, scope),
 		SystemPrompt: "工作组总目标（只执行分配的部分）\n" + req.Description + "\n" + req.SystemPrompt + handoff.String(),
 		Verification: agent.Verification{Skip: true}, TraceWrites: func(string) {}}
+	if attempt > 0 {
+		sub.RunID += fmt.Sprintf("-retry%d", attempt)
+		sub.SystemPrompt += "\n" + agent.ContinuationPrompt(i+1, issue)
+	}
 	if j.Scope != "" {
 		sub.Allowed = []string{j.Scope}
 	}
 	if _, err = j.Worker.Plan(ctx, sub); err != nil {
 		return output{}, err
 	}
-	res, err := j.Worker.Run(ctx, sub, nil)
-	if err != nil {
-		return output{}, err
+	callCtx := ctx
+	if len(j.Backups) > 0 {
+		var cancel context.CancelFunc
+		callCtx, cancel = context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
 	}
-	if res.ExitCode != 0 {
-		return output{}, fmt.Errorf("成员退出 %d · %s", res.ExitCode, res.Reason)
+	res, callErr := j.Worker.Run(callCtx, sub, nil)
+	if ctx.Err() != nil {
+		return output{}, ctx.Err()
 	}
+	if callCtx.Err() == context.DeadlineExceeded {
+		callErr = agent.Timeout.Wrap(callCtx.Err())
+	}
+	if callErr == nil && res.ExitCode != 0 {
+		callErr = res.CallIssue.Wrap(fmt.Errorf("成员退出 %d · %s", res.ExitCode, res.Reason))
+	}
+	if callErr != nil && agent.Issue(callErr) == "" {
+		return output{}, callErr
+	}
+	// Enforce scope even on failed calls before authorizing any further attempt.
 	if _, err = git(ctx, path, nil, "add", "-A", "--", "."); err != nil {
 		return output{}, err
 	}
@@ -304,6 +398,9 @@ func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, a
 		if j.Scope != "" && name != j.Scope && !strings.HasPrefix(name, j.Scope+"/") {
 			return output{}, fmt.Errorf("超出允许范围 %s · %s", j.Scope, name)
 		}
+	}
+	if callErr != nil {
+		return output{}, callErr
 	}
 	patch, err := git(ctx, path, nil, "diff", "--cached", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv", base, "--")
 	if err != nil {

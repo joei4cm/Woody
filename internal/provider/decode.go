@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"woody/internal/agent"
 )
 
 type metrics struct {
@@ -25,6 +27,7 @@ type block struct {
 }
 type message struct {
 	Content   string
+	Refusal   string
 	ToolCalls []struct{ Function block } `json:"tool_calls"`
 }
 type packet struct {
@@ -42,7 +45,8 @@ type packet struct {
 		Content      struct{ Parts []block }
 		FinishReason string
 	}
-	Stop string `json:"stop_reason"`
+	PromptFeedback struct{ BlockReason string }
+	Stop           string `json:"stop_reason"`
 }
 
 func decode(b []byte, r *CallResult) (string, bool, error) {
@@ -50,8 +54,12 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	if json.Unmarshal(b, &p) != nil {
 		return "", false, errors.New("响应格式无法识别，请检查接口协议")
 	}
-	if p.Type == "error" || p.Type == "response.failed" || len(p.Error) > 0 && string(p.Error) != "null" {
-		return "", false, errors.New("模型服务返回错误")
+	if p.Type == "error" || p.Type == "response.failed" || p.Status == "failed" || len(p.Error) > 0 && string(p.Error) != "null" {
+		return "", false, agent.ClassifyCall(0, string(b)).Wrap(errors.New("模型服务返回错误"))
+	}
+	blocked := errors.New("服务拒绝了此请求，请检查内容和权限")
+	if p.PromptFeedback.BlockReason != "" || p.Stop == "refusal" {
+		return "", false, blocked
 	}
 	truncated := errors.New("回答达到输出上限，请调高上限或缩小任务")
 	if p.Status == "incomplete" || p.Type == "response.incomplete" || p.Stop == "max_tokens" {
@@ -77,8 +85,9 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	switch p.Type {
 	case "content_block_delta", "message_delta":
 		var d struct {
-			Text string
-			Stop string `json:"stop_reason"`
+			Text           string
+			PromptFeedback struct{ BlockReason string }
+			Stop           string `json:"stop_reason"`
 		}
 		if len(p.Delta) > 0 && json.Unmarshal(p.Delta, &d) != nil {
 			return "", false, errors.New("消息片段无效")
@@ -96,7 +105,10 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	}
 	blocks := append(p.Content, p.Output...)
 	if len(p.Candidates) > 0 {
-		if p.Candidates[0].FinishReason == "MAX_TOKENS" {
+		switch p.Candidates[0].FinishReason {
+		case "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION":
+			return "", false, blocked
+		case "MAX_TOKENS":
 			return "", false, truncated
 		}
 		blocks = append(blocks, p.Candidates[0].Content.Parts...)
@@ -117,6 +129,9 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 			}
 		case part.Type == "message":
 			for _, c := range part.Content {
+				if c.Type == "refusal" {
+					return "", false, blocked
+				}
 				if c.Type == "output_text" {
 					text.WriteString(c.Text)
 				}
@@ -127,6 +142,9 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	}
 	if len(p.Choices) > 0 {
 		c := p.Choices[0]
+		if c.Finish == "content_filter" || c.Message.Refusal != "" || c.Delta.Refusal != "" {
+			return "", false, blocked
+		}
 		if c.Finish == "length" {
 			return "", false, truncated
 		}

@@ -36,7 +36,7 @@ func WorkPrompt(req Request) string {
 	}
 	verification := "本轮跳过自动测试，请明确标注未验证。"
 	if req.Assignment != "" {
-		verification = "Woody 在合并各子任务后统一验证。交接时给出改动文件、接口约定、下游注意事项和未验证风险。"
+		verification = "Woody 在合并各子任务后统一验证。交接时先写已完成的文件与接口约定，再写待验证的行为和下一步。保留关键路径与符号，不复制日志、凭据或完整源码。"
 	} else if !req.Verification.Skip {
 		dir := req.Verification.Directory
 		if dir == "" {
@@ -74,5 +74,10 @@ func RelayPrompt(role string, review bool) string {
 	if review {
 		phase = "你负责接力复核，只读。依据本轮差异摘录检查目标是否满足，优先写出有证据的回归风险、触发条件与建议验证方法。指出缺失或截断的证据。统一测试尚未运行，不得宣称通过。"
 	}
-	return strings.Join([]string{principles, roleBlock(role), phase, "交接内容控制在 600 字以内。不得调用工具、修改文件、指挥其他成员或要求扩展权限。"}, "\n")
+	return strings.Join([]string{principles, roleBlock(role), phase, "按已知事实、待核实问题、下一步组织交接，优先保留会影响后续决策的证据。控制在 600 字以内。不得调用工具、修改文件、指挥其他成员或要求扩展权限。"}, "\n")
+}
+
+// ContinuationPrompt carries only the safe failure category.
+func ContinuationPrompt(stage int, issue CallIssue) string {
+	return fmt.Sprintf("接力恢复 · 第 %d 阶段 · %s。只接手当前阶段。此前成功阶段的成果已保留，失败尝试的临时改动已丢弃。以当前提供的文件或差异为准，交接记录仅作参考。沿用原任务和权限，不重复上游工作，不假设已通过验证。", stage, issue)
 }

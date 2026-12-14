@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"woody/internal/agent"
 	"woody/internal/redact"
 )
 
@@ -147,11 +148,16 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return result, fmt.Errorf("连接失败 · %s", rd.URL(err.Error()))
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+		return result, agent.Unavailable.Wrap(fmt.Errorf("连接失败 · %s", rd.URL(err.Error())))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return result, fmt.Errorf("接口返回 HTTP %d，请核对协议、模型、授权及配额", resp.StatusCode)
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		kind := agent.ClassifyCall(resp.StatusCode, string(raw))
+		return result, kind.Wrap(fmt.Errorf("接口返回 HTTP %d，请核对协议、模型、授权及配额", resp.StatusCode))
 	}
 	var lastDelta time.Time
 	var text strings.Builder
@@ -195,12 +201,12 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 			}
 		}
 		if sc.Err() != nil || !ended {
-			return CallResult{}, errors.New("流式响应中断，未保存不完整回答")
+			return CallResult{}, agent.Unavailable.Wrap(errors.New("流式响应中断，未保存不完整回答"))
 		}
 	} else {
 		raw, err := io.ReadAll(body)
 		if err != nil {
-			return result, errors.New("读取响应失败")
+			return result, agent.Unavailable.Wrap(errors.New("读取响应失败"))
 		}
 		if err = parse(raw); err != nil && err != io.EOF {
 			return CallResult{}, err
@@ -211,7 +217,7 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	}
 	result.Text = rd.String(strings.TrimSpace(text.String()))
 	if result.Text == "" && len(result.Edits) == 0 {
-		return result, errors.New("模型没有返回文本或工具操作")
+		return result, agent.Unavailable.Wrap(errors.New("模型没有返回文本或工具操作"))
 	}
 	result.Model = a.ModelID
 	result.Endpoint = r.Protocol

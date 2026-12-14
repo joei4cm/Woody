@@ -230,7 +230,15 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 	cmd.WaitDelay = 2 * time.Second
 	b, err := cmd.Output()
 	if err != nil {
-		return provider.CallResult{}, fmt.Errorf("只读请求失败，请检查登录与 CLI 版本 · %w", err)
+		if ctx.Err() != nil {
+			return provider.CallResult{}, ctx.Err()
+		}
+		var exit *exec.ExitError
+		var kind agent.CallIssue
+		if errors.As(err, &exit) && exit.ExitCode() > 0 && exit.ExitCode() < 126 {
+			kind = agent.ClassifyCall(0, string(exit.Stderr)+"\n"+string(b))
+		}
+		return provider.CallResult{}, kind.Wrap(fmt.Errorf("只读请求失败，请检查登录与 CLI 版本 · %w", err))
 	}
 	return provider.CallResult{Text: scrub(strings.TrimSpace(string(b)))}, nil
 }
