@@ -30,6 +30,12 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 		ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
 		ui.Text(c, m.currentProjectName()+" / 协作板").Bold().SingleLine().Grow(1)
 		if _, ok := m.activeWorkgroup(); ok && m.canSwitchRepo() {
+			if glyph(c, p, iconFlow, "协作画布", "在画布上规划协作", false, false, true) {
+				m.openTeam()
+				if m.teamOpen {
+					m.openFlow()
+				}
+			}
 			m.actionButton(c, p, "拆分任务", iconPlus, false, false, m.openTeam)
 		}
 		if len(tasks) == 0 {
@@ -144,6 +150,9 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 	ui.Column(c).Padding(16, 20).Gap(10).Background(p.subtle).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "任务详情").Bold()
+			if len(t.Parts) > 0 && glyph(c, p, iconFlow, "查看画布", "查看模块与执行状态", false, false, true) {
+				m.flowPreview = t.ID
+			}
 			statusPill(c, p, t.Status)
 			ui.Text(c, m.owner(t)).TextColor(p.ink2).SingleLine().Grow(1)
 			ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(12).TextColor(p.ink3)

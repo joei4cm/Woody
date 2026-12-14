@@ -10,6 +10,8 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
+[协作画布与模块分工](docs/ux-polish/flow.md) · [连线与执行状态演示 · 11.5 秒](docs/ux-polish/flow.mp4)
+
 [Pal、消息操作与自动接力](docs/ux-polish/pals-and-relay.md) · [V0.8 与 V0.9 · 成员接入与群聊](docs/ux-polish/gateways-and-rooms.md) · [工作组并行协作与提示词](docs/ux-polish/teams.md) · [V0.6 与 V0.7 使用指南](docs/ux-polish/workflow.md) · [早期界面中文导览 · 64 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
 
 Use the palette in the top bar to choose Forest, Ocean, Dunes or Starry Night. Each supports light, dark and system appearance. Your selection is saved locally.
@@ -28,6 +30,7 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 Implemented and tested:
 
+- A visual workspace to assign modules, wire dependencies, run independent branches in parallel and follow live handoffs
 - Editable relays with optional planning and review, one to four implementation steps, and opt-in failover to approved providers or local CLI harnesses. Each replacement starts from completed work in a fresh worktree.
 - Per-member API and local CLI settings, streaming replies, usage estimates and opt-in edits to approved files
 - Workgroup discussions with mentions, quotes, facilitated summaries, optional local history and conversion to reviewable task plans
