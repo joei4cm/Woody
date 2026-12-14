@@ -1,0 +1,130 @@
+// Package link is the small, project-scoped protocol shared by Woody and
+// its native companion. Never send a core session, event log or agent config.
+package link
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const path = "/woody/v1/"
+const (
+	Plan    = "plan"
+	Confirm = "confirm"
+	Cancel  = "cancel"
+)
+
+var (
+	ErrAccess   = errors.New("配对码无效或授权已结束，请在主机重新配对")
+	ErrConflict = errors.New("任务或权限已变化，请刷新后重新核对")
+	ErrNetwork  = errors.New("连接失败，请检查 Tailscale、地址和主机共享状态")
+)
+
+type Step struct{ Title, Status string }
+type Snapshot struct {
+	Project, Branch, Agent, State           string
+	Goal, Version, Verification             string
+	Scope                                   []string
+	Steps                                   []Step
+	Files                                   []string
+	Tests, Diff, Notice                     string
+	Control, CanPlan, CanConfirm, CanCancel bool
+}
+type Command struct{ Action, Version, Goal string }
+type pairing struct{ Name string }
+type grant struct {
+	Token   string
+	Expires time.Time
+}
+
+// Validate the transport before attaching a capability. Only a literal
+// loopback URI can use plain HTTP, never an untrusted DNS name.
+func Endpoint(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || (u.Path != "" && u.Path != "/") || (u.Scheme != "https" && !(u.Scheme == "http" && u.Hostname() == "127.0.0.1")) {
+		return "", errors.New("请输入 HTTPS 主机地址，本机调试可用 http://127.0.0.1:端口")
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+type Client struct {
+	Endpoint string
+	Expires  time.Time
+	token    string
+}
+
+func Pair(ctx context.Context, address, code, name string) (Client, error) {
+	base, err := Endpoint(address)
+	if err != nil {
+		return Client{}, err
+	}
+	var g grant
+	err = request(ctx, base, "pair", strings.TrimSpace(code), pairing{strings.TrimSpace(name)}, &g)
+	if err != nil {
+		return Client{}, err
+	}
+	if len(g.Token) != 26 || g.Expires.IsZero() {
+		return Client{}, ErrNetwork
+	}
+	return Client{base, g.Expires, g.Token}, nil
+}
+func (c Client) Fetch(ctx context.Context) (s Snapshot, err error) {
+	err = request(ctx, c.Endpoint, "snapshot", c.token, nil, &s)
+	return
+}
+func (c Client) Send(ctx context.Context, cmd Command) error {
+	return request(ctx, c.Endpoint, "control", c.token, cmd, nil)
+}
+func (c Client) Disconnect(ctx context.Context) error {
+	return request(ctx, c.Endpoint, "disconnect", c.token, struct{}{}, nil)
+}
+
+var transport = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func request(ctx context.Context, base, op, token string, input, out any) error {
+	var body io.Reader
+	method := "GET"
+	if input != nil {
+		data, e := json.Marshal(input)
+		if e != nil {
+			return e
+		}
+		body = bytes.NewReader(data)
+		method = "POST"
+	}
+	req, e := http.NewRequestWithContext(ctx, method, base+path+op, body)
+	if e != nil {
+		return ErrNetwork
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, e := transport.Do(req)
+	if e != nil {
+		return ErrNetwork
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 401, 403:
+		return ErrAccess
+	case 409:
+		return ErrConflict
+	case 400:
+		return errors.New("设备名称或任务描述无效")
+	case 200:
+		if out != nil && json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out) == nil {
+			return nil
+		}
+	case 204:
+		if out == nil {
+			return nil
+		}
+	}
+	return ErrNetwork
+}

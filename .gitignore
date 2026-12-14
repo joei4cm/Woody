@@ -3,3 +3,5 @@ woody-trace.jsonl
 /bin/
 /woody-measure
 woody-perf.json.bak
+/dist/
+/.mygo/

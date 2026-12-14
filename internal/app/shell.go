@@ -99,9 +99,14 @@ func (m *Model) header(c *ui.Context, p paint) {
 				if m.focusMode {
 					label, ico = "展开", iconCollapse
 				}
-				if toolButton(c, p, ico, label, w >= 1100, m.focusMode) {
+				if toolButton(c, p, ico, label, w >= 1200, m.focusMode) {
 					m.focusMode = !m.focusMode
 				}
+			}
+			if m.demo == demoNone && toolButton(c, p, iconDevices, "设备连接", false, m.sharing.host != nil || m.sharing.open) {
+				m.sharing.open = true
+				m.commandOpen = false
+				m.projectMenuOpen = false
 			}
 			if toolButton(c, p, iconPalette, "主题", w >= 1100, m.themeOpen) {
 				m.themeOpen = true

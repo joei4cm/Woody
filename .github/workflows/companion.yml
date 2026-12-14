@@ -1,0 +1,43 @@
+name: Companion
+on:
+  pull_request:
+    paths:
+      - 'cmd/woody-companion/**'
+      - 'internal/companion/**'
+      - 'internal/link/**'
+      - 'mygo.json'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/companion.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: android/arm64
+          - os: macos-latest
+            platform: ios/simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android platform
+        if: runner.os == 'Linux'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - run: go install github.com/egoist/mygo/cmd/mygo@v0.11.1
+      - run: mygo build -platform ${{ matrix.platform }}

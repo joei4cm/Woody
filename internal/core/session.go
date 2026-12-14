@@ -37,6 +37,7 @@ var ErrNoChanges = errors.New("no file changes to keep")
 
 // Session is one open repository and, at most, one task.
 type Session struct {
+	phaseID      string // rotated for every new plan and run, including same-task revisions
 	history      []checkpoint
 	accepted     bool
 	verification agent.Verification
@@ -391,6 +392,7 @@ func (s *Session) Plan(ctx context.Context) error {
 	s.traceLost = false
 	s.task.BaselineID = s.base.ID
 	s.task.Source.SourceID = s.task.ID
+	s.phaseID = newID()
 	s.state = StatePlanning
 	task := *s.task
 	repo := s.repo
@@ -437,6 +439,7 @@ func (s *Session) Plan(ctx context.Context) error {
 	}
 	s.task.Steps = append([]string(nil), steps...)
 	s.task.Plan = planText(steps)
+	s.phaseID = newID()
 	s.state = StatePlanned
 	s.task.Writeback.Status = string(StatePlanned)
 	s.emitLocked("task.plan_ready", map[string]any{
@@ -449,8 +452,15 @@ func (s *Session) Plan(ctx context.Context) error {
 
 // Confirm runs the planned task. A failing test stays in reviewing.
 func (s *Session) Confirm(ctx context.Context) error {
+	return s.ConfirmAt(ctx, "", nil)
+}
+
+// ConfirmAt checks the observed plan while claiming the run. A delayed
+// confirmation cannot start another plan, even if it has the same task ID.
+// started runs after the transition and before any agent work.
+func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) error {
 	s.mu.Lock()
-	if s.state != StatePlanned || s.task == nil {
+	if s.state != StatePlanned || s.task == nil || (phase != "" && phase != s.phaseID) {
 		s.mu.Unlock()
 		return ErrState
 	}
@@ -470,6 +480,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	verification, instructions := s.verification, s.instructions
 	runID := newID()
 	revision := s.hasPrevious()
+	s.phaseID = runID
 	s.state = StateRunning
 	s.seenSteps = make(map[string]struct{})
 	s.notedSteps = make(map[string]struct{})
@@ -484,6 +495,9 @@ func (s *Session) Confirm(ctx context.Context) error {
 	done := s.done
 	s.mu.Unlock()
 
+	if started != nil {
+		started()
+	}
 	fp := baseline.NewFootprint(base)
 	// A run with no process behind it must not claim disk writes: nothing
 	// separates an in-process write from the user's edit, and a claimed
@@ -620,10 +634,11 @@ func (s *Session) Confirm(ctx context.Context) error {
 
 // Cancel asks the running plan or run to stop. The state stays where it is,
 // with the cancelling mark, until the work stops and the tree is restored.
-func (s *Session) Cancel() error {
+func (s *Session) Cancel() error { return s.CancelAt("") }
+func (s *Session) CancelAt(phase string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state != StatePlanning && s.state != StateRunning {
+	if (phase != "" && (s.phaseID != phase || s.cancelling)) || (s.state != StatePlanning && s.state != StateRunning) {
 		return ErrState
 	}
 	s.cancelling = true

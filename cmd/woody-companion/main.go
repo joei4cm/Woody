@@ -1,0 +1,24 @@
+// Woody Companion uses the same native view on desktop, phone and tablet.
+// It has no local agent, workspace, terminal or repository dependencies.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"woody/internal/companion"
+)
+
+func main() {
+	mygo.App.WhenReady(func() {
+		m := companion.New()
+		win := mygo.NewWindow(mygo.WindowOptions{Title: "Woody Companion", Width: 980, Height: 740, Content: ui.View(m.View)})
+		m.Refresh = func() { win.Invalidate() }
+	})
+	if err := mygo.App.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

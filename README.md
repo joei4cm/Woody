@@ -10,6 +10,8 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
+[多台主机与手机、平板、桌面端配对指南](docs/ux-polish/devices.md)
+
 [成员模型、连续私聊、头脑风暴与项目扩展](docs/ux-polish/workbench.md)
 
 [协作画布与模块分工](docs/ux-polish/flow.md) · [连线与执行状态演示 · 11.5 秒](docs/ux-polish/flow.mp4)
@@ -32,6 +34,7 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 Implemented and tested:
 
+- [Woody Companion](docs/ux-polish/devices.md) for switching hosts, following tasks and reviewing diff excerpts. Opt in to remote planning, confirmation and cancellation per device. Keep and revert stay local. Tested with loopback HTTP and native layout tests on Linux.
 - Searchable model picker with on-demand endpoint discovery and temporary overrides for private questions and plans
 - Independent brainstorming with a synthesis turn and editable task assignments on the canvas
 - [Project extensions](docs/ux-polish/workbench.md) with declarative plugin manifests, Skill and prompt previews, and manual MCP tool calls over stdio or Streamable HTTP. **Only trust known servers. Listing tools over stdio launches a program with your user permissions.**
@@ -56,7 +59,7 @@ Not implemented (visible placeholders or absent):
 
 - Group execution currently requires a clean tracked checkout and supports ordinary non-executable files only. Remote workers and resuming an interrupted batch are not supported.
 - Image / video delivery and non-LLM modality routes (VLM / Omni / image-gen / video-gen) — UI placeholders and configuration slots only, no real calls
-- Multi-device clients, spatial pin canvas, kanban card dragging
+- Self-hosted connection relay, spatial pin canvas, kanban card dragging
 - Custom avatar images (the 30 bundled Winkfold avatars only; your own image files are not supported yet)
 
 ## Requirements

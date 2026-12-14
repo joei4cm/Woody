@@ -1,0 +1,178 @@
+package link
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+type Device struct {
+	Name              string
+	Control           bool
+	Expires, LastSeen time.Time
+	digest            [32]byte
+}
+
+// The supplied lock also guards the host project. Authentication, scope
+// checks, action admission and disconnect are serialized with local input.
+// Request and response I/O always happen outside that lock.
+type Host struct {
+	lock       sync.Locker
+	serve      *http.Server
+	Address    string
+	Code       string
+	Until      time.Time
+	control    bool
+	devices    []*Device
+	closed     bool
+	snapshot   func() Snapshot
+	apply      func(Command) bool
+	notify     func()
+	LastAction string
+}
+
+func Listen(lock sync.Locker, snapshot func() Snapshot, apply func(Command) bool, notify func()) (*Host, error) {
+	ln, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		return nil, e
+	}
+	h := &Host{lock: lock, Address: "http://" + ln.Addr().String(), snapshot: snapshot, apply: apply, notify: notify}
+	h.serve = &http.Server{Handler: h, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
+	go func() { _ = h.serve.Serve(ln) }()
+	return h, nil
+}
+
+// Call host management methods while holding the host lock.
+func (h *Host) Close() {
+	h.closed = true
+	h.devices = nil
+	h.Code = ""
+	h.serve.Close()
+}
+func (h *Host) Invite(control bool) {
+	h.Code = rand.Text()
+	h.Until = time.Now().Add(5 * time.Minute)
+	h.control = control
+}
+func (h *Host) Revoke(d *Device) {
+	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool { return item == d })
+}
+func (h *Host) Devices() []*Device {
+	now := time.Now()
+	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool { return !now.Before(item.Expires) })
+	if !now.Before(h.Until) {
+		h.Code = ""
+	}
+	return h.devices
+}
+
+func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || len(token) != 26 || r.Header.Get("Origin") != "" || r.URL.RawQuery != "" {
+		w.WriteHeader(401)
+		return
+	}
+	var cmd Command
+	var pair pairing
+	var input any
+	switch r.Method + " " + r.URL.Path {
+	case "GET " + path + "snapshot":
+	case "POST " + path + "pair":
+		input = &pair
+	case "POST " + path + "control":
+		input = &cmd
+	case "POST " + path + "disconnect":
+		input = &struct{}{}
+	default:
+		w.WriteHeader(404)
+		return
+	}
+	if input != nil {
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+		d.DisallowUnknownFields()
+		if d.Decode(input) != nil || d.Decode(new(any)) != io.EOF {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	if r.Context().Err() != nil {
+		return
+	}
+	status, data := h.handle(token, r.URL.Path, pair, cmd)
+	w.WriteHeader(status)
+	if data != nil {
+		_ = json.NewEncoder(w).Encode(data)
+	}
+}
+
+func (h *Host) handle(token, op string, pair pairing, cmd Command) (int, any) {
+	h.lock.Lock()
+	defer h.lock.Unlock()
+	if h.closed {
+		return 401, nil
+	}
+	clients := h.Devices()
+	now := time.Now()
+	if op == path+"pair" {
+		if subtle.ConstantTimeCompare([]byte(token), []byte(h.Code)) != 1 || len(clients) >= 16 {
+			return 401, nil
+		}
+		name := strings.TrimSpace(pair.Name)
+		if name == "" || len(name) > 96 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			return 400, nil
+		}
+		h.Code = ""
+		g := grant{rand.Text(), now.Add(8 * time.Hour)}
+		h.devices = append(clients, &Device{Name: name, Control: h.control, Expires: g.Expires, LastSeen: now, digest: sha256.Sum256([]byte(g.Token))})
+		h.notify()
+		return 200, g
+	}
+	digest := sha256.Sum256([]byte(token))
+	for _, device := range clients {
+		if subtle.ConstantTimeCompare(digest[:], device.digest[:]) != 1 {
+			continue
+		}
+		device.LastSeen = now
+		switch op {
+		case path + "snapshot":
+			view := h.snapshot()
+			view.Control = device.Control
+			if !device.Control {
+				view.CanPlan, view.CanConfirm, view.CanCancel = false, false, false
+			}
+			return 200, view
+		case path + "disconnect":
+			h.Revoke(device)
+			h.notify()
+			return 204, nil
+		case path + "control":
+			if !device.Control {
+				return 403, nil
+			}
+			if cmd.Action != Plan && cmd.Action != Confirm && cmd.Action != Cancel {
+				return 409, nil
+			}
+			if cmd.Action == Plan && (strings.TrimSpace(cmd.Goal) == "" || len(cmd.Goal) > 6000) {
+				return 400, nil
+			}
+			if cmd.Version == "" || !h.apply(cmd) {
+				return 409, nil
+			}
+			h.LastAction = now.Format("15:04:05") + " · " + device.Name + " · " + map[string]string{Plan: "提交计划", Confirm: "确认执行", Cancel: "请求停止"}[cmd.Action]
+			h.notify()
+			return 204, nil
+		}
+	}
+	return 401, nil
+}

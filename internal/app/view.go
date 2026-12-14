@@ -85,6 +85,7 @@ func (m *Model) View(c *ui.Context) {
 		m.messageDialogs(c, p)
 		m.testSettings(c, p)
 		m.threadDialogs(c, p)
+		m.hostDialog(c, p)
 		m.modelDialog(c, p)
 		m.extensionDialog(c, p)
 		m.reviewDialogs(c, p)
