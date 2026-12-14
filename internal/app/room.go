@@ -28,6 +28,7 @@ type post struct {
 	Failed                       bool
 }
 type room struct {
+	focus, search                                     bool
 	scroll                                            ui.ScrollState
 	posts                                             []post
 	draft, query, host, mode, quote                   string
@@ -116,18 +117,23 @@ func (m *Model) speakers() []speaker {
 	wg, _ := m.activeWorkgroup()
 	var out []speaker
 	for _, id := range wg.MemberAgentIDs {
-		cfg, cli := m.binding(id)
-		a, _ := m.local(cli)
-		bin, err := cliLocation(cfg, a)
-		if cfg.Disabled || cli == "" && (cfg.ID == "" || cfg.Ready() != nil) {
-			continue
+		if s, ok := m.readSpeaker(id); ok {
+			out = append(out, s)
 		}
-		if cli != "" && !(cli == "fake" && m.fixture) && (err != nil || !slices.Contains([]string{"codex", "claude", "pi"}, cli)) {
-			continue
-		}
-		out = append(out, speaker{id: id, name: m.agentDisplayName(id), cli: cli, bin: bin, cfg: cfg})
 	}
 	return out
+}
+func (m *Model) readSpeaker(id string) (speaker, bool) {
+	cfg, cli := m.binding(id)
+	a, _ := m.local(cli)
+	bin, err := cliLocation(cfg, a)
+	if cfg.Disabled || cli == "" && (cfg.ID == "" || cfg.Ready() != nil) {
+		return speaker{}, false
+	}
+	if cli != "" && !(cli == "fake" && m.fixture) && (err != nil || !slices.Contains([]string{"codex", "claude", "pi"}, cli)) {
+		return speaker{}, false
+	}
+	return speaker{id: id, name: m.agentDisplayName(id), cli: cli, bin: bin, cfg: cfg}, true
 }
 
 // Typed mentions and member chips both restrict delivery. Unknown and
@@ -325,4 +331,7 @@ func (m *Model) roomTask(body string) {
 	m.goal = strings.Join(lines, "\n")
 	m.teamError = ""
 	m.splitGoal()
+	if len(m.jobs) == 2 && m.jobs[1].Goal == "" {
+		m.autoRoute()
+	}
 }

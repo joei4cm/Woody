@@ -1,0 +1,377 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/discover"
+	"woody/internal/provider"
+)
+
+type option struct{ key, label string }
+
+var sources = []option{{"anthropic", "Anthropic"}, {"openai", "OpenAI"}, {"google", "Gemini"}, {"deepseek", "DeepSeek"}, {"openrouter", "OpenRouter"}, {"ollama", "Ollama"}, {"lmstudio", "LM Studio"}, {"custom", "自定义端点"}}
+var protocols = []option{{provider.Messages, "Messages"}, {provider.Responses, "Responses"}, {provider.Chat, "Chat Completions"}, {provider.Gemini, "Gemini 原生"}}
+
+func choose(c *ui.Context, key string, options []option, change func(string)) {
+	labels := make([]string, len(options))
+	value := key
+	for i, item := range options {
+		labels[i] = item.label
+		if item.key == key {
+			value = item.label
+		}
+	}
+	if ui.Select(c, &value, labels).Grow(1).Changed() {
+		if i := slices.Index(labels, value); i >= 0 && options[i].key != key {
+			change(options[i].key)
+		}
+	}
+}
+func disclosure(c *ui.Context, p paint, icon *ui.SVG, name string, show *bool) {
+	b := ui.ButtonBase(c).Label(name).Height(36).Gap(8).Radius(8).Padding(0, 8).AlignItems(ui.Center)
+	if b.Hovered() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(16).TextColor(p.ink2)
+		ui.Text(c, name).FontSize(13).TextColor(p.ink2).Grow(1)
+		ic := iconDown
+		if *show {
+			ic = iconClose
+		}
+		ui.Icon(c, ic).FontSize(14).TextColor(p.ink2)
+	})
+	if b.Clicked() {
+		*show = !*show
+	}
+}
+func tab(c *ui.Context, p paint, ic *ui.SVG, name string, on bool) bool {
+	b := ui.ButtonBase(c).Height(32).Label(name).Tooltip(name).Center().Gap(6).Padding(0, 9).Radius(8)
+	col := p.ink2
+	if on {
+		col = p.brand
+		b.Background(p.active)
+	} else if b.Hovered() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		ui.Icon(c, ic).FontSize(16).TextColor(col)
+		ui.Text(c, name).FontSize(12).TextColor(col).SingleLine()
+	})
+	return b.Clicked()
+}
+
+func sourceName(a provider.ConfiguredAgent) string {
+	if a.ExecKind == "cli" {
+		label := a.ExecCLI
+		if a.CLIModel != "" {
+			label += " / " + a.CLIModel
+		}
+		return label
+	}
+	if a.ModelID == "" {
+		return "未选择模型"
+	}
+	return a.ProviderID + " / " + a.ModelID
+}
+
+// A new Pal can reuse connection settings without inheriting another
+// member's identity, prompt, file permissions or execution arguments.
+func (m *Model) reuseSource(a provider.ConfiguredAgent) {
+	routes := m.route
+	m.loadRoute(a)
+	m.route = routes
+	if m.route == nil {
+		m.route = map[string]string{}
+	}
+	delete(m.route, "LLM")
+	m.routeEdit.Edit = false
+	m.cliArgs = ""
+	m.editExecKind, m.editExecCLI = a.ExecKind, a.ExecCLI
+	m.editProvider, m.editModel = a.ProviderID, a.ModelID
+	if a.ExecKind != "cli" && a.ModelID != "" {
+		m.route["LLM"] = sourceName(a)
+	}
+	m.routeFocus = "LLM"
+	m.saveNotice = "已复制接入配置 · 未复制文件授权和额外参数"
+	m.saveFailed = false
+}
+func (m *Model) palSource(c *ui.Context, p paint) {
+	a, err := m.editorConfig()
+	if err == nil {
+		if a.ExecKind == "cli" {
+			local, _ := m.local(a.ExecCLI)
+			_, err = cliLocation(a, local)
+		} else {
+			err = a.Ready()
+		}
+	}
+	ui.Column(c).Background(p.subtle).Padding(15).Radius(13).Gap(12).Children(func() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ic := iconAgentWoody
+			if a.ExecKind == "cli" {
+				ic = iconAgentLocal
+			}
+			ui.Box(c).Size(38, 38).Center().Radius(11).Background(p.active).Children(func() { ui.Icon(c, ic).FontSize(20).TextColor(p.brand) })
+			ui.Column(c).Gap(3).Grow(1).Children(func() {
+				ui.Text(c, sourceName(a)).SingleLine().Bold().FontSize(14)
+				note, col := "配置就绪", p.green
+				if err != nil {
+					note, col = err.Error(), p.amber
+				}
+				if a.ExecKind != "cli" && a.ModelID == "" {
+					note, col = "从左侧选择模型，或切换到本机 CLI", p.ink2
+				}
+				ui.Text(c, note).SingleLine().Tooltip(note).TextColor(col).FontSize(12)
+			})
+			if glyph(c, p, iconTune, "更改接入", "更改接入", false, false, true) {
+				m.settingsTab = 1
+			}
+		})
+		opts := []option{{"", "复用其他 Pal 的接入…"}}
+		for i, a := range m.own {
+			if a.Disabled || a.ID == m.editingID || a.ExecKind != "cli" && a.ModelID == "" {
+				continue
+			}
+			opts = append(opts, option{a.ID, fmt.Sprintf("%d  %s  ·  %s", i+1, a.Name(), sourceName(a))})
+		}
+		if len(opts) > 1 {
+			ui.Row(c).Children(func() {
+				choose(c, "", opts, func(id string) {
+					for _, a := range m.own {
+						if id == a.ID {
+							m.reuseSource(a)
+							return
+						}
+					}
+				})
+			})
+		}
+	})
+}
+
+func (m *Model) palList(c *ui.Context, p paint) {
+	ui.Column(c).Padding(16).Gap(12).Children(func() {
+		singleInput(c, &m.palQuery, m.currentDensity(), p).Placeholder("搜索 Pal、角色或接入")
+	})
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).Gap(4).Padding(0, 10).Children(func() {
+			n := 0
+			for _, a := range m.own {
+				if !strings.Contains(strings.ToLower(a.Name()+a.Role+sourceName(a)), strings.ToLower(m.palQuery)) {
+					continue
+				}
+				n++
+				b := ui.ButtonBase(c).Height(64).Label(a.Name()).Gap(10).AlignItems(ui.Center).Padding(0, 12).Radius(12)
+				if a.ID == m.editingID {
+					b.Background(p.active)
+				} else if b.Hovered() {
+					b.Background(p.hover)
+				}
+				b.Children(func() {
+					m.avatarBadge(c, p, a.AvatarID, a.ID, 34, avatarInitial(a.Name()), p.brand)
+					ui.Column(c).Grow(1).Gap(4).Children(func() {
+						ui.Text(c, a.Name()).Bold().SingleLine().FontSize(14)
+						ui.Text(c, sourceName(a)).TextColor(p.ink2).SingleLine().FontSize(12)
+					})
+					if a.Disabled {
+						ui.Text(c, "停用").FontSize(11).TextColor(p.ink3)
+					} else if a.ID == m.editingID {
+						ui.Icon(c, iconKeep).FontSize(16).TextColor(p.brand)
+					}
+				})
+				if b.Clicked() {
+					m.loadEdit(a.ID)
+					m.settingsTab = 0
+				}
+			}
+			if n == 0 {
+				ui.Text(c, "暂无匹配的 Pal").TextColor(p.ink2).FontSize(13)
+			}
+		})
+	})
+	m.footer(c, p, func() {
+		ui.Text(c, fmt.Sprintf("%d 位 Pal · 仅保存在本机", len(m.own))).TextColor(p.ink2).FontSize(12)
+	})
+}
+
+func (m *Model) gateway(c *ui.Context, p paint) {
+	cli := m.editExecKind == "cli"
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		if tab(c, p, iconAgentWoody, "模型 API", !cli) {
+			m.editExecKind = "provider"
+			m.editExecCLI = ""
+			m.checkResult = ""
+		}
+		if tab(c, p, iconAgentLocal, "本机 CLI", cli) {
+			m.editExecKind = "cli"
+			m.checkResult = ""
+			if m.editExecCLI == "" {
+				m.editExecCLI = "claude"
+				for _, a := range m.agents {
+					if selectable(a.Status) {
+						m.editExecCLI = a.ID
+						break
+					}
+				}
+			}
+		}
+		ui.Box(c).Grow(1)
+		if cli && glyph(c, p, iconScan, "重新扫描", "重新扫描", false, m.scanning, true) {
+			m.ScanAgents()
+		}
+	})
+	field := func(label string, v *string, hint string) {
+		ui.Column(c).Basis(0).Grow(1).Gap(6).Children(func() {
+			ui.Text(c, label).Bold().FontSize(12)
+			singleInput(c, v, m.currentDensity(), p).Placeholder(hint)
+		})
+	}
+	pick := func(label, id string, opts []option, changed func(string)) {
+		ui.Column(c).Basis(0).Grow(1).Gap(6).Children(func() {
+			ui.Text(c, label).Bold().FontSize(12)
+			ui.Row(c).Height(m.currentDensity().controlHeight()).Children(func() { choose(c, id, opts, changed) })
+		})
+	}
+	if cli {
+		var known []option
+		for _, a := range discover.Known() {
+			known = append(known, option{a.ID, a.Name})
+		}
+		ui.Row(c).Gap(12).Children(func() {
+			pick("本机程序", m.editExecCLI, known, func(id string) { m.editExecCLI = id; m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", "" })
+			field("模型 · 选填", &m.cliModel, "跟随 CLI 默认值")
+		})
+		local, _ := m.local(m.editExecCLI)
+		hint := "自动查找 PATH 中的程序"
+		if local.BinaryPath != "" {
+			hint = local.BinaryPath
+		}
+		ui.Text(c, hint).Tooltip(hint).SingleLine().FontSize(12).TextColor(p.ink2)
+		if m.cliPath != "" || m.cliArgs != "" {
+			ui.Text(c, "使用自定义路径或参数，请核对高级设置。").FontSize(12).TextColor(p.amber)
+		}
+		disclosure(c, p, iconTune, "路径、推理强度与参数", &m.advanced)
+		if m.advanced {
+			ui.Row(c).Children(func() { field("程序绝对路径", &m.cliPath, hint) })
+			ui.Row(c).Gap(12).Children(func() {
+				if m.editExecCLI == "claude" || m.editExecCLI == "codex" {
+					pick("推理强度", m.effort, []option{{"", "跟随 CLI"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}}, func(v string) { m.effort = v })
+				}
+				field("执行附加参数", &m.cliArgs, "按空白分隔，不解析 Shell")
+			})
+			ui.Text(c, "请在终端登录。附加参数仅在确认执行后传递，可能改变权限。").FontSize(12).TextColor(p.amber)
+		}
+	} else {
+		id := m.editProvider
+		if id == "" {
+			id = "anthropic"
+		}
+		ui.Row(c).Gap(12).Children(func() {
+			pick("供应商", id, sources, func(id string) {
+				m.preset(id)
+				m.advanced = provider.Preset(id).Base == ""
+				for _, row := range m.models {
+					if row.ProviderID == id {
+						m.editModel = row.ModelID
+						break
+					}
+				}
+			})
+			field("模型 ID", &m.editModel, "从目录选择或直接填写")
+		})
+		preset := provider.Preset(m.editProvider)
+		cfg, err := m.editorConfig()
+		conn := cfg.Connection()
+		custom := preset.Base == "" || m.routeEdit.Base != ""
+		if err == nil {
+			err = cfg.Ready()
+		}
+		ui.Column(c).Gap(6).Padding(14).Background(p.subtle).Radius(12).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				col := p.green
+				label := "配置就绪"
+				if err != nil {
+					col = p.amber
+					label = err.Error()
+				}
+				ui.Icon(c, iconKey).FontSize(16).TextColor(col)
+				ui.Text(c, label).Grow(1).SingleLine().Tooltip(label).FontSize(13).TextColor(col)
+				ui.Text(c, conn.Protocol).FontSize(12).TextColor(p.ink2)
+			})
+			if conn.Validate() == nil {
+				ui.Text(c, conn.Base).FontSize(12).SingleLine().TextColor(p.ink2)
+			}
+		})
+		if custom || preset.KeyEnv != "" || m.advanced {
+			key := preset.KeyEnv
+			if custom || key == "" {
+				key = "仅本机地址可留空"
+			}
+			ui.Row(c).Children(func() { field("密钥环境变量名 · 请勿粘贴密钥", &m.routeEdit.KeyEnv, key) })
+		}
+		if custom || m.advanced {
+			ui.Row(c).Gap(12).Children(func() {
+				pick("接口协议", conn.Protocol, protocols, func(id string) { m.routeEdit.Protocol = id })
+				field("端点 · 包含版本路径", &m.routeEdit.Base, preset.Base)
+			})
+		}
+		disclosure(c, p, iconTune, "高级设置 · 协议、用量与工具", &m.advanced)
+		if m.advanced {
+			ui.Row(c).Gap(10).Children(func() {
+				field("上下文预算", &m.contextLimit, "32768")
+				field("输出上限", &m.outputLimit, "4096")
+				field("输入单价", &m.priceIn, "选填")
+				field("输出单价", &m.priceOut, "选填")
+			})
+			ui.Text(c, "按输入字符预检，单价为每百万 tokens 的美元数。").FontSize(12).TextColor(p.ink2)
+			ui.Row(c).Gap(8).Children(func() {
+				ui.Checkbox(c, &m.routeEdit.Edit, "允许文件工具")
+				stream := !m.routeEdit.NoStream
+				ui.Checkbox(c, &stream, "流式回复")
+				m.routeEdit.NoStream = !stream
+			})
+		}
+		if m.routeEdit.Edit {
+			ui.Text(c, "已启用文件工具 · 确认后只可修改指定文件，聊天始终只读。").FontSize(12).TextColor(p.amber)
+		}
+	}
+	m.connectionPanel(c, p)
+}
+
+var palTemplates = []struct{ label, body string }{
+	{"架构规划", "先说明要解决的问题、验收条件和现有限制。比较可选方案的兼容性、实现成本和回退路径，把关键假设留给实现成员验证。"},
+	{"实现开发", "先定位受影响的接口和调用者，沿用现有抽象。保持兼容，补充覆盖行为变化的最小测试。"},
+	{"测试验证", "从可复现的失败出发，覆盖正常路径、边界和错误处理。说明断言能捕获哪种回归，不削弱已有检查。"},
+	{"协作主持", "先界定需要决定的问题。把不同建议放在同一组验收条件下比较，标注尚无证据的结论。把共识整理成范围互不冲突、可以独立验证的任务。"},
+	{"代码审查", "按影响排序，给出问题位置、触发条件、用户影响和最小修复建议。区分确认的问题和待验证的推断。"},
+	{"交互设计", "逐步走查首次使用、等待、空状态、失败与恢复。关注键盘操作、窗口缩放、对比度和明确的操作反馈。"},
+}
+
+func templateOptions(title string) []option {
+	choices := []option{{"", title}}
+	for _, item := range palTemplates {
+		choices = append(choices, option{item.label, item.label})
+	}
+	return choices
+}
+func templateBody(role string) string {
+	for _, item := range palTemplates {
+		if item.label == role {
+			return item.body
+		}
+	}
+	return ""
+}
+func (m *Model) quickRole(role string) {
+	if m.editName == "" || m.editName == m.editRole && m.editingID == "" {
+		m.editName = role
+	}
+	if m.editPrompt == "" || m.editPrompt == templateBody(m.editRole) {
+		m.editPrompt = templateBody(role)
+	}
+	m.editRole = role
+}

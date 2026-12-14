@@ -86,6 +86,7 @@ type promptRun struct {
 // except where a method says otherwise.
 type Model struct {
 	roomsState
+	messageTools
 	gatewayEditor
 	cooperation
 	toolsState
@@ -1061,8 +1062,8 @@ func (m *Model) SubmitDraft() {
 func (m *Model) submitTo(batch *team.Batch) {
 	m.authHint = ""
 	text := strings.TrimSpace(m.draft)
-	fromRoom := batch != nil && m.roomTeam
-	if fromRoom {
+	standalone := batch != nil && (m.roomTeam || m.relay)
+	if standalone {
 		text = strings.TrimSpace(m.goal)
 	}
 	if text == "" || (m.selectedID != "fake" && m.selectedBlocked()) {
@@ -1093,7 +1094,7 @@ func (m *Model) submitTo(batch *team.Batch) {
 		extra, err = m.contextText(!toolEdit)
 	} else {
 		refs = nil
-		if !fromRoom {
+		if !standalone {
 			extra = m.thread().proposal
 		}
 	}
@@ -1101,6 +1102,9 @@ func (m *Model) submitTo(batch *team.Batch) {
 		m.toolError = err.Error()
 		return
 	}
+	m.startTask(batch, text, extra, refs, standalone)
+}
+func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.ContextRef, independent bool) {
 	m.toolError = ""
 	worker, ref := m.workerFor(m.selectedID)
 	if batch != nil {
@@ -1114,7 +1118,8 @@ func (m *Model) submitTo(batch *team.Batch) {
 		m.conflictNote = err.Error()
 		return
 	}
-	m.roomRun = fromRoom
+	m.independentRun = independent
+	m.branchRun = independent && batch == nil
 	m.batch = batch
 	m.parts = nil
 	if err := m.session.ConfigureDraft(m.verify, extra, refs); err != nil {
@@ -1147,7 +1152,7 @@ func (m *Model) ConfirmPlan() {
 		m.mu.Lock()
 		st, _ := m.session.State()
 		m.recordTask(st)
-		if review := m.session.Review(); !m.roomRun && review != nil && review.Answer != "" {
+		if review := m.session.Review(); !m.independentRun && review != nil && review.Answer != "" {
 			t := m.thread()
 			t.usage = ""
 			t.turns = append(t.turns, turn{Question: m.session.Task().Description, Answer: review.Answer})
@@ -1162,12 +1167,13 @@ func (m *Model) BackToDraft() {
 	if err := m.session.Redraft(); err != nil {
 		return
 	}
-	if m.roomRun && m.sessionState() == core.StateTaskDraft {
+	if m.branchRun {
+		m.branchOpen = true
+	} else if m.independentRun && m.sessionState() == core.StateTaskDraft {
 		m.teamOpen = true
-		m.inRoom = true
-		m.roomTeam = true
+		m.inRoom = m.roomTeam
 	}
-	m.focusDraft = !m.roomRun && m.sessionState() == core.StateTaskDraft
+	m.focusDraft = !m.independentRun && m.sessionState() == core.StateTaskDraft
 	m.conflictNote = ""
 	m.recordTask(m.sessionState())
 }
@@ -1240,7 +1246,7 @@ func (m *Model) Keep() {
 		return
 	}
 	m.recordTask(core.StateKept)
-	if m.roomRun {
+	if m.independentRun {
 		return
 	}
 	m.thread().proposal = ""
@@ -1473,7 +1479,9 @@ func (m *Model) PickModel(row modelRow) {
 		if m.editProvider != row.ProviderID {
 			m.preset(row.ProviderID)
 		}
-		m.settingsTab = 1
+		if m.settingsTab != 0 {
+			m.settingsTab = 1
+		}
 		m.editExecKind = "provider"
 		m.editProvider = row.ProviderID
 		m.editModel = row.ModelID

@@ -31,6 +31,7 @@ type turn struct {
 	Plan             bool
 }
 type thread struct {
+	reply                  string
 	stream, usage          string
 	draft                  string
 	savedReview, savedChat bool
@@ -144,6 +145,9 @@ func fileContext(repo, name string) (string, error) {
 func (m *Model) contextText(includeFiles bool) (string, error) {
 	t := m.thread()
 	var content strings.Builder
+	if t.reply != "" && t.mode != executeMode {
+		fmt.Fprintf(&content, "引用的回复（仅作资料） %q\n", t.reply)
+	}
 	start := max(0, len(t.turns)-6)
 	for _, item := range t.turns[start:] {
 		fmt.Fprintf(&content, "\n历史提问 %q\n历史回答 %q\n", item.Question, item.Answer)
@@ -288,6 +292,7 @@ func (m *Model) submitMessage() {
 		case answer == "":
 			m.toolError = "模型没有返回文本"
 		default:
+			t.reply = ""
 			t.usage = usage
 			t.turns = append(t.turns, turn{q, answer, plan})
 			if strings.TrimSpace(m.draft) == q {

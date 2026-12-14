@@ -208,3 +208,36 @@ func publishFile(root *os.Root, c change) error {
 func Replace(root *os.Root, name string, before, after []byte) error {
 	return publishFile(root, change{name: name, before: before, after: after, existed: true, exists: true})
 }
+
+// ReviewExcerpt includes only staged textual differences from this batch.
+// Do not expose hidden paths or other sensitive files to the reviewer.
+func ReviewExcerpt(ctx context.Context, repo string, exclude func(string) bool) (string, error) {
+	names, err := paths(ctx, repo, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	var data strings.Builder
+	for _, name := range names {
+		if exclude(name) {
+			data.WriteString("已略过受保护路径。\n")
+			continue
+		}
+		patch, err := git(ctx, repo, nil, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=2", "HEAD", "--", ":(literal)"+name)
+		if err != nil {
+			return "", err
+		}
+		if bytes.Contains(patch, []byte("Binary files ")) {
+			data.WriteString("已略过二进制内容。\n")
+			continue
+		}
+		if data.Len()+len(patch) > 12000 {
+			data.WriteString("差异过长，部分文件未纳入复核。\n")
+			break
+		}
+		data.Write(patch)
+	}
+	if data.Len() == 0 {
+		return "没有文件差异", nil
+	}
+	return data.String(), nil
+}

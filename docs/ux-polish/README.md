@@ -1,6 +1,6 @@
 # Woody 工作台 UX 变更
 
-[V0.8 与 V0.9 · 成员接入与群聊](gateways-and-rooms.md) · [工作组协作与提示词](teams.md) · [V0.6 与 V0.7 工作流](workflow.md) · [观看早期界面导览 · 64 秒](woody-tour.mp4) · [回到项目首页](../../README.md)
+[Pal、消息操作与自动接力](pals-and-relay.md) · [V0.8 与 V0.9 · 成员接入与群聊](gateways-and-rooms.md) · [工作组协作与提示词](teams.md) · [V0.6 与 V0.7 工作流](workflow.md) · [观看早期界面导览 · 64 秒](woody-tour.mp4) · [回到项目首页](../../README.md)
 
 起草时，任务描述和派发对象放在一起。计划生成后，输入框让出位置，方便对照原始请求与执行步骤。进入审查后，可以把整个窗口留给文件差异和测试结果。
 
