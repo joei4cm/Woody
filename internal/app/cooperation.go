@@ -87,58 +87,47 @@ func (m *Model) planTeam() {
 		return
 	}
 	ids := m.teamMembers()
-	b := &team.Batch{}
-	jobs := m.jobs
+	b := &team.Batch{Relay: m.relay}
+	leaderID := ""
 	if m.relay {
-		if len(m.steps) == 0 {
-			m.teamError = "请先生成接力方案"
-			return
-		}
-		plan, e := m.relayReader(m.planner, false)
+		jobs, e := m.relayJobs()
 		if e != nil {
 			m.teamError = e.Error()
 			return
 		}
-		b.Jobs = append(b.Jobs, plan)
-		jobs = m.steps
-	}
-	for _, item := range jobs {
-		if !slices.Contains(ids, item.Member) {
-			m.teamError = "请为每一项选择工作组内可执行的成员"
-			return
-		}
-		item.Goal, item.Scope = strings.TrimSpace(item.Goal), strings.TrimSpace(item.Scope)
-		if cfg, _ := m.binding(item.Member); cfg.Route.Edit {
-			if _, err := editSource(m.repoPath, item.Scope); err != nil {
-				m.teamError = "模型工具需要指定单个文件 · " + err.Error()
+		b.Jobs = jobs
+		leaderID = m.steps[0].Member
+	} else {
+		jobs := m.jobs
+		for _, item := range jobs {
+			if !slices.Contains(ids, item.Member) {
+				m.teamError = "请为每一项选择工作组内可执行的成员"
 				return
 			}
+			item.Goal, item.Scope = strings.TrimSpace(item.Goal), strings.TrimSpace(item.Scope)
+			if cfg, _ := m.binding(item.Member); cfg.Route.Edit {
+				if _, err := editSource(m.repoPath, item.Scope); err != nil {
+					m.teamError = "模型工具需要指定单个文件 · " + err.Error()
+					return
+				}
+			}
+			item.Worker, _ = m.workerFor(item.Member)
+			item.Name = m.agentDisplayName(item.Member)
+			item.After = slices.Clone(item.After)
+			b.Jobs = append(b.Jobs, item)
 		}
-		item.Worker, _ = m.workerFor(item.Member)
-		item.Name = m.agentDisplayName(item.Member)
-		item.After = slices.Clone(item.After)
-		if m.relay {
-			item.After = []int{len(b.Jobs) - 1}
-			item.Name += " / " + m.harness(item.Member)
+		if len(jobs) > 0 {
+			leaderID = jobs[0].Member
 		}
-		b.Jobs = append(b.Jobs, item)
-	}
-	if m.relay {
-		review, e := m.relayReader(m.reviewer, true)
-		if e != nil {
-			m.teamError = e.Error()
-			return
-		}
-		review.After = []int{len(b.Jobs) - 1}
-		b.Jobs = append(b.Jobs, review)
 	}
 	if err := b.Validate(); err != nil {
 		m.teamError = err.Error()
 		return
 	}
-	b.Update = func(id string, i int, status, note string) {
+	b.Update = func(id string, i int, member, status, note string) {
 		m.mu.Lock()
 		if t := m.session.Task(); t != nil && t.ID == id && m.batch == b && i < len(m.parts) {
+			m.parts[i].Member = member
 			m.parts[i].Status, m.parts[i].Note = status, scrub(note)
 		}
 		m.mu.Unlock()
@@ -146,7 +135,7 @@ func (m *Model) planTeam() {
 	}
 	if m.roomTeam || m.relay {
 		// Pick a participant only after validation, leaving private drafts intact.
-		m.SelectAgent(jobs[0].Member)
+		m.SelectAgent(leaderID)
 	} else {
 		m.draft = m.goal
 		m.thread().mode = executeMode
@@ -214,13 +203,20 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 			}
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			priorGoal := strings.TrimSpace(m.goal)
 			area := ui.TextArea(c, &m.goal).Height(64).Grow(1)
 			if m.relay {
-				area.Placeholder("输入工程目标，最多四行按顺序接力，更长的描述作为一项")
+				area.Placeholder("输入工程目标，每行一个实现步骤")
 				if area.Changed() {
+					if !m.customized {
+						m.autoRoute()
+					} else if len(m.steps) == 1 && m.steps[0].Goal == priorGoal {
+						m.steps[0].Goal = strings.TrimSpace(m.goal)
+					}
+				}
+				if glyph(c, p, iconRetry, "重新推荐", "根据目标重新拆分，重置手动分工", false, false, true) {
 					m.autoRoute()
 				}
-				m.actionButton(c, p, "重新推荐", iconRetry, false, false, m.autoRoute)
 				return
 			}
 			area.Placeholder("填写总目标，每行一个子任务")

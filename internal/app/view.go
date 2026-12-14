@@ -1286,6 +1286,12 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 				glyph, col := stepGlyph(p, mark.Status, i)
 				ui.Text(c, glyph).Font(fontMono).FontFeatures("tnum").TextColor(col)
 				label := stepLabel(id)
+				if m.batch != nil && i < len(m.parts) && i < len(m.batch.Jobs) && m.parts[i].Member != m.batch.Jobs[i].Member {
+					label = fmt.Sprintf("#%d %s · %s", i+1, m.relayName(m.parts[i].Member), m.parts[i].Goal)
+					if m.parts[i].Status == "running" {
+						label += " · " + m.parts[i].Note
+					}
+				}
 				if id == "go-test" {
 					label = testLabel(m.verify)
 				}

@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1596,7 +1597,12 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 		if strings.Contains(low, "auth") || strings.Contains(low, "login") || strings.Contains(low, "401") {
 			reason = fmt.Sprintf("%s: authentication failed. Fix: %s", a.bin, a.login)
 		}
-		return agent.Result{ExitCode: 1, Reason: reason, OutputTail: tail}, nil
+		var kind agent.CallIssue
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() > 0 && exit.ExitCode() < 126 {
+			kind = agent.ClassifyCall(0, tail)
+		}
+		return agent.Result{CallIssue: kind, ExitCode: 1, Reason: reason, OutputTail: tail}, nil
 	}
 	if emit != nil {
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "done"})

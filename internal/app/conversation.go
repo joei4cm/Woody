@@ -306,7 +306,11 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					ui.Text(c, "引用 · "+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
 				}
 				if m.batch != nil && m.relay {
-					ui.Text(c, "自动接力 · 依次发送目标和交接摘要，复核成员将收到代码差异摘录。失败时停止，返修由 "+m.selectedTitle()+" 接手。").FontSize(13).TextColor(p.amber)
+					policy := "调用失败时停止。"
+					if m.failover {
+						policy = "箭头列出候补顺序。额度耗尽、限流或调用失败时，候补会收到本阶段资料，可能另计费。"
+					}
+					ui.Text(c, policy+"实现阶段可接收授权文件，复核可接收差异摘录。返修由 "+m.selectedTitle()+" 接手。").FontSize(13).TextColor(p.amber)
 				} else if m.batch != nil && len(steps) > 2 {
 					ui.Text(c, "子任务将在独立 Worktree 中执行，合并后统一测试并写入本地审查。后续返修由 "+m.selectedTitle()+" 接手。").TextColor(p.ink2).FontSize(13)
 				}

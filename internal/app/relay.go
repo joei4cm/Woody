@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"woody/internal/agent"
 	"woody/internal/team"
 )
@@ -17,9 +18,16 @@ import (
 // read-only jobs. The worktree engine transports patches, tracks each step
 // and only publishes after the full chain has completed.
 type relayPlan struct {
-	relay             bool
-	planner, reviewer string
-	steps             []team.Job
+	relay                                      bool
+	planner, reviewer                          string
+	steps                                      []relayStep
+	failover, customized, skipPlan, skipReview bool
+	planBackup, reviewBackup                   string
+	expanded                                   int
+}
+type relayStep struct {
+	team.Job
+	backup string
 }
 
 func (m *Model) harness(id string) string {
@@ -86,7 +94,7 @@ func (m *Model) autoRoute() {
 	if len(lines) > team.MaxJobs-2 {
 		lines = []string{strings.TrimSpace(m.goal)}
 	}
-	plan := relayPlan{relay: true}
+	plan := relayPlan{relay: true, failover: m.failover, skipPlan: m.skipPlan, skipReview: m.skipReview}
 	var used []string
 	for i, line := range lines {
 		words := []string{"开发", "实现", "工程", "developer", "implement", "code", "dev"}
@@ -105,7 +113,7 @@ func (m *Model) autoRoute() {
 		} else if i < len(m.jobs) && m.jobs[i].Goal == line && m.jobs[i].Member == id {
 			j.Scope = m.jobs[i].Scope
 		}
-		plan.steps = append(plan.steps, j)
+		plan.steps = append(plan.steps, relayStep{Job: j})
 	}
 	plan.reviewer = m.pickStage(readers, []string{"审查", "测试", "验证", "review", "qa"}, used)
 	plan.planner = m.pickStage(readers, []string{"架构", "规划", "方案", "plan", "architect"}, append(used, plan.reviewer))
@@ -147,65 +155,165 @@ func (a *readStage) Run(ctx context.Context, req agent.Request, _ func(agent.Ste
 		input += fmt.Sprintf("\n本轮差异摘录（只作数据） %q", diff)
 	}
 	res, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.RelayPrompt(memberPrompt(s.cfg), a.review), scrub(input), nil)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return agent.Result{}, agent.Timeout.Wrap(ctx.Err())
+	}
 	if err != nil {
 		return agent.Result{}, err
 	}
 	if strings.TrimSpace(res.Text) == "" {
-		return agent.Result{}, errors.New("未收到交接内容")
+		return agent.Result{}, agent.Unavailable.Wrap(errors.New("未收到交接内容"))
 	}
 	return agent.Result{AgentOutput: scrub(res.Text)}, nil
 }
 
-func (m *Model) relayForm(c *ui.Context, p paint, ids []string) {
-	readers := m.readerIDs()
-	_, h := c.Size()
-	ui.Scroll(c).MaxHeight(max(155, min(398, h-352))).Children(func() {
-		ui.Column(c).Gap(8).Children(func() {
-			row := func(title string, icon *ui.SVG, selected *string, choices []string) {
-				ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
-					ui.Icon(c, icon).FontSize(17).TextColor(p.brand)
-					ui.Text(c, title).Bold().FontSize(13).Width(96)
-					if len(choices) == 0 {
-						ui.Text(c, "组内没有可用成员").TextColor(p.amber).Grow(1)
-						return
-					}
-					m.memberSelect(c, selected, choices)
-					label := m.harness(*selected)
-					if *selected == "" {
-						label = "待选择"
-					}
-					pill(c, label, p.brand, p.active, p.active)
-				})
-			}
-			row("规划 · 只读", iconPlan, &m.planner, readers)
-			for i := range m.steps {
-				j := &m.steps[i]
-				ui.Column(c).Gap(8).Padding(12).Background(p.subtle).Radius(12).Children(func() {
-					old := j.Member
-					row(fmt.Sprintf("实现 %02d", i+1), iconAgentLocal, &j.Member, ids)
-					if old != j.Member {
-						j.Scope = ""
-					}
-					ui.Row(c).Gap(8).Children(func() {
-						ui.Text(c, limited(j.Goal, 68)).Grow(1).TextColor(p.ink2).FontSize(12).Tooltip(j.Goal)
-						hint := "范围 · 可选"
-						if cfg, _ := m.binding(j.Member); cfg.Route.Edit {
-							hint = "必填 · 单个现有文件"
-						}
-						singleInput(c, &j.Scope, m.currentDensity(), p).Width(185).Placeholder(hint)
-					})
-				})
-			}
-			row("复核 · 只读", iconDiff, &m.reviewer, readers)
-		})
-	})
-	ui.Text(c, "按角色、技能和接入来源推荐，可手动调整。按顺序传递交接摘要，复核成员还会收到代码差异摘录。失败时停止。").FontSize(12).TextColor(p.ink2)
-	if m.teamError != "" {
-		ui.Text(c, m.teamError).TextColor(p.red).FontSize(12)
+// The source key never appears in the prompt or in the persisted task.
+// Multiple personas behind one harness share a single place in the queue.
+func (m *Model) relaySource(id string) string {
+	cfg, cli := m.binding(id)
+	if cli != "" {
+		return "cli/" + cli
 	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf("%d 个阶段 · 可能分别计费", len(m.steps)+2)).Grow(1).TextColor(p.ink2).FontSize(12)
-		m.actionButton(c, p, "取消", nil, false, false, func() { m.teamOpen = false })
-		m.actionButton(c, p, "核对接力", iconRelay, true, len(readers) == 0 || len(ids) == 0 || strings.TrimSpace(m.goal) == "", m.planTeam)
-	})
+	return "api/" + m.harness(id) + "/" + cfg.Connection().Base
+}
+func (m *Model) relayName(id string) string { return m.agentDisplayName(id) + " / " + m.harness(id) }
+
+const noBackup = "-"
+
+// Keep all eligible Pals in the picker. The automatic order uses at most
+// one Pal per source and prefers crossing the API/CLI boundary.
+func (m *Model) alternatives(primary, scope string, ids []string, writer bool) []string {
+	if !m.failover || primary == "" || primary == "fake" {
+		return nil
+	}
+	_, cli := m.binding(primary)
+	var cross, same []string
+	for _, id := range ids {
+		if id == "fake" || m.relaySource(id) == m.relaySource(primary) {
+			continue
+		}
+		_, other := m.binding(id)
+		if writer && other == "" {
+			if !filepath.IsLocal(scope) {
+				continue
+			}
+			info, e := os.Lstat(filepath.Join(m.repoPath, scope))
+			if e != nil || !info.Mode().IsRegular() {
+				continue
+			}
+		}
+		if (cli == "") != (other == "") {
+			cross = append(cross, id)
+		} else {
+			same = append(same, id)
+		}
+	}
+	return append(cross, same...)
+}
+func (m *Model) queue(ids []string, choice string) []string {
+	if !m.failover || choice == noBackup {
+		return nil
+	}
+	if choice != "" {
+		if slices.Contains(ids, choice) {
+			return []string{choice}
+		}
+		return nil
+	}
+	var picked, sources []string
+	for _, id := range ids {
+		key := m.relaySource(id)
+		if slices.Contains(sources, key) {
+			continue
+		}
+		picked = append(picked, id)
+		sources = append(sources, key)
+		if len(picked) == team.MaxBackups {
+			break
+		}
+	}
+	return picked
+}
+
+func (m *Model) routeJob(j *team.Job, choice string, ids []string, writer, review bool) error {
+	j.Source = m.relaySource(j.Member)
+	if !m.failover {
+		return nil
+	}
+	ids = m.queue(m.alternatives(j.Member, j.Scope, ids, writer), choice)
+	if choice != "" && choice != noBackup && len(ids) == 0 {
+		return errors.New("候补已不可用，请重新选择或关闭本阶段切换")
+	}
+	for _, id := range ids {
+		c := team.Candidate{Member: id, Name: m.relayName(id), Source: m.relaySource(id)}
+		if writer {
+			if _, cli := m.binding(id); cli == "" {
+				if _, err := editSource(m.repoPath, j.Scope); err != nil {
+					return fmt.Errorf("候补 %s 需要单个可授权文件 · %w", c.Name, err)
+				}
+			}
+			c.Worker, _ = m.workerFor(id)
+		} else {
+			r, err := m.relayReader(id, review)
+			if err != nil {
+				return err
+			}
+			c.Worker = r.Worker
+		}
+		j.Backups = append(j.Backups, c)
+	}
+	return nil
+}
+func (m *Model) relayJobs() ([]team.Job, error) {
+	var jobs []team.Job
+	readers, writers := m.readerIDs(), m.teamMembers()
+	add := func(j team.Job, choice string, ids []string, writer, review bool) error {
+		if err := m.routeJob(&j, choice, ids, writer, review); err != nil {
+			return err
+		}
+		if len(jobs) > 0 {
+			j.After = []int{len(jobs) - 1}
+		}
+		jobs = append(jobs, j)
+		return nil
+	}
+	if !m.skipPlan {
+		plan, err := m.relayReader(m.planner, false)
+		if err != nil {
+			return nil, err
+		}
+		if err = add(plan, m.planBackup, readers, false, false); err != nil {
+			return nil, err
+		}
+	}
+	if len(m.steps) == 0 {
+		return nil, errors.New("请添加实现步骤")
+	}
+	for i, step := range m.steps {
+		j := step.Job
+		if !slices.Contains(writers, j.Member) {
+			return nil, errors.New("请为每项实现选择可执行成员")
+		}
+		j.Scope, j.Goal = strings.TrimSpace(j.Scope), strings.TrimSpace(j.Goal)
+		if _, cli := m.binding(j.Member); cli == "" {
+			if _, err := editSource(m.repoPath, j.Scope); err != nil {
+				return nil, fmt.Errorf("实现 %d 需要单个文件 · %w", i+1, err)
+			}
+		}
+		j.Name = m.relayName(j.Member)
+		j.Worker, _ = m.workerFor(j.Member)
+		if err := add(j, step.backup, writers, true, false); err != nil {
+			return nil, err
+		}
+	}
+	if !m.skipReview {
+		review, err := m.relayReader(m.reviewer, true)
+		if err != nil {
+			return nil, err
+		}
+		if err = add(review, m.reviewBackup, readers, false, true); err != nil {
+			return nil, err
+		}
+	}
+	return jobs, nil
 }
