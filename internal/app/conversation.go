@@ -370,5 +370,5 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

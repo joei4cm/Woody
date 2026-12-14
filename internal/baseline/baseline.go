@@ -343,6 +343,11 @@ func UnifiedDiff(root string, base Baseline) (text string, files []string, err e
 	if err != nil {
 		return "", nil, err
 	}
+	return DiffSnapshots(base, cur)
+}
+
+// DiffSnapshots compares immutable snapshots without re-reading the worktree.
+func DiffSnapshots(base, cur Baseline) (text string, files []string, err error) {
 	names := union(base.Files, cur.Files)
 	var b strings.Builder
 	for _, name := range names {

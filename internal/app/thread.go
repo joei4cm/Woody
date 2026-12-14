@@ -31,12 +31,15 @@ type turn struct {
 	Plan             bool
 }
 type thread struct {
-	mode        composeMode
-	turns       []turn
-	attachments []core.ContextRef
-	proposal    string
+	draft                  string
+	savedReview, savedChat bool
+	mode                   composeMode
+	turns                  []turn
+	attachments            []core.ContextRef
+	proposal               string
 }
 type toolsState struct {
+	saveControls
 	threads                             map[string]*thread
 	waiting                             context.CancelFunc
 	toolError                           string
@@ -50,9 +53,16 @@ func (m *Model) thread() *thread {
 	if m.threads == nil {
 		m.threads = map[string]*thread{}
 	}
-	key := m.repoPath + "\x00" + m.selectedID
+	key := threadKey(m.repoPath, m.selectedID)
 	if m.threads[key] == nil {
-		m.threads[key] = &thread{}
+		t := &thread{}
+		if m.repoPath != "" && m.demo == demoNone {
+			_, err := os.Lstat(m.savePath(true))
+			t.savedReview = err == nil
+			_, err = os.Lstat(m.savePath(false))
+			t.savedChat = err == nil
+		}
+		m.threads[key] = t
 	}
 	return m.threads[key]
 }
@@ -79,8 +89,7 @@ func fileContext(repo, name string) (string, error) {
 		if part == "." {
 			continue
 		}
-		lower := strings.ToLower(part)
-		if strings.HasPrefix(lower, ".") || strings.HasSuffix(lower, ".pem") || strings.HasSuffix(lower, ".key") || strings.HasPrefix(lower, "id_rsa") {
+		if sensitivePath(part) {
 			return "", errors.New("不支持隐藏文件与密钥文件")
 		}
 		path = filepath.Join(path, part)

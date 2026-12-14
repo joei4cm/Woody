@@ -133,8 +133,7 @@ type Model struct {
 	opening   bool
 
 	// The draft text, kept across states so a return to task-draft shows it.
-	draft  string
-	drafts map[string]string
+	draft string
 
 	// Agents.
 	agents     []discover.Agent
@@ -484,8 +483,7 @@ func (m *Model) SelectProject(id string) {
 	m.reloadWorkspace()
 	if p, ok := m.currentProject(); ok {
 		if p.Kind != workspace.KindGitRepo {
-			m.switchDraft("")
-			m.repoPath = ""
+			m.switchThread("", m.selectedID)
 			m.page = pageDM
 			return
 		}
@@ -658,6 +656,9 @@ func (m *Model) assignmentForSubmit() (string, string, core.Assignee) {
 }
 
 func (m *Model) recordTask(status core.State) {
+	if status == core.StateKept || status == core.StateReverted || status == core.StateTaskDraft {
+		m.retireReview()
+	}
 	if m.ws == nil {
 		return
 	}
@@ -671,7 +672,7 @@ func (m *Model) recordTask(status core.State) {
 		WorkgroupID:  task.WorkgroupID,
 		AssigneeKind: string(task.Assignee.Kind),
 		AssigneeID:   task.Assignee.ID,
-		Description:  task.Description,
+		Description:  scrub(task.Description),
 		Status:       string(status),
 	}
 	if err := m.ws.RecordTask(rec); err != nil {
@@ -862,19 +863,22 @@ func (m *Model) canSwitchRepo() bool {
 	return m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
 }
 
-// Drafts are local to a repository and live only for this window.
-func (m *Model) switchDraft(next string) {
-	if next == m.repoPath {
+// Keep unsent text in the same project/member scope as the conversation.
+func (m *Model) switchThread(repo, id string) {
+	if repo == m.repoPath && id == m.selectedID {
 		return
 	}
-	if m.drafts == nil {
-		m.drafts = map[string]string{}
+	t := m.thread()
+	t.draft = m.draft
+	unassigned := repo == m.repoPath && !m.fixture && (m.selectedID == "" || m.selectedID == "fake")
+	m.repoPath, m.selectedID = repo, id
+	m.draft = m.thread().draft
+	if unassigned && m.draft == "" {
+		m.draft, t.draft = t.draft, ""
 	}
-	if m.repoPath != "" {
-		m.drafts[m.repoPath] = m.draft
-	}
-	m.draft = m.drafts[next]
 	m.focusDraft = false
+	m.saveControls = saveControls{}
+	m.historyOpen = false
 }
 
 // OpenRepo opens path. A baseline that cannot be captured refuses it.
@@ -894,8 +898,7 @@ func (m *Model) OpenRepo(path string) {
 			m.repoError = err.Error()
 		} else {
 			next, _ := m.session.Repo()
-			m.switchDraft(next)
-			m.repoPath = next
+			m.switchThread(next, m.selectedID)
 			m.toolError = ""
 			m.loadVerification()
 			m.currentWorkgroupID, m.dispatchWorkgroup = "", false
@@ -944,7 +947,7 @@ func (m *Model) ScanAgents() {
 		if m.selectedID == "" || m.selectedID == "fake" && !m.fixture {
 			for _, a := range found {
 				if a.Status == discover.Ready || a.Status == discover.InstalledUnverified {
-					m.selectedID = a.ID
+					m.switchThread(m.repoPath, a.ID)
 					m.applySelection()
 					m.mu.Unlock()
 					m.poke()
@@ -956,7 +959,7 @@ func (m *Model) ScanAgents() {
 				if a.Disabled {
 					continue
 				}
-				m.selectedID = "provider:" + a.ID
+				m.switchThread(m.repoPath, "provider:"+a.ID)
 				m.applySelection()
 				m.mu.Unlock()
 				m.poke()
@@ -974,7 +977,7 @@ func (m *Model) SelectAgent(id string) {
 	if !m.canSwitchRepo() {
 		return
 	}
-	m.selectedID = id
+	m.switchThread(m.repoPath, id)
 	m.toolError = ""
 	m.authHint = ""
 	m.authDetail = ""
