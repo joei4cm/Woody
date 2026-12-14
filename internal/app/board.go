@@ -25,10 +25,13 @@ func (m *Model) owner(t workspace.TaskRecord) string {
 }
 
 func (m *Model) boardPage(c *ui.Context, p paint) {
-	tasks := m.projectTasks()
+	tasks := boardRows(m.projectTasks())
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
 		ui.Text(c, m.currentProjectName()+" / 协作板").Bold().SingleLine().Grow(1)
+		if _, ok := m.activeWorkgroup(); ok && m.canSwitchRepo() {
+			m.actionButton(c, p, "拆分任务", iconPlus, false, false, m.openTeam)
+		}
 		if len(tasks) == 0 {
 			return
 		}
@@ -99,7 +102,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 		m.taskDetail(c, p, *detail)
 	}
 	m.footer(c, p, func() {
-		ui.Text(c, fmt.Sprintf("显示 %d / %d  ·  同一时间执行一个任务", count, len(tasks))).FontSize(12).TextColor(p.ink2).Grow(1)
+		ui.Text(c, fmt.Sprintf("显示 %d / %d  ·  协作子任务可并行", count, len(tasks))).FontSize(12).TextColor(p.ink2).Grow(1)
 		m.actionButton(c, p, "返回对话", iconDM, false, false, func() { m.page = pageDM })
 	})
 }
@@ -145,13 +148,28 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 			ui.Text(c, m.owner(t)).TextColor(p.ink2).SingleLine().Grow(1)
 			ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(12).TextColor(p.ink3)
 
-			if live := m.session.Task(); live != nil && live.ID == t.ID && !canCompose(m.sessionState()) {
+			if live := m.session.Task(); live != nil && (live.ID == t.ID || live.ID == t.ParentID) && !canCompose(m.sessionState()) {
 				m.actionButton(c, p, "回到当前任务", iconDM, true, false, func() { m.page = pageDM })
 			} else if canCompose(m.sessionState()) && !m.session.ConflictGate() && m.repoPath != "" {
 				m.actionButton(c, p, "追加到草稿", iconPrompt, true, false, func() { m.appendDraft(t.Description); m.page = pageDM })
 			}
 			m.actionButton(c, p, "关闭", nil, false, false, func() { m.boardDetail = "" })
 		})
-		ui.Scroll(c).MaxHeight(100).Children(func() { ui.Text(c, t.Description).FontSize(15) })
+		ui.Scroll(c).MaxHeight(100).Children(func() {
+			ui.Column(c).Gap(6).Children(func() {
+				ui.Text(c, t.Description).FontSize(15)
+				if t.Note != "" {
+					ui.Text(c, "交接 · "+t.Note).TextColor(p.ink2).FontSize(13)
+				}
+				if t.ParentID != "" {
+					for _, r := range m.taskRecords {
+						if r.ID == t.ParentID {
+							ui.Text(c, "总目标 · "+r.Description).FontSize(12).TextColor(p.ink3)
+							break
+						}
+					}
+				}
+			})
+		})
 	})
 }

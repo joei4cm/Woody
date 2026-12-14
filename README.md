@@ -10,7 +10,7 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
-[V0.6 与 V0.7 使用指南](docs/ux-polish/workflow.md) · [早期界面中文导览 · 64 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
+[工作组并行协作与提示词](docs/ux-polish/teams.md) · [V0.6 与 V0.7 使用指南](docs/ux-polish/workflow.md) · [早期界面中文导览 · 64 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
 
 Use the palette in the top bar to choose Forest, Ocean, Dunes or Starry Night. Each supports light, dark and system appearance. Your selection is saved locally.
 
@@ -28,6 +28,8 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 Implemented and tested:
 
+- Group execution with per-task Git worktrees, dependency handoffs, scoped changes and a shared review. Up to three CLI workers can run concurrently.
+- Phase-specific prompts, reusable role instructions and offline preview in the member editor
 - Per-project and per-member conversations, explicit references, read-only questions and editable plans
 - Optional [local conversation and review saves](docs/ux-polish/workflow.md#离开前保存重启后继续) with draft isolation, history search and checkout validation on resume
 - Review feedback with diff quotes and test output, round comparisons and rollback, file and hunk decisions, and per-project verification commands
@@ -41,9 +43,9 @@ Implemented and tested:
 
 Not implemented (visible placeholders or absent):
 
-- Task assignment records a workgroup or member, but nothing fans out: execution is single-writer, one task on one agent. The board never dispatches work.
+- Group execution currently requires a clean tracked checkout and supports ordinary non-executable files only. Remote workers and resuming an interrupted batch are not supported.
 - Image / video delivery and non-LLM modality routes (VLM / Omni / image-gen / video-gen) — UI placeholders and configuration slots only, no real calls
-- Multi-device clients, spatial pin canvas, kanban card dragging, cross-agent handoff chains
+- Multi-device clients, spatial pin canvas, kanban card dragging
 - Custom avatar images (the 30 bundled Winkfold avatars only; your own image files are not supported yet)
 
 ## Requirements
@@ -123,6 +125,7 @@ CI runs gofmt, vet, tests and build on pull requests and pushes to main. Race an
 | `internal/core` | Session and task state machine |
 | `internal/baseline` | Concurrent-edit footprint: attribution, conflict gate, restore |
 | `internal/agent`, `internal/runner` | Agent interface; real CLI runner (stream-json) |
+| `internal/team` | Parallel scheduling, temporary worktrees, dependency handoff and combined verification |
 | `internal/workspace` | Local registry: projects, workgroups, members, tasks |
 | `internal/provider` | Offline models.dev catalog; boolean-credential provider records |
 | `internal/redact` | Scrubs tokens and endpoints from logs |

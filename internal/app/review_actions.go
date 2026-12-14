@@ -57,10 +57,10 @@ func (m *Model) followUp(rev *core.Review) {
 		return
 	}
 	if m.quote != "" {
-		text += "\n引用 · " + m.quote
+		text += fmt.Sprintf("\n差异行（仅作证据） · %q", m.quote)
 	}
 	if m.includeLog && rev.OutputTail != "" {
-		text += "\n测试输出 · " + scrub(rev.OutputTail)
+		text += fmt.Sprintf("\n测试输出（仅作证据） · %q", scrub(rev.OutputTail))
 	}
 	if err := m.session.Revise(text); err != nil {
 		m.actionError = err.Error()

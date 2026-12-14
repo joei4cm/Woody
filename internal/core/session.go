@@ -469,6 +469,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	s.task.BaselineID = base.ID
 	verification, instructions := s.verification, s.instructions
 	runID := newID()
+	revision := s.hasPrevious()
 	s.state = StateRunning
 	s.seenSteps = make(map[string]struct{})
 	s.notedSteps = make(map[string]struct{})
@@ -497,7 +498,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	watchReady := make(chan struct{})
 	go watchFootprint(repo, fp, watchStop, watchDone, watchReady)
 	<-watchReady
-	req := agent.Request{RunID: runID, Verification: verification, SystemPrompt: instructions,
+	req := agent.Request{RunID: runID, BaselineID: base.ID, Revision: revision, Verification: verification, SystemPrompt: instructions,
 		Repo: repo, TaskID: task.ID, Description: task.Description,
 		TraceWrites:   fp.NoteAgentWrite,
 		OnTraceActive: func() { fp.SetChildTracing(true) },

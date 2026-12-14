@@ -79,6 +79,8 @@ func (m *Model) View(c *ui.Context) {
 	}
 	m.themeDialog(c, p)
 	if m.demo == demoNone {
+		m.promptDialog(c, p)
+		m.teamDialog(c, p)
 		m.testSettings(c, p)
 		m.threadDialogs(c, p)
 		m.reviewDialogs(c, p)
@@ -1049,6 +1051,12 @@ func statusLabel(s discover.Status) string {
 
 func taskStatusLabel(s string) string {
 	switch s {
+	case "waiting":
+		return "等待依赖"
+	case "assembled":
+		return "已交接"
+	case "blocked":
+		return "上游阻塞"
 	case "task-draft":
 		return "草稿"
 	case "planning":
@@ -1080,11 +1088,11 @@ type boardColumn struct {
 }
 
 var boardColumns = []boardColumn{
-	{"待办", []string{"task-draft", "planning", "planned"}},
+	{"待办", []string{"task-draft", "planning", "planned", "waiting"}},
 	{"进行中", []string{"running"}},
-	{"待验收", []string{"reviewing"}},
+	{"待验收", []string{"reviewing", "assembled"}},
 	{"已交付", []string{"kept"}},
-	{"已收尾", []string{"reverted", "cancelled", "failed"}},
+	{"已收尾", []string{"reverted", "cancelled", "failed", "blocked"}},
 }
 
 func boardColumnOf(status string) int {
