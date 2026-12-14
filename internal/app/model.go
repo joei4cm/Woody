@@ -25,6 +25,7 @@ import (
 	"woody/internal/perf"
 	"woody/internal/provider"
 	"woody/internal/runner"
+	"woody/internal/team"
 	"woody/internal/workspace"
 )
 
@@ -85,6 +86,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	cooperation
 	toolsState
 	reviewTools
 	checking                                   bool
@@ -159,6 +161,8 @@ type Model struct {
 	avatarPickerOpen bool
 	avatarPackFilter string
 	editPrompt       string
+	promptPreview    bool
+	previewMode      int
 	editProvider     string
 	editModel        string
 	editRole         string
@@ -675,6 +679,7 @@ func (m *Model) recordTask(status core.State) {
 		Description:  scrub(task.Description),
 		Status:       string(status),
 	}
+	m.recordParts(&rec)
 	if err := m.ws.RecordTask(rec); err != nil {
 		m.conflictNote = "任务历史写入失败 · " + err.Error()
 		return
@@ -692,6 +697,9 @@ func (m *Model) projectTasks() []workspace.TaskRecord {
 			for i, t := range rows {
 				if t.ID == task.ID {
 					rows[i].Status = string(st)
+					if m.batch != nil {
+						rows[i].Parts = m.parts
+					}
 					return rows
 				}
 			}
@@ -899,6 +907,7 @@ func (m *Model) OpenRepo(path string) {
 		} else {
 			next, _ := m.session.Repo()
 			m.switchThread(next, m.selectedID)
+			m.cooperation = cooperation{}
 			m.toolError = ""
 			m.loadVerification()
 			m.currentWorkgroupID, m.dispatchWorkgroup = "", false
@@ -985,20 +994,22 @@ func (m *Model) SelectAgent(id string) {
 }
 
 func (m *Model) applySelection() {
-	id := m.selectedID
+	m.session.SetAgent(m.workerFor(m.selectedID))
+}
+func (m *Model) workerFor(id string) (agent.Agent, core.AgentRef) {
 	if id == "fake" || id == "" {
-		m.seedFixtureIdentity()
-		return
+		return fakeagent.New(), core.AgentRef{Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake", RuntimeStatus: string(discover.Ready)}
 	}
-	cfg, cli := m.selection()
+	cfg, cli := m.binding(id)
+	if cfg.Disabled {
+		return nil, core.AgentRef{}
+	}
 	if cli == "" {
-		m.session.SetAgent(&providerAgent{cfg: cfg}, core.AgentRef{Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.Name(), ProviderID: cfg.ProviderID, ModelID: cfg.ModelID, PromptID: cfg.PromptID})
-		return
+		return &providerAgent{cfg: cfg}, core.AgentRef{Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.Name(), ProviderID: cfg.ProviderID, ModelID: cfg.ModelID, PromptID: cfg.PromptID}
 	}
 	a, ok := m.local(cli)
 	if !ok || !selectable(a.Status) {
-		m.session.SetAgent(nil, core.AgentRef{})
-		return
+		return nil, core.AgentRef{}
 	}
 	var worker agent.Agent
 	if cli == "claude" {
@@ -1017,9 +1028,9 @@ func (m *Model) applySelection() {
 	name := a.Name
 	if cfg.ID != "" {
 		name = cfg.Name()
-		worker = &personalCLI{worker, cfg.SystemPrompt}
+		worker = &personalCLI{worker, memberPrompt(cfg)}
 	}
-	m.session.SetAgent(worker, core.AgentRef{Kind: core.AgentLocalInstalled, ID: id, Name: name, RuntimeStatus: string(a.Status)})
+	return worker, core.AgentRef{Kind: core.AgentLocalInstalled, ID: id, Name: name, RuntimeStatus: string(a.Status)}
 }
 
 // selectable reports whether a discovered agent may receive a DM.
@@ -1031,25 +1042,47 @@ func selectable(s discover.Status) bool {
 
 // SubmitDraft starts planning from the current draft.
 func (m *Model) SubmitDraft() {
+	if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
+		m.openTeam()
+		return
+	}
+	m.submitTo(nil)
+}
+func (m *Model) submitTo(batch *team.Batch) {
 	m.authHint = ""
 	text := strings.TrimSpace(m.draft)
 	if text == "" || (m.selectedID != "fake" && m.selectedBlocked()) {
 		return
 	}
-	extra, err := m.contextText()
+	var extra string
+	var err error
+	refs := m.thread().attachments
+	if batch == nil {
+		extra, err = m.contextText()
+	} else {
+		refs = nil
+		extra = m.thread().proposal
+	}
 	if err != nil {
 		m.toolError = err.Error()
 		return
 	}
 	m.toolError = ""
-	m.applySelection()
+	worker, ref := m.workerFor(m.selectedID)
+	if batch != nil {
+		batch.Leader = worker
+		worker = batch
+	}
+	m.session.SetAgent(worker, ref)
 	pid, wid, assignee := m.assignmentForSubmit()
 	m.session.SetAssignment(pid, wid, assignee)
 	if err := m.session.DraftTask(text); err != nil {
 		m.conflictNote = err.Error()
 		return
 	}
-	if err := m.session.ConfigureDraft(m.verify, extra, m.thread().attachments); err != nil {
+	m.batch = batch
+	m.parts = nil
+	if err := m.session.ConfigureDraft(m.verify, extra, refs); err != nil {
 		m.toolError = err.Error()
 		return
 	}
@@ -1394,9 +1427,11 @@ func (m *Model) PickModel(row modelRow) {
 	m.route[focus] = row.ProviderID + "/" + row.ModelID
 }
 
-// RunComparison calls the endpoint twice for the same task: once with no
-// system prompt, once with the prompt being edited. The marker is how the
-// custom prompt shows it took effect.
+func (m *Model) editorPrompt() string {
+	return memberPrompt(provider.ConfiguredAgent{SystemPrompt: m.editPrompt, Role: m.editRole, Specialty: m.editSpecialty, Skills: splitSkills(m.editSkills), Personality: m.editPersonality})
+}
+
+// RunComparison holds the ADE read-only policy constant across both calls.
 func (m *Model) RunComparison() {
 	task := strings.TrimSpace(m.compareTask)
 	if task == "" {
@@ -1406,18 +1441,18 @@ func (m *Model) RunComparison() {
 	if model == "" {
 		model = "claude-haiku-4-5"
 	}
-	prompt := m.editPrompt
+	prompt := m.editorPrompt()
 	m.compareOff = promptRun{Running: true}
 	m.compareOn = promptRun{Running: true}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		off, err := provider.Complete(ctx, model, "", task)
+		off, err := provider.Complete(ctx, model, agent.ReadPrompt("", false), task)
 		m.mu.Lock()
 		m.compareOff = resultOf(off, err)
 		m.mu.Unlock()
 		m.poke()
-		on, err := provider.Complete(ctx, model, prompt, task)
+		on, err := provider.Complete(ctx, model, agent.ReadPrompt(prompt, false), task)
 		m.mu.Lock()
 		m.compareOn = resultOf(on, err)
 		m.mu.Unlock()
@@ -1472,10 +1507,7 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	if emit != nil {
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "started"})
 	}
-	prompt := req.Description
-	if req.SystemPrompt != "" {
-		prompt = req.SystemPrompt + "\n\n" + prompt
-	}
+	prompt := agent.WorkPrompt(req)
 	args := []string{"-p", prompt}
 	if filepath.Base(a.bin) == "codex" {
 		args = []string{"exec", "--sandbox", "workspace-write", "--", prompt}
@@ -1535,7 +1567,7 @@ func (a *providerAgent) Run(ctx context.Context, req agent.Request, emit func(ag
 	if model == "" {
 		model = "claude-haiku-4-5"
 	}
-	res, err := provider.Complete(ctx, model, a.cfg.SystemPrompt, req.Description)
+	res, err := provider.Complete(ctx, model, agent.ReadPrompt(memberPrompt(a.cfg), false), req.Description)
 	if err != nil {
 		return agent.Result{ExitCode: 1, Reason: err.Error()}, nil
 	}

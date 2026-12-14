@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/agent"
 	"woody/internal/provider"
 )
 
@@ -323,9 +324,27 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				m.boundModel(c, p)
 				m.routeSlots(c, p)
 			}
-			sectionLabel(c, p, "系统提示词")
-			ui.Text(c, "对下一次任务生效，不影响正在跑的任务。").FontSize(12).TextColor(p.ink3)
-			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("给这个成员的角色与输出要求")
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				sectionLabel(c, p, "系统提示词")
+				ui.Box(c).Grow(1)
+				m.actionButton(c, p, "预览提示词", iconPrompt, false, false, func() { m.previewMode = 0; m.promptPreview = true })
+			})
+			ui.Text(c, "保存后应用于下一次询问、规划与执行。Woody 会根据阶段附加权限与交付要求。").FontSize(12).TextColor(p.ink3)
+			ui.Row(c).Gap(6).Wrap().Children(func() {
+				for _, preset := range []struct{ label, body string }{
+					{"实现开发", "先定位受影响的接口和调用者，沿用现有抽象。保持兼容，补充覆盖行为变化的最小测试。"},
+					{"回归测试", "从可复现的失败出发，覆盖正常路径、边界和错误处理。说明断言能捕获哪种回归，不削弱已有检查。"},
+					{"代码审查", "按影响排序，给出问题位置、触发条件、用户影响和最小修复建议。区分确认的问题和待验证的推断。"},
+					{"交互设计", "逐步走查首次使用、等待、空状态、失败与恢复。关注键盘操作、窗口缩放、对比度和明确的操作反馈。"},
+				} {
+					m.dispatchChip(c, p, "＋ "+preset.label, false, func() {
+						if !strings.Contains(m.editPrompt, preset.body) {
+							m.editPrompt = strings.TrimSpace(m.editPrompt + "\n" + preset.body)
+						}
+					})
+				}
+			})
+			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("点击上方职责追加到现有内容，或写下你的项目约定与验收标准")
 			if m.editExecKind != "cli" {
 				m.comparison(c, p)
 			}
@@ -496,11 +515,11 @@ func (m *Model) comparison(c *ui.Context, p paint) {
 			ui.Icon(c, iconPrompt).FontSize(14)
 			ui.Text(c, "提示词对照").Bold()
 		})
-		ui.Text(c, "同一个任务跑两遍：一遍不带系统提示词，一遍用上面的自定义提示词。自定义提示词里放 WOODY-PROMPT-ON 就能看出它有没有生效。").
+		ui.Text(c, "使用相同的只读询问对比默认规则和成员偏好。将发起两次模型请求，可能计费。").
 			FontSize(12).TextColor(p.ink2)
 		running := m.compareOff.Running || m.compareOn.Running
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			singleInput(c, &m.compareTask, m.currentDensity(), p).Grow(1).Placeholder("要对照的任务，例如：用两个词回复 PINE CONE")
+			singleInput(c, &m.compareTask, m.currentDensity(), p).Grow(1).Placeholder("例如，审查一个允许空密码的登录接口，说明风险与验证方法")
 			m.actionButton(c, p, "运行对照", nil, true, running, m.RunComparison)
 		})
 		ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Stretch).Children(func() {
@@ -527,8 +546,6 @@ func (m *Model) compareCard(c *ui.Context, p paint, title string, r promptRun) {
 				countText(c, fmt.Sprintf("%d ms", r.Millis), p.ink3)
 				if r.Marker {
 					pill(c, "标记出现", p.green, p.greenBg, p.greenEdge)
-				} else {
-					pill(c, "无标记", p.ink3, p.canvas, p.line)
 				}
 			})
 			if r.Endpoint != "" {
@@ -569,4 +586,40 @@ func oneLine(s string) string {
 		return s[:240]
 	}
 	return s
+}
+
+func (m *Model) promptSample() string {
+	role := m.editorPrompt()
+	if m.previewMode < 2 {
+		return agent.ReadPrompt(role, m.previewMode == 1)
+	}
+	req := agent.Request{Role: role, Verification: m.verify, Description: "〈本轮用户请求〉", SystemPrompt: "〈经用户选择的参考资料〉", Revision: m.previewMode == 3}
+	if m.previewMode == 4 {
+		req.Assignment = "〈子任务编号及写入范围〉"
+		req.SystemPrompt = "〈工作组目标、方案与依赖交接〉"
+	}
+	return agent.WorkPrompt(req)
+}
+
+func (m *Model) promptDialog(c *ui.Context, p paint) {
+	if !m.promptPreview {
+		return
+	}
+	ui.DialogBase(c, &m.promptPreview, func(back, panel ui.Element) {
+		styleToolPanel(back, panel, p, 656)
+		ui.Text(c, "提示词预览").Bold().FontSize(18)
+		ui.Row(c).Gap(6).Children(func() {
+			for i, label := range []string{"询问", "规划", "执行", "审查返修", "协作交接"} {
+				m.dispatchChip(c, p, label, m.previewMode == i, func() { m.previewMode = i })
+			}
+		})
+		ui.Text(c, "本地预览使用当前编辑内容。任务与引用以占位文字显示，不会调用模型。").FontSize(12).TextColor(p.ink2)
+		_, h := c.Size()
+		ui.Scroll(c).MaxHeight(min(380, h-280)).Children(func() {
+			ui.Column(c).Padding(14).Radius(10).Background(p.subtle).Children(func() {
+				ui.Text(c, m.promptSample()).FontSize(14)
+			})
+		})
+		m.actionButton(c, p, "关闭", nil, true, false, func() { m.promptPreview = false })
+	})
 }

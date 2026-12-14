@@ -231,7 +231,11 @@ func (m *Model) editor(c *ui.Context, p paint, height float32) {
 				b.Background(p.primaryHover)
 			}
 			b.Children(func() {
-				ui.Text(c, "发送").FontSize(13).Bold().TextColor(p.onPrimary)
+				label := "发送"
+				if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
+					label = "拆分协作"
+				}
+				ui.Text(c, label).FontSize(13).Bold().TextColor(p.onPrimary)
 				ui.Icon(c, iconSend).FontSize(16).TextColor(p.onPrimary)
 			})
 			if send && (b.Clicked() || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
@@ -285,9 +289,12 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					}
 					ui.Text(c, "引用 · "+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
 				}
+				if m.batch != nil && len(steps) > 2 {
+					ui.Text(c, "子任务将在独立 Worktree 中执行，合并后统一测试并写入本地审查。后续返修由 "+m.selectedTitle()+" 接手。").TextColor(p.ink2).FontSize(13)
+				}
 				if t := m.thread(); t.proposal != "" {
 					ui.Text(c, t.proposal)
-				} else if m.selectedID != "fake" {
+				} else if m.selectedID != "fake" && m.batch == nil {
 					ui.Text(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。").TextColor(p.ink2).FontSize(13)
 				}
 				if m.conflictNote != "" {
@@ -370,5 +377,5 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.promptPreview || m.teamOpen || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

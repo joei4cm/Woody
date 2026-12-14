@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -19,7 +20,7 @@ type personalCLI struct {
 
 func (*personalCLI) SubprocessRun() bool { return true }
 func (a *personalCLI) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
-	req.SystemPrompt = a.prompt + "\n" + req.SystemPrompt
+	req.Role = a.prompt
 	return a.Agent.Run(ctx, req, emit)
 }
 
@@ -32,15 +33,18 @@ func (m *Model) local(id string) (discover.Agent, bool) {
 	return discover.Agent{}, false
 }
 func (m *Model) selection() (provider.ConfiguredAgent, string) {
+	return m.binding(m.selectedID)
+}
+func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 	for _, a := range m.own {
-		if "provider:"+a.ID == m.selectedID {
+		if "provider:"+a.ID == id {
 			if a.ExecKind == "cli" {
 				return a, a.ExecCLI
 			}
 			return a, ""
 		}
 	}
-	return provider.ConfiguredAgent{}, m.selectedID
+	return provider.ConfiguredAgent{}, id
 }
 
 func (m *Model) connectionKey() string {
@@ -109,4 +113,18 @@ func (m *Model) checkConnection() {
 		m.mu.Unlock()
 		m.poke()
 	}()
+}
+
+// Member preferences travel through the same path for planning, code edits
+// and review. Never include the endpoint, login state or provider credentials.
+func memberPrompt(cfg provider.ConfiguredAgent) string {
+	var lines []string
+	for _, field := range []struct{ label, text string }{
+		{"角色", cfg.Role}, {"专长", cfg.Specialty}, {"技能", strings.Join(cfg.Skills, "、")}, {"表达风格", cfg.Personality}, {"项目要求", cfg.SystemPrompt},
+	} {
+		if text := strings.TrimSpace(field.text); text != "" {
+			lines = append(lines, field.label+" · "+text)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

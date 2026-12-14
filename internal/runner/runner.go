@@ -60,10 +60,7 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 	if len(session) != 36 {
 		session = sessionUUID(req.TaskID)
 	}
-	prompt := req.Description
-	if req.SystemPrompt != "" {
-		prompt = req.SystemPrompt + "\n\n" + req.Description
-	}
+	prompt := agent.WorkPrompt(req)
 	args := []string{
 		"-p", prompt,
 		"--output-format", "stream-json",

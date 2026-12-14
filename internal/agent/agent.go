@@ -18,7 +18,11 @@ type Request struct {
 	Repo          string
 	TaskID        string
 	Description   string
-	SystemPrompt  string
+	SystemPrompt  string // approved context and reference data
+	Role          string
+	Assignment    string
+	Revision      bool
+	BaselineID    string
 	TraceWrites   func(path string)
 	OnTraceActive func()
 	OnTraceLost   func(reason string)

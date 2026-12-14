@@ -48,6 +48,9 @@ type Workgroup struct {
 // TaskRecord is the registry's line about one task: where it belongs, who
 // it was dispatched to, and the last state the session reported.
 type TaskRecord struct {
+	Parts        []Part `json:"parts,omitempty"`
+	ParentID     string `json:"-"`
+	Note         string `json:"-"`
 	ID           string `json:"id"`
 	ProjectID    string `json:"project_id"`
 	WorkgroupID  string `json:"workgroup_id,omitempty"`
@@ -56,6 +59,17 @@ type TaskRecord struct {
 	Description  string `json:"description"`
 	Status       string `json:"status"`
 	UpdatedAt    string `json:"updated_at,omitempty"`
+}
+
+// Part records an assigned unit of work. Handoff text is kept in the live
+// session only. The persisted record holds scope, owner and dependency state.
+type Part struct {
+	Member string `json:"member"`
+	Goal   string `json:"goal"`
+	Scope  string `json:"scope,omitempty"`
+	After  []int  `json:"after,omitempty"`
+	Status string `json:"status"`
+	Note   string `json:"-"`
 }
 
 type data struct {
