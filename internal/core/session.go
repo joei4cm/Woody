@@ -521,6 +521,11 @@ func (s *Session) Confirm(ctx context.Context) error {
 			}
 		},
 	}
+	for _, ref := range task.Source.ContextRefs {
+		if ref.Kind == "path" {
+			req.Allowed = append(req.Allowed, ref.ID)
+		}
+	}
 	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

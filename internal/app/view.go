@@ -183,6 +183,10 @@ func (m *Model) dmPage(c *ui.Context, p paint) {
 		m.openPage(c, p)
 		return
 	}
+	if _, ok := m.activeWorkgroup(); ok && m.inRoom && canCompose(m.sessionState()) && !m.session.ConflictGate() {
+		m.panes(c, p, m.roomView)
+		return
+	}
 	m.panes(c, p, m.workbench)
 }
 
@@ -717,7 +721,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 				ui.Text(c, w.Name).FontSize(13).Bold().SingleLine().Grow(1)
 				pill(c, fmt.Sprintf("%d 任务", count), p.ink2, p.canvas, p.canvas)
 			})
-			ui.Text(c, m.workgroupMembersLabel(w)).FontSize(11).TextColor(p.ink2).SingleLine()
+			ui.Text(c, "群聊 · "+m.workgroupMembersLabel(w)).FontSize(11).TextColor(p.ink2).SingleLine()
 		})
 	})
 	if row.Clicked() && m.canSwitchRepo() {
@@ -815,15 +819,25 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 			ui.Text(c, "已停用").FontSize(11).TextColor(p.ink3).SingleLine()
 		} else {
 			if a.ExecKind == "cli" {
-				if local, ok := m.local(a.ExecCLI); ok {
+				if a.CLIPath != "" {
+					label := "指定路径"
+					if _, err := cliLocation(a, discover.Agent{}); err != nil {
+						label = "路径无效"
+					}
+					ui.Text(c, label).FontSize(11)
+				} else if local, ok := m.local(a.ExecCLI); ok {
 					statusBadge(c, p, local.Status)
 				} else {
 					ui.Text(c, "待绑定").FontSize(11)
 				}
-			} else if a.ModelID == "" || !provider.CredentialFound() {
+			} else if a.Ready() != nil {
 				ui.Text(c, "待配置").FontSize(11).TextColor(p.amber)
 			} else {
-				ui.Text(c, "仅文本").FontSize(11).TextColor(p.ink2)
+				label := "仅文本"
+				if a.Route.Edit {
+					label = "文件工具"
+				}
+				ui.Text(c, label).FontSize(11).TextColor(p.ink2)
 			}
 		}
 	})
@@ -1213,10 +1227,11 @@ func (m *Model) selectedBlocked() bool {
 		return true
 	}
 	if cli != "" {
-		a, ok := m.local(cli)
-		return !ok || !selectable(a.Status)
+		a, _ := m.local(cli)
+		_, err := cliLocation(cfg, a)
+		return err != nil
 	}
-	return cfg.ID == "" || cfg.ExecKind == "cli" || cfg.ModelID == "" || !provider.CredentialFound()
+	return cfg.ID == "" || cfg.ExecKind == "cli" || cfg.Ready() != nil
 }
 
 // workbench is the right canvas: plan, progress, review, or recovery.

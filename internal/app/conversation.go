@@ -123,6 +123,10 @@ func (m *Model) showRecord(id string) {
 
 func (m *Model) dispatchRow(c *ui.Context, p paint) {
 	ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Children(func() {
+		if m.thread().mode != executeMode {
+			ui.Text(c, "私聊 · "+m.selectedTitle()).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			return
+		}
 		if wg, ok := m.activeWorkgroup(); ok {
 			m.dispatchChip(c, p, "整组", m.dispatchWorkgroup, func() { m.dispatchWorkgroup = true })
 			m.dispatchChip(c, p, "个人", !m.dispatchWorkgroup, func() { m.dispatchWorkgroup = false })
@@ -144,6 +148,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDM).FontSize(17).TextColor(p.brand)
 		ui.Text(c, "任务工作台").Bold().Grow(1)
+		if _, ok := m.activeWorkgroup(); ok {
+			m.actionButton(c, p, "进入群聊", iconDM, false, !m.canSwitchRepo(), func() { m.inRoom = true; m.groupRoom().reveal = true })
+		}
 		statusDot(c, p.greenDot)
 		ui.Text(c, "仓库已就绪").FontSize(12).TextColor(p.ink2)
 	})
@@ -154,7 +161,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 				title = "修改任务描述"
 			}
 			t := m.thread()
-			if _, cli := m.selection(); cli == "" && t.mode == executeMode {
+			if cfg, cli := m.selection(); cli == "" && !cfg.Route.Edit && t.mode == executeMode {
 				t.mode = askMode
 			}
 			caption := "先核对范围，确认后修改文件。"
@@ -292,10 +299,14 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 				if m.batch != nil && len(steps) > 2 {
 					ui.Text(c, "子任务将在独立 Worktree 中执行，合并后统一测试并写入本地审查。后续返修由 "+m.selectedTitle()+" 接手。").TextColor(p.ink2).FontSize(13)
 				}
-				if t := m.thread(); t.proposal != "" {
+				if t := m.thread(); !m.roomRun && t.proposal != "" {
 					ui.Text(c, t.proposal)
 				} else if m.selectedID != "fake" && m.batch == nil {
-					ui.Text(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。").TextColor(p.ink2).FontSize(13)
+					hint := "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。"
+					if cfg, _ := m.selection(); cfg.Route.Edit {
+						hint = "确认后向 " + cfg.ProviderID + " 发送引用文件的最新内容，仅可在授权文件内精确替换。"
+					}
+					ui.Text(c, hint).TextColor(p.ink2).FontSize(13)
 				}
 				if m.conflictNote != "" {
 					ui.Text(c, m.conflictNote).TextColor(p.red)

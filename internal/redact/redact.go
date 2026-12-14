@@ -4,6 +4,7 @@
 package redact
 
 import (
+	"os"
 	"regexp"
 	"strings"
 )
@@ -77,4 +78,18 @@ func (r *Redactor) Args(args []string) []string {
 func (r *Redactor) URL(s string) string {
 	s = r.String(s)
 	return urlPat.ReplaceAllString(s, "自定义端点已配置")
+}
+
+var envSecret = regexp.MustCompile("_(KEY|TOKEN|SECRET)(_[0-9]+)?$")
+
+// Environment includes custom credentials referenced by provider routes.
+func Environment() *Redactor {
+	var secrets []string
+	for _, pair := range os.Environ() {
+		key, v, _ := strings.Cut(pair, "=")
+		if envSecret.MatchString(key) && len(v) >= 4 {
+			secrets = append(secrets, v)
+		}
+	}
+	return New(secrets, os.Getenv("ANTHROPIC_BASE_URL"))
 }

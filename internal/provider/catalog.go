@@ -109,13 +109,16 @@ func FromModelsDev(raw []byte, now time.Time) (Catalog, error) {
 	return c, nil
 }
 
-// Builtin is the offline fallback: the Anthropic entry, which is the first
-// provider this slice calls. It is not a claim that the endpoint answers.
+// Builtin provides editable examples when the catalog cache is absent.
 func Builtin() Catalog {
 	return Catalog{
 		FetchedAt: time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC),
 		Source:    "builtin",
 		Providers: map[string]Entry{
+			"openai":   {ID: "openai", Name: "OpenAI", Env: []string{"OPENAI_API_KEY"}, Models: []Model{{ID: "gpt-5", Name: "GPT-5"}, {ID: "gpt-4.1", Name: "GPT-4.1"}}},
+			"google":   {ID: "google", Name: "Google", Env: []string{"GEMINI_API_KEY"}, Models: []Model{{ID: "gemini-2.5-flash", Name: "Gemini 2.5 Flash"}}},
+			"deepseek": {ID: "deepseek", Name: "DeepSeek", Env: []string{"DEEPSEEK_API_KEY"}, Models: []Model{{ID: "deepseek-chat", Name: "DeepSeek Chat"}}},
+			"ollama":   {ID: "ollama", Name: "Ollama", Models: []Model{{ID: "qwen3-coder", Name: "Qwen3 Coder"}}},
 			"anthropic": {
 				ID:   "anthropic",
 				Name: "Anthropic",
@@ -133,6 +136,11 @@ func Builtin() Catalog {
 // ConfiguredAgent is one provider agent Woody manages. The key itself is
 // never stored; ConfiguredKeyBool only says a credential was found.
 type ConfiguredAgent struct {
+	Route             Route             `json:"route,omitempty"`
+	CLIPath           string            `json:"cli_path,omitempty"`
+	CLIModel          string            `json:"cli_model,omitempty"`
+	Effort            string            `json:"effort,omitempty"`
+	CLIArgs           string            `json:"cli_args,omitempty"`
 	ID                string            `json:"id"`
 	DisplayName       string            `json:"display_name,omitempty"`
 	Personality       string            `json:"personality,omitempty"`
@@ -200,6 +208,14 @@ func (s *Store) List() ([]ConfiguredAgent, error) {
 
 // Save inserts or replaces one agent. An empty id is refused.
 func (s *Store) Save(a ConfiguredAgent) error {
+	if a.Route.KeyEnv != "" && !keyName.MatchString(a.Route.KeyEnv) {
+		return errors.New("请输入环境变量名，不要填写密钥值")
+	}
+	if a.Route.Base != "" {
+		if err := a.Connection().Validate(); err != nil {
+			return err
+		}
+	}
 	if a.ID == "" {
 		return fmt.Errorf("provider agent id is empty")
 	}

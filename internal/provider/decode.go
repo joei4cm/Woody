@@ -1,0 +1,141 @@
+package provider
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+)
+
+type metrics struct {
+	In          int `json:"input_tokens"`
+	Out         int `json:"output_tokens"`
+	Prompt      int `json:"prompt_tokens"`
+	Completion  int `json:"completion_tokens"`
+	PromptCount int `json:"promptTokenCount"`
+	TotalCount  int `json:"totalTokenCount"`
+}
+type block struct {
+	Type, Text, Name, Arguments string
+	Input                       json.RawMessage
+	FunctionCall                *struct {
+		Name string
+		Args json.RawMessage
+	}
+	Content []block
+}
+type message struct {
+	Content   string
+	ToolCalls []struct{ Function block } `json:"tool_calls"`
+}
+type packet struct {
+	Type, Status         string
+	Error                json.RawMessage
+	Usage, UsageMetadata metrics
+	Message, Response    struct{ Usage metrics }
+	Delta                json.RawMessage
+	Content, Output      []block
+	Choices              []struct {
+		Message, Delta message
+		Finish         string `json:"finish_reason"`
+	}
+	Candidates []struct {
+		Content      struct{ Parts []block }
+		FinishReason string
+	}
+	Stop string `json:"stop_reason"`
+}
+
+func decode(b []byte, r *CallResult) (string, bool, error) {
+	var p packet
+	if json.Unmarshal(b, &p) != nil {
+		return "", false, errors.New("响应格式无法识别，请检查接口协议")
+	}
+	if p.Type == "error" || p.Type == "response.failed" || len(p.Error) > 0 && string(p.Error) != "null" {
+		return "", false, errors.New("模型服务返回错误")
+	}
+	truncated := errors.New("回答达到输出上限，请调高上限或缩小任务")
+	if p.Status == "incomplete" || p.Type == "response.incomplete" || p.Stop == "max_tokens" {
+		return "", false, truncated
+	}
+	for _, u := range []metrics{p.Usage, p.UsageMetadata, p.Message.Usage, p.Response.Usage} {
+		r.Usage.Input = max(r.Usage.Input, u.PromptCount, u.In, u.Prompt)
+		r.Usage.Output = max(r.Usage.Output, u.TotalCount-u.PromptCount, u.Out, u.Completion)
+	}
+	var text strings.Builder
+	add := func(name string, args []byte) error {
+		var e Edit
+		if name != toolName || json.Unmarshal(args, &e) != nil || e.Path == "" || e.Old == "" {
+			return errors.New("无效的替换工具参数")
+		}
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(args, &fields) != nil || len(fields["new"]) == 0 || fields["new"][0] != '"' {
+			return errors.New("工具未提供替换内容")
+		}
+		r.Edits = append(r.Edits, e)
+		return nil
+	}
+	switch p.Type {
+	case "content_block_delta", "message_delta":
+		var d struct {
+			Text string
+			Stop string `json:"stop_reason"`
+		}
+		if len(p.Delta) > 0 && json.Unmarshal(p.Delta, &d) != nil {
+			return "", false, errors.New("消息片段无效")
+		}
+		if d.Stop == "max_tokens" {
+			return "", false, truncated
+		}
+		text.WriteString(d.Text)
+	case "response.output_text.delta":
+		var t string
+		if json.Unmarshal(p.Delta, &t) != nil {
+			return "", false, errors.New("消息片段无效")
+		}
+		text.WriteString(t)
+	}
+	blocks := append(p.Content, p.Output...)
+	if len(p.Candidates) > 0 {
+		if p.Candidates[0].FinishReason == "MAX_TOKENS" {
+			return "", false, truncated
+		}
+		blocks = append(blocks, p.Candidates[0].Content.Parts...)
+	}
+	for _, part := range blocks {
+		switch {
+		case part.Type == "tool_use":
+			if err := add(part.Name, part.Input); err != nil {
+				return "", false, err
+			}
+		case part.Type == "function_call":
+			if err := add(part.Name, []byte(part.Arguments)); err != nil {
+				return "", false, err
+			}
+		case part.FunctionCall != nil:
+			if err := add(part.FunctionCall.Name, part.FunctionCall.Args); err != nil {
+				return "", false, err
+			}
+		case part.Type == "message":
+			for _, c := range part.Content {
+				if c.Type == "output_text" {
+					text.WriteString(c.Text)
+				}
+			}
+		default:
+			text.WriteString(part.Text)
+		}
+	}
+	if len(p.Choices) > 0 {
+		c := p.Choices[0]
+		if c.Finish == "length" {
+			return "", false, truncated
+		}
+		text.WriteString(c.Delta.Content + c.Message.Content)
+		for _, tool := range c.Message.ToolCalls {
+			if err := add(tool.Function.Name, []byte(tool.Function.Arguments)); err != nil {
+				return "", false, err
+			}
+		}
+	}
+	return text.String(), p.Type == "response.completed" || p.Type == "message_stop" || len(p.Candidates) > 0 && p.Candidates[0].FinishReason == "STOP", nil
+}

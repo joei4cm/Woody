@@ -95,6 +95,11 @@ type output struct {
 
 func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
 	if req.Revision && b.Leader != nil {
+		for _, j := range b.Jobs {
+			if j.Scope != "" {
+				req.Allowed = append(req.Allowed, j.Scope)
+			}
+		}
 		return b.Leader.Run(ctx, req, emit)
 	}
 	if err := b.Validate(); err != nil {
@@ -122,7 +127,12 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 	if _, err = git(ctx, dir, nil, "clone", "--bare", "--shared", "--quiet", "--", req.Repo, bare); err != nil {
 		return agent.Result{}, err
 	}
+	// Git enumerates sibling worktrees during add. A concurrent add can
+	// expose an unfinished commondir file. Only serialize registration.
+	var register sync.Mutex
 	worktree := func(name string) (string, error) {
+		register.Lock()
+		defer register.Unlock()
 		path := filepath.Join(dir, name)
 		_, err := git(ctx, bare, nil, "worktree", "add", "--quiet", "--detach", path, checkout.head)
 		return path, err
@@ -238,7 +248,7 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 }
 
 func clean(s string) string {
-	r := redact.New([]string{os.Getenv("ANTHROPIC_AUTH_TOKEN"), os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("OPENAI_API_KEY")}, os.Getenv("ANTHROPIC_BASE_URL"))
+	r := redact.Environment()
 	s = strings.TrimSpace(r.String(s))
 	if utf8.RuneCountInString(s) > 1200 {
 		s = string([]rune(s)[:1200]) + "…"
@@ -269,6 +279,9 @@ func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, a
 		Description: j.Goal, Assignment: fmt.Sprintf("你负责 #%d。写入范围为 %s。", i+1, scope),
 		SystemPrompt: "工作组总目标（只执行分配的部分）\n" + req.Description + "\n" + req.SystemPrompt + handoff.String(),
 		Verification: agent.Verification{Skip: true}, TraceWrites: func(string) {}}
+	if j.Scope != "" {
+		sub.Allowed = []string{j.Scope}
+	}
 	if _, err = j.Worker.Plan(ctx, sub); err != nil {
 		return output{}, err
 	}

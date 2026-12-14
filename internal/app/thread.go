@@ -31,6 +31,7 @@ type turn struct {
 	Plan             bool
 }
 type thread struct {
+	stream, usage          string
 	draft                  string
 	savedReview, savedChat bool
 	mode                   composeMode
@@ -140,7 +141,7 @@ func fileContext(repo, name string) (string, error) {
 	}
 	return string(b), nil
 }
-func (m *Model) contextText() (string, error) {
+func (m *Model) contextText(includeFiles bool) (string, error) {
 	t := m.thread()
 	var content strings.Builder
 	start := max(0, len(t.turns)-6)
@@ -151,6 +152,9 @@ func (m *Model) contextText() (string, error) {
 		var body string
 		switch ref.Kind {
 		case "path":
+			if !includeFiles {
+				continue
+			} // The edit adapter supplies a fresh snapshot after confirmation.
 			b, err := fileContext(m.repoPath, ref.ID)
 			if err != nil {
 				return "", err
@@ -187,31 +191,33 @@ func (m *Model) contextText() (string, error) {
 	return scrub(content.String()), nil
 }
 func scrub(s string) string {
-	return redact.New([]string{os.Getenv("ANTHROPIC_AUTH_TOKEN"), os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("OPENAI_API_KEY")}, os.Getenv("ANTHROPIC_BASE_URL")).String(s)
+	return redact.Environment().String(s)
 }
 
 // Read-only requests use explicit excerpts, no workspace tools and no write
 // session. Other CLIs stay unavailable until they support a read-only contract.
-func readReply(ctx context.Context, bin string, cfg provider.ConfiguredAgent, prompt string, plan bool) (string, error) {
-	system := agent.ReadPrompt(memberPrompt(cfg), plan)
-	if bin == "" {
-		res, err := provider.Complete(ctx, cfg.ModelID, system, prompt)
-		return scrub(res.Text), err
+func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent, system, prompt string, delta func(string)) (provider.CallResult, error) {
+	if id == "" {
+		return provider.Generate(ctx, cfg, system, prompt, false, delta)
 	}
 	var args []string
-	switch filepath.Base(bin) {
+	switch id {
 	case "claude":
 		args = []string{"-p", "--tools", "", "--no-session-persistence", "--output-format", "text"}
 	case "codex":
-		args = []string{"exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "-"}
+		args = []string{"exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral"}
 	case "pi":
 		args = []string{"-p", "--no-tools", "--no-extensions", "--no-session"}
 	default:
-		return "", errors.New("此 CLI 暂无只读适配，请选择 Claude、Codex、Pi 或已配置的文本模型")
+		return provider.CallResult{}, errors.New("此 CLI 暂无只读适配，请选择 Claude、Codex、Pi 或已配置的文本模型")
+	}
+	args = append(args, cliOptions(id, cfg)...)
+	if id == "codex" {
+		args = append(args, "-")
 	}
 	dir, err := os.MkdirTemp("", "woody-read-")
 	if err != nil {
-		return "", err
+		return provider.CallResult{}, err
 	}
 	defer os.RemoveAll(dir)
 	cmd := exec.CommandContext(ctx, bin, args...)
@@ -220,9 +226,9 @@ func readReply(ctx context.Context, bin string, cfg provider.ConfiguredAgent, pr
 	cmd.WaitDelay = 2 * time.Second
 	b, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("只读请求失败，请检查登录与 CLI 版本 · %w", err)
+		return provider.CallResult{}, fmt.Errorf("只读请求失败，请检查登录与 CLI 版本 · %w", err)
 	}
-	return scrub(strings.TrimSpace(string(b))), nil
+	return provider.CallResult{Text: scrub(strings.TrimSpace(string(b)))}, nil
 }
 
 func (m *Model) submitMessage() {
@@ -231,7 +237,7 @@ func (m *Model) submitMessage() {
 	}
 	t := m.thread()
 	cfg, cli := m.selection()
-	if t.mode == executeMode && cli != "" {
+	if t.mode == executeMode && (cli != "" || cfg.Route.Edit) {
 		m.SubmitDraft()
 		return
 	}
@@ -239,7 +245,7 @@ func (m *Model) submitMessage() {
 	if q == "" {
 		return
 	}
-	content, err := m.contextText()
+	content, err := m.contextText(true)
 	if err != nil {
 		m.toolError = err.Error()
 		return
@@ -248,13 +254,16 @@ func (m *Model) submitMessage() {
 	if a, ok := m.local(cli); ok && a.BinaryPath != "" {
 		bin = a.BinaryPath
 	}
+	if cfg.CLIPath != "" {
+		bin = cfg.CLIPath
+	}
 	plan := t.mode == planMode
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	m.waiting = cancel
 	m.toolError = ""
 	go func() {
 		defer cancel()
-		var answer string
+		var answer, usage string
 		var err error
 		if bin == "fake" {
 			answer = "演示 · 示例模块的加法实现位于 add.go。"
@@ -262,10 +271,15 @@ func (m *Model) submitMessage() {
 				answer = "演示方案 · 在 add.go 添加 Sub，在 add_test.go 补充 TestSub，然后运行项目测试。"
 			}
 		} else {
-			answer, err = readReply(ctx, bin, cfg, content+"\n本轮请求："+q, plan)
+			res, e := readReply(ctx, cli, bin, cfg, agent.ReadPrompt(memberPrompt(cfg), plan), content+"\n本轮请求："+scrub(q), func(part string) { m.mu.Lock(); t.stream = scrub(part); m.mu.Unlock(); m.poke() })
+			answer, err = scrub(res.Text), e
+			if cli == "" {
+				usage = res.Usage.Label()
+			}
 		}
 		m.mu.Lock()
 		m.waiting = nil
+		t.stream = ""
 		switch {
 		case ctx.Err() != nil:
 			m.toolError = "本次请求已停止，草稿已保留"
@@ -274,6 +288,7 @@ func (m *Model) submitMessage() {
 		case answer == "":
 			m.toolError = "模型没有返回文本"
 		default:
+			t.usage = usage
 			t.turns = append(t.turns, turn{q, answer, plan})
 			if strings.TrimSpace(m.draft) == q {
 				m.draft = ""

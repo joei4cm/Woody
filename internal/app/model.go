@@ -5,7 +5,6 @@ package app
 
 import (
 	"context"
-
 	"fmt"
 	"os"
 	"os/exec"
@@ -86,6 +85,8 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	roomsState
+	gatewayEditor
 	cooperation
 	toolsState
 	reviewTools
@@ -481,6 +482,7 @@ func (m *Model) SelectProject(id string) {
 	}
 	m.boardQuery, m.boardDetail, m.boardOpenOnly = "", "", false
 	m.currentProjectID = id
+	m.inRoom = false
 	m.currentWorkgroupID = ""
 	m.dispatchWorkgroup = false
 	m.projectMenuOpen = false
@@ -569,6 +571,7 @@ func (m *Model) CreateWorkgroup() {
 	m.newWorkgroupName = ""
 	m.newWorkgroupMembers = map[string]bool{}
 	m.newWorkgroupError = ""
+	m.inRoom = false
 	m.currentWorkgroupID = w.ID
 	m.dispatchWorkgroup = true
 	m.reloadWorkspace()
@@ -576,6 +579,7 @@ func (m *Model) CreateWorkgroup() {
 
 func (m *Model) selectWorkgroup(id string) {
 	m.currentWorkgroupID = id
+	m.inRoom = id != ""
 	m.dispatchWorkgroup = id != ""
 }
 
@@ -717,7 +721,7 @@ func (m *Model) loadCatalog() {
 	cat, err := provider.LoadCatalog(path)
 	if err != nil {
 		m.catalog = provider.Builtin()
-		m.catalogNote = "离线兜底：未读到缓存，仅显示内置 Anthropic 条目"
+		m.catalogNote = "未找到缓存 · 显示离线模型示例"
 	} else {
 		m.catalog = cat
 		m.catalogNote = fmt.Sprintf("缓存 %s · %s", cat.Source, cat.FetchedAt.Format("2006-01-02"))
@@ -790,6 +794,7 @@ func (m *Model) loadEdit(id string) {
 	m.avatarPackFilter = ""
 	for _, a := range m.own {
 		if a.ID == id {
+			m.loadRoute(a)
 			m.editingID = a.ID
 			m.editName = a.Name()
 			m.editPersonality = a.Personality
@@ -895,6 +900,7 @@ func (m *Model) OpenRepo(path string) {
 	if path == "" || !m.canSwitchRepo() {
 		return
 	}
+	m.inRoom = false
 	m.opening = true
 	m.repoError = ""
 	go func() {
@@ -986,6 +992,7 @@ func (m *Model) SelectAgent(id string) {
 	if !m.canSwitchRepo() {
 		return
 	}
+	m.inRoom = false
 	m.switchThread(m.repoPath, id)
 	m.toolError = ""
 	m.authHint = ""
@@ -1007,23 +1014,26 @@ func (m *Model) workerFor(id string) (agent.Agent, core.AgentRef) {
 	if cli == "" {
 		return &providerAgent{cfg: cfg}, core.AgentRef{Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.Name(), ProviderID: cfg.ProviderID, ModelID: cfg.ModelID, PromptID: cfg.PromptID}
 	}
-	a, ok := m.local(cli)
-	if !ok || !selectable(a.Status) {
+	a, _ := m.local(cli)
+	bin, err := cliLocation(cfg, a)
+	if err != nil {
 		return nil, core.AgentRef{}
 	}
+	if cfg.CLIPath != "" {
+		a.Status = discover.InstalledUnverified
+	}
 	var worker agent.Agent
+	extra := strings.Fields(cfg.CLIArgs)
 	if cli == "claude" {
 		c := runner.New(filepath.Join(filepath.Dir(m.appearancePath), "woody-trace.jsonl"))
-		if a.BinaryPath != "" {
-			c.Binary = a.BinaryPath
+		c.Binary = bin
+		if cfg.CLIModel != "" {
+			c.Model = cfg.CLIModel
 		}
+		c.Extra = append(cliOptions(cli, provider.ConfiguredAgent{Effort: cfg.Effort}), extra...)
 		worker = c
 	} else {
-		bin := a.BinaryPath
-		if bin == "" {
-			bin = cli
-		}
-		worker = &cliAgent{bin: bin, name: a.Name, login: a.LoginHint}
+		worker = &cliAgent{bin: bin, name: a.Name, login: a.LoginHint, id: cli, options: append(cliOptions(cli, cfg), extra...)}
 	}
 	name := a.Name
 	if cfg.ID != "" {
@@ -1051,6 +1061,10 @@ func (m *Model) SubmitDraft() {
 func (m *Model) submitTo(batch *team.Batch) {
 	m.authHint = ""
 	text := strings.TrimSpace(m.draft)
+	fromRoom := batch != nil && m.roomTeam
+	if fromRoom {
+		text = strings.TrimSpace(m.goal)
+	}
 	if text == "" || (m.selectedID != "fake" && m.selectedBlocked()) {
 		return
 	}
@@ -1058,10 +1072,30 @@ func (m *Model) submitTo(batch *team.Batch) {
 	var err error
 	refs := m.thread().attachments
 	if batch == nil {
-		extra, err = m.contextText()
+		cfg, cli := m.selection()
+		toolEdit := cli == "" && cfg.Route.Edit
+		if toolEdit {
+			count := 0
+			for _, r := range refs {
+				if r.Kind == "path" {
+					count++
+					if _, err := editSource(m.repoPath, r.ID); err != nil {
+						m.toolError = err.Error()
+						return
+					}
+				}
+			}
+			if count == 0 {
+				m.toolError = "请先用 @ 引用允许修改的现有文本文件"
+				return
+			}
+		}
+		extra, err = m.contextText(!toolEdit)
 	} else {
 		refs = nil
-		extra = m.thread().proposal
+		if !fromRoom {
+			extra = m.thread().proposal
+		}
 	}
 	if err != nil {
 		m.toolError = err.Error()
@@ -1080,6 +1114,7 @@ func (m *Model) submitTo(batch *team.Batch) {
 		m.conflictNote = err.Error()
 		return
 	}
+	m.roomRun = fromRoom
 	m.batch = batch
 	m.parts = nil
 	if err := m.session.ConfigureDraft(m.verify, extra, refs); err != nil {
@@ -1112,8 +1147,9 @@ func (m *Model) ConfirmPlan() {
 		m.mu.Lock()
 		st, _ := m.session.State()
 		m.recordTask(st)
-		if review := m.session.Review(); review != nil && review.Answer != "" {
+		if review := m.session.Review(); !m.roomRun && review != nil && review.Answer != "" {
 			t := m.thread()
+			t.usage = ""
 			t.turns = append(t.turns, turn{Question: m.session.Task().Description, Answer: review.Answer})
 		}
 		m.mu.Unlock()
@@ -1126,7 +1162,12 @@ func (m *Model) BackToDraft() {
 	if err := m.session.Redraft(); err != nil {
 		return
 	}
-	m.focusDraft = m.sessionState() == core.StateTaskDraft
+	if m.roomRun && m.sessionState() == core.StateTaskDraft {
+		m.teamOpen = true
+		m.inRoom = true
+		m.roomTeam = true
+	}
+	m.focusDraft = !m.roomRun && m.sessionState() == core.StateTaskDraft
 	m.conflictNote = ""
 	m.recordTask(m.sessionState())
 }
@@ -1199,6 +1240,9 @@ func (m *Model) Keep() {
 		return
 	}
 	m.recordTask(core.StateKept)
+	if m.roomRun {
+		return
+	}
 	m.thread().proposal = ""
 	m.thread().attachments = nil
 	m.draft = ""
@@ -1276,6 +1320,13 @@ func (m *Model) currentProjectKindLabel() string {
 
 // SaveProvider writes the provider agent being edited. The key is not stored.
 func (m *Model) SaveProvider() {
+	m.saveFailed = true
+	m.saveNotice = "请填写成员名称"
+	cfg, err := m.editorConfig()
+	if err != nil {
+		m.saveNotice = err.Error()
+		return
+	}
 	if m.store == nil || strings.TrimSpace(m.editName) == "" {
 		return
 	}
@@ -1285,7 +1336,7 @@ func (m *Model) SaveProvider() {
 	}
 	skills := splitSkills(m.editSkills)
 	a := provider.ConfiguredAgent{
-		ID:                id,
+		ID: id, Route: cfg.Route, CLIPath: cfg.CLIPath, CLIModel: cfg.CLIModel, CLIArgs: cfg.CLIArgs, Effort: cfg.Effort,
 		DisplayName:       strings.TrimSpace(m.editName),
 		Personality:       strings.TrimSpace(m.editPersonality),
 		Specialty:         strings.TrimSpace(m.editSpecialty),
@@ -1295,8 +1346,8 @@ func (m *Model) SaveProvider() {
 		ExecKind:          strings.TrimSpace(m.editExecKind),
 		ExecCLI:           strings.TrimSpace(m.editExecCLI),
 		ProviderID:        m.editProvider,
-		ModelID:           m.editModel,
-		ConfiguredKeyBool: provider.CredentialFound(),
+		ModelID:           cfg.ModelID,
+		ConfiguredKeyBool: cfg.ExecKind != "cli" && cfg.Ready() == nil && cfg.Connection().KeyEnv != "",
 		PromptID:          "custom",
 		PromptName:        "custom",
 		SystemPrompt:      m.editPrompt,
@@ -1311,7 +1362,8 @@ func (m *Model) SaveProvider() {
 	}
 	m.editingID = a.ID
 	m.reloadOwn()
-	m.saveNotice = "已保存到本地 JSON。凭据本身不入库，「已找到凭据」只说明环境变量里有它。"
+	m.saveFailed = false
+	m.saveNotice = "已保存到本机 · " + a.Name()
 }
 
 func splitSkills(s string) []string {
@@ -1382,6 +1434,8 @@ func copyBindings(in map[string]string) map[string]string {
 
 // NewProvider starts a blank agent.
 func (m *Model) NewProvider() {
+	m.gatewayEditor = gatewayEditor{}
+	m.loadRoute(provider.ConfiguredAgent{})
 	m.editingID = ""
 	m.editName = ""
 	m.editPersonality = ""
@@ -1415,8 +1469,15 @@ func (m *Model) AskDelete() {
 
 // PickModel binds the agent being edited to one catalog row.
 func (m *Model) PickModel(row modelRow) {
-	m.editProvider = row.ProviderID
-	m.editModel = row.ModelID
+	if m.routeFocus == "LLM" || m.routeFocus == "" {
+		if m.editProvider != row.ProviderID {
+			m.preset(row.ProviderID)
+		}
+		m.settingsTab = 1
+		m.editExecKind = "provider"
+		m.editProvider = row.ProviderID
+		m.editModel = row.ModelID
+	}
 	if m.route == nil {
 		m.route = map[string]string{}
 	}
@@ -1437,9 +1498,13 @@ func (m *Model) RunComparison() {
 	if task == "" {
 		return
 	}
-	model := m.editModel
-	if model == "" {
-		model = "claude-haiku-4-5"
+	cfg, err := m.editorConfig()
+	if err == nil {
+		err = cfg.Ready()
+	}
+	if err != nil {
+		m.compareOff = promptRun{Error: err.Error()}
+		return
 	}
 	prompt := m.editorPrompt()
 	m.compareOff = promptRun{Running: true}
@@ -1447,12 +1512,12 @@ func (m *Model) RunComparison() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		off, err := provider.Complete(ctx, model, agent.ReadPrompt("", false), task)
+		off, err := provider.Generate(ctx, cfg, agent.ReadPrompt("", false), task, false, nil)
 		m.mu.Lock()
 		m.compareOff = resultOf(off, err)
 		m.mu.Unlock()
 		m.poke()
-		on, err := provider.Complete(ctx, model, agent.ReadPrompt(prompt, false), task)
+		on, err := provider.Generate(ctx, cfg, agent.ReadPrompt(prompt, false), task, false, nil)
 		m.mu.Lock()
 		m.compareOn = resultOf(on, err)
 		m.mu.Unlock()
@@ -1488,7 +1553,8 @@ func (m *Model) EndClick(name string) {
 // cliAgent runs a local CLI that is not Claude. It plans one step and runs
 // the binary headless; an auth failure keeps the CLI's own login command.
 type cliAgent struct {
-	bin, name, login string
+	bin, name, login, id string
+	options              []string
 }
 
 func (a *cliAgent) SubprocessRun() bool { return true }
@@ -1508,9 +1574,9 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "started"})
 	}
 	prompt := agent.WorkPrompt(req)
-	args := []string{"-p", prompt}
-	if filepath.Base(a.bin) == "codex" {
-		args = []string{"exec", "--sandbox", "workspace-write", "--", prompt}
+	args := append([]string{"-p", prompt}, a.options...)
+	if a.id == "codex" || filepath.Base(a.bin) == "codex" {
+		args = append(append([]string{"exec", "--sandbox", "workspace-write"}, a.options...), "--", prompt)
 	}
 	tail, err := runner.RunCLI(ctx, req, a.bin, args)
 	if len(tail) > 4000 {
@@ -1556,10 +1622,16 @@ func (a *providerAgent) Plan(ctx context.Context, _ agent.Request) ([]string, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if a.cfg.Route.Edit {
+		return []string{"edit", "go-test"}, nil
+	}
 	return []string{"ask-provider"}, nil
 }
 
 func (a *providerAgent) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	if a.cfg.Route.Edit {
+		return apiEdit(ctx, a.cfg, req, emit)
+	}
 	if emit != nil {
 		emit(agent.Step{StepID: "ask-provider", StepName: "ask-provider", Status: "started"})
 	}
@@ -1567,7 +1639,9 @@ func (a *providerAgent) Run(ctx context.Context, req agent.Request, emit func(ag
 	if model == "" {
 		model = "claude-haiku-4-5"
 	}
-	res, err := provider.Complete(ctx, model, agent.ReadPrompt(memberPrompt(a.cfg), false), req.Description)
+	cfg := a.cfg
+	cfg.ModelID = model
+	res, err := provider.Generate(ctx, cfg, agent.ReadPrompt(memberPrompt(cfg), false), req.Description, false, nil)
 	if err != nil {
 		return agent.Result{ExitCode: 1, Reason: err.Error()}, nil
 	}

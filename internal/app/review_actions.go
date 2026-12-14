@@ -162,7 +162,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 				m.diffFile = ""
 				m.reviewTools = reviewTools{}
 				m.recordTask(m.sessionState())
-				if m.sessionState() == core.StateKept {
+				if m.sessionState() == core.StateKept && !m.roomRun {
 					m.draft = ""
 					m.thread().attachments = nil
 					m.thread().proposal = ""

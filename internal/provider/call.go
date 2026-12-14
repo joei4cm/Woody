@@ -1,96 +1,223 @@
 package provider
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"woody/internal/redact"
 )
 
-// CallResult is one real completion. Text is the model's answer. Endpoint
-// is the fixed phrase when a custom base URL is configured, never the URL.
-type CallResult struct {
-	Text       string
-	Model      string
-	Endpoint   string
-	DurationMs int64
+type Usage struct {
+	Input, Output int
+	Cost          float64
+	Priced        bool
 }
 
-// Complete calls the Anthropic-compatible endpoint once. The token and the
-// base URL are read from the environment and are not returned.
-//
-// configured_key_bool being true is not checked here and would not mean this
-// call succeeds. A missing credential is reported as such, without a value.
-func Complete(ctx context.Context, model, system, user string) (CallResult, error) {
-	token := os.Getenv("ANTHROPIC_AUTH_TOKEN")
-	if token == "" {
-		token = os.Getenv("ANTHROPIC_API_KEY")
+func (u Usage) Label() string {
+	if u.Input+u.Output == 0 {
+		return "未返回用量"
 	}
-	if token == "" {
-		return CallResult{}, fmt.Errorf("no credential found (ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY is not set)")
+	s := fmt.Sprintf("输入 %d · 输出 %d tokens", u.Input, u.Output)
+	if u.Priced {
+		s += fmt.Sprintf(" · 约 $%.5f", u.Cost)
 	}
-	base := strings.TrimRight(os.Getenv("ANTHROPIC_BASE_URL"), "/")
-	if base == "" {
-		base = "https://api.anthropic.com"
-	}
-	endpointNote := "默认端点"
-	if os.Getenv("ANTHROPIC_BASE_URL") != "" {
-		endpointNote = "自定义端点已配置"
-	}
-	body, err := json.Marshal(map[string]any{
-		"model":      model,
-		"max_tokens": 256,
-		"system":     system,
-		"messages":   []map[string]string{{"role": "user", "content": user}},
-	})
-	if err != nil {
-		return CallResult{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/messages", bytes.NewReader(body))
-	if err != nil {
-		return CallResult{}, err
-	}
-	req.Header.Set("content-type", "application/json")
-	req.Header.Set("anthropic-version", "2023-06-01")
-	req.Header.Set("authorization", "Bearer "+token)
-	req.Header.Set("x-api-key", token)
+	return s
+}
 
-	start := time.Now()
-	resp, err := http.DefaultClient.Do(req)
-	elapsed := time.Since(start).Milliseconds()
-	rd := redact.New([]string{token}, os.Getenv("ANTHROPIC_BASE_URL"))
+type CallResult struct {
+	Text, Model, Endpoint string
+	DurationMs            int64
+	Usage                 Usage
+	Edits                 []Edit
+}
+type Edit struct{ Path, Old, New string }
+type obj = map[string]any
+
+func Complete(ctx context.Context, model, system, user string) (CallResult, error) {
+	return Generate(ctx, ConfiguredAgent{ModelID: model}, system, user, false, nil)
+}
+
+// Can only be requested by an explicitly confirmed execution. The app
+// validates every proposed replacement against its approved file set.
+func toolSchema() obj {
+	return obj{"type": "object", "properties": obj{"path": obj{"type": "string"}, "old": obj{"type": "string"}, "new": obj{"type": "string"}}, "required": []string{"path", "old", "new"}, "additionalProperties": false}
+}
+
+const toolName = "replace_text"
+const toolHelp = "Replace a unique exact nonempty passage in one approved existing file. Use once per file."
+
+func request(r Route, model, system, user string, stream, tools bool) (string, obj) {
+	base := r.Base
+	fn := obj{"name": toolName, "description": toolHelp, "parameters": toolSchema()}
+	switch r.Protocol {
+	case Messages:
+		if !strings.HasSuffix(base, "/v1") {
+			base += "/v1"
+		}
+		body := obj{"model": model, "system": system, "max_tokens": r.MaxOutput, "messages": []obj{{"role": "user", "content": user}}, "stream": stream}
+		if tools {
+			body["tools"] = []obj{{"name": toolName, "description": toolHelp, "input_schema": toolSchema()}}
+		}
+		return base + "/messages", body
+	case Gemini:
+		action := ":generateContent"
+		if stream {
+			action = ":streamGenerateContent?alt=sse"
+		}
+		body := obj{"systemInstruction": obj{"parts": []obj{{"text": system}}}, "contents": []obj{{"role": "user", "parts": []obj{{"text": user}}}}, "generationConfig": obj{"maxOutputTokens": r.MaxOutput}}
+		if tools {
+			delete(fn["parameters"].(obj), "additionalProperties")
+			body["tools"] = []obj{{"functionDeclarations": []obj{fn}}}
+		}
+		return base + "/models/" + url.PathEscape(strings.TrimPrefix(model, "models/")) + action, body
+	case Responses:
+		body := obj{"model": model, "instructions": system, "input": user, "max_output_tokens": r.MaxOutput, "store": false, "stream": stream}
+		if tools {
+			fn["type"] = "function"
+			body["tools"] = []obj{fn}
+		}
+		return base + "/responses", body
+	default:
+		body := obj{"model": model, "messages": []obj{{"role": "system", "content": system}, {"role": "user", "content": user}}, "stream": stream}
+		if strings.HasPrefix(base, "https://api.openai.com/") {
+			body["max_completion_tokens"] = r.MaxOutput
+		} else {
+			body["max_tokens"] = r.MaxOutput
+		}
+		if stream {
+			body["stream_options"] = obj{"include_usage": true}
+		}
+		if tools {
+			body["tools"] = []obj{{"type": "function", "function": fn}}
+		}
+		return base + "/chat/completions", body
+	}
+}
+
+func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string)) (CallResult, error) {
+	var result CallResult
+	if err := a.Ready(); err != nil {
+		return result, err
+	}
+	if tools && !a.Route.Edit {
+		return result, errors.New("此成员未启用文件工具")
+	}
+	r := a.Connection()
+	token := os.Getenv(r.KeyEnv)
+	rd := redact.New([]string{token}, r.Base)
+	if utf8.RuneCountInString(system+user) > r.Context-r.MaxOutput {
+		return result, errors.New("请求超过预留上下文，请缩短引用或调整窗口")
+	}
+	stream := delta != nil && !r.NoStream && !tools
+	endpoint, payload := request(r, a.ModelID, system, user, stream, tools)
+	data, err := json.Marshal(payload)
 	if err != nil {
-		return CallResult{}, fmt.Errorf("provider call failed: %s", rd.URL(err.Error()))
+		return result, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
+	if err != nil {
+		return result, errors.New("接口地址无效")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if r.Protocol == Messages {
+		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	if token != "" {
+		switch {
+		case r.Protocol == Gemini:
+			req.Header.Set("x-goog-api-key", token)
+		case r.Protocol == Messages && !strings.HasSuffix(r.KeyEnv, "TOKEN"):
+			req.Header.Set("x-api-key", token)
+		default:
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
+	start := time.Now()
+	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return result, fmt.Errorf("连接失败 · %s", rd.URL(err.Error()))
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return CallResult{}, fmt.Errorf("reading provider response: %s", rd.URL(err.Error()))
+	if resp.StatusCode/100 != 2 {
+		return result, fmt.Errorf("接口返回 HTTP %d，请核对协议、模型、授权及配额", resp.StatusCode)
 	}
-	if resp.StatusCode >= 300 {
-		return CallResult{}, fmt.Errorf("provider returned %d: %s", resp.StatusCode, rd.URL(string(raw)))
-	}
-	var parsed struct {
-		Content []struct {
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return CallResult{}, fmt.Errorf("provider response was not a message: %s", rd.URL(string(raw)))
-	}
+	var lastDelta time.Time
 	var text strings.Builder
-	for _, part := range parsed.Content {
-		text.WriteString(part.Text)
+	parse := func(b []byte) error {
+		part, end, err := decode(b, &result)
+		if err != nil {
+			return err
+		}
+		if part != "" {
+			text.WriteString(part)
+			if delta != nil && (text.Len() < 256 || time.Since(lastDelta) >= 40*time.Millisecond) {
+				lastDelta = time.Now()
+				delta(rd.String(text.String()))
+			}
+		}
+		if end {
+			return io.EOF
+		}
+		return nil
 	}
-	if text.Len() == 0 {
-		return CallResult{}, fmt.Errorf("provider returned no text")
+	body := io.LimitReader(resp.Body, 8<<20)
+	if strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+		sc := bufio.NewScanner(body)
+		sc.Buffer(make([]byte, 4096), 2<<20)
+		ended := false
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if !strings.HasPrefix(line, "data:") {
+				continue
+			}
+			line = strings.TrimSpace(line[5:])
+			if line == "[DONE]" {
+				ended = true
+				break
+			}
+			if err := parse([]byte(line)); err == io.EOF {
+				ended = true
+				break
+			} else if err != nil {
+				return CallResult{}, err
+			}
+		}
+		if sc.Err() != nil || !ended {
+			return CallResult{}, errors.New("流式响应中断，未保存不完整回答")
+		}
+	} else {
+		raw, err := io.ReadAll(body)
+		if err != nil {
+			return result, errors.New("读取响应失败")
+		}
+		if err = parse(raw); err != nil && err != io.EOF {
+			return CallResult{}, err
+		}
 	}
-	return CallResult{Text: text.String(), Model: model, Endpoint: endpointNote, DurationMs: elapsed}, nil
+	if !tools && len(result.Edits) > 0 {
+		return CallResult{}, errors.New("只读请求不允许工具调用")
+	}
+	result.Text = rd.String(strings.TrimSpace(text.String()))
+	if result.Text == "" && len(result.Edits) == 0 {
+		return result, errors.New("模型没有返回文本或工具操作")
+	}
+	result.Model = a.ModelID
+	result.Endpoint = r.Protocol
+	result.DurationMs = time.Since(start).Milliseconds()
+	u := &result.Usage
+	u.Priced = r.InputRate != 0 || r.OutputRate != 0
+	u.Cost = (float64(u.Input)*r.InputRate + float64(u.Output)*r.OutputRate) / 1e6
+	return result, nil
 }

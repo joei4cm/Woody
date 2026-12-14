@@ -389,7 +389,7 @@ func TestV5Keyboard(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyComma)
 	tt.Frame()
-	if !tt.HasText("设置 · Provider（models.dev）") {
+	if !tt.HasText("模型目录") || !tt.HasText("接入") {
 		t.Fatalf("settings did not open: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyK)
