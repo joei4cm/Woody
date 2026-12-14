@@ -12,7 +12,8 @@ import (
 )
 
 type cooperation struct {
-	roomTeam, roomRun        bool
+	relayPlan
+	roomTeam, independentRun bool
 	teamOpen                 bool
 	teamError, teamKey, goal string
 	jobs                     []team.Job
@@ -41,6 +42,7 @@ func (m *Model) openTeam() {
 		return
 	}
 	m.roomTeam = false
+	m.relayPlan = relayPlan{}
 	key := threadKey(m.repoPath, m.selectedID) + "\x00" + wg.ID
 	m.teamError = ""
 	if key != m.teamKey || m.goal != m.draft {
@@ -80,13 +82,27 @@ func (m *Model) planTeam() {
 		m.teamError = "请先填写工作组目标"
 		return
 	}
-	if cfg, leader := m.selection(); !m.roomTeam && ((leader == "" && !cfg.Route.Edit) || m.selectedBlocked()) {
+	if cfg, leader := m.selection(); !m.roomTeam && !m.relay && ((leader == "" && !cfg.Route.Edit) || m.selectedBlocked()) {
 		m.teamError = "请先在对话中选择一个可执行成员负责返修"
 		return
 	}
 	ids := m.teamMembers()
 	b := &team.Batch{}
-	for _, item := range m.jobs {
+	jobs := m.jobs
+	if m.relay {
+		if len(m.steps) == 0 {
+			m.teamError = "请先生成接力方案"
+			return
+		}
+		plan, e := m.relayReader(m.planner, false)
+		if e != nil {
+			m.teamError = e.Error()
+			return
+		}
+		b.Jobs = append(b.Jobs, plan)
+		jobs = m.steps
+	}
+	for _, item := range jobs {
 		if !slices.Contains(ids, item.Member) {
 			m.teamError = "请为每一项选择工作组内可执行的成员"
 			return
@@ -101,7 +117,20 @@ func (m *Model) planTeam() {
 		item.Worker, _ = m.workerFor(item.Member)
 		item.Name = m.agentDisplayName(item.Member)
 		item.After = slices.Clone(item.After)
+		if m.relay {
+			item.After = []int{len(b.Jobs) - 1}
+			item.Name += " / " + m.harness(item.Member)
+		}
 		b.Jobs = append(b.Jobs, item)
+	}
+	if m.relay {
+		review, e := m.relayReader(m.reviewer, true)
+		if e != nil {
+			m.teamError = e.Error()
+			return
+		}
+		review.After = []int{len(b.Jobs) - 1}
+		b.Jobs = append(b.Jobs, review)
 	}
 	if err := b.Validate(); err != nil {
 		m.teamError = err.Error()
@@ -115,9 +144,9 @@ func (m *Model) planTeam() {
 		m.mu.Unlock()
 		m.poke()
 	}
-	if m.roomTeam {
+	if m.roomTeam || m.relay {
 		// Pick a participant only after validation, leaving private drafts intact.
-		m.SelectAgent(b.Jobs[0].Member)
+		m.SelectAgent(jobs[0].Member)
 	} else {
 		m.draft = m.goal
 		m.thread().mode = executeMode
@@ -175,12 +204,32 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconBoard).FontSize(18).TextColor(p.brand)
 			ui.Text(c, "拆分协作 · "+wg.Name).Bold().FontSize(18).Grow(1).SingleLine()
-			pill(c, "最多 3 项并行", p.brand, p.active, p.active)
+			if tab(c, p, iconBoard, "手动分工", !m.relay) && m.relay {
+				m.relay = false
+				m.teamError = ""
+				m.splitGoal()
+			}
+			if tab(c, p, iconRelay, "自动接力", m.relay) && !m.relay {
+				m.autoRoute()
+			}
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.TextArea(c, &m.goal).Height(64).Grow(1).Placeholder("填写总目标，每行一个子任务")
+			area := ui.TextArea(c, &m.goal).Height(64).Grow(1)
+			if m.relay {
+				area.Placeholder("输入工程目标，最多四行按顺序接力，更长的描述作为一项")
+				if area.Changed() {
+					m.autoRoute()
+				}
+				m.actionButton(c, p, "重新推荐", iconRetry, false, false, m.autoRoute)
+				return
+			}
+			area.Placeholder("填写总目标，每行一个子任务")
 			m.actionButton(c, p, "按行拆分", iconPlan, false, false, func() { m.teamError = ""; m.splitGoal() })
 		})
+		if m.relay {
+			m.relayForm(c, p, ids)
+			return
+		}
 		_, h := c.Size()
 		ui.Scroll(c).MaxHeight(max(150, min(390, h-386))).Children(func() {
 			ui.Column(c).Gap(10).Children(func() {
@@ -198,8 +247,8 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 						})
 						ui.Row(c).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
 							ui.Text(c, "执行").FontSize(12).TextColor(p.ink2)
-							for _, id := range ids {
-								m.dispatchChip(c, p, m.agentDisplayName(id), j.Member == id, func() { j.Member = id })
+							if len(ids) > 0 {
+								ui.Row(c).Width(195).Children(func() { m.memberSelect(c, &j.Member, ids) })
 							}
 							if i > 0 {
 								ui.Text(c, "  前置").FontSize(12).TextColor(p.ink2)

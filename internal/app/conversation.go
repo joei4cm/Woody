@@ -149,7 +149,14 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		ui.Icon(c, iconDM).FontSize(17).TextColor(p.brand)
 		ui.Text(c, "任务工作台").Bold().Grow(1)
 		if _, ok := m.activeWorkgroup(); ok {
-			m.actionButton(c, p, "进入群聊", iconDM, false, !m.canSwitchRepo(), func() { m.inRoom = true; m.groupRoom().reveal = true })
+			if glyph(c, p, iconRelay, "自动接力", "工作组自动接力", false, !m.canSwitchRepo(), true) {
+				m.openTeam()
+				m.autoRoute()
+			}
+			if glyph(c, p, iconDM, "进入群聊", "进入群聊", false, !m.canSwitchRepo(), true) {
+				m.inRoom = true
+				m.groupRoom().reveal = true
+			}
 		}
 		statusDot(c, p.greenDot)
 		ui.Text(c, "仓库已就绪").FontSize(12).TextColor(p.ink2)
@@ -185,31 +192,33 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 				})
 			}
 			m.editor(c, p, min(200, max(156, h*.23)))
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "快速起草").FontSize(12).Bold().TextColor(p.ink2)
-				for _, t := range []struct {
-					title, body string
-					icon        *ui.SVG
-				}{
-					{"补充测试", "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。", iconTest},
-					{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
-					{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
-				} {
-					b := ui.ButtonBase(c).Height(34).Padding(0, 13).Gap(6).Center().Radius(9).Border(1, p.line).Tooltip("追加到草稿 · " + t.body)
-					if b.Hovered() {
-						b.Background(p.subtle).Border(1, p.brand)
+			if len(t.turns) == 0 {
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "快速起草").FontSize(12).Bold().TextColor(p.ink2)
+					for _, t := range []struct {
+						title, body string
+						icon        *ui.SVG
+					}{
+						{"补充测试", "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。", iconTest},
+						{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
+						{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
+					} {
+						b := ui.ButtonBase(c).Height(34).Padding(0, 13).Gap(6).Center().Radius(9).Border(1, p.line).Tooltip("追加到草稿 · " + t.body)
+						if b.Hovered() {
+							b.Background(p.subtle).Border(1, p.brand)
+						}
+						b.Children(func() {
+							ui.Icon(c, t.icon).FontSize(16).TextColor(p.brand)
+							ui.Text(c, t.title).FontSize(13).SingleLine()
+						})
+						if b.Clicked() {
+							m.appendDraft(t.body)
+							c.After(0)
+						}
 					}
-					b.Children(func() {
-						ui.Icon(c, t.icon).FontSize(16).TextColor(p.brand)
-						ui.Text(c, t.title).FontSize(13).SingleLine()
-					})
-					if b.Clicked() {
-						m.appendDraft(t.body)
-						c.After(0)
-					}
-				}
-			})
-			ui.Column(c).Padding(6, 0).Gap(5).Children(func() { m.recentTasks(c, p, nil) })
+				})
+				ui.Column(c).Padding(6, 0).Gap(5).Children(func() { m.recentTasks(c, p, nil) })
+			}
 		})
 	})
 }
@@ -296,10 +305,12 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					}
 					ui.Text(c, "引用 · "+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
 				}
-				if m.batch != nil && len(steps) > 2 {
+				if m.batch != nil && m.relay {
+					ui.Text(c, "自动接力 · 依次发送目标和交接摘要，复核成员将收到代码差异摘录。失败时停止，返修由 "+m.selectedTitle()+" 接手。").FontSize(13).TextColor(p.amber)
+				} else if m.batch != nil && len(steps) > 2 {
 					ui.Text(c, "子任务将在独立 Worktree 中执行，合并后统一测试并写入本地审查。后续返修由 "+m.selectedTitle()+" 接手。").TextColor(p.ink2).FontSize(13)
 				}
-				if t := m.thread(); !m.roomRun && t.proposal != "" {
+				if t := m.thread(); !m.independentRun && t.proposal != "" {
 					ui.Text(c, t.proposal)
 				} else if m.selectedID != "fake" && m.batch == nil {
 					hint := "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。"
@@ -388,5 +399,5 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.promptPreview || m.teamOpen || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

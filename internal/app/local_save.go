@@ -172,7 +172,7 @@ func (m *Model) restoreSave(review bool) error {
 	if !review {
 		c := s.Conversation
 		t := m.thread()
-		t.usage = ""
+		t.usage, t.reply = "", ""
 		t.mode, t.proposal, t.turns, t.attachments = c.Mode, c.Proposal, c.Turns, nil
 		m.draft, m.focusDraft, m.toolError = c.Draft, true, ""
 		return nil
@@ -198,7 +198,7 @@ func (m *Model) restoreSave(review bool) error {
 	m.reviewTools = reviewTools{}
 	m.diffFile, m.conflictNote = "", ""
 	m.focusDraft = false
-	m.roomRun = false
+	m.independentRun, m.branchRun = false, false
 	m.draft = task.Description
 	m.thread().attachments = nil
 	m.thread().proposal = ""

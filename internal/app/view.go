@@ -81,6 +81,7 @@ func (m *Model) View(c *ui.Context) {
 	if m.demo == demoNone {
 		m.promptDialog(c, p)
 		m.teamDialog(c, p)
+		m.messageDialogs(c, p)
 		m.testSettings(c, p)
 		m.threadDialogs(c, p)
 		m.reviewDialogs(c, p)
@@ -730,7 +731,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 }
 
 func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
-	active := m.selectedID == "fake"
+	active := !m.inRoom && m.selectedID == "fake"
 	row := ui.ButtonBase(c)
 	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
 	if row.Hovered() {
@@ -755,7 +756,7 @@ func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 }
 
 func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
-	active := m.selectedID == a.ID
+	active := !m.inRoom && m.selectedID == a.ID
 	enabled := selectable(a.Status)
 	row := ui.ButtonBase(c)
 	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
@@ -787,7 +788,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 
 func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	id := "provider:" + a.ID
-	active := m.selectedID == id && !a.Disabled
+	active := !m.inRoom && m.selectedID == id && !a.Disabled
 	row := ui.ButtonBase(c)
 	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
 	if row.Hovered() {

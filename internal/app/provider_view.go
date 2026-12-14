@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
-	"woody/internal/provider"
 )
 
 // providerPage is the models.dev catalog beside the prompt editor.
@@ -26,41 +25,42 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 		m.modelCountValue = len(m.filtered)
 		m.modelCountLabel = fmt.Sprintf("共 %d 个模型", m.modelCountValue)
 	}
-	m.subHeader(c, p, true, func() {
-		back := ui.ButtonBase(c)
-		back.Padding(2, 4).Radius(6).Gap(4).AlignItems(ui.Center)
-		back.Children(func() {
-			ui.Text(c, "← 返回工作区").FontSize(12).TextColor(p.ink2).SingleLine()
-		})
-		if back.Clicked() {
+	m.subHeader(c, p, false, func() {
+		if glyph(c, p, iconRevert, "返回工作区", "返回工作区 · Esc", false, false, true) {
 			m.page = pageDM
 		}
-		ui.Text(c, "(Esc)").FontSize(11).TextColor(p.ink3).SingleLine()
-		ui.Box(c).Width(1).Height(16).Background(p.line)
-		ui.Text(c, "模型目录").Bold().SingleLine()
+		if tab(c, p, iconRepo, "模型目录", !m.palPane) {
+			m.palPane = false
+		}
+		if tab(c, p, iconGroup, "我的 Pal", m.palPane) {
+			m.palPane = true
+		}
 	})
+	if m.palPane {
+		m.palList(c, p)
+		return
+	}
 	ui.Column(c).Padding(16, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
 		formField(c, p, "搜索模型", "", func() {
 			if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder("例如 claude / gemini").Changed() {
 				m.refilter()
 			}
 		})
-		ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
-			m.filterChip(c, p, "", "全部")
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			opts := []option{{"", "全部供应商"}}
 			for _, id := range m.ProviderIDs() {
-				if id == "anthropic" || id == "openai" || id == "google" || id == "deepseek" {
-					m.filterChip(c, p, id, id)
+				opts = append(opts, option{id, id})
+			}
+			choose(c, m.providerPick, opts, func(id string) { m.providerPick = id; m.refilter() })
+			if m.expandedSlots {
+				for _, mode := range modalities {
+					m.modalityChip(c, p, mode)
 				}
 			}
-			ui.Box(c).Grow(1)
-			countText(c, fmt.Sprintf("%d", len(m.filtered)), p.ink3)
 		})
-		ui.Text(c, "选择模型后核对协议与密钥。当前仅支持文本与文件工具。").FontSize(11).TextColor(p.ink3)
-		ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
-			for _, mode := range modalities {
-				m.modalityChip(c, p, mode)
-			}
-		})
+		if len(m.filtered) == 0 {
+			ui.Text(c, "没有匹配项，可在接入页手填模型 ID。").FontSize(12).TextColor(p.ink2)
+		}
 	})
 	m.modelList(c, p)
 	m.footer(c, p, func() {
@@ -106,22 +106,6 @@ func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
 	}
 }
 
-func (m *Model) filterChip(c *ui.Context, p paint, id, label string) {
-	btn := ui.ButtonBase(c)
-	btn.Height(26).Padding(0, 8).Center().Radius(7)
-	if m.providerPick == id {
-		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, label).FontSize(12).TextColor(p.onPrimary) })
-	} else {
-		btn.Border(1, p.lineStrong)
-		btn.Children(func() { ui.Text(c, label).FontSize(12) })
-	}
-	if btn.Clicked() {
-		m.providerPick = id
-		m.refilter()
-	}
-}
-
 // modelList virtualizes the catalog. The cache holds ten thousand models;
 // only the rows in view are built.
 func (m *Model) modelList(c *ui.Context, p paint) {
@@ -131,15 +115,24 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 		r := rows[row.Index]
 		chosen := m.editExecKind != "cli" && r.ProviderID == m.editProvider && r.ModelID == m.editModel
 		line := ui.ButtonBase(row.Context)
-		line.MarginX(8).Padding(p.spacing, 8).Radius(6).AlignItems(ui.Center)
+		line.MarginX(10).Padding(10, 10).Gap(10).Radius(10).AlignItems(ui.Center)
 		if chosen {
 			line.Background(p.active)
+		} else if line.Hovered() {
+			line.Background(p.hover)
 		}
 		line.Children(func() {
 			if chosen {
 				ui.Box(row.Context).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(0).Top(0).Bottom(0)
 			}
-			ui.Column(row.Context).Gap(1).Grow(1).Children(func() {
+			ui.Box(row.Context).Size(34, 34).Radius(10).Center().Background(p.subtle).Children(func() {
+				name := r.ProviderName
+				if name == "" {
+					name = r.ProviderID
+				}
+				ui.Text(row.Context, avatarInitial(name)).Bold().FontSize(16).TextColor(p.brand)
+			})
+			ui.Column(row.Context).Gap(3).Grow(1).Children(func() {
 				ui.Row(row.Context).Gap(6).Children(func() {
 					ui.Text(row.Context, r.ModelName).Bold().SingleLine()
 					ui.Text(row.Context, r.ProviderName).FontSize(12).TextColor(p.ink3).SingleLine()
@@ -147,7 +140,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 				ui.Text(row.Context, r.ModelID).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 			if chosen {
-				ui.Text(row.Context, "当前绑定").FontSize(11).TextColor(p.brand)
+				ui.Icon(row.Context, iconKeep).FontSize(16).TextColor(p.brand)
 			}
 		})
 		if line.Clicked() {
@@ -158,11 +151,18 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 
 func (m *Model) promptPane(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
-		for i, title := range []string{"成员资料", "接入", "提示词", "外观"} {
-			m.dispatchChip(c, p, title, m.settingsTab == i, func() { m.settingsTab = i })
+		for i, item := range []struct {
+			title string
+			ic    *ui.SVG
+		}{{"成员资料", iconGroup}, {"接入", iconKey}, {"提示词", iconPrompt}, {"外观", iconPalette}} {
+			if tab(c, p, item.ic, item.title, m.settingsTab == i) {
+				m.settingsTab = i
+			}
 		}
 		ui.Box(c).Grow(1)
-		m.actionButton(c, p, "新建成员", iconAgentWoody, false, false, m.NewProvider)
+		if glyph(c, p, iconPlus, "新建成员", "新建 Pal", false, false, true) {
+			m.NewProvider()
+		}
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(columnPadX, columnPadX).Gap(formFieldGroupGap).Children(func() {
@@ -200,14 +200,44 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
 						ui.Text(c, "成员名称").FontSize(12.5).Bold()
 						singleInput(c, &m.editName, m.currentDensity(), p).Placeholder("例如 reviewer")
-						ui.Text(c, "保存在本地 JSON。凭据本身不入库。").FontSize(11.5).TextColor(p.ink3)
 					})
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "角色 / 专长").FontSize(12.5).Bold()
+						ui.Text(c, "角色 · 选填").FontSize(12.5).Bold()
 						singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder("例如 代码审查")
-						ui.Text(c, "显示在左栏成员行。").FontSize(11.5).TextColor(p.ink3)
 					})
 				})
+				m.palSource(c, p)
+				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+					m.avatarBadge(c, p, m.editAvatarID, m.editingID, 36, avatarInitial(m.editName), p.brand)
+					ui.Column(c).Grow(1).Gap(3).Children(func() {
+						name := m.editName
+						if name == "" {
+							name = "新 Pal"
+						}
+						ui.Text(c, name).Bold().SingleLine()
+						role := m.editRole
+						if role == "" {
+							role = "通用工程成员"
+						}
+						ui.Text(c, role).FontSize(12).TextColor(p.ink2).SingleLine()
+					})
+					choose(c, "", templateOptions("快速设置角色…"), m.quickRole)
+				})
+				if m.editPrompt != "" {
+					ui.Column(c).Padding(14).Radius(12).Border(1, p.line).Gap(6).Children(func() {
+						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+							ui.Text(c, "工作方式").Bold().FontSize(12).TextColor(p.ink2).Grow(1)
+							if glyph(c, p, iconPrompt, "编辑提示词", "编辑提示词", false, false, true) {
+								m.settingsTab = 2
+							}
+						})
+						ui.Text(c, limited(m.editPrompt, 126)).FontSize(13).TextColor(p.ink)
+					})
+				}
+				disclosure(c, p, iconTune, "个性、技能与头像", &m.details)
+				if !m.details {
+					return
+				}
 				ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
 						ui.Text(c, "人格 / 行为说明").FontSize(12.5).Bold()
@@ -298,30 +328,9 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 						}
 						ui.Text(c, "30 款离线头像（Winkfold，MIT，随项目附带 LICENSE/NOTICE）。未知 ID 显示通用首字母头像。").FontSize(11).TextColor(p.ink3)
 					})
-					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "执行来源").FontSize(12.5).Bold()
-						m.actionButton(c, p, "设置接入", iconSettings, false, false, func() { m.settingsTab = 1 })
-						source := m.editProvider + " / " + m.editModel
-						if m.editExecKind == "cli" {
-							source = "本机 CLI · " + m.editExecCLI
-						} else if m.editModel == "" {
-							source = "可从左侧直接选择模型"
-						}
-						ui.Text(c, source).SingleLine().FontSize(12).TextColor(p.ink2)
-					})
 				})
-				if len(m.own) > 0 {
-					ui.Text(c, "已保存成员（点击编辑）").FontSize(11).TextColor(p.ink3)
-					ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
-						for _, a := range m.own {
-							m.agentChip(c, p, a)
-						}
-					})
-				} else {
-					ui.Text(c, "还没有自管成员。新建后会出现在左栏成员列表。").FontSize(11).TextColor(p.ink3)
-				}
 				if m.editExecKind != "cli" {
-					m.dispatchChip(c, p, "更多模态设置", m.expandedSlots, func() { m.expandedSlots = !m.expandedSlots })
+					m.dispatchChip(c, p, "更多模态设置", m.expandedSlots, func() { m.expandedSlots = !m.expandedSlots; m.routeFocus = "LLM" })
 					if m.expandedSlots {
 						ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 							for _, mode := range modalities {
@@ -339,49 +348,25 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				m.actionButton(c, p, "预览提示词", iconPrompt, false, false, func() { m.previewMode = 0; m.promptPreview = true })
 			})
 			ui.Text(c, "保存后应用于询问、规划、群聊与执行。Woody 会根据阶段附加权限与交付要求。").FontSize(12).TextColor(p.ink3)
-			ui.Row(c).Gap(6).Wrap().Children(func() {
-				for _, preset := range []struct{ label, body string }{
-					{"实现开发", "先定位受影响的接口和调用者，沿用现有抽象。保持兼容，补充覆盖行为变化的最小测试。"},
-					{"回归测试", "从可复现的失败出发，覆盖正常路径、边界和错误处理。说明断言能捕获哪种回归，不削弱已有检查。"},
-					{"协作主持", "先界定需要决定的问题。把不同建议放在同一组验收条件下比较，标注尚无证据的结论。把共识整理成范围互不冲突、可以独立验证的任务。"},
-					{"代码审查", "按影响排序，给出问题位置、触发条件、用户影响和最小修复建议。区分确认的问题和待验证的推断。"},
-					{"交互设计", "逐步走查首次使用、等待、空状态、失败与恢复。关注键盘操作、窗口缩放、对比度和明确的操作反馈。"},
-				} {
-					m.dispatchChip(c, p, "＋ "+preset.label, false, func() {
-						if !strings.Contains(m.editPrompt, preset.body) {
-							m.editPrompt = strings.TrimSpace(m.editPrompt + "\n" + preset.body)
-						}
-					})
-				}
+			ui.Row(c).Children(func() {
+				choose(c, "", templateOptions("追加职责模板…"), func(label string) {
+					body := templateBody(label)
+					if !strings.Contains(m.editPrompt, body) {
+						m.editPrompt = strings.TrimSpace(m.editPrompt + "\n" + body)
+					}
+				})
 			})
 			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("点击上方职责追加到现有内容，或写下你的项目约定与验收标准")
 			if m.editExecKind != "cli" {
-				m.comparison(c, p)
+				disclosure(c, p, iconTest, "对比提示词效果", &m.showCompare)
+				if m.showCompare {
+					m.comparison(c, p)
+				}
 			}
 		})
 	})
 	m.footer(c, p, func() {
-		delete := ui.ButtonBase(c)
-		delete.Height(m.currentDensity().controlHeight()).Center().Padding(0, 10).Radius(p.radius)
-		// Neutral outline at rest; the border and the label turn red on
-		// hover or press so the destructive action reads before it fires
-		// (Peter's settings audit, P1-6).
-		delete.Border(1, p.lineStrong)
-		if m.editingID != "" && (delete.Hovered() || delete.Pressed()) {
-			delete.Border(1, p.red)
-		}
-		if m.editingID == "" {
-			delete.Disabled(true)
-		}
-		delete.Children(func() {
-			txt := ui.Text(c, "删除").SingleLine()
-			if m.editingID != "" && (delete.Hovered() || delete.Pressed()) {
-				txt.TextColor(p.red)
-			} else {
-				txt.TextColor(p.ink2)
-			}
-		})
-		if delete.Clicked() && m.editingID != "" {
+		if glyph(c, p, iconTrash, "删除", "删除 Pal", false, m.editingID == "", true) {
 			m.AskDelete()
 		}
 		if m.editingID != "" {
@@ -390,10 +375,12 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				label = "启用"
 			}
 			enable := label
-			m.actionButton(c, p, enable, nil, false, false, func() { m.SetAgentDisabled(!m.editDisabled) })
+			if glyph(c, p, iconStop, enable, enable+" Pal", m.editDisabled, false, true) {
+				m.SetAgentDisabled(!m.editDisabled)
+			}
 		}
 		ui.Box(c).Grow(1)
-		m.actionButton(c, p, "仅保存", nil, false, false, m.SaveProvider)
+		m.actionButton(c, p, "仅保存", iconKeep, false, false, m.SaveProvider)
 		m.brandButton(c, p, "保存并开启对话", !m.canSwitchRepo(), func() {
 			m.SaveProvider()
 			if m.editingID != "" && !m.saveFailed {
@@ -430,29 +417,6 @@ func (m *Model) avatarPackChip(c *ui.Context, p paint, pack, label string) {
 	}
 }
 
-// execKindChip selects how the member executes: a bound provider/model or
-// a local CLI. It replaces the static caption (Peter's settings audit,
-// P1-6).
-func (m *Model) execKindChip(c *ui.Context, p paint, kind, label string) {
-	chip := ui.ButtonBase(c)
-	chip.Padding(3, 10).Radius(999).AlignItems(ui.Center)
-	if (m.editExecKind == "cli") == (kind == "cli") {
-		chip.Background(p.primaryBg)
-		chip.Children(func() { ui.Text(c, label).FontSize(11.5).TextColor(p.onPrimary).SingleLine() })
-	} else {
-		chip.Border(1, p.lineStrong)
-		chip.Children(func() { ui.Text(c, label).FontSize(11.5).TextColor(p.ink2).SingleLine() })
-	}
-	if chip.Clicked() {
-		m.editExecKind = kind
-		if kind == "provider" {
-			m.editExecCLI = ""
-		} else if m.editExecCLI == "" && len(m.agents) > 0 {
-			m.editExecCLI = m.agents[0].ID
-		}
-	}
-}
-
 func (m *Model) appearanceSection(c *ui.Context, p paint) {
 	sectionLabel(c, p, "外观与密度")
 	ui.Row(c).Children(func() { m.actionButton(c, p, "自然主题", iconPalette, false, false, func() { m.themeOpen = true }) })
@@ -473,22 +437,6 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 			}
 		}
 	})
-}
-
-func (m *Model) agentChip(c *ui.Context, p paint, a provider.ConfiguredAgent) {
-	btn := ui.ButtonBase(c)
-	btn.Height(26).Padding(0, 8).Center().Radius(7)
-	if a.ID == m.editingID {
-		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, a.Name()).FontSize(12).TextColor(p.onPrimary) })
-	} else {
-		btn.Border(1, p.line)
-		btn.Children(func() { ui.Text(c, a.Name()).FontSize(12) })
-	}
-	if btn.Clicked() {
-		m.loadEdit(a.ID)
-		m.saveNotice = ""
-	}
 }
 
 // comparison runs the same task twice, default prompt against the custom one,
@@ -575,6 +523,9 @@ func oneLine(s string) string {
 
 func (m *Model) promptSample() string {
 	role := m.editorPrompt()
+	if m.previewMode >= 7 {
+		return agent.RelayPrompt(role, m.previewMode == 8)
+	}
 	if m.previewMode == 5 {
 		return agent.DiscussionPrompt(role, m.editName, "")
 	}
@@ -599,8 +550,8 @@ func (m *Model) promptDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &m.promptPreview, func(back, panel ui.Element) {
 		styleToolPanel(back, panel, p, 656)
 		ui.Text(c, "提示词预览").Bold().FontSize(18)
-		ui.Row(c).Gap(6).Children(func() {
-			for i, label := range []string{"询问", "规划", "执行", "审查返修", "协作交接", "群聊", "主持总结"} {
+		ui.Row(c).Gap(6).Wrap().Children(func() {
+			for i, label := range []string{"询问", "规划", "执行", "审查返修", "协作交接", "群聊", "主持总结", "接力规划", "接力复核"} {
 				m.dispatchChip(c, p, label, m.previewMode == i, func() { m.previewMode = i })
 			}
 		})

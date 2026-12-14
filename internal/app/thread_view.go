@@ -34,18 +34,35 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 		if len(t.attachments) > 0 {
 			label = fmt.Sprintf("@ 引用 %d", len(t.attachments))
 		}
-		m.actionButton(c, p, label, nil, false, m.waiting != nil, func() { m.pathInput = ""; m.contextError = ""; m.contextOpen = true })
+		if glyph(c, p, iconAttach, label, "引用文件、任务或成员", false, m.waiting != nil, true) {
+			m.pathInput = ""
+			m.contextError = ""
+			m.contextOpen = true
+		}
 		label = "对话记录"
 		if len(t.turns) > 0 {
 			label = fmt.Sprintf("对话记录 %d", len(t.turns))
 		} else if t.savedChat {
 			label = "已存会话"
 		}
-		m.actionButton(c, p, label, iconDM, false, false, func() { m.openSaves(false) })
-		if !textOnly {
-			m.actionButton(c, p, "项目测试", iconTest, false, false, func() { m.editVerify = m.verify; m.verifyError = ""; m.testsOpen = true })
+		if glyph(c, p, iconHistory, label, label, false, false, true) {
+			m.openSaves(false)
+		}
+		if !textOnly && glyph(c, p, iconTest, "项目测试", "项目测试", false, false, true) {
+			m.editVerify = m.verify
+			m.verifyError = ""
+			m.testsOpen = true
 		}
 	})
+	if t.reply != "" && t.mode != executeMode {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconReply).FontSize(16).TextColor(p.brand)
+			ui.Text(c, t.reply).SingleLine().Grow(1).TextColor(p.ink2)
+			if glyph(c, p, iconClose, "取消回复", "取消回复", false, false, true) {
+				t.reply = ""
+			}
+		})
+	}
 	if t.savedReview && m.sessionState() == core.StateRepoOpen {
 		ui.Row(c).Padding(8, 12).Radius(10).AlignItems(ui.Center).Background(p.subtle).Children(func() {
 			ui.Text(c, "本机有此成员的审查存档").FontSize(13).Grow(1)
@@ -85,28 +102,12 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 					pill(c, "方案", p.brand, p.active, p.active)
 				}
 				ui.Text(c, last.Question).Bold().SingleLine().Grow(1)
-				if !textOnly {
-					m.actionButton(c, p, "转为执行", iconPlay, false, false, func() { m.useTurn(last) })
-				} else {
-					m.actionButton(c, p, "复制到草稿", iconPrompt, false, false, func() { m.appendDraft(last.Answer) })
+				m.messageActions(c, p, nil, post{ID: m.selectedID, Name: m.selectedTitle(), Text: last.Answer}, true)
+				if !textOnly && glyph(c, p, iconPlay, "转为执行", "在当前会话执行方案", false, m.waiting != nil, true) {
+					m.useTurn(last)
 				}
 			})
-			ui.Scroll(c).MaxHeight(138).Children(func() { ui.Text(c, last.Answer).FontSize(14) })
-			if textOnly {
-				ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-					for _, local := range m.agents {
-						if selectable(local.Status) {
-							m.dispatchChip(c, p, "交给 "+local.Name+" 核对", false, func() {
-								if !m.canSwitchRepo() {
-									return
-								}
-								m.SelectAgent(local.ID)
-								m.useTurn(last)
-							})
-						}
-					}
-				})
-			}
+			ui.Scroll(c).MaxHeight(180).Children(func() { ui.Text(c, last.Answer).FontSize(14) })
 		})
 	}
 	if t.proposal != "" && t.mode == executeMode {

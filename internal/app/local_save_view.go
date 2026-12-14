@@ -143,6 +143,7 @@ func (m *Model) saveAction(review bool, label string) {
 	case "清空对话":
 		t := m.thread()
 		t.turns, t.proposal, t.attachments = nil, "", nil
+		t.usage, t.reply = "", ""
 		m.historyOpen = false
 	case "删除存档":
 		err = m.deleteSave(review)
@@ -183,13 +184,16 @@ func (m *Model) historyList(c *ui.Context, p paint, t *thread) {
 					continue
 				}
 				found = true
-				ui.Text(c, item.Question).Bold().TextColor(p.brand)
-				ui.Text(c, item.Answer)
-				ui.Row(c).Gap(8).Children(func() {
-					m.actionButton(c, p, "追加到输入框", iconPrompt, false, m.waiting != nil, func() { m.appendDraft(item.Answer); m.historyOpen = false })
-					if _, cli := m.selection(); cli != "" && item.Plan {
-						m.actionButton(c, p, "使用此方案", iconPlan, false, m.waiting != nil, func() { m.useTurn(item) })
-					}
+				card := ui.Column(c).Gap(6).Padding(12).Radius(12).Background(p.subtle)
+				card.Children(func() {
+					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, item.Question).Bold().TextColor(p.brand).SingleLine().Grow(1)
+						m.messageActions(c, p, nil, post{ID: m.selectedID, Name: m.selectedTitle(), Text: item.Answer}, card.Hovered() || card.FocusWithin() || i == len(t.turns)-1)
+						if cfg, cli := m.selection(); (cli != "" || cfg.Route.Edit) && item.Plan && glyph(c, p, iconPlay, "使用此方案", "使用此方案", false, m.waiting != nil, true) {
+							m.useTurn(item)
+						}
+					})
+					ui.Text(c, item.Answer)
 				})
 			}
 			if !found {
