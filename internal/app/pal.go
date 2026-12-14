@@ -220,6 +220,9 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			}
 		}
 		ui.Box(c).Grow(1)
+		if tab(c, p, iconSearch, "选择模型", false) {
+			m.pickSource(true)
+		}
 		if cli && glyph(c, p, iconScan, "重新扫描", "重新扫描", false, m.scanning, true) {
 			m.ScanAgents()
 		}
@@ -273,13 +276,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		ui.Row(c).Gap(12).Children(func() {
 			pick("供应商", id, sources, func(id string) {
 				m.preset(id)
+				m.providerPick = id
+				m.modelQuery = ""
+				m.refilter()
 				m.advanced = provider.Preset(id).Base == ""
-				for _, row := range m.models {
-					if row.ProviderID == id {
-						m.editModel = row.ModelID
-						break
-					}
-				}
+				m.palPane = false
 			})
 			field("模型 ID", &m.editModel, "从目录选择或直接填写")
 		})
@@ -319,6 +320,10 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 				field("端点 · 包含版本路径", &m.routeEdit.Base, preset.Base)
 			})
 		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Checkbox(c, &m.routeEdit.Edit, "允许文件工具")
+			ui.Text(c, "仅在核对执行计划后写入").FontSize(12).TextColor(p.ink2)
+		})
 		disclosure(c, p, iconTune, "高级设置 · 协议、用量与工具", &m.advanced)
 		if m.advanced {
 			ui.Row(c).Gap(10).Children(func() {
@@ -329,7 +334,6 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			})
 			ui.Text(c, "按输入字符预检，单价为每百万 tokens 的美元数。").FontSize(12).TextColor(p.ink2)
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Checkbox(c, &m.routeEdit.Edit, "允许文件工具")
 				stream := !m.routeEdit.NoStream
 				ui.Checkbox(c, &stream, "流式回复")
 				m.routeEdit.NoStream = !stream

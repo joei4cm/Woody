@@ -30,6 +30,9 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 			})
 		}
 		ui.Box(c).Grow(1)
+		if glyph(c, p, iconExtensions, "项目扩展", "引用 Skill、提示词或 MCP 工具结果", t.extraText != "", m.waiting != nil, true) {
+			m.openExtensions()
+		}
 		label := "@ 引用"
 		if len(t.attachments) > 0 {
 			label = fmt.Sprintf("@ 引用 %d", len(t.attachments))
@@ -54,6 +57,19 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 			m.testsOpen = true
 		}
 	})
+	if t.extraText != "" {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconExtensions).FontSize(16).TextColor(p.brand)
+			note := "下次私聊 · "
+			if t.mode == executeMode {
+				note = "已暂存 · 执行时不发送 · "
+			}
+			ui.Text(c, note+t.extraName).SingleLine().Grow(1).TextColor(p.ink2).Tooltip(limited(t.extraText, 450))
+			if glyph(c, p, iconClose, "移除扩展资料", "移除扩展资料", false, m.waiting != nil, true) {
+				t.extraName, t.extraText = "", ""
+			}
+		})
+	}
 	if t.reply != "" && t.mode != executeMode {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconReply).FontSize(16).TextColor(p.brand)
@@ -72,15 +88,6 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 	if _, ok := m.activeWorkgroup(); cfg.Route.Edit && t.mode == executeMode && (!ok || !m.dispatchWorkgroup) {
 		ui.Text(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。").FontSize(12).TextColor(p.amber)
 	}
-	if m.waiting != nil {
-		if t.stream != "" {
-			ui.Scroll(c).MaxHeight(156).Children(func() { ui.Text(c, t.stream).FontSize(14) })
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "等待只读答复…").Grow(1)
-			m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
-		})
-	}
 	if m.toolError != "" {
 		ui.Text(c, m.toolError).TextColor(p.red).FontSize(13)
 	}
@@ -89,25 +96,6 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 			for i, ref := range t.attachments {
 				m.dispatchChip(c, p, ref.Label+" ×", false, func() { t.attachments = append(t.attachments[:i], t.attachments[i+1:]...) })
 			}
-		})
-	}
-	if n := len(t.turns); n > 0 {
-		last := t.turns[n-1]
-		if t.usage != "" {
-			ui.Text(c, t.usage).FontSize(11).TextColor(p.ink2)
-		}
-		ui.Column(c).Padding(14).Gap(8).Radius(12).Background(p.subtle).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if last.Plan {
-					pill(c, "方案", p.brand, p.active, p.active)
-				}
-				ui.Text(c, last.Question).Bold().SingleLine().Grow(1)
-				m.messageActions(c, p, nil, post{ID: m.selectedID, Name: m.selectedTitle(), Text: last.Answer}, true)
-				if !textOnly && glyph(c, p, iconPlay, "转为执行", "在当前会话执行方案", false, m.waiting != nil, true) {
-					m.useTurn(last)
-				}
-			})
-			ui.Scroll(c).MaxHeight(180).Children(func() { ui.Text(c, last.Answer).FontSize(14) })
 		})
 	}
 	if t.proposal != "" && t.mode == executeMode {

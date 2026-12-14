@@ -40,7 +40,9 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 		ui.Box(c).Width(1).Height(16).Background(p.line)
 		if glyph(c, p, iconRelay, "自动接力", "用群聊草稿创建自动接力", false, busy, true) {
 			m.roomTask(r.draft)
-			m.autoRoute()
+			if !m.flow.editing && m.teamError == "" {
+				m.autoRoute()
+			}
 		}
 		if glyph(c, p, iconPlan, "任务工作台", "返回任务工作台", false, busy, true) {
 			m.inRoom = false
@@ -93,7 +95,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				} else {
 					ui.Column(c).Gap(10).Padding(20).Radius(14).Background(p.subtle).Children(func() {
 						ui.Text(c, "把问题交给工作组").Bold().FontSize(19)
-						ui.Text(c, "自由讨论时，成员依次回应。主持模式多一轮总结。选择指定发言，或输入 @名字，邀请成员回答。").FontSize(14).TextColor(p.ink2)
+						ui.Text(c, "自由讨论依次发言，头脑风暴先独立提案再汇总。输入 @名字 可以点名。").FontSize(14).TextColor(p.ink2)
 						m.actionButton(c, p, "起草一次方案评审", iconPrompt, false, busy || r.draft != "", func() {
 							r.draft = "请从实现成本和回归风险两方面评审这个方案。列出分歧、验证办法和可独立验收的任务。\n方案内容："
 						})
@@ -174,7 +176,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					for _, mode := range []struct {
 						id, label string
 						ic        *ui.SVG
-					}{{"", "自由讨论", iconGroup}, {"host", "主持人", iconAgentWoody}, {"target", "指定发言", iconDM}} {
+					}{{"", "自由讨论", iconGroup}, {"ideas", "头脑风暴", iconPrompt}, {"host", "主持人", iconAgentWoody}, {"target", "指定发言", iconDM}} {
 						b := ui.ButtonBase(c).Height(28).Radius(7).Padding(0, 8).Gap(5).Center().Label(mode.label).Tooltip(mode.label).Disabled(busy)
 						active := r.mode == mode.id
 						col := p.ink2
@@ -214,6 +216,9 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			})
 		})
 		hint := "群聊只读，后续发言人可见群历史 · 调用可能计费"
+		if r.mode == "ideas" && err == nil {
+			hint = fmt.Sprintf("%d 人独立提案 · %s 汇总 · 只读，调用可能计费", len(queue)-1, limited(queue[0].name, 14))
+		}
 		if err != nil {
 			hint = err.Error()
 		}
@@ -242,6 +247,12 @@ func (m *Model) roomPost(c *ui.Context, p paint, r *room, msg post, latest bool)
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 				if !mine {
 					ui.Text(c, msg.Name).Bold().FontSize(13).SingleLine()
+					if msg.Phase == "idea" {
+						pill(c, "提案", p.brand, p.active, p.active)
+					}
+					if msg.Phase == "synthesis" {
+						pill(c, "汇总", p.green, p.greenBg, p.greenBg)
+					}
 					ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
 					ui.Box(c).Grow(1)
 				}
@@ -260,6 +271,11 @@ func (m *Model) roomPost(c *ui.Context, p paint, r *room, msg post, latest bool)
 					ui.Text(c, "↳ "+msg.Quote).FontSize(12).TextColor(p.ink2).SingleLine()
 				}
 				ui.Text(c, msg.Text).FontSize(14.5).TextColor(fg)
+				if msg.Phase == "synthesis" && !msg.Failed && strings.Contains(msg.Text, "任务 · ") {
+					ui.Row(c).Children(func() {
+						m.actionButton(c, p, "核对分工", iconFlow, false, !m.canSwitchRepo(), func() { m.roomTask(msg.Text) })
+					})
+				}
 				if msg.Usage != "" {
 					ui.Text(c, msg.Usage).FontSize(11).TextColor(p.ink3)
 				}

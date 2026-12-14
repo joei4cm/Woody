@@ -131,19 +131,7 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		return result, errors.New("接口地址无效")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if r.Protocol == Messages {
-		req.Header.Set("anthropic-version", "2023-06-01")
-	}
-	if token != "" {
-		switch {
-		case r.Protocol == Gemini:
-			req.Header.Set("x-goog-api-key", token)
-		case r.Protocol == Messages && !strings.HasSuffix(r.KeyEnv, "TOKEN"):
-			req.Header.Set("x-api-key", token)
-		default:
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-	}
+	authorize(req, r, token)
 	start := time.Now()
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
@@ -226,4 +214,20 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	u.Priced = r.InputRate != 0 || r.OutputRate != 0
 	u.Cost = (float64(u.Input)*r.InputRate + float64(u.Output)*r.OutputRate) / 1e6
 	return result, nil
+}
+
+func authorize(req *http.Request, r Route, token string) {
+	if r.Protocol == Messages {
+		req.Header.Set("anthropic-version", "2023-06-01")
+	}
+	if token != "" {
+		switch {
+		case r.Protocol == Gemini:
+			req.Header.Set("x-goog-api-key", token)
+		case r.Protocol == Messages && !strings.HasSuffix(r.KeyEnv, "TOKEN"):
+			req.Header.Set("x-api-key", token)
+		default:
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
 }
