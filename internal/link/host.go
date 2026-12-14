@@ -17,7 +17,7 @@ import (
 
 type Device struct {
 	Name              string
-	Control           bool
+	Control, Full     bool
 	Expires, LastSeen time.Time
 	digest            [32]byte
 }
@@ -26,18 +26,20 @@ type Device struct {
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
-	lock       sync.Locker
-	serve      *http.Server
-	Address    string
-	Code       string
-	Until      time.Time
-	control    bool
-	devices    []*Device
-	closed     bool
-	snapshot   func() Snapshot
-	apply      func(Command) bool
-	notify     func()
-	LastAction string
+	lock          sync.Locker
+	serve         *http.Server
+	Address       string
+	Code          string
+	Until         time.Time
+	control, full bool
+	WorkView      func(Snapshot) *Workbench
+	WorkAction    func(Operation) error
+	devices       []*Device
+	closed        bool
+	snapshot      func() Snapshot
+	apply         func(Command) bool
+	notify        func()
+	LastAction    string
 }
 
 func Listen(lock sync.Locker, snapshot func() Snapshot, apply func(Command) bool, notify func()) (*Host, error) {
@@ -61,8 +63,9 @@ func (h *Host) Close() {
 func (h *Host) Invite(control bool) {
 	h.Code = rand.Text()
 	h.Until = time.Now().Add(5 * time.Minute)
-	h.control = control
+	h.control, h.full = control, false
 }
+func (h *Host) InviteFull() { h.Invite(true); h.full = true }
 func (h *Host) Revoke(d *Device) {
 	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool { return item == d })
 }
@@ -134,7 +137,7 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command) (int, any) {
 		}
 		h.Code = ""
 		g := grant{rand.Text(), now.Add(8 * time.Hour)}
-		h.devices = append(clients, &Device{Name: name, Control: h.control, Expires: g.Expires, LastSeen: now, digest: sha256.Sum256([]byte(g.Token))})
+		h.devices = append(clients, &Device{Name: name, Control: h.control, Full: h.full, Expires: g.Expires, LastSeen: now, digest: sha256.Sum256([]byte(g.Token))})
 		h.notify()
 		return 200, g
 	}
@@ -148,6 +151,9 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command) (int, any) {
 		case path + "snapshot":
 			view := h.snapshot()
 			view.Control = device.Control
+			if device.Full && h.WorkView != nil {
+				view.Work = h.WorkView(view)
+			}
 			if !device.Control {
 				view.CanPlan, view.CanConfirm, view.CanCancel = false, false, false
 			}
@@ -159,6 +165,21 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command) (int, any) {
 		case path + "control":
 			if !device.Control {
 				return 403, nil
+			}
+			if cmd.Op != nil {
+				if !device.Full || h.WorkAction == nil {
+					return 403, nil
+				}
+				label, ok := Actions[cmd.Op.Kind]
+				if !ok || cmd.Action != "" || cmd.Op.Revision == "" {
+					return 409, nil
+				}
+				if err := h.WorkAction(*cmd.Op); err != nil {
+					return 422, err.Error()
+				}
+				h.LastAction = now.Format("15:04:05") + " · " + device.Name + " · " + label
+				h.notify()
+				return 204, nil
 			}
 			if cmd.Action != Plan && cmd.Action != Confirm && cmd.Action != Cancel {
 				return 409, nil

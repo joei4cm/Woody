@@ -1,0 +1,93 @@
+package companion
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/flowui"
+	"woody/internal/link"
+)
+
+// The touch editor numbers modules in dependency order. Independent modules
+// share a column. Pick a card to edit it, leaving room for the keyboard.
+func flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
+	if len(parts) == 0 || len(parts) > 6 {
+		return
+	}
+	const width, height, dx, dy = 116, 68, 151, 83
+	t := c.Theme()
+	levels, counts := [6]int{}, [6]int{}
+	rows, cols := 1, 1
+	rects := make([]ui.Rect, len(parts))
+	phase := float32(.5)
+	for i, p := range parts {
+		for _, k := range p.After {
+			if k < 0 || k >= i {
+				return
+			}
+			levels[i] = max(levels[i], levels[k]+1)
+		}
+		d := levels[i]
+		rects[i] = ui.Rect{X: float32(10 + d*dx), Y: float32(10 + counts[d]*dy), W: width, H: height}
+		counts[d]++
+		rows = max(rows, counts[d])
+		cols = max(cols, d+1)
+		if p.Status == "running" && !c.Preferences().ReduceMotion {
+			c.After(time.Second / 24)
+			phase = float32(c.Now().UnixMilli()%1500) / 1500
+		}
+	}
+	for i, d := range levels[:len(parts)] {
+		rects[i].Y += float32(rows-counts[d]) * dy / 2
+	}
+	ui.ScrollBoth(c).Radius(14).Clip().Height(float32(min(rows, 3)*dy + 6)).Background(t.Accent.Alpha(.06)).Children(func() {
+		plane := ui.Box(c).Size(float32(cols*dx-15), float32(rows*dy+6)).Shrink(0)
+		plane.Draw(func(g *ui.Painter, r ui.Rect) {
+			for i, p := range parts {
+				b := rects[i]
+				for _, k := range p.After {
+					a := rects[k]
+					flowui.Wire(g, r, height, a.X+width, a.Y+height/2, b.X, b.Y+height/2, t.Accent, p.Status == "running", phase)
+				}
+			}
+		})
+		plane.Children(func() {
+			for i, p := range parts {
+				rect := rects[i]
+				name := p.Member
+				if selected != nil {
+					for _, a := range w.Members {
+						if a.ID == p.Member {
+							name = a.Name
+						}
+					}
+				}
+				if name == "" {
+					name = "待分配"
+				}
+				status := p.Kind
+				if p.Status != "" {
+					status = label(p.Status)
+				}
+				b := ui.ButtonBase(c).Key(i).Label(fmt.Sprintf("模块 %d", i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(width, height).Radius(12).Center().Background(t.Background).Border(1, t.Border)
+				if selected != nil && i == *selected || p.Status == "running" {
+					b.Border(2, t.Accent)
+				}
+				if p.Status == "failed" {
+					b.Border(2, t.Danger)
+				}
+				b.Children(func() {
+					ui.Column(c).Center().Gap(5).Children(func() {
+						ui.Text(c, fmt.Sprintf("%02d   %s", i+1, status)).FontSize(12).Bold().TextColor(t.Accent)
+						ui.Text(c, name).MaxWidth(width - 14).FontSize(13).SingleLine()
+					})
+				})
+				if b.Clicked() && selected != nil {
+					*selected = i
+				}
+			}
+		})
+	})
+}

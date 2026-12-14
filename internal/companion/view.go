@@ -12,7 +12,7 @@ import (
 var monitor = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2" y="4" width="20" height="13" rx="3"/><path d="M12 17v4m-4 0h8M6 8l3 2-3 2m6 0h4"/></svg>`))
 var states = map[string]string{
 	"repo-open": "已就绪", "task-draft": "草稿", "planning": "规划中", "planned": "待确认", "running": "执行中", "reviewing": "待验收",
-	"kept": "已保留", "reverted": "已回退", "cancelled": "已停止", "failed": "失败", "started": "进行中", "done": "完成", "passed": "通过", "idle": "空闲", "none": "未运行",
+	"kept": "已保留", "reverted": "已回退", "cancelled": "已停止", "failed": "失败", "waiting": "等待", "assembled": "已合并", "blocked": "阻塞", "started": "进行中", "done": "完成", "passed": "通过", "idle": "空闲", "none": "未运行",
 }
 
 func label(s string) string {
@@ -51,9 +51,9 @@ func (m *Model) View(c *ui.Context) {
 	defer m.mu.Unlock()
 	w, _ := c.Size()
 	wide := w >= 760
-	accent := ui.Hex("#11755e")
+	accent := ui.Hex([]string{"#11755e", "#1765b5", "#ae4f28", "#6852bb"}[m.landscape])
 	if c.Theme().Dark {
-		accent = ui.Hex("#6cdbb9")
+		accent = ui.Hex([]string{"#65ddbc", "#7fc5ff", "#ffac78", "#b9a8ff"}[m.landscape])
 	}
 	t := c.Theme().WithAccent(accent)
 	c.SetTheme(t)
@@ -65,7 +65,11 @@ func (m *Model) View(c *ui.Context) {
 	if len(m.hosts) > 0 {
 		c.After(time.Second)
 	}
-	if !m.pairing && wide && m.selected == nil && len(m.hosts) > 0 {
+	if !m.pairing && m.selected != nil && m.selected.view.Work != nil && m.selected.problem == "" {
+		m.workspace(c, m.selected, wide)
+		return
+	}
+	if !m.pairing && wide && m.selected == nil && len(m.hosts) > 0 && m.hosts[0].view.Work == nil {
 		m.selectHost(m.hosts[0])
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
@@ -79,7 +83,7 @@ func (m *Model) View(c *ui.Context) {
 			}
 			ui.Text(c, "Woody").FontSize(20).Bold()
 			ui.Text(c, "Companion").FontSize(14).TextColor(t.TextMuted).Grow(1).SingleLine()
-			if !m.pairing && button(c, "＋ 主机", false, false) {
+			if !m.pairing && (!wide || m.selected != nil) && button(c, "＋ 主机", false, false) {
 				m.selectHost(nil)
 				m.pairing = true
 				m.problem = ""
@@ -99,11 +103,11 @@ func (m *Model) View(c *ui.Context) {
 					ui.Box(c).Width(1).Background(t.Border)
 				}
 			}
-			if m.pairing || m.selected != nil {
+			if m.pairing || m.selected != nil || wide {
 				pad := max(float32(16), (w-268-660)/2)
 				ui.Scroll(c).Grow(1).Key(m.selected).Children(func() {
 					ui.Column(c).Padding(22, pad, 32, pad).Gap(15).Children(func() {
-						if m.pairing {
+						if m.pairing || m.selected == nil {
 							m.form(c)
 						} else {
 							m.detail(c, m.selected)
@@ -249,13 +253,17 @@ func (m *Model) detail(c *ui.Context, h *host) {
 			m.poll(h, link.Plan)
 		}
 	}
+	m.runControls(c, h)
+}
+func (m *Model) runControls(c *ui.Context, h *host) {
+	v := h.view
 	if v.CanConfirm || v.CanCancel {
-		action, title, hint := link.Confirm, "确认计划", "将由主机的 Agent 执行此计划，可能写入文件、调用外部服务并产生费用。最终验收留在主机。"
+		action, title, hint := link.Confirm, "确认计划", "将由主机的 Agent 执行此计划，可能写入文件、调用外部服务并产生费用。"
 		if v.CanCancel {
 			action, title, hint = link.Cancel, "停止任务", "将停止当前任务，主机将检查未完成的变更。"
 		}
 		if h.armed == action {
-			ui.Text(c, hint).TextColor(t.Text)
+			ui.Text(c, hint).TextColor(c.Theme().Text)
 			ui.Row(c).Gap(10).Children(func() {
 				if button(c, "取消", false, false) {
 					h.armed = ""

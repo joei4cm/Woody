@@ -140,10 +140,21 @@ func TestDevicePanel(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if v, err := c.Fetch(t.Context()); err != nil || v.Work == nil {
+		t.Fatal("default invitation must grant workbench")
+	}
 	tt.Frame()
 	clickSave(t, tt, "撤销")
 	if _, e = c.Fetch(t.Context()); !errors.Is(e, link.ErrAccess) {
 		t.Fatal("revoke failed")
+	}
+	clickSave(t, tt, "仅允许查看任务和变更", "生成一次性配对码", "复制配对码")
+	reader, err := link.Pair(t.Context(), h.Address, tt.Clipboard(), "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := reader.Fetch(t.Context()); err != nil || v.Work != nil || v.Control {
+		t.Fatal("expected read-only")
 	}
 	clickSave(t, tt, "停止共享并断开所有设备")
 	if m.sharing.host != nil {

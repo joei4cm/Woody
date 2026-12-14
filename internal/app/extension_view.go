@@ -61,7 +61,7 @@ func (m *Model) runMCP(d *extensionPanel, call bool) {
 		}
 		m.mu.Lock()
 		d.cancel = nil
-		if d.open && m.extensions == d {
+		if d.open && (m.extensions == d || m.sharing.tools == d) {
 			switch {
 			case ctx.Err() != nil:
 				d.problem = "已停止请求，外部工具可能已执行"

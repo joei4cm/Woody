@@ -4,6 +4,7 @@ on:
     paths:
       - 'cmd/woody-companion/**'
       - 'internal/companion/**'
+      - 'internal/flowui/**'
       - 'internal/link/**'
       - 'mygo.json'
       - 'go.mod'
