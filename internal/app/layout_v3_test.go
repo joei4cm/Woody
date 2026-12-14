@@ -174,7 +174,7 @@ func TestV3ReviewFooterFits(t *testing.T) {
 		{"review", 1280, 800, []string{"运行测试", "撤销改动", "保留改动"}},
 		{"review", 1440, 800, []string{"运行测试", "撤销改动", "保留改动"}},
 		// v5.1: narrow conflict footer uses short copy to avoid clipping.
-		{"conflict", 1024, 720, []string{"解决冲突前锁定重试", "修改描述后重试", "已解决冲突，重新建立基准"}},
+		{"conflict", 1024, 720, []string{"冲突锁定重试", "修改描述后重试", "已解决冲突，重新建立基准"}},
 		{"provider", 1024, 720, []string{"成员名称", "删除", "仅保存", "保存并开启对话"}},
 	} {
 		m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
