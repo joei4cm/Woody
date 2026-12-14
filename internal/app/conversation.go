@@ -148,6 +148,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDM).FontSize(17).TextColor(p.brand)
 		ui.Text(c, "任务工作台").Bold().Grow(1)
+		m.currentModelButton(c, p)
 		if _, ok := m.activeWorkgroup(); ok {
 			if glyph(c, p, iconRelay, "自动接力", "工作组自动接力", false, !m.canSwitchRepo(), true) {
 				m.openTeam()
@@ -161,6 +162,10 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		statusDot(c, p.greenDot)
 		ui.Text(c, "仓库已就绪").FontSize(12).TextColor(p.ink2)
 	})
+	if len(m.thread().turns) > 0 || m.waiting != nil {
+		m.dialogue(c, p, st, pad, h)
+		return
+	}
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(24, pad, 32, pad).Gap(16).Children(func() {
 			title := "开始新任务"
@@ -229,7 +234,14 @@ func (m *Model) editor(c *ui.Context, p paint, height float32) {
 		box.Border(1, p.brand).FocusRingColor(p.focus)
 	}
 	box.Children(func() {
-		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(6, 2).FontSize(16).Placeholder("想让 Agent 做什么？描述目标、文件或验收条件…").Label("任务描述")
+		hint := "描述工程目标、涉及的文件和验收条件…"
+		switch m.thread().mode {
+		case askMode:
+			hint = "继续提问，或引用一条回答…"
+		case planMode:
+			hint = "说明需求与约束，生成可编辑的方案…"
+		}
+		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(6, 2).FontSize(16).Placeholder(hint).Label("任务描述")
 		if m.focusDraft {
 			area.Focus()
 			m.focusDraft = false
@@ -403,5 +415,5 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

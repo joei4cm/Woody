@@ -14,7 +14,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"woody/internal/agent"
 	"woody/internal/provider"
 )
 
@@ -23,6 +22,7 @@ type roomsState struct {
 	rooms  map[string]*room
 }
 type post struct {
+	Phase                        string `json:",omitempty"`
 	ID, Name, Text, Quote, Usage string
 	At                           time.Time
 	Failed                       bool
@@ -139,6 +139,22 @@ func (m *Model) readSpeaker(id string) (speaker, bool) {
 // Typed mentions and member chips both restrict delivery. Unknown and
 // ambiguous names must never silently fall through to a broadcast.
 func (r *room) schedule(people []speaker) ([]speaker, error) {
+	queue, e := r.participants(people)
+	if e != nil || r.mode != "ideas" {
+		return queue, e
+	}
+	if len(queue) < 2 {
+		return nil, errors.New("头脑风暴至少需要两位发言人")
+	}
+	out := slices.Clone(queue)
+	for i := range out {
+		out[i].phase = "idea"
+	}
+	host := out[0]
+	host.phase = "synthesis"
+	return append(out, host), nil
+}
+func (r *room) participants(people []speaker) ([]speaker, error) {
 	if len(people) == 0 {
 		return nil, errors.New("组内暂无可用成员，请检查接入配置或 CLI 登录")
 	}
@@ -253,52 +269,39 @@ func (m *Model) sendRoom() {
 	r.confirmPause = false
 	ctx, cancel := context.WithCancel(context.Background())
 	m.waiting = cancel
+	ideas := r.mode == "ideas"
 	go func() {
 		defer cancel()
-		for i, s := range queue {
-			if ctx.Err() != nil {
-				break
-			}
-			m.mu.Lock()
-			r.active = fmt.Sprintf("%s · %d/%d", s.name, i+1, len(queue))
-			m.mu.Unlock()
-			m.poke()
-			prompt := discussionContext(history, q)
-			turn, stop := context.WithTimeout(ctx, 2*time.Minute)
-			var res provider.CallResult
-			var e error
-			if s.cli == "fake" {
-				res.Text = "演示 · 建议先确定验收标准，再补充边界测试。"
-			} else {
-				res, e = readReply(turn, s.cli, s.bin, s.cfg, agent.DiscussionPrompt(memberPrompt(s.cfg), s.name, s.phase), prompt, func(body string) {
+		if ideas {
+			m.brainstorm(ctx, r, queue, history, q)
+		} else {
+			for i, s := range queue {
+				if ctx.Err() != nil {
+					break
+				}
+				m.mu.Lock()
+				r.active = fmt.Sprintf("%s · %d/%d", s.name, i+1, len(queue))
+				m.mu.Unlock()
+				m.poke()
+				prompt := discussionContext(history, q)
+				p := roomReply(ctx, s, prompt, func(body string) {
 					m.mu.Lock()
 					r.stream = limited(scrub(body), 6000)
 					r.follow = true
 					m.mu.Unlock()
 					m.poke()
 				})
-			}
-			stop()
-			m.mu.Lock()
-			r.stream = ""
-			if ctx.Err() != nil {
+				m.mu.Lock()
+				r.stream = ""
+				if ctx.Err() != nil {
+					m.mu.Unlock()
+					break
+				}
+				r.add(p)
+				history = append(history, r.posts[len(r.posts)-1])
 				m.mu.Unlock()
-				break
+				m.poke()
 			}
-			p := post{ID: s.id, Name: s.name, Text: res.Text}
-			if e != nil {
-				p.Failed = true
-				p.Text = e.Error()
-			} else if res.Text == "" {
-				p.Failed = true
-				p.Text = "未收到回复"
-			} else if s.cli == "" {
-				p.Usage = res.Usage.Label()
-			}
-			r.add(p)
-			history = append(history, r.posts[len(r.posts)-1])
-			m.mu.Unlock()
-			m.poke()
 		}
 		m.mu.Lock()
 		if ctx.Err() != nil {
@@ -328,9 +331,22 @@ func (m *Model) roomTask(body string) {
 		return
 	}
 	m.roomTeam = true
+	if m.suggestedFlow(body) {
+		return
+	}
 	m.goal = strings.Join(lines, "\n")
 	m.teamError = ""
 	m.splitGoal()
+	if strings.Contains(body, "任务 · @") {
+		for i := range m.jobs {
+			m.jobs[i].Member = ""
+		}
+		m.teamError = "无法解析建议分工，请手动核对负责人和依赖"
+		if len(lines) > 6 {
+			m.teamError = "建议超过 6 项，请先精简后手动分工"
+		}
+		return
+	}
 	if len(m.jobs) == 2 && m.jobs[1].Goal == "" {
 		m.autoRoute()
 	}

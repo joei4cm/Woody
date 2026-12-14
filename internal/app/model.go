@@ -1092,7 +1092,7 @@ func (m *Model) submitTo(batch *team.Batch) {
 				return
 			}
 		}
-		extra, err = m.contextText(!toolEdit)
+		extra, err = m.contextText(!toolEdit, false)
 	} else {
 		refs = nil
 		if !standalone {
@@ -1362,6 +1362,14 @@ func (m *Model) SaveProvider() {
 		AvatarAccent:      strings.TrimSpace(m.editAccent),
 		Modalities:        selectedModalities(m.editMods),
 		ModelBindings:     copyBindings(m.route),
+	}
+	if a.ModelBindings == nil {
+		a.ModelBindings = map[string]string{}
+	}
+	if a.ExecKind == "cli" || a.ModelID == "" {
+		delete(a.ModelBindings, "LLM")
+	} else {
+		a.ModelBindings["LLM"] = sourceName(a)
 	}
 	if err := m.store.Save(a); err != nil {
 		m.saveNotice = err.Error()
