@@ -69,7 +69,7 @@ func (m *Model) View(c *ui.Context) {
 	})
 	if m.demo == demoNone {
 		m.confirmDialog(c)
-		if !m.themeOpen {
+		if !m.modalOpen() {
 			m.shortcuts(c)
 		}
 		m.commandPalette(c, p)
@@ -78,6 +78,11 @@ func (m *Model) View(c *ui.Context) {
 		m.newWorkgroupDialog(c, p)
 	}
 	m.themeDialog(c, p)
+	if m.demo == demoNone {
+		m.testSettings(c, p)
+		m.threadDialogs(c, p)
+		m.reviewDialogs(c, p)
+	}
 }
 
 func (m *Model) shortcuts(c *ui.Context) {
@@ -141,7 +146,7 @@ func (m *Model) shortcuts(c *ui.Context) {
 		}
 		switch st {
 		case core.StatePlanning, core.StateRunning:
-			m.CancelTask()
+			return
 		case core.StatePlanned:
 			m.BackToDraft()
 		}
@@ -1139,7 +1144,9 @@ func (m *Model) composerNotices(c *ui.Context, p paint, st core.State) {
 		// 面3 wording (Peter's final copy): the badge stays neutral/amber —
 		// never the red conflict state — when the revert preserved the
 		// user's concurrent edits.
-		if files := m.session.RevertPreservedFiles(); len(files) > 0 {
+		if m.session.HasAccepted() {
+			banner(c, p, "info", "已撤销其余改动", "局部保留的内容和你的编辑仍在工作区。")
+		} else if files := m.session.RevertPreservedFiles(); len(files) > 0 {
 			banner(c, p, "warn",
 				"已撤销代理改动 · 已保留你的修改",
 				fmt.Sprintf("工作区仍含你自行修改的文件（%d 个）：%s，与开工前基准不同。可继续在此基础上发起新任务（将重新建立基准），或自行在编辑器处理上述文件。",
@@ -1254,7 +1261,11 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
 				glyph, col := stepGlyph(p, mark.Status, i)
 				ui.Text(c, glyph).Font(fontMono).FontFeatures("tnum").TextColor(col)
-				ui.Text(c, stepLabel(id)).Grow(1)
+				label := stepLabel(id)
+				if id == "go-test" {
+					label = testLabel(m.verify)
+				}
+				ui.Text(c, label).Grow(1)
 				if mark.Status != "" && mark.Status != "pending" {
 					ui.Text(c, stepLabel(mark.Status)).Font(fontMono).FontSize(11).TextColor(p.ink3)
 				}
@@ -1286,6 +1297,10 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
 		statusDot(c, p.amberDot)
 		ui.Text(c, "正在执行").Bold()
+		if n := len(m.events); n > 0 {
+			seconds := max(0, int(time.Since(m.events[n-1].Timestamp).Seconds()))
+			ui.Text(c, fmt.Sprintf("最近活动 %d 秒前", seconds)).FontSize(11).TextColor(p.ink3)
+		}
 		ui.Box(c).Grow(1)
 		countText(c, fmt.Sprintf("%d / %d", done, len(m.stepOrder)), p.ink2)
 	})
@@ -1325,8 +1340,9 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 			ui.Row(row.Context).Gap(8).Padding(2, 4).Children(func() {
 				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).
 					FontFeatures("tnum").FontSize(11).TextColor(p.ink3)
-				ui.Text(row.Context, ev.Name).Font(fontMono).FontSize(12)
-				ui.Text(row.Context, eventSummary(ev)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+				title, detail := eventDisplay(ev)
+				ui.Text(row.Context, title).FontSize(12).Tooltip(ev.Name)
+				ui.Text(row.Context, detail).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(eventSummary(ev))
 			})
 		})
 		// After the rows, so the list has written the offset this frame shows.
@@ -1386,6 +1402,32 @@ func (m *Model) shownEventsLocked() []core.Event {
 	return out
 }
 
+func eventDisplay(ev core.Event) (string, string) {
+	switch ev.Name {
+	case "repo.opened":
+		return "已打开仓库", ""
+	case "task.started":
+		return "开始规划", ""
+	case "task.plan_ready":
+		return "执行计划已就绪", ""
+	case "task.revised":
+		return "收到审查反馈", ""
+	case "task.step_updated":
+		step, _ := ev.Data["step_id"].(string)
+		status, _ := ev.Data["status"].(string)
+		return stepLabel(step), stepLabel(status)
+	case "test.finished":
+		return "测试完成", eventSummary(ev)
+	case "task.diff_ready":
+		return "差异已生成", eventSummary(ev)
+	case "changes.kept":
+		return "已保留改动", ""
+	case "changes.reverted":
+		return "已撤销改动", ""
+	}
+	return ev.Name, eventSummary(ev)
+}
+
 func eventSummary(ev core.Event) string {
 	parts := make([]string, 0, 3)
 	for _, key := range []string{"step_id", "status", "exit_code", "files"} {
@@ -1415,7 +1457,14 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 			ui.Text(c, "没有差异").TextColor(p.ink2)
 		})
 	} else {
-		m.diffView(c, p, rev)
+		if m.demo == demoNone {
+			m.reviewBar(c, p, rev)
+		}
+		display := *rev
+		if m.roundOnly && rev.Round > 1 {
+			display.Files, display.Diff = rev.RoundFiles, rev.RoundDiff
+		}
+		m.diffView(c, p, &display)
 		m.testDrawer(c, p, rev)
 		if !m.presentedReview {
 			m.presentedReview = true
@@ -1423,20 +1472,21 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 		}
 	}
 	m.footer(c, p, func() {
-		hint := "保留只写入工作区，不自动 git commit"
+		busy := rev != nil && rev.TestStatus == core.TestRunning
+		hint := "保留到工作区"
 		if rev != nil && rev.TestStatus == core.TestFailed {
-			hint = "测试失败仍可显式确认后保留"
+			hint = "测试失败，保留需确认"
 		}
 		ui.Text(c, hint).FontSize(12).TextColor(p.ink2).Grow(1)
-		m.actionButton(c, p, "撤销改动", iconRevert, false, false, m.AskRevert)
-		m.actionButton(c, p, "保留改动", iconKeep, true, false, func() {
+		m.actionButton(c, p, "撤销改动", iconRevert, false, busy, m.AskRevert)
+		m.actionButton(c, p, "保留改动", iconKeep, true, busy, func() {
 			m.MarkClick("ui.click_response")
 			perf.MarkStart("ui.diff_open")
 			m.AskKeep()
 			perf.MarkEnd("ui.diff_open")
 		})
 	})
-	if m.overlayOpen() {
+	if m.overlayOpen() || rev != nil && rev.TestStatus == core.TestRunning {
 		return
 	}
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyR) {
@@ -1467,11 +1517,17 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
 			banner(c, p, "info", "Agent 已完成，但工作区没有文件改动", reason)
+			if rev.TestCommand != "" {
+				m.testDrawer(c, p, rev)
+			}
 			ui.Text(c, "没有可保留的代码改动。返回修改描述后可以重新发送，草稿会原样留着。").TextColor(p.ink2)
 		})
 	})
 	m.footer(c, p, func() {
 		ui.Text(c, "没有文件变化，不能保留或撤销").FontSize(12).TextColor(p.ink2).Grow(1)
+		if rev.Round > 1 {
+			m.actionButton(c, p, "上一轮", nil, false, false, func() { m.openDecision("回到上一轮") })
+		}
 		m.actionButton(c, p, "返回修改描述", iconRetry, true, false, m.BackToDraft)
 	})
 }
@@ -1485,7 +1541,7 @@ func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 	btn.Children(func() { iconText(c, iconTest, "运行测试", 16) })
 	btn.Tooltip(command)
 	review := m.session.Review()
-	if m.demo == demoNone && (command != "go test ." || review == nil || review.TestStatus == core.TestRunning) {
+	if m.demo == demoNone && (command == "" || review == nil || review.TestStatus == core.TestRunning) {
 		btn.Disabled(true)
 	}
 	if btn.Clicked() && m.demo == demoNone {
@@ -1510,6 +1566,9 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 	}
 	if !found && len(rev.Files) > 0 {
 		selected = rev.Files[0]
+		if m.demo == demoNone {
+			m.diffFile = selected
+		}
 	}
 	ui.ScrollHorizontal(c).Height(54).Children(func() {
 		ui.Row(c).Padding(10, columnPadX).Children(func() {
@@ -1539,6 +1598,11 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 			}
 		})
 	})
+	if len(rev.Files) == 0 {
+		ui.Text(c, "本轮没有新增差异").Grow(1).Padding(12)
+		return
+	}
+
 	section := sections[selected]
 	if section == nil {
 		ui.Text(c, "此文件没有可显示的文本差异").Padding(16).TextColor(p.ink2).Grow(1)
@@ -1559,7 +1623,14 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		case strings.HasPrefix(line, "@@"):
 			fg = p.focus
 		}
-		ui.Row(row.Context).Padding(4, 0).Background(bg).AlignItems(ui.Start).Children(func() {
+		b := ui.ButtonBase(row.Context).Padding(4, 0).Background(bg).AlignItems(ui.Start)
+		if b.Hovered() {
+			b.Background(p.active)
+		}
+		if b.Clicked() && m.demo == demoNone && rev.TestStatus != core.TestRunning {
+			m.openFeedback(fmt.Sprintf("%s · 差异行 %d · %s", selected, row.Index+1, line), false)
+		}
+		b.Children(func() {
 			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Width(diffLineNumWidth).TextAlign(ui.End).Font(fontMono).FontSize(12).TextColor(p.ink3)
 			ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center).Font(fontMono).FontSize(12).TextColor(fg)
 			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad).Font(fontMono).FontSize(13).TextColor(fg).Basis(0).Grow(1)
@@ -1574,6 +1645,10 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 		tone, title = "good", fmt.Sprintf("测试通过 · 退出码 %d", rev.ExitCode)
 	case core.TestFailed:
 		tone, title = "bad", fmt.Sprintf("测试失败 · 退出码 %d", rev.ExitCode)
+	case core.TestIdle:
+		tone, title = "info", "未运行测试"
+	case core.TestNone:
+		tone, title = "warn", "未找到测试"
 	case core.TestRunning:
 		tone, title = "info", "测试运行中"
 	default:
@@ -1769,8 +1844,8 @@ func (m *Model) confirmDialog(c *ui.Context) {
 	no := "返回修复"
 	switch {
 	case m.confirmRevert:
-		title = "撤销本轮改动"
-		body = "只撤销本轮任务写入的内容，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。"
+		title = "撤销全部待审查改动"
+		body = "撤销各轮尚未保留的改动，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。"
 		yes = "确认撤销"
 	case m.confirmDelete:
 		title = "删除成员"
@@ -1779,8 +1854,8 @@ func (m *Model) confirmDialog(c *ui.Context) {
 		no = "取消"
 	}
 	open := true
-	n := ui.AlertDialog(c, &open, title, body, no, yes)
-	if !open {
+	n := ui.AlertDialogWith(c, &open, title, body, ui.AlertButton{Label: no}, ui.AlertButton{Label: yes, Destructive: true})
+	if !open && n != 1 {
 		m.DismissConfirm()
 		return
 	}

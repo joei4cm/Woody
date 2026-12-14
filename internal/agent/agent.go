@@ -13,6 +13,8 @@ import "context"
 // An in-process agent leaves all three nil: without a trace and without
 // process semantics, writes are never attributed (see SubprocessAgent).
 type Request struct {
+	RunID         string // Unique per execution, even across revisions of the same task.
+	Verification  Verification
 	Repo          string
 	TaskID        string
 	Description   string

@@ -153,7 +153,22 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			if st == core.StateTaskDraft {
 				title = "修改任务描述"
 			}
-			m.hero(c, p, title, "先生成计划，确认后再修改文件。")
+			t := m.thread()
+			if _, cli := m.selection(); cli == "" && t.mode == executeMode {
+				t.mode = askMode
+			}
+			caption := "先核对范围，确认后修改文件。"
+			if t.mode == askMode {
+				title, caption = "询问成员", "只发送对话与引用资料，不修改仓库。"
+			} else if t.mode == planMode {
+				title, caption = "规划任务", "只读生成方案，可以修改后再执行。"
+			}
+			if len(t.turns) == 0 {
+				m.hero(c, p, title, caption)
+			} else {
+				ui.Text(c, caption).FontSize(13).TextColor(p.ink2)
+			}
+			m.modeRow(c, p)
 			m.composerNotices(c, p, st)
 			if m.selectedBlocked() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -210,7 +225,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32) {
 			if w >= 900 && height >= 150 {
 				ui.Text(c, "Ctrl Enter").FontSize(11).Font(fontMono).TextColor(p.ink3)
 			}
-			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
+			send := m.waiting == nil && !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
 			b := ui.ButtonBase(c).Label("发送任务").Height(36).Padding(0, 14).Gap(6).Radius(10).Center().Background(p.primaryBg).Disabled(!send)
 			if b.Hovered() && send {
 				b.Background(p.primaryHover)
@@ -220,7 +235,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32) {
 				ui.Icon(c, iconSend).FontSize(16).TextColor(p.onPrimary)
 			})
 			if send && (b.Clicked() || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
-				m.SubmitDraft()
+				m.submitMessage()
 			}
 		})
 	})
@@ -260,6 +275,25 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 		}
 		ui.Column(c).Padding(24, pad).Gap(20).Children(func() {
 			m.hero(c, p, fmt.Sprintf("核对 %d 个步骤", len(steps)), "确认前不会修改文件")
+			if m.demo == demoNone {
+				ui.Text(c, "执行成员 · "+m.selectedTitle()+"   /   "+testLabel(m.verify)).Bold().FontSize(13)
+				ui.Text(c, "工作目录 · "+m.repoPath).TextColor(p.ink2).FontSize(12)
+				if task := m.session.Task(); task != nil && len(task.Source.ContextRefs) > 0 {
+					var labels []string
+					for _, ref := range task.Source.ContextRefs {
+						labels = append(labels, ref.Label)
+					}
+					ui.Text(c, "引用 · "+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
+				}
+				if t := m.thread(); t.proposal != "" {
+					ui.Text(c, t.proposal)
+				} else if m.selectedID != "fake" {
+					ui.Text(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。").TextColor(p.ink2).FontSize(13)
+				}
+				if m.conflictNote != "" {
+					ui.Text(c, m.conflictNote).TextColor(p.red)
+				}
+			}
 			if m.focusMode {
 				task := m.session.Task()
 				if m.demo != demoNone {
@@ -276,7 +310,11 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					}
 					ui.Row(c).AlignItems(ui.Center).Padding(16, 0).Gap(14).Children(func() {
 						ui.Box(c).Size(32, 32).Radius(10).Center().Background(p.subtle).Children(func() { ui.Text(c, fmt.Sprintf("%02d", i+1)).Font(fontMono).FontSize(13).TextColor(p.brand).Bold() })
-						ui.Text(c, stepLabel(s)).Grow(1)
+						label := stepLabel(s)
+						if s == "go-test" && m.demo == demoNone {
+							label = testLabel(m.verify)
+						}
+						ui.Text(c, label).Grow(1)
 					})
 				}
 			})
@@ -305,7 +343,7 @@ func (m *Model) appendDraft(text string) {
 }
 
 func (m *Model) overlayOpen() bool {
-	return m.themeOpen || m.commandOpen || m.projectMenuOpen || m.newProjectOpen || m.newWorkgroupOpen || m.confirmKeep || m.confirmRevert || m.confirmDelete
+	return m.modalOpen() || m.commandOpen || m.projectMenuOpen || m.newProjectOpen || m.newWorkgroupOpen || m.confirmKeep || m.confirmRevert || m.confirmDelete
 }
 
 func stepLabel(id string) string {
@@ -329,4 +367,8 @@ func stepLabel(id string) string {
 	default:
 		return id
 	}
+}
+
+func (m *Model) modalOpen() bool {
+	return m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

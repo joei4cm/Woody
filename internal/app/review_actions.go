@@ -1,0 +1,171 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/core"
+)
+
+type reviewTools struct {
+	feedbackOpen, decisionOpen, roundOnly, includeLog bool
+	feedback, quote, decision, actionError            string
+	hunk                                              int
+}
+
+func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
+	locked := rev.TestStatus == core.TestRunning
+	ui.Row(c).Padding(6, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+		if rev.Round > 1 {
+			m.dispatchChip(c, p, "累计", !m.roundOnly, func() { m.roundOnly = false })
+			m.dispatchChip(c, p, "本轮", m.roundOnly, func() { m.roundOnly = true })
+		} else {
+			ui.Text(c, "点击差异行可评论").FontSize(11).TextColor(p.ink3).SingleLine().Grow(1)
+		}
+		ui.Box(c).Grow(1)
+		if rev.Round > 1 {
+			m.actionButton(c, p, "上一轮", nil, false, locked, func() { m.openDecision("回到上一轮") })
+		}
+		m.actionButton(c, p, "局部处理", nil, false, locked || m.roundOnly, func() { m.openDecision("") })
+		m.actionButton(c, p, "继续修改", iconDM, false, locked, func() { m.openFeedback("", rev.TestStatus == core.TestFailed) })
+	})
+	if rev.Notice != "" {
+		ui.Text(c, rev.Notice).Padding(4, 14).TextColor(p.amber).FontSize(12)
+	}
+	if rev.Answer != "" {
+		ui.Scroll(c).MaxHeight(68).Children(func() { ui.Text(c, rev.Answer).FontSize(13).TextColor(p.ink2).Padding(4, 14) })
+	}
+}
+func (m *Model) openFeedback(quote string, log bool) {
+	m.feedbackOpen = true
+	m.quote = quote
+	m.includeLog = log
+	m.actionError = ""
+}
+func (m *Model) openDecision(d string) {
+	m.decision = d
+	m.decisionOpen = true
+	m.hunk = -1
+	m.actionError = ""
+}
+func (m *Model) followUp(rev *core.Review) {
+	text := strings.TrimSpace(m.feedback)
+	if text == "" {
+		m.actionError = "请填写修改意见"
+		return
+	}
+	if m.quote != "" {
+		text += "\n引用 · " + m.quote
+	}
+	if m.includeLog && rev.OutputTail != "" {
+		text += "\n测试输出 · " + scrub(rev.OutputTail)
+	}
+	if err := m.session.Revise(text); err != nil {
+		m.actionError = err.Error()
+		return
+	}
+	m.recordTask(core.StatePlanned)
+	m.reviewTools = reviewTools{}
+	m.diffFile = ""
+}
+func (m *Model) reviewDialogs(c *ui.Context, p paint) {
+	if !m.feedbackOpen && !m.decisionOpen {
+		return
+	}
+	r := m.session.Review()
+	if r == nil {
+		return
+	}
+	ui.DialogBase(c, &m.feedbackOpen, func(back, panel ui.Element) {
+		styleToolPanel(back, panel, p, 550)
+		ui.Text(c, "继续修改").Bold().FontSize(19)
+		if m.quote != "" {
+			ui.Text(c, m.quote).MaxLines(3).Font(fontMono).FontSize(12).TextColor(p.ink2)
+		}
+		ui.TextArea(c, &m.feedback).Height(116).Placeholder("告诉 Agent 要保留什么、如何修改…")
+		if r.OutputTail != "" {
+			m.dispatchChip(c, p, "附上测试输出", m.includeLog, func() { m.includeLog = !m.includeLog })
+			if m.includeLog {
+				ui.Scroll(c).MaxHeight(78).Children(func() { ui.Text(c, scrub(r.OutputTail)).FontSize(12) })
+			}
+		}
+		ui.Text(c, "反馈会写入任务历史。核对计划后继续，上一轮可以恢复。").FontSize(12).TextColor(p.ink2)
+		if m.actionError != "" {
+			ui.Text(c, m.actionError).TextColor(p.red)
+		}
+		ui.Row(c).Gap(8).Children(func() {
+			ui.Box(c).Grow(1)
+			m.actionButton(c, p, "取消", nil, false, false, func() { m.feedbackOpen = false })
+			m.actionButton(c, p, "核对修改", iconPlan, true, false, func() { m.followUp(r) })
+		})
+	})
+	if len(r.Files) == 0 && m.decision != "回到上一轮" {
+		return
+	}
+	ui.DialogBase(c, &m.decisionOpen, func(back, panel ui.Element) {
+		styleToolPanel(back, panel, p, 580)
+		name := m.diffFile
+		if name == "" && len(r.Files) > 0 {
+			name = r.Files[0]
+		}
+		if m.decision == "回到上一轮" {
+			ui.Text(c, m.decision).FontSize(18).Bold()
+			ui.Text(c, fmt.Sprintf("恢复至第 %d 轮的文件与审查结果。本轮改动将撤销。", r.Round-1))
+		} else {
+			ui.Text(c, "局部处理 · "+name).SingleLine().Bold().FontSize(18)
+			var hunks []string
+			if section := splitDiff(r.Diff)[name]; section != nil {
+				for _, line := range section.lines {
+					if strings.HasPrefix(line, "@@ ") {
+						hunks = append(hunks, line)
+					}
+				}
+			}
+			ui.Scroll(c).MaxHeight(172).Children(func() {
+				ui.Column(c).Gap(6).Children(func() {
+					m.dispatchChip(c, p, "整个文件", m.hunk < 0, func() { m.hunk = -1; m.decision = "" })
+					for i, title := range hunks {
+						m.dispatchChip(c, p, title, m.hunk == i, func() { m.hunk = i; m.decision = "" })
+					}
+				})
+			})
+			ui.Text(c, "保留后该部分将从待审查范围中移除。撤销会改动磁盘，需要重新测试。局部处理后不能再回到上一轮。").FontSize(13)
+			if r.TestStatus == core.TestFailed {
+				ui.Text(c, "当前测试失败，请确认是否仍要保留。").TextColor(p.amber)
+			}
+			ui.Row(c).Gap(10).Children(func() {
+				for _, label := range []string{"保留所选", "撤销所选"} {
+					m.dispatchChip(c, p, label, m.decision == label, func() { m.decision = label })
+				}
+			})
+		}
+		if m.actionError != "" {
+			ui.Text(c, m.actionError).TextColor(p.red)
+		}
+		ui.Row(c).Gap(8).Children(func() {
+			ui.Box(c).Grow(1)
+			m.actionButton(c, p, "取消", nil, false, false, func() { m.decisionOpen = false })
+			m.actionButton(c, p, "确认"+m.decision, nil, true, m.decision == "", func() {
+				var err error
+				if m.decision == "回到上一轮" {
+					err = m.session.PreviousReview()
+				} else {
+					err = m.session.DecideChange(name, m.hunk, m.decision == "保留所选")
+				}
+				if err != nil {
+					m.actionError = err.Error()
+					return
+				}
+				m.diffFile = ""
+				m.reviewTools = reviewTools{}
+				m.recordTask(m.sessionState())
+				if m.sessionState() == core.StateKept {
+					m.draft = ""
+					m.thread().attachments = nil
+					m.thread().proposal = ""
+				}
+			})
+		})
+	})
+}

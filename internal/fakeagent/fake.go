@@ -13,7 +13,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
+
 	"path/filepath"
 	"strings"
 
@@ -120,8 +120,11 @@ func (f *Fake) run(ctx context.Context, m string, req agent.Request, emit func(a
 		if err := pause(ctx); err != nil {
 			return agent.Result{}, err
 		}
-		step(emit, "go-test", "started", "go test .")
-		code, tail, err := runTests(ctx, req.Repo)
+		if req.Verification.Skip {
+			return agent.Result{}, nil
+		}
+		step(emit, "go-test", "started", req.Verification.Label())
+		code, tail, err := req.Verification.Verify(ctx, req.Repo)
 		if err != nil {
 			return agent.Result{}, err
 		}
@@ -129,8 +132,8 @@ func (f *Fake) run(ctx context.Context, m string, req agent.Request, emit func(a
 		if code != 0 {
 			status = "failed"
 		}
-		step(emit, "go-test", status, fmt.Sprintf("go test . exited %d", code))
-		return agent.Result{TestCommand: "go test .", TestExit: &code, OutputTail: tail}, nil
+		step(emit, "go-test", status, fmt.Sprintf("%s exited %d", req.Verification.Label(), code))
+		return agent.Result{TestCommand: req.Verification.Label(), TestExit: &code, OutputTail: tail}, nil
 	default:
 		step(emit, "edit-add", "started", "adding Sub to add.go")
 		if err := appendSub(add); err != nil {
@@ -145,8 +148,11 @@ func (f *Fake) run(ctx context.Context, m string, req agent.Request, emit func(a
 			return agent.Result{}, err
 		}
 		step(emit, "edit-test", "done", "added TestSub")
-		step(emit, "go-test", "started", "go test .")
-		code, tail, err := runTests(ctx, req.Repo)
+		if req.Verification.Skip {
+			return agent.Result{}, nil
+		}
+		step(emit, "go-test", "started", req.Verification.Label())
+		code, tail, err := req.Verification.Verify(ctx, req.Repo)
 		if err != nil {
 			return agent.Result{}, err
 		}
@@ -154,8 +160,8 @@ func (f *Fake) run(ctx context.Context, m string, req agent.Request, emit func(a
 		if code != 0 {
 			status = "failed"
 		}
-		step(emit, "go-test", status, fmt.Sprintf("go test . exited %d", code))
-		return agent.Result{TestCommand: "go test .", TestExit: &code, OutputTail: tail}, nil
+		step(emit, "go-test", status, fmt.Sprintf("%s exited %d", req.Verification.Label(), code))
+		return agent.Result{TestCommand: req.Verification.Label(), TestExit: &code, OutputTail: tail}, nil
 	}
 }
 
@@ -228,48 +234,4 @@ func GoBin() string {
 		return "/snap/bin/go"
 	}
 	return "go"
-}
-
-func runTests(ctx context.Context, repo string) (int, string, error) {
-	cmd := exec.CommandContext(ctx, GoBin(), "test", ".")
-	cmd.Dir = repo
-	cmd.Env = os.Environ()
-	out, err := cmd.CombinedOutput()
-	tail := tailLines(string(out), 40)
-	if err == nil {
-		return 0, tail, nil
-	}
-	if ctx.Err() != nil {
-		return 0, tail, ctx.Err()
-	}
-	var exit *exec.ExitError
-	if errorsAs(err, &exit) {
-		return exit.ExitCode(), tail, nil
-	}
-	return 1, tail, nil
-}
-
-func tailLines(s string, n int) string {
-	s = strings.TrimRight(s, "\n")
-	if s == "" {
-		return ""
-	}
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	return strings.Join(lines, "\n")
-}
-
-// errorsAs is a local alias so the file's imports stay obvious.
-func errorsAs(err error, target **exec.ExitError) bool {
-	if err == nil {
-		return false
-	}
-	ex, ok := err.(*exec.ExitError)
-	if !ok {
-		return false
-	}
-	*target = ex
-	return true
 }

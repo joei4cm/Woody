@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+
 	"woody/internal/agent"
 	"woody/internal/discover"
 	"woody/internal/provider"

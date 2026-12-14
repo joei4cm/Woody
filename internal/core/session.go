@@ -15,7 +15,6 @@ import (
 	"woody/internal/agent"
 	"woody/internal/baseline"
 	"woody/internal/perf"
-	"woody/internal/redact"
 )
 
 // ErrBusy is returned when a second task is opened while one is open.
@@ -38,6 +37,10 @@ var ErrNoChanges = errors.New("no file changes to keep")
 
 // Session is one open repository and, at most, one task.
 type Session struct {
+	history      []checkpoint
+	accepted     bool
+	verification agent.Verification
+	instructions string
 	mu           sync.Mutex
 	state        State
 	cancelling   bool
@@ -258,7 +261,11 @@ func (s *Session) OpenRepo(root string) (RepoOpen, error) {
 		return RepoOpen{}, err
 	}
 	s.mu.Lock()
+	s.history = nil
+	s.accepted = false
 	s.state = StateRepoOpen
+	s.verification = agent.Verification{}
+	s.instructions = ""
 	s.repo = abs
 	s.repoInfo = info
 	s.base = base
@@ -345,6 +352,9 @@ func (s *Session) DraftTask(description string) error {
 	default:
 		return ErrBusy
 	}
+	s.history = nil
+	s.accepted = false
+	s.instructions = ""
 	s.task = &Task{ID: priorID,
 		ProjectID:   s.assignProjectID,
 		WorkgroupID: s.assignWorkgroupID,
@@ -416,6 +426,15 @@ func (s *Session) Plan(ctx context.Context) error {
 		s.finishFailLocked(errors.New("agent returned no plan"))
 		return nil
 	}
+	if s.verification.Skip {
+		filtered := make([]string, 0, len(steps))
+		for _, step := range steps {
+			if step != "go-test" {
+				filtered = append(filtered, step)
+			}
+		}
+		steps = filtered
+	}
 	s.task.Steps = append([]string(nil), steps...)
 	s.task.Plan = planText(steps)
 	s.state = StatePlanned
@@ -442,8 +461,14 @@ func (s *Session) Confirm(ctx context.Context) error {
 		s.mu.Unlock()
 		return fmt.Errorf("执行前快照失败: %w", err)
 	}
+	if s.hasPrevious() && s.history[len(s.history)-1].exit.ID != base.ID {
+		s.mu.Unlock()
+		return errors.New("工作区已变更，请返回审查并核对后再执行")
+	}
 	s.base = base
 	s.task.BaselineID = base.ID
+	verification, instructions := s.verification, s.instructions
+	runID := newID()
 	s.state = StateRunning
 	s.seenSteps = make(map[string]struct{})
 	s.notedSteps = make(map[string]struct{})
@@ -472,7 +497,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	watchReady := make(chan struct{})
 	go watchFootprint(repo, fp, watchStop, watchDone, watchReady)
 	<-watchReady
-	req := agent.Request{
+	req := agent.Request{RunID: runID, Verification: verification, SystemPrompt: instructions,
 		Repo: repo, TaskID: task.ID, Description: task.Description,
 		TraceWrites:   fp.NoteAgentWrite,
 		OnTraceActive: func() { fp.SetChildTracing(true) },
@@ -561,6 +586,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 	s.mu.Lock()
 	defer func() { close(done) }()
 	defer s.mu.Unlock()
+	defer s.resumeOnFailure()
 	s.exitSnap = &exitFootprint
 	s.runClashes = clashes
 	s.runCancel = nil
@@ -615,41 +641,23 @@ func (s *Session) Wait() {
 // It keeps the review locked against keep and revert until the process exits.
 func (s *Session) RerunTests(onRunning func()) error {
 	s.mu.Lock()
-	if s.state != StateReviewing || s.review == nil || s.review.TestStatus == TestRunning || s.review.TestCommand != "go test ." {
+	if s.state != StateReviewing || s.review == nil || s.review.TestStatus == TestRunning || s.review.TestCommand == "" || s.review.TestCommand != s.verification.Label() {
 		s.mu.Unlock()
 		return ErrState
 	}
-	review, repo := s.review, s.repo
+	review, repo, spec := s.review, s.repo, s.verification
 	review.TestStatus = TestRunning
 	s.mu.Unlock()
 	if onRunning != nil {
 		onRunning()
 	}
 
-	cmd := exec.Command("go", "test", ".")
-	cmd.Dir = repo
-	output, err := cmd.CombinedOutput()
-	code := 0
-	if err != nil {
-		code = 1
-		if exit, ok := err.(*exec.ExitError); ok {
-			code = exit.ExitCode()
-		} else {
-			output = append(output, []byte(err.Error())...)
-		}
-	}
-	if len(output) > 4096 {
-		output = output[len(output)-4096:]
-	}
+	code, output, _ := spec.Verify(context.Background(), repo)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.review == review && s.state == StateReviewing {
-		var redactor *redact.Redactor
-		review.ExitCode, review.OutputTail = code, redactor.String(string(output))
-		review.TestStatus = TestPassed
-		if err != nil {
-			review.TestStatus = TestFailed
-		}
+		review.ExitCode, review.OutputTail = code, output
+		review.TestStatus = verificationStatus(code, output)
 		s.task.Writeback.TestExitCode = &review.ExitCode
 		s.emitLocked("test.finished", map[string]any{
 			"task_id":   s.task.ID,
@@ -673,6 +681,7 @@ func (s *Session) Keep() error {
 	if s.review == nil || len(s.review.Files) == 0 {
 		return ErrNoChanges
 	}
+	s.history = nil
 	s.state = StateKept
 	s.task.Writeback.Status = string(StateKept)
 	s.task.Writeback.Decision = DecisionKept
@@ -729,6 +738,7 @@ func (s *Session) Revert() error {
 	// Preserved files are the user's concurrent edits; they stay on disk.
 	// The event names them so the review can say the tree still differs
 	// from the baseline instead of raising a false conflict gate.
+	s.history = nil
 	s.state = StateReverted
 	s.revertPreserved = fileList(rep.PreservedFiles)
 	s.task.Writeback.Status = string(StateReverted)
@@ -792,6 +802,10 @@ func mergeFileLists(a, b []string) []string {
 func (s *Session) Redraft() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.state == StatePlanned && s.hasPrevious() {
+		s.popReview()
+		return nil
+	}
 	switch s.state {
 	case StateFailed, StateCancelled, StatePlanned:
 	case StateReviewing:
@@ -840,14 +854,10 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 	code := 0
 	if res.TestExit != nil {
 		code = *res.TestExit
-		if code == 0 {
-			status = TestPassed
-		} else {
-			status = TestFailed
-		}
+		status = verificationStatus(code, res.OutputTail)
 	}
 	perf.MarkStart("diff.present")
-	s.review = &Review{
+	s.review = &Review{Round: len(s.history) + 1,
 		Answer:      res.AgentOutput,
 		Diff:        diff,
 		Files:       files,
@@ -855,6 +865,19 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 		OutputTail:  res.OutputTail,
 		TestStatus:  status,
 		TestCommand: res.TestCommand,
+	}
+	if s.hasPrevious() {
+		cumulative, all, err := baseline.UnifiedDiff(s.repo, s.history[0].base)
+		if err != nil {
+			s.review = nil
+			s.finishFailLocked(err)
+			return
+		}
+		s.review.RoundDiff, s.review.RoundFiles = diff, files
+		s.review.Diff, s.review.Files = cumulative, all
+		files = all
+		s.base = s.history[0].base
+		s.task.BaselineID = s.base.ID
 	}
 	s.state = StateReviewing
 	s.task.Writeback.Status = string(StateReviewing)
@@ -1103,4 +1126,26 @@ func newID() string {
 		return hex.EncodeToString([]byte(time.Now().Format("150405.000000")))
 	}
 	return hex.EncodeToString(b[:])
+}
+
+// ConfigureDraft freezes the context and verification shown for this task.
+func (s *Session) ConfigureDraft(spec agent.Verification, instructions string, refs []ContextRef) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateTaskDraft {
+		return ErrState
+	}
+	s.verification = spec
+	s.instructions = instructions
+	s.task.Source.ContextRefs = append([]ContextRef{}, refs...)
+	return nil
+}
+func verificationStatus(code int, out string) TestStatus {
+	if code != 0 {
+		return TestFailed
+	}
+	if strings.Contains(out, "[no test files]") && !strings.Contains(out, "ok  ") || strings.Contains(out, "no tests ran") {
+		return TestNone
+	}
+	return TestPassed
 }
