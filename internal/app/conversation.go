@@ -162,7 +162,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		statusDot(c, p.greenDot)
 		ui.Text(c, "仓库已就绪").FontSize(12).TextColor(p.ink2)
 	})
-	if len(m.thread().turns) > 0 || m.waiting != nil {
+	if len(m.thread().turns) > 0 || m.waiting != nil || m.thread().pending != "" {
 		m.dialogue(c, p, st, pad, h)
 		return
 	}
@@ -229,7 +229,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 }
 
 func (m *Model) editor(c *ui.Context, p paint, height float32) {
-	box := ui.Column(c).Height(height).Padding(12, 16).Gap(6).Radius(16).Background(p.elevated).Border(1, p.control).Shadow(0, 4, 14, 0, ui.RGBA(15, 35, 60, .06))
+	box := ui.Column(c).Height(height).Padding(12, 16).Gap(6).Radius(19).Background(p.elevated).Border(1, p.lineStrong.Mix(p.line, .45)).Shadow(0, 4, 14, 0, ui.RGBA(15, 35, 60, .06))
 	if box.FocusWithin() {
 		box.Border(1, p.brand).FocusRingColor(p.focus)
 	}
@@ -241,19 +241,25 @@ func (m *Model) editor(c *ui.Context, p paint, height float32) {
 		case planMode:
 			hint = "说明需求与约束，生成可编辑的方案…"
 		}
+		if m.waiting != nil {
+			hint = "可以先写下一条消息…"
+		}
 		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(6, 2).FontSize(16).Placeholder(hint).Label("任务描述")
 		if m.focusDraft {
 			area.Focus()
 			m.focusDraft = false
 		}
-		ui.Box(c).Height(1).Background(p.line)
 		ui.Row(c).Height(40).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1).Children(func() { m.dispatchRow(c, p) })
 			w, _ := c.Size()
 			if w >= 900 && height >= 150 {
 				ui.Text(c, "Ctrl Enter").FontSize(11).Font(fontMono).TextColor(p.ink3)
 			}
-			send := m.waiting == nil && !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
+			if m.waiting != nil {
+				m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
+				return
+			}
+			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
 			b := ui.ButtonBase(c).Label("发送任务").Height(36).Padding(0, 14).Gap(6).Radius(10).Center().Background(p.primaryBg).Disabled(!send)
 			if b.Hovered() && send {
 				b.Background(p.primaryHover)

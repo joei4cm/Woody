@@ -38,7 +38,7 @@ type thread struct {
 	follow, showLatest     bool
 	older                  int
 	reply                  string
-	stream, usage          string
+	pending, stream, usage string
 	draft                  string
 	savedReview, savedChat bool
 	mode                   composeMode
@@ -65,7 +65,7 @@ func (m *Model) thread() *thread {
 	}
 	key := threadKey(m.repoPath, m.selectedID)
 	if m.threads[key] == nil {
-		t := &thread{}
+		t := &thread{showLatest: true}
 		if m.repoPath != "" && m.demo == demoNone {
 			_, err := os.Lstat(m.savePath(true))
 			t.savedReview = err == nil
@@ -283,6 +283,7 @@ func (m *Model) submitMessage() {
 	plan := t.mode == planMode
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	m.waiting = cancel
+	t.pending, m.draft = q, ""
 	t.showLatest = true
 	m.toolError = ""
 	go func() {
@@ -317,9 +318,12 @@ func (m *Model) submitMessage() {
 			t.usage = usage
 			t.showLatest = true
 			t.turns = append(t.turns, turn{q, answer, plan})
-			if strings.TrimSpace(m.draft) == q {
-				m.draft = ""
-			}
+			t.pending = ""
+		}
+		// Keep a follow-up typed while waiting. On failure the previous
+		// question stays visible in the timeline if the composer is occupied.
+		if t.pending != "" && strings.TrimSpace(m.draft) == "" {
+			m.draft, t.pending = t.pending, ""
 		}
 		m.mu.Unlock()
 		m.poke()

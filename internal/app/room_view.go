@@ -80,14 +80,19 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	}
 	r.reveal, r.follow = false, false
 	ui.Scroll(c).TrackScroll(&r.scroll).Grow(1).Children(func() {
-		ui.Column(c).Padding(8, pad, 12, pad).Gap(12).Children(func() {
+		ui.Column(c).Padding(16, pad, 10, pad).Gap(14).Children(func() {
 			shown := 0
 			for idx, msg := range r.posts {
 				if !strings.Contains(strings.ToLower(msg.Name+" "+msg.Text+" "+msg.Quote), strings.ToLower(strings.TrimSpace(r.query))) {
 					continue
 				}
 				shown++
-				m.roomPost(c, p, r, msg, idx == len(r.posts)-1 || r.query != "")
+				latest := idx == len(r.posts)-1 && !busy || r.query != ""
+				if msg.ID == "" {
+					m.question(c, p, r, msg, latest)
+				} else {
+					m.answer(c, p, r, msg, latest, "")
+				}
 			}
 			if shown == 0 {
 				if r.query != "" {
@@ -103,10 +108,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				}
 			}
 			if busy {
-				ui.Text(c, r.active+"  正在发言…").FontSize(13).TextColor(p.brand)
-				if r.stream != "" {
-					ui.Text(c, r.stream).FontSize(14)
-				}
+				responding(c, p, r.active+"  正在发言…", r.stream)
 			}
 
 		})
@@ -223,66 +225,5 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			hint = err.Error()
 		}
 		ui.Text(c, hint).TextColor(p.ink2).FontSize(11.5)
-	})
-}
-
-func (m *Model) roomPost(c *ui.Context, p paint, r *room, msg post, latest bool) {
-	mine := msg.ID == ""
-	bg, fg := p.subtle, p.ink
-	if mine {
-		bg = p.active
-	}
-	if msg.Failed {
-		fg = p.red
-	}
-	row := ui.Row(c).Gap(10).AlignItems(ui.Start)
-	row.Children(func() {
-		if mine {
-			ui.Box(c).Width(62)
-		} else {
-			a, _ := m.binding(msg.ID)
-			m.avatarBadge(c, p, a.AvatarID, msg.ID, 32, avatarInitial(msg.Name), p.brand)
-		}
-		ui.Column(c).Gap(3).Grow(1).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				if !mine {
-					ui.Text(c, msg.Name).Bold().FontSize(13).SingleLine()
-					if msg.Phase == "idea" {
-						pill(c, "提案", p.brand, p.active, p.active)
-					}
-					if msg.Phase == "synthesis" {
-						pill(c, "汇总", p.green, p.greenBg, p.greenBg)
-					}
-					ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
-					ui.Box(c).Grow(1)
-				}
-				if !msg.Failed {
-					m.messageActions(c, p, r, msg, latest || row.Hovered() || row.FocusWithin())
-				}
-				if mine {
-					ui.Box(c).Grow(1)
-					ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
-					ui.Text(c, "我").Bold().FontSize(13)
-				}
-			})
-			bubble := ui.Column(c).Gap(6).Padding(12, 15).Radius(13).Background(bg)
-			bubble.Children(func() {
-				if msg.Quote != "" {
-					ui.Text(c, "↳ "+msg.Quote).FontSize(12).TextColor(p.ink2).SingleLine()
-				}
-				ui.Text(c, msg.Text).FontSize(14.5).TextColor(fg)
-				if msg.Phase == "synthesis" && !msg.Failed && strings.Contains(msg.Text, "任务 · ") {
-					ui.Row(c).Children(func() {
-						m.actionButton(c, p, "核对分工", iconFlow, false, !m.canSwitchRepo(), func() { m.roomTask(msg.Text) })
-					})
-				}
-				if msg.Usage != "" {
-					ui.Text(c, msg.Usage).FontSize(11).TextColor(p.ink3)
-				}
-			})
-		})
-		if !mine {
-			ui.Box(c).Width(24)
-		}
 	})
 }
