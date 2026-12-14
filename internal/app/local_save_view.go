@@ -143,7 +143,8 @@ func (m *Model) saveAction(review bool, label string) {
 	case "清空对话":
 		t := m.thread()
 		t.turns, t.proposal, t.attachments = nil, "", nil
-		t.usage, t.reply = "", ""
+		t.usage, t.reply, t.pending = "", "", ""
+		t.older, t.showLatest = 0, true
 		m.historyOpen = false
 	case "删除存档":
 		err = m.deleteSave(review)

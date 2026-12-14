@@ -17,18 +17,32 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 		t.mode = askMode
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		for i, label := range []string{"执行", "询问", "规划"} {
-			mode := composeMode(i)
-			if mode == executeMode && textOnly {
-				continue
-			}
-			m.dispatchChip(c, p, label, t.mode == mode, func() {
-				if m.waiting == nil {
+		ui.Row(c).Gap(2).Padding(3).Radius(11).Background(p.subtle).Children(func() {
+			for i, label := range []string{"执行", "询问", "规划"} {
+				mode := composeMode(i)
+				if mode == executeMode && textOnly {
+					continue
+				}
+				b := ui.ButtonBase(c).Label(label).Center().Gap(5).Height(28).Padding(0, 10).Radius(8).Disabled(m.waiting != nil)
+				fg := p.ink2
+				if t.mode == mode {
+					b.Background(p.elevated).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, .09))
+					fg = p.brand
+				} else if b.Hovered() {
+					b.Background(p.active)
+				}
+				b.Children(func() {
+					if t.mode == mode {
+						ui.Icon(c, []*ui.SVG{iconPlay, iconDM, iconPlan}[i]).FontSize(15).TextColor(fg)
+					}
+					ui.Text(c, label).FontSize(12).TextColor(fg)
+				})
+				if b.Clicked() && m.waiting == nil {
 					t.mode = mode
 					m.toolError = ""
 				}
-			})
-		}
+			}
+		})
 		ui.Box(c).Grow(1)
 		if glyph(c, p, iconExtensions, "项目扩展", "引用 Skill、提示词或 MCP 工具结果", t.extraText != "", m.waiting != nil, true) {
 			m.openExtensions()

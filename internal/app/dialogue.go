@@ -62,7 +62,11 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 	}
 	t.follow, t.showLatest = false, false
 	ui.Scroll(c).TrackScroll(&t.scroll).Grow(1).Children(func() {
-		ui.Column(c).Padding(16, pad).Gap(18).Children(func() {
+		stack := ui.Column(c).Padding(18, pad, 10, pad).Gap(14)
+		if h < 700 {
+			stack.Padding(10, pad, 4, pad).Gap(9)
+		}
+		stack.Children(func() {
 			start := max(0, len(t.turns)-6-t.older)
 			if start > 0 {
 				ui.Row(c).Center().Children(func() {
@@ -74,59 +78,28 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 				if m.historyOpen && !strings.Contains(strings.ToLower(item.Question+" "+item.Answer), strings.ToLower(strings.TrimSpace(m.query))) {
 					continue
 				}
-				latest := i == len(t.turns)-1
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Grow(1)
-					if glyph(c, p, iconRetry, "重新编辑", "将问题放回输入框", false, m.waiting != nil || strings.TrimSpace(m.draft) != "", latest) {
-						m.draft = item.Question
-						t.mode = askMode
-						if item.Plan {
-							t.mode = planMode
-						}
-						m.focusDraft = true
-					}
-					ui.Column(c).MaxWidth(530).Padding(12, 16).Radius(15).Background(p.active).Children(func() {
-						ui.Text(c, item.Question).FontSize(14).Selectable()
-					})
-				})
-				reply := ui.Column(c).Gap(8)
-				reply.Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-						cfg, cli := m.selection()
-						m.avatarBadge(c, p, cfg.AvatarID, m.selectedID, 26, avatarInitial(m.selectedTitle()), p.brand)
-						ui.Text(c, m.selectedTitle()).FontSize(13).Bold().Grow(1).SingleLine()
-						if item.Plan {
-							pill(c, "方案", p.brand, p.active, p.active)
-						}
-						show := latest || reply.Hovered() || reply.FocusWithin()
-						if glyph(c, p, iconDuplicate, "复制回答", "复制全文", false, false, show) {
-							c.WriteClipboard(item.Answer)
-						}
-						m.messageActions(c, p, nil, post{ID: m.selectedID, Name: m.selectedTitle(), Text: item.Answer}, show)
-						if (cli != "" || cfg.Route.Edit) && glyph(c, p, iconPlay, "转为执行", "转为可编辑的执行方案", false, m.waiting != nil, show) {
-							m.useTurn(item)
-						}
-					})
-					ui.Text(c, item.Answer).FontSize(15).Selectable()
-					if latest && t.usage != "" {
-						ui.Text(c, t.usage).TextColor(p.ink3).FontSize(11)
-					}
-				})
+				latest := i == len(t.turns)-1 && m.waiting == nil
+				msg := post{ID: m.selectedID, Name: m.selectedTitle(), Text: item.Answer}
+				if item.Plan {
+					msg.Phase = "plan"
+				}
+				if latest {
+					msg.Usage = t.usage
+				}
+				m.question(c, p, nil, post{Text: item.Question, Phase: msg.Phase}, false)
+				m.answer(c, p, nil, msg, latest, item.Question)
+			}
+			if t.pending != "" {
+				m.question(c, p, nil, post{Text: t.pending}, false)
 			}
 			if m.waiting != nil {
-				if t.stream != "" {
-					ui.Text(c, t.stream).FontSize(15)
-				}
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "正在回答…").TextColor(p.brand).Grow(1)
-					m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
-				})
+				responding(c, p, m.selectedTitle()+" 正在回答…", t.stream)
 			}
 			m.composerNotices(c, p, st)
 		})
 	})
 	ui.Column(c).Padding(8, pad, 14, pad).Gap(7).Children(func() {
 		ui.Scroll(c).MaxHeight(min(215, h*.3)).Children(func() { ui.Column(c).Gap(6).Children(func() { m.modeRow(c, p) }) })
-		m.editor(c, p, min(154, max(124, h*.2)))
+		m.editor(c, p, min(136, max(114, h*.17)))
 	})
 }
