@@ -50,6 +50,7 @@ func main() {
 
 	store := filepath.Join(os.Getenv("HOME"), ".woody", "providers.json")
 	m := app.NewModel(store)
+	defer m.CloseSharing()
 	if *shot != "" {
 		m.SetDemo(*shot)
 		m.SetDark(*dark)

@@ -86,6 +86,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	sharing hostPanel
 	roomsState
 	messageTools
 	gatewayEditor
@@ -883,6 +884,9 @@ func (m *Model) switchThread(repo, id string) {
 	if repo == m.repoPath && id == m.selectedID {
 		return
 	}
+	if repo != m.repoPath {
+		m.stopSharing()
+	}
 	t := m.thread()
 	t.draft = m.draft
 	unassigned := repo == m.repoPath && !m.fixture && (m.selectedID == "" || m.selectedID == "fake")
@@ -1105,7 +1109,7 @@ func (m *Model) submitTo(batch *team.Batch) {
 	}
 	m.startTask(batch, text, extra, refs, standalone)
 }
-func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.ContextRef, independent bool) {
+func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.ContextRef, independent bool) bool {
 	m.toolError = ""
 	worker, ref := m.workerFor(m.selectedID)
 	if batch != nil {
@@ -1117,7 +1121,7 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 	m.session.SetAssignment(pid, wid, assignee)
 	if err := m.session.DraftTask(text); err != nil {
 		m.conflictNote = err.Error()
-		return
+		return false
 	}
 	m.independentRun = independent
 	m.branchRun = independent && batch == nil
@@ -1125,7 +1129,7 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 	m.parts = nil
 	if err := m.session.ConfigureDraft(m.verify, extra, refs); err != nil {
 		m.toolError = err.Error()
-		return
+		return false
 	}
 	m.diffFile = ""
 	m.reviewTools = reviewTools{}
@@ -1139,12 +1143,23 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 		m.mu.Unlock()
 		m.poke()
 	}()
+	return true
 }
 
 // ConfirmPlan runs the planned task.
-func (m *Model) ConfirmPlan() {
+func (m *Model) ConfirmPlan() { m.confirmAt("", nil) }
+func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 	go func() {
-		if err := m.session.Confirm(context.Background()); err != nil {
+		err := m.session.ConfirmAt(context.Background(), phase, func() {
+			if admitted != nil {
+				admitted <- true
+			}
+		})
+		if err != nil {
+			if admitted != nil {
+				admitted <- false
+				return
+			}
 			m.mu.Lock()
 			m.conflictNote = err.Error()
 			m.mu.Unlock()

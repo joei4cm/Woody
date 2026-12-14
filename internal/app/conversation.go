@@ -394,7 +394,12 @@ func (m *Model) appendDraft(text string) {
 }
 
 func (m *Model) overlayOpen() bool {
-	return m.modalOpen() || m.commandOpen || m.projectMenuOpen || m.newProjectOpen || m.newWorkgroupOpen || m.confirmKeep || m.confirmRevert || m.confirmDelete
+	return m.sharing.open || m.blockRemoteDraft()
+}
+
+// The pairing panel may stay open while a device submits a task.
+func (m *Model) blockRemoteDraft() bool {
+	return m.otherModalOpen() || m.commandOpen || m.projectMenuOpen || m.newProjectOpen || m.newWorkgroupOpen || m.confirmKeep || m.confirmRevert || m.confirmDelete
 }
 
 func stepLabel(id string) string {
@@ -421,5 +426,9 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
+	return m.sharing.open || m.otherModalOpen()
+}
+
+func (m *Model) otherModalOpen() bool {
 	return m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

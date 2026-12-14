@@ -1,0 +1,256 @@
+package app
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/core"
+	"woody/internal/link"
+)
+
+var iconDevices = strokeIcon(`<rect x="2" y="4" width="16" height="12" rx="2"/><path d="M6 20h5m-2-4v4"/><rect x="14" y="9" width="8" height="12" rx="2" fill="currentColor" fill-opacity="0.12"/><path d="M17 18h2"/>`)
+
+type hostPanel struct {
+	open, control, reveal, granted bool
+	host                           *link.Host
+	problem                        string
+}
+
+// The UI and the server hold m.mu. Closing a share invalidates even
+// requests that arrived before a project switch but have not been admitted.
+func (m *Model) stopSharing() {
+	if m.sharing.host != nil {
+		m.sharing.host.Close()
+	}
+	m.sharing = hostPanel{}
+}
+func (m *Model) CloseSharing() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopSharing()
+}
+func (m *Model) startSharing() {
+	if m.repoPath == "" || m.opening || m.sharing.host != nil {
+		return
+	}
+	h, e := link.Listen(&m.mu, m.linkView, m.linkAction, m.poke)
+	if e != nil {
+		m.sharing.problem = "无法启动本机连接"
+		return
+	}
+	m.sharing.host = h
+	m.sharing.problem = ""
+}
+
+func (m *Model) linkView() link.Snapshot {
+	v, _ := m.projectView()
+	return v
+}
+
+// Project a bounded allowlist. Do not copy CLI output, chats, unsent
+// drafts, absolute repository paths, model settings or event payloads.
+func (m *Model) projectView() (link.Snapshot, string) {
+	if m.opening || m.repoPath == "" {
+		return link.Snapshot{Notice: "主机正在切换项目"}, ""
+	}
+	live := m.session.Live()
+	v := link.Snapshot{Project: limited(scrub(m.currentProjectName()), 100), Branch: limited(scrub(live.Branch), 180), Agent: limited(scrub(m.selectedTitle()), 96), State: string(live.State), Verification: limited(scrub(testLabel(m.verify)), 300)}
+	switch live.State {
+	case core.StateRepoOpen, core.StateKept, core.StateReverted, core.StateFailed, core.StateCancelled:
+		_, cli := m.selection()
+		// Incoming plans have no implicit file grants or private history.
+		v.CanPlan = cli != "" && !m.selectedBlocked() && !m.dispatchWorkgroup && !m.inRoom && !m.blockRemoteDraft() && m.canSwitchRepo() && m.draft == "" && m.thread().proposal == "" && len(m.thread().attachments) == 0
+		if !v.CanPlan {
+			v.Notice = "请在主机选择个人 CLI 成员并清空草稿和引用，或在主机创建计划。"
+		}
+	case core.StatePlanning, core.StateRunning:
+		v.CanCancel = !live.Cancelling
+		if live.Cancelling {
+			v.Notice = "正在停止并检查工作区"
+		}
+	case core.StatePlanned:
+		v.CanConfirm = true
+	case core.StateReviewing:
+		v.Notice = "请在主机验收或回退"
+	}
+	if live.Conflict {
+		v.Notice = "请先在主机处理文件冲突"
+		v.CanPlan = false
+		v.CanConfirm = false
+	}
+	if t := live.Task; t != nil && live.State != core.StateTaskDraft && live.State != core.StateRepoOpen {
+		v.Goal = limited(scrub(t.Description), 6000)
+		if !v.CanPlan {
+			v.Agent = limited(scrub(t.AgentRef.Name), 96)
+			v.Verification = limited(scrub(testLabel(live.Verification)), 300)
+		}
+		if v.CanConfirm && (len(t.Description) > 6000 || len(t.Steps) > 48 || len(t.Source.ContextRefs) > 32 || len([]rune(testLabel(live.Verification))) > 300) {
+			v.Notice = "计划过长，请在主机核对并执行"
+			v.CanConfirm = false
+		}
+		for _, ref := range t.Source.ContextRefs[:min(32, len(t.Source.ContextRefs))] {
+			label := scrub(ref.Label)
+			if v.CanConfirm && len([]rune(label)) > 220 {
+				v.CanConfirm = false
+				v.Notice = "引用名称过长，请在主机核对"
+			}
+			v.Scope = append(v.Scope, limited(label, 220))
+		}
+		for _, id := range t.Steps[:min(len(t.Steps), 48)] {
+			title := stepLabel(id)
+			if id == "go-test" {
+				title = "运行验证"
+			}
+			if len(title) > 1200 && v.CanConfirm {
+				v.CanConfirm = false
+				v.Notice = "步骤过长，请在主机核对"
+			}
+			v.Steps = append(v.Steps, link.Step{Title: limited(scrub(title), 1200), Status: limited(scrub(live.Status[id]), 32)})
+		}
+	}
+	if rev := live.Review; rev != nil {
+		v.Tests = string(rev.TestStatus)
+		for _, file := range rev.Files[:min(64, len(rev.Files))] {
+			v.Files = append(v.Files, limited(scrub(file), 256))
+		}
+		v.Diff = limited(scrub(rev.Diff), 24000)
+		if len(rev.Files) > 64 || len([]rune(rev.Diff)) > 24000 {
+			v.Notice = "仅显示部分变更，请在主机查看完整差异并验收"
+		}
+	}
+	v.Version = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q %q %q %q %q %q", live.Phase, live.State, m.selectedID, v.Verification, v.Scope, v.Agent))))
+	return v, live.Phase
+}
+func (m *Model) linkAction(cmd link.Command) bool {
+	v, phase := m.projectView()
+	if v.Version == "" || cmd.Version != v.Version {
+		return false
+	}
+	switch cmd.Action {
+	case link.Plan:
+		goal := strings.TrimSpace(cmd.Goal)
+		if !v.CanPlan || goal == "" || scrub(goal) != goal || strings.ContainsRune(goal, 0) {
+			return false
+		}
+		m.page = pageDM
+		m.draft = goal
+		m.thread().mode = executeMode
+		return m.startTask(nil, goal, "", nil, false)
+	case link.Confirm:
+		if !v.CanConfirm || phase == "" {
+			return false
+		}
+		ack := make(chan bool, 1)
+		m.confirmAt(phase, ack)
+		return <-ack
+	case link.Cancel:
+		return v.CanCancel && phase != "" && m.session.CancelAt(phase) == nil
+	}
+	return false
+}
+
+func (m *Model) hostDialog(c *ui.Context, p paint) {
+	d := &m.sharing
+	if !d.open {
+		return
+	}
+	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
+		w, h := c.Size()
+		styleToolPanel(back, panel, p, min(w-36, 590))
+		panel.Height(min(h-36, 608))
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconDevices).FontSize(22).TextColor(p.brand)
+			ui.Text(c, "设备连接").FontSize(19).Bold().Grow(1)
+			if glyph(c, p, iconClose, "关闭设备面板", "关闭", false, false, true) {
+				d.open = false
+			}
+		})
+		ui.Scroll(c).Grow(1).Children(func() {
+			ui.Column(c).Gap(13).Children(func() {
+				ui.Text(c, m.currentProjectName()).Bold().FontSize(15).SingleLine()
+				ui.Text(c, "共享当前项目的任务、计划、变更文件和差异摘录。可能包含私有代码。切换项目或退出后自动断开。").FontSize(13).TextColor(p.ink2)
+				if d.problem != "" {
+					ui.Text(c, d.problem).TextColor(p.red)
+				}
+				host := d.host
+				if host == nil {
+					ui.Text(c, "只监听本机。跨设备访问请在两端登录同一 Tailscale 网络，通过 Tailscale Serve 转发。").FontSize(13).TextColor(p.ink2)
+					if m.repoPath == "" {
+						ui.Text(c, "请先打开一个项目").TextColor(p.amber)
+					}
+					m.actionButton(c, p, "开启项目共享", iconDevices, true, m.repoPath == "" || m.opening, m.startSharing)
+					return
+				}
+				c.After(time.Second)
+				devices := host.Devices()
+				ui.Column(c).Padding(13).Gap(8).Radius(13).Background(p.subtle).Children(func() {
+					ui.Text(c, "1   在主机终端运行，保持终端开启").FontSize(13).Bold()
+					cmd := "tailscale serve " + host.Address
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, cmd).Font(fontMono).FontSize(13).Grow(1).Selectable()
+						if glyph(c, p, iconDuplicate, "复制连接命令", "复制命令", false, false, true) {
+							c.WriteClipboard(cmd)
+						}
+					})
+					ui.Text(c, "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 "+host.Address).FontSize(12).TextColor(p.ink2)
+				})
+				ui.Text(c, "2   配对新设备").Bold().FontSize(14)
+				if host.Code == "" {
+					ui.Checkbox(c, &d.control, "允许提交任务、确认执行和停止运行")
+					if d.control {
+						ui.Text(c, "可用主机权限运行所选 Agent，可能修改文件或产生费用。验收与回退仅限主机。").FontSize(12).TextColor(p.amber)
+					}
+					m.actionButton(c, p, "生成一次性配对码", iconPlus, true, len(devices) >= 16, func() { host.Invite(d.control); d.granted = d.control; d.control = false; d.reveal = false })
+				} else {
+					role := "只读"
+					if d.granted {
+						role = "可执行"
+					}
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						pill(c, role, p.brand, p.active, p.active)
+						code := "•••• •••• ••••"
+						if d.reveal {
+							code = host.Code
+						}
+						ui.Text(c, code).Font(fontMono).FontSize(14).Grow(1).Selectable()
+						if glyph(c, p, iconDuplicate, "复制配对码", "复制配对码", false, false, true) {
+							c.WriteClipboard(host.Code)
+						}
+						m.actionButton(c, p, map[bool]string{false: "显示", true: "隐藏"}[d.reveal], nil, false, false, func() { d.reveal = !d.reveal })
+						if glyph(c, p, iconTrash, "作废配对码", "作废配对码", false, false, true) {
+							host.Code = ""
+						}
+					})
+					ui.Text(c, fmt.Sprintf("还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递", int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
+				}
+				ui.Text(c, fmt.Sprintf("已授权设备   %d / 16", len(devices))).Bold().FontSize(14)
+				if host.LastAction != "" {
+					ui.Text(c, host.LastAction).TextColor(p.ink2).FontSize(12)
+				}
+				for _, dev := range slices.Clone(devices) {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, dev.Name).SingleLine().Grow(1)
+						ui.Text(c, dev.LastSeen.Format("15:04")+" 活跃").FontSize(11).TextColor(p.ink2)
+						if dev.Control {
+							pill(c, "可执行", p.amber, p.amberBg, p.amberBg)
+						} else {
+							pill(c, "只读", p.brand, p.active, p.active)
+						}
+						m.actionButton(c, p, "撤销", nil, false, false, func() { host.Revoke(dev) })
+					})
+				}
+			})
+		})
+		if d.host != nil {
+			m.actionButton(c, p, "停止共享并断开所有设备", iconStop, false, false, m.stopSharing)
+		}
+	})
+	if !d.open {
+		d.reveal = false
+	}
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Woody Companion",
+  "slug": "woody-companion",
+  "identifier": "dev.woody.companion",
+  "version": "0.1.0",
+  "main": "./cmd/woody-companion"
+}

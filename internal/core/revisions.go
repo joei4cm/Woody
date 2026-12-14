@@ -46,6 +46,7 @@ func (s *Session) Revise(feedback string) error {
 		s.task.Steps = append(s.task.Steps, "go-test")
 	}
 	s.task.Writeback = Writeback{Status: string(StatePlanned), Decision: DecisionPending}
+	s.phaseID = newID()
 	s.state = StatePlanned
 	s.emitLocked("task.revised", map[string]any{"task_id": s.task.ID, "round": len(s.history) + 1})
 	s.review = nil
