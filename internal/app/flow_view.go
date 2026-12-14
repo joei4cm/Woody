@@ -1,0 +1,191 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/team"
+)
+
+var iconFlow = strokeIcon(`<rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="6" height="6" rx="1.5"/><rect x="16" y="15" width="6" height="6" rx="1.5"/><path d="M8 12h4m4-6h-2q-2 0-2 2v8q0 2 2 2h2"/>`)
+var iconLayout = strokeIcon(`<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>`)
+
+func (m *Model) flowPanel(c *ui.Context, p paint, back, panel ui.Element) {
+	f := &m.flow
+	w, h := c.Size()
+	styleToolPanel(back, panel, p, min(1210, w-32))
+	panel.Height(min(812, h-36)).Padding(18).Gap(12)
+	ids := m.teamMembers()
+	wg, _ := m.activeWorkgroup()
+	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Icon(c, iconFlow).FontSize(21).TextColor(p.brand)
+		ui.Text(c, "协作画布").FontSize(18).Bold()
+		ui.Text(c, wg.Name).FontSize(13).TextColor(p.ink2).Grow(1).SingleLine()
+		ui.Checkbox(c, &m.failover, "自动切换")
+		ui.Box(c).Size(1, 18).Background(p.lineStrong)
+		if glyph(c, p, iconLayout, "自动布局", "按依赖重新排列", false, false, true) {
+			f.arrange()
+		}
+		m.actionButton(c, p, "添加模块", iconPlus, false, len(f.nodes) >= team.MaxJobs, func() {
+			n := module{position: f.vacant()}
+			if len(ids) > 0 {
+				n.Member = ids[len(f.nodes)%len(ids)]
+			}
+			f.nodes = append(f.nodes, n)
+			f.selected = len(f.nodes) - 1
+			f.linking = 0
+			m.teamError = ""
+		})
+	})
+	ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+		ui.Text(c, "工程目标").FontSize(13).TextColor(p.ink2)
+		if strings.Contains(m.goal, "\n") {
+			ui.TextArea(c, &m.goal).Height(52).Grow(1)
+		} else {
+			singleInput(c, &m.goal, m.currentDensity(), p).Grow(1).Placeholder("这次协作要交付什么？")
+		}
+	})
+	ui.Row(c).Grow(1).Gap(14).AlignItems(ui.Stretch).Children(func() {
+		m.flowSurface(c, p, f.nodes, true)
+		ui.Scroll(c).Key(f.selected).Width(min(256, w*.27)).Children(func() { m.flowInspector(c, p, ids) })
+	})
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		hint := fmt.Sprintf("%d 个模块 · 拖动卡片排布，从右侧圆点连到下游。无依赖的模块可并行。", len(f.nodes))
+		tone := p.ink2
+		if f.linking != 0 {
+			hint = fmt.Sprintf("从 %02d 连接 · 选择下游模块，点空白取消", f.linking)
+			tone = p.brand
+		}
+		if m.teamError != "" {
+			hint = m.teamError
+			tone = p.red
+		}
+		ui.Text(c, hint).TextColor(tone).FontSize(12).Grow(1)
+		m.actionButton(c, p, "取消", nil, false, false, func() { m.teamOpen = false })
+		m.actionButton(c, p, "核对分工", iconPlay, true, len(ids) == 0 || strings.TrimSpace(m.goal) == "", m.planTeam)
+	})
+}
+
+func (m *Model) flowInspector(c *ui.Context, p paint, ids []string) {
+	f := &m.flow
+	n := &f.nodes[f.selected]
+	ui.Column(c).Gap(10).Padding(4, 3).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, fmt.Sprintf("模块 %02d", f.selected+1)).Bold().FontSize(16).Grow(1)
+			if glyph(c, p, iconClose, "删除模块", "删除模块与关联连线", false, len(f.nodes) == 1, true) {
+				f.remove(f.selected)
+				m.teamError = ""
+			}
+		})
+		label := func(t string) { ui.Text(c, t).FontSize(12).TextColor(p.ink2) }
+		ui.Row(c).Children(func() {
+			opts := []option{{"work", "实现 · 可写入"}, {"plan", "规划 · 只读"}, {"review", "复核 · 只读"}}
+			choose(c, opts[n.kind].key, opts, func(key string) {
+				for i, o := range opts {
+					if o.key == key {
+						n.kind = moduleKind(i)
+					}
+				}
+				n.backup = ""
+				m.teamError = ""
+			})
+		})
+		if n.kind != implementation {
+			ids = m.readerIDs()
+		}
+		label("任务与验收条件")
+		ui.TextArea(c, &n.Goal).Height(64).Placeholder("这个模块要完成什么？")
+		label("负责成员")
+		if len(ids) > 0 {
+			ui.Row(c).Children(func() {
+				old := n.Member
+				m.memberSelect(c, &n.Member, ids)
+				if old != n.Member {
+					n.backup = ""
+					m.teamError = ""
+				}
+			})
+		} else {
+			label("暂无可用成员")
+		}
+		if n.kind == implementation {
+			hint := "文件或目录 · 可选"
+			if _, cli := m.binding(n.Member); cli == "" {
+				hint = "必填 · 单个现有文本文件"
+			}
+			label("写入范围")
+			singleInput(c, &n.Scope, m.currentDensity(), p).Placeholder(hint)
+		}
+		if m.failover {
+			options := m.alternatives(n.Member, strings.TrimSpace(n.Scope), ids, n.kind == implementation)
+			opts := []option{{"", "自动推荐"}, {noBackup, "不切换"}}
+			for i, id := range options {
+				opts = append(opts, option{id, fmt.Sprintf("%d  %s", i+1, m.relayName(id))})
+			}
+			label("候补成员")
+			ui.Row(c).Children(func() { choose(c, n.backup, opts, func(v string) { n.backup = v }) })
+			var names []string
+			for _, id := range m.queue(options, n.backup) {
+				names = append(names, m.agentDisplayName(id))
+			}
+			if len(names) == 0 {
+				label("本模块无候补")
+			} else {
+				label(strings.Join(names, " → "))
+			}
+		}
+		ui.Box(c).Height(1).Background(p.line)
+		label("上游依赖")
+		if len(n.After) == 0 {
+			label("可直接开始")
+		}
+		remove := -1
+		for k, d := range n.After {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("%02d", d+1)).Font(fontMono).FontSize(12).TextColor(p.brand)
+				ui.Text(c, f.nodes[d].Goal).Grow(1).SingleLine().FontSize(13)
+				if glyph(c, p, iconClose, fmt.Sprintf("断开上游 %d", d+1), "移除这条依赖", false, false, true) {
+					remove = k
+				}
+			})
+		}
+		if remove >= 0 {
+			n.After = slices.Delete(n.After, remove, remove+1)
+			m.teamError = ""
+		}
+	})
+}
+
+func (m *Model) flowHistory(c *ui.Context, p paint) {
+	if m.flowPreview == "" {
+		return
+	}
+	for _, task := range m.projectTasks() {
+		if task.ID != m.flowPreview || len(task.Parts) == 0 {
+			continue
+		}
+		open := true
+		ui.DialogBase(c, &open, func(back, panel ui.Element) {
+			w, h := c.Size()
+			styleToolPanel(back, panel, p, min(w-44, 1100))
+			panel.Height(min(680, h-52))
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconFlow).FontSize(20).TextColor(p.brand)
+				ui.Text(c, "协作画布").Bold()
+				ui.Text(c, task.Description).Grow(1).SingleLine().TextColor(p.ink2)
+				statusPill(c, p, task.Status)
+				if glyph(c, p, iconClose, "关闭画布", "关闭画布", false, false, true) {
+					open = false
+				}
+			})
+			m.flowSurface(c, p, recordedFlow(task.Parts), false)
+		})
+		if !open {
+			m.flowPreview = ""
+		}
+		return
+	}
+	m.flowPreview = ""
+}

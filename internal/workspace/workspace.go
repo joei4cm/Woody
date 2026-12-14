@@ -63,13 +63,20 @@ type TaskRecord struct {
 
 // Part records an assigned unit of work. Handoff text is kept in the live
 // session only. The persisted record holds scope, owner and dependency state.
+type ModulePosition struct {
+	X      float32 `json:"x"`
+	Y      float32 `json:"y"`
+	Number int     `json:"number"`
+}
+
 type Part struct {
-	Member string `json:"member"`
-	Goal   string `json:"goal"`
-	Scope  string `json:"scope,omitempty"`
-	After  []int  `json:"after,omitempty"`
-	Status string `json:"status"`
-	Note   string `json:"-"`
+	Layout *ModulePosition `json:"layout,omitempty"`
+	Member string          `json:"member"`
+	Goal   string          `json:"goal"`
+	Scope  string          `json:"scope,omitempty"`
+	After  []int           `json:"after,omitempty"`
+	Status string          `json:"status"`
+	Note   string          `json:"-"`
 }
 
 type data struct {

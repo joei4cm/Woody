@@ -81,6 +81,7 @@ func (m *Model) View(c *ui.Context) {
 	if m.demo == demoNone {
 		m.promptDialog(c, p)
 		m.teamDialog(c, p)
+		m.flowHistory(c, p)
 		m.messageDialogs(c, p)
 		m.testSettings(c, p)
 		m.threadDialogs(c, p)
@@ -1332,9 +1333,22 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 			ui.Text(c, fmt.Sprintf("最近活动 %d 秒前", seconds)).FontSize(11).TextColor(p.ink3)
 		}
 		ui.Box(c).Grow(1)
+		if m.batch != nil && len(m.parts) > 0 {
+			if tab(c, p, iconFlow, "画布", !m.showSteps) {
+				m.showSteps = false
+			}
+			if tab(c, p, iconPlan, "步骤", m.showSteps) {
+				m.showSteps = true
+			}
+		}
 		countText(c, fmt.Sprintf("%d / %d", done, len(m.stepOrder)), p.ink2)
 	})
-	ui.Scroll(c).MaxHeight(220).Children(func() { ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() { m.stepList(c, p) }) })
+	if m.batch != nil && len(m.parts) > 0 && !m.showSteps {
+		_, h := c.Size()
+		ui.Column(c).Height(min(430, h*.49)).Padding(12, 16).Children(func() { m.flowSurface(c, p, recordedFlow(m.parts), false) })
+	} else {
+		ui.Scroll(c).MaxHeight(220).Children(func() { ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() { m.stepList(c, p) }) })
+	}
 	m.eventList(c, p)
 	m.footer(c, p, func() {
 		ui.Text(c, "取消会先安全停止，再恢复任务碰过的文件").FontSize(12).TextColor(p.ink2)

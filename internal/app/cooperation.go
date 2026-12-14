@@ -12,6 +12,9 @@ import (
 )
 
 type cooperation struct {
+	flow        flowDraft
+	showSteps   bool
+	flowPreview string
 	relayPlan
 	roomTeam, independentRun bool
 	teamOpen                 bool
@@ -41,6 +44,7 @@ func (m *Model) openTeam() {
 	if !ok || !m.canSwitchRepo() || m.repoPath == "" {
 		return
 	}
+	m.flow = flowDraft{}
 	m.roomTeam = false
 	m.relayPlan = relayPlan{}
 	key := threadKey(m.repoPath, m.selectedID) + "\x00" + wg.ID
@@ -82,21 +86,24 @@ func (m *Model) planTeam() {
 		m.teamError = "请先填写工作组目标"
 		return
 	}
-	if cfg, leader := m.selection(); !m.roomTeam && !m.relay && ((leader == "" && !cfg.Route.Edit) || m.selectedBlocked()) {
+	if cfg, leader := m.selection(); !m.roomTeam && !m.relay && !m.flow.editing && ((leader == "" && !cfg.Route.Edit) || m.selectedBlocked()) {
 		m.teamError = "请先在对话中选择一个可执行成员负责返修"
 		return
 	}
 	ids := m.teamMembers()
-	b := &team.Batch{Relay: m.relay}
+	b := &team.Batch{Relay: m.relay || m.flow.editing}
 	leaderID := ""
-	if m.relay {
-		jobs, e := m.relayJobs()
+	if b.Relay {
+		nodes := m.flow.nodes
+		if !m.flow.editing {
+			nodes = m.relayModules()
+		}
+		var e error
+		b.Jobs, leaderID, e = m.compileFlow(nodes)
 		if e != nil {
 			m.teamError = e.Error()
 			return
 		}
-		b.Jobs = jobs
-		leaderID = m.steps[0].Member
 	} else {
 		jobs := m.jobs
 		for _, item := range jobs {
@@ -133,13 +140,14 @@ func (m *Model) planTeam() {
 		m.mu.Unlock()
 		m.poke()
 	}
-	if m.roomTeam || m.relay {
+	if m.roomTeam || b.Relay {
 		// Pick a participant only after validation, leaving private drafts intact.
 		m.SelectAgent(leaderID)
 	} else {
 		m.draft = m.goal
 		m.thread().mode = executeMode
 	}
+	m.showSteps = false
 	m.dispatchWorkgroup = true
 	m.inRoom = false
 	m.teamOpen = false
@@ -156,12 +164,17 @@ func (m *Model) recordParts(rec *workspace.TaskRecord) {
 	}
 	if m.batch != nil {
 		if len(m.parts) == 0 {
-			for _, j := range m.batch.Jobs {
+			for i, j := range m.batch.Jobs {
 				state := "planned"
 				if len(j.After) > 0 {
 					state = "waiting"
 				}
-				m.parts = append(m.parts, workspace.Part{Member: j.Member, Goal: scrub(j.Goal), Scope: scrub(j.Scope), After: j.After, Status: state})
+				var layout *workspace.ModulePosition
+				if m.flow.editing && i < len(m.flow.order) {
+					pos := m.flow.nodes[m.flow.order[i]].position
+					layout = &workspace.ModulePosition{X: pos.X, Y: pos.Y, Number: m.flow.order[i] + 1}
+				}
+				m.parts = append(m.parts, workspace.Part{Layout: layout, Member: j.Member, Goal: scrub(j.Goal), Scope: scrub(j.Scope), After: j.After, Status: state})
 			}
 		}
 		rec.Parts = slices.Clone(m.parts)
@@ -187,12 +200,19 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &m.teamOpen, func(back, panel ui.Element) {
+		if m.flow.editing {
+			m.flowPanel(c, p, back, panel)
+			return
+		}
 		styleToolPanel(back, panel, p, 700)
 		wg, _ := m.activeWorkgroup()
 		ids := m.teamMembers()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconBoard).FontSize(18).TextColor(p.brand)
 			ui.Text(c, "拆分协作 · "+wg.Name).Bold().FontSize(18).Grow(1).SingleLine()
+			if tab(c, p, iconFlow, "协作画布", false) {
+				m.openFlow()
+			}
 			if tab(c, p, iconBoard, "手动分工", !m.relay) && m.relay {
 				m.relay = false
 				m.teamError = ""

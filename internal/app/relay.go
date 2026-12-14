@@ -146,7 +146,7 @@ func (a *readStage) Run(ctx context.Context, req agent.Request, _ func(agent.Ste
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	input := req.SystemPrompt
+	input := req.SystemPrompt + "\n本阶段任务（仅限只读）\n" + req.Description
 	if a.review {
 		diff, err := team.ReviewExcerpt(ctx, req.Repo, sensitivePath)
 		if err != nil {
@@ -265,55 +265,6 @@ func (m *Model) routeJob(j *team.Job, choice string, ids []string, writer, revie
 	return nil
 }
 func (m *Model) relayJobs() ([]team.Job, error) {
-	var jobs []team.Job
-	readers, writers := m.readerIDs(), m.teamMembers()
-	add := func(j team.Job, choice string, ids []string, writer, review bool) error {
-		if err := m.routeJob(&j, choice, ids, writer, review); err != nil {
-			return err
-		}
-		if len(jobs) > 0 {
-			j.After = []int{len(jobs) - 1}
-		}
-		jobs = append(jobs, j)
-		return nil
-	}
-	if !m.skipPlan {
-		plan, err := m.relayReader(m.planner, false)
-		if err != nil {
-			return nil, err
-		}
-		if err = add(plan, m.planBackup, readers, false, false); err != nil {
-			return nil, err
-		}
-	}
-	if len(m.steps) == 0 {
-		return nil, errors.New("请添加实现步骤")
-	}
-	for i, step := range m.steps {
-		j := step.Job
-		if !slices.Contains(writers, j.Member) {
-			return nil, errors.New("请为每项实现选择可执行成员")
-		}
-		j.Scope, j.Goal = strings.TrimSpace(j.Scope), strings.TrimSpace(j.Goal)
-		if _, cli := m.binding(j.Member); cli == "" {
-			if _, err := editSource(m.repoPath, j.Scope); err != nil {
-				return nil, fmt.Errorf("实现 %d 需要单个文件 · %w", i+1, err)
-			}
-		}
-		j.Name = m.relayName(j.Member)
-		j.Worker, _ = m.workerFor(j.Member)
-		if err := add(j, step.backup, writers, true, false); err != nil {
-			return nil, err
-		}
-	}
-	if !m.skipReview {
-		review, err := m.relayReader(m.reviewer, true)
-		if err != nil {
-			return nil, err
-		}
-		if err = add(review, m.reviewBackup, readers, false, true); err != nil {
-			return nil, err
-		}
-	}
-	return jobs, nil
+	jobs, _, err := m.compileFlow(m.relayModules())
+	return jobs, err
 }

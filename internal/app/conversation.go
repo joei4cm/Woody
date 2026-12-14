@@ -305,7 +305,7 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					}
 					ui.Text(c, "引用 · "+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
 				}
-				if m.batch != nil && m.relay {
+				if m.batch != nil && m.batch.Relay {
 					policy := "调用失败时停止。"
 					if m.failover {
 						policy = "箭头列出候补顺序。额度耗尽、限流或调用失败时，候补会收到本阶段资料，可能另计费。"
@@ -403,5 +403,5 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

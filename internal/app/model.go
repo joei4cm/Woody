@@ -1063,7 +1063,7 @@ func (m *Model) SubmitDraft() {
 func (m *Model) submitTo(batch *team.Batch) {
 	m.authHint = ""
 	text := strings.TrimSpace(m.draft)
-	standalone := batch != nil && (m.roomTeam || m.relay)
+	standalone := batch != nil && (m.roomTeam || batch.Relay)
 	if standalone {
 		text = strings.TrimSpace(m.goal)
 	}
