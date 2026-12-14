@@ -28,6 +28,7 @@ type Claude struct {
 	Binary string
 	Trace  string
 	Model  string
+	Extra  []string
 }
 
 // New returns a runner for the claude binary on PATH.
@@ -72,6 +73,8 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 	if c.Model != "" {
 		args = append(args, "--model", c.Model)
 	}
+	traceArgs := args
+	args = append(args, c.Extra...)
 	start := time.Now()
 	cmd, activate, finish, abandon, traced := straceCommand(ctx, c.Binary, args, req.Repo, req.TraceWrites)
 	if !traced {
@@ -195,7 +198,7 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 	rd := redactor()
 	rec := trace{
 		Agent:      "claude",
-		Command:    rd.Args(append([]string{c.Binary, "-p", "[prompt omitted]"}, args[2:]...)),
+		Command:    rd.Args(append([]string{c.Binary, "-p", "[prompt omitted]"}, traceArgs[2:]...)),
 		SessionID:  session,
 		EventCount: counts,
 		ExitCode:   code,
@@ -276,8 +279,7 @@ func appendTrace(path string, rec trace) error {
 }
 
 func redactor() *redact.Redactor {
-	secrets := []string{os.Getenv("ANTHROPIC_AUTH_TOKEN"), os.Getenv("ANTHROPIC_API_KEY")}
-	return redact.New(secrets, os.Getenv("ANTHROPIC_BASE_URL"))
+	return redact.Environment()
 }
 
 func endpointNote() string {

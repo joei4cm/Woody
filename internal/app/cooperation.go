@@ -12,6 +12,7 @@ import (
 )
 
 type cooperation struct {
+	roomTeam, roomRun        bool
 	teamOpen                 bool
 	teamError, teamKey, goal string
 	jobs                     []team.Job
@@ -27,7 +28,7 @@ func (m *Model) teamMembers() []string {
 			continue
 		}
 		worker, ref := m.workerFor(id)
-		if worker != nil && ref.Kind == core.AgentLocalInstalled {
+		if cfg, _ := m.binding(id); worker != nil && (ref.Kind == core.AgentLocalInstalled || cfg.Route.Edit && cfg.Ready() == nil) {
 			ids = append(ids, id)
 		}
 	}
@@ -39,6 +40,7 @@ func (m *Model) openTeam() {
 	if !ok || !m.canSwitchRepo() || m.repoPath == "" {
 		return
 	}
+	m.roomTeam = false
 	key := threadKey(m.repoPath, m.selectedID) + "\x00" + wg.ID
 	m.teamError = ""
 	if key != m.teamKey || m.goal != m.draft {
@@ -78,18 +80,24 @@ func (m *Model) planTeam() {
 		m.teamError = "请先填写工作组目标"
 		return
 	}
-	if _, leader := m.selection(); leader == "" || m.selectedBlocked() {
-		m.teamError = "请先在对话中选择一个可执行的本机成员负责返修"
+	if cfg, leader := m.selection(); !m.roomTeam && ((leader == "" && !cfg.Route.Edit) || m.selectedBlocked()) {
+		m.teamError = "请先在对话中选择一个可执行成员负责返修"
 		return
 	}
 	ids := m.teamMembers()
 	b := &team.Batch{}
 	for _, item := range m.jobs {
 		if !slices.Contains(ids, item.Member) {
-			m.teamError = "请为每一项选择工作组内可用的 CLI 成员"
+			m.teamError = "请为每一项选择工作组内可执行的成员"
 			return
 		}
 		item.Goal, item.Scope = strings.TrimSpace(item.Goal), strings.TrimSpace(item.Scope)
+		if cfg, _ := m.binding(item.Member); cfg.Route.Edit {
+			if _, err := editSource(m.repoPath, item.Scope); err != nil {
+				m.teamError = "模型工具需要指定单个文件 · " + err.Error()
+				return
+			}
+		}
 		item.Worker, _ = m.workerFor(item.Member)
 		item.Name = m.agentDisplayName(item.Member)
 		item.After = slices.Clone(item.After)
@@ -107,9 +115,15 @@ func (m *Model) planTeam() {
 		m.mu.Unlock()
 		m.poke()
 	}
-	m.draft = m.goal
+	if m.roomTeam {
+		// Pick a participant only after validation, leaving private drafts intact.
+		m.SelectAgent(b.Jobs[0].Member)
+	} else {
+		m.draft = m.goal
+		m.thread().mode = executeMode
+	}
 	m.dispatchWorkgroup = true
-	m.thread().mode = executeMode
+	m.inRoom = false
 	m.teamOpen = false
 	m.page = pageDM
 	m.submitTo(b)
@@ -176,7 +190,11 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, fmt.Sprintf("#%d", i+1)).Bold().TextColor(p.brand)
 							singleInput(c, &j.Goal, m.currentDensity(), p).Placeholder("工作内容与验收条件").Grow(1)
-							singleInput(c, &j.Scope, m.currentDensity(), p).Placeholder("限定文件或目录，可选").Width(200)
+							scopeHint := "限定文件或目录，可选"
+							if cfg, _ := m.binding(j.Member); cfg.Route.Edit {
+								scopeHint = "必填 · 单个现有文本文件"
+							}
+							singleInput(c, &j.Scope, m.currentDensity(), p).Placeholder(scopeHint).Width(200)
 						})
 						ui.Row(c).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
 							ui.Text(c, "执行").FontSize(12).TextColor(p.ink2)
@@ -204,8 +222,11 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 			})
 		})
 		hint := "成员从 HEAD 开始，收到总目标、方案及依赖交接，不共享私聊与附件。合并后统一测试。"
+		if m.roomTeam {
+			hint = "仅发送上方目标和分工。第一项的执行成员负责返修。核对后还需确认才会执行。"
+		}
 		if len(ids) == 0 {
-			hint = "组内暂无可执行成员。请新建包含本机 CLI 或绑定 CLI 的成员的工作组。"
+			hint = "组内暂无可执行成员。请新建包含本机 CLI 或已启用文件工具的成员的工作组。"
 		}
 		ui.Text(c, hint).FontSize(12).TextColor(p.ink2)
 		if m.teamError != "" {

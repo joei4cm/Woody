@@ -49,13 +49,13 @@ func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 
 func (m *Model) connectionKey() string {
 	if m.editExecKind == "cli" {
-		return "cli/" + m.editExecCLI
+		return "cli/" + m.editExecCLI + "/" + m.cliPath
 	}
-	return m.editProvider + "/" + m.editModel
+	return fmt.Sprint(m.editProvider, "/", m.editModel, m.routeEdit, m.outputLimit, "/", m.contextLimit)
 }
 func (m *Model) connectionPanel(c *ui.Context, p paint) {
 	label := "检查连接"
-	hint := "向 Anthropic 兼容端点发送一条简短请求，可能计费。不会发送仓库内容。"
+	hint := "向 所选端点发送一条简短请求，可能计费。不会发送仓库内容。"
 	if m.editExecKind == "cli" {
 		hint = "仅检查本机命令与登录状态，不发起模型调用。"
 	}
@@ -80,6 +80,7 @@ func (m *Model) checkConnection() {
 	}
 	key, cli, model := m.connectionKey(), m.editExecKind == "cli", m.editModel
 	id := m.editExecCLI
+	cfg, configErr := m.editorConfig()
 	m.checking = true
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -87,7 +88,16 @@ func (m *Model) checkConnection() {
 		var found []discover.Agent
 		msg := "请先绑定模型"
 		ok := false
-		if cli {
+		if configErr != nil {
+			msg = configErr.Error()
+		} else if cli && cfg.CLIPath != "" {
+			_, err := cliLocation(cfg, discover.Agent{})
+			ok = err == nil
+			msg = "路径可执行 · 登录状态待验证"
+			if err != nil {
+				msg = "找不到可执行文件"
+			}
+		} else if cli {
 			found = discover.Discover(ctx)
 			msg = "请选择本机 CLI"
 			for _, a := range found {
@@ -97,7 +107,7 @@ func (m *Model) checkConnection() {
 				}
 			}
 		} else if model != "" {
-			resp, err := provider.Complete(ctx, model, "", "Reply only OK.")
+			resp, err := provider.Generate(ctx, cfg, "", "Reply only OK.", false, nil)
 			if err != nil {
 				msg = err.Error()
 			} else {
@@ -106,7 +116,7 @@ func (m *Model) checkConnection() {
 			}
 		}
 		m.mu.Lock()
-		if cli {
+		if found != nil {
 			m.agents = found
 		}
 		m.checkedSource, m.checkResult, m.checkOK, m.checking = key, msg, ok, false

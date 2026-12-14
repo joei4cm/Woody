@@ -11,8 +11,8 @@ import (
 
 func (m *Model) modeRow(c *ui.Context, p paint) {
 	t := m.thread()
-	_, cli := m.selection()
-	textOnly := cli == ""
+	cfg, cli := m.selection()
+	textOnly := cli == "" && !cfg.Route.Edit
 	if textOnly && t.mode == executeMode {
 		t.mode = askMode
 	}
@@ -52,7 +52,13 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 			m.actionButton(c, p, "查看存档", iconDiff, false, m.waiting != nil, func() { m.openSaves(true) })
 		})
 	}
+	if _, ok := m.activeWorkgroup(); cfg.Route.Edit && t.mode == executeMode && (!ok || !m.dispatchWorkgroup) {
+		ui.Text(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。").FontSize(12).TextColor(p.amber)
+	}
 	if m.waiting != nil {
+		if t.stream != "" {
+			ui.Scroll(c).MaxHeight(156).Children(func() { ui.Text(c, t.stream).FontSize(14) })
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "等待只读答复…").Grow(1)
 			m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
@@ -70,6 +76,9 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 	}
 	if n := len(t.turns); n > 0 {
 		last := t.turns[n-1]
+		if t.usage != "" {
+			ui.Text(c, t.usage).FontSize(11).TextColor(p.ink2)
+		}
 		ui.Column(c).Padding(14).Gap(8).Radius(12).Background(p.subtle).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				if last.Plan {

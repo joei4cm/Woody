@@ -203,3 +203,8 @@ func publishFile(root *os.Root, c change) error {
 	}
 	return root.Rename(tmp, c.name)
 }
+
+// Replace publishes an approved edit if the file still matches the snapshot.
+func Replace(root *os.Root, name string, before, after []byte) error {
+	return publishFile(root, change{name: name, before: before, after: after, existed: true, exists: true})
+}
