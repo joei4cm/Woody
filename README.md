@@ -6,11 +6,11 @@ Woody is an agent-centered development environment: a native desktop app where y
 
 Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 AI Agent，按 diff 与测试结果验收，Agent 停止或回退时你同时改过的文件不会被覆盖，冲突显式上报。Go + [mygo](https://github.com/egoist/mygo) 实现，无 WebView。
 
-**Status: internal Alpha.** The core run/review/protect loop is implemented and tested end to end; the latest real-CLI restore fix is under independent regression retest. Several visible features are deliberate placeholders — see [Status](#status). No project license has been chosen yet.
+**Status: internal Alpha.** The run, review and recovery flows have local regression coverage. Several visible features are deliberate placeholders — see [Status](#status). No project license has been chosen yet.
 
 ## Workspace tour
 
-[观看中文介绍视频 · 64 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
+[V0.6 与 V0.7 使用指南](docs/ux-polish/workflow.md) · [早期界面中文导览 · 64 秒](docs/ux-polish/woody-tour.mp4) · [UX 变更文档与快捷键](docs/ux-polish/README.md)
 
 Use the palette in the top bar to choose Forest, Ocean, Dunes or Starry Night. Each supports light, dark and system appearance. Your selection is saved locally.
 
@@ -28,12 +28,14 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 Implemented and tested:
 
+- Per-project and per-member conversations, explicit references, read-only questions and editable plans
+- Review feedback with diff quotes and test output, round comparisons and rollback, file and hunk decisions, and per-project verification commands
 - Conversation-driven task lifecycle — plan → confirm → diff → test → keep / revert / fail / cancel — as a JSON event stream, from a scripted agent or a real `claude -p` CLI run
 - Concurrent-edit protection: each run snapshots the worktree; failure, cancel, and revert restore only paths the task touched; files you edited while the agent worked are reported in `conflict_files[]` and set a gate that blocks retry until you resolve it
-- Evidence-based restore: a run reports a successful restore only when its system-call trace proves what the task touched. If tracing fails or dies mid-run, the run reports failure, leaves the workspace untouched, and locks retry — it never guesses
+- Generic CLI execution requires write tracing. Claude can fall back to step attribution if tracing is unavailable at startup. A known mid-run trace failure blocks automatic recovery and retry.
 - Local CLI discovery (`claude`, `codex`, `agy`, `pi`) with login status; redacted per-run traces (`woody-trace.jsonl`) that never record token values or endpoint URLs
 - Projects, workgroups, and personalized agent members in a local registry, with 30 bundled offline avatars and create / edit / disable / delete flows
-- Collaboration board — a **read-only** kanban mirror of task records; delivery view with live code-review state and closed-task history
+- Collaboration board — search, filter, inspect and reuse task descriptions; delivery view with live code-review state and closed-task history
 - Offline models.dev provider catalog; provider records store whether a key is configured — never the key itself
 
 Not implemented (visible placeholders or absent):
@@ -47,6 +49,7 @@ Not implemented (visible placeholders or absent):
 
 - Go 1.27.3+ (`go.mod` pins the 1.27 line)
 - Linux with an X11 display (the tested platform)
+- Install `strace` and allow process tracing for local CLI write attribution
 - Any small git repository to work on
 
 ## Quick start
@@ -101,7 +104,7 @@ go test -race ./internal/app ./internal/workspace
 go test ./internal/perf -run TestBench -v    # prints the timing report
 ```
 
-All green under Go 1.27.x at the time of writing; CI runs the same checks on every push and pull request. Per-feature verification logs: [`docs/design-v51.md`](docs/design-v51.md).
+CI runs gofmt, vet, tests and build on pull requests and pushes to main. Race and performance checks can be run separately. Per-feature verification logs: [`docs/design-v51.md`](docs/design-v51.md).
 
 ## Privacy
 
