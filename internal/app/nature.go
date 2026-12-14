@@ -98,7 +98,7 @@ func (m *Model) loadAppearance(path string) {
 	}
 }
 
-func saveAppearance(path string, a appearance) error {
+func savePreference(path string, a any) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -122,7 +122,7 @@ func (m *Model) setAppearance(a appearance) {
 	m.forced = false
 	m.appearanceErr = ""
 	if m.demo == demoNone {
-		if err := saveAppearance(m.appearancePath, a); err != nil {
+		if err := savePreference(m.appearancePath, a); err != nil {
 			m.appearanceErr = "无法保存外观，仅在当前窗口生效"
 		}
 	}

@@ -51,6 +51,7 @@ type Progress struct {
 type TestStatus string
 
 const (
+	TestNone    TestStatus = "none"
 	TestIdle    TestStatus = "idle"
 	TestRunning TestStatus = "running"
 	TestPassed  TestStatus = "passed"
@@ -59,6 +60,11 @@ const (
 
 // Review is the diff and the test result. A failing test stays here.
 type Review struct {
+	Round      int      `json:"round,omitempty"`
+	RoundDiff  string   `json:"round_diff,omitempty"`
+	RoundFiles []string `json:"round_files,omitempty"`
+	Notice     string   `json:"notice,omitempty"`
+
 	Answer      string     `json:"answer,omitempty"`
 	Diff        string     `json:"diff"`
 	Files       []string   `json:"files"`

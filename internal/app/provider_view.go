@@ -191,7 +191,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 					// always-open 30-piece grid pushed 绑定模型 and the
 					// system prompt off the first screen at 1280 (Peter's
 					// settings audit, P0-3).
-					ui.Row(c).Height(48).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 						m.avatarBadge(c, p, m.editAvatarID, m.editingID, 44, avatarInitial(m.editName), p.brand)
 						ui.Column(c).Gap(2).Children(func() {
 							label := m.avatarPickLabel()
@@ -247,7 +247,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 											}
 										}
 										pick := ui.ButtonBase(c)
-										pick.Size(32, 32).Radius(8).Padding(2).AlignItems(ui.Center)
+										pick.Size(32, 32).Radius(8).Padding(2).Center()
 										if m.editAvatarID == id {
 											pick.Background(p.active).Border(2, p.brand)
 										}
@@ -273,7 +273,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 						m.execKindChip(c, p, "cli", "本机 CLI")
 					})
 					if m.editExecKind == "cli" {
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
 							ui.Text(c, "CLI：").FontSize(11.5).TextColor(p.ink3)
 							if len(m.agents) == 0 {
 								ui.Text(c, "尚未扫描到本机 CLI").FontSize(11.5).TextColor(p.ink3)

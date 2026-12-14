@@ -5,7 +5,7 @@ package app
 
 import (
 	"context"
-	"errors"
+
 	"fmt"
 	"os"
 	"os/exec"
@@ -85,6 +85,8 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	toolsState
+	reviewTools
 	checking                                   bool
 	checkedSource, checkResult                 string
 	checkOK                                    bool
@@ -833,7 +835,14 @@ func (m *Model) rebuildSteps() {
 			m.stepState[id] = stepMark{Status: "pending"}
 		}
 	}
-	for _, ev := range m.events {
+	events := m.events
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Name == "task.started" || events[i].Name == "task.revised" {
+			events = events[i:]
+			break
+		}
+	}
+	for _, ev := range events {
 		if ev.Name != "task.step_updated" || task == nil || ev.Data["task_id"] != task.ID {
 			continue
 		}
@@ -850,7 +859,7 @@ func (m *Model) rebuildSteps() {
 
 func (m *Model) canSwitchRepo() bool {
 	st := m.sessionState()
-	return !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
+	return m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
 }
 
 // Drafts are local to a repository and live only for this window.
@@ -887,6 +896,8 @@ func (m *Model) OpenRepo(path string) {
 			next, _ := m.session.Repo()
 			m.switchDraft(next)
 			m.repoPath = next
+			m.toolError = ""
+			m.loadVerification()
 			m.currentWorkgroupID, m.dispatchWorkgroup = "", false
 			m.conflictNote = ""
 			m.boardDetail, m.boardQuery, m.boardOpenOnly = "", "", false
@@ -964,6 +975,7 @@ func (m *Model) SelectAgent(id string) {
 		return
 	}
 	m.selectedID = id
+	m.toolError = ""
 	m.authHint = ""
 	m.authDetail = ""
 	m.applySelection()
@@ -1021,6 +1033,12 @@ func (m *Model) SubmitDraft() {
 	if text == "" || (m.selectedID != "fake" && m.selectedBlocked()) {
 		return
 	}
+	extra, err := m.contextText()
+	if err != nil {
+		m.toolError = err.Error()
+		return
+	}
+	m.toolError = ""
 	m.applySelection()
 	pid, wid, assignee := m.assignmentForSubmit()
 	m.session.SetAssignment(pid, wid, assignee)
@@ -1028,7 +1046,12 @@ func (m *Model) SubmitDraft() {
 		m.conflictNote = err.Error()
 		return
 	}
+	if err := m.session.ConfigureDraft(m.verify, extra, m.thread().attachments); err != nil {
+		m.toolError = err.Error()
+		return
+	}
 	m.diffFile = ""
+	m.reviewTools = reviewTools{}
 	m.conflictNote = ""
 	go func() {
 		_ = m.session.Plan(context.Background())
@@ -1053,6 +1076,10 @@ func (m *Model) ConfirmPlan() {
 		m.mu.Lock()
 		st, _ := m.session.State()
 		m.recordTask(st)
+		if review := m.session.Review(); review != nil && review.Answer != "" {
+			t := m.thread()
+			t.turns = append(t.turns, turn{Question: m.session.Task().Description, Answer: review.Answer})
+		}
 		m.mu.Unlock()
 		m.poke()
 	}()
@@ -1063,8 +1090,9 @@ func (m *Model) BackToDraft() {
 	if err := m.session.Redraft(); err != nil {
 		return
 	}
-	m.focusDraft = true
-	m.recordTask(core.StateTaskDraft)
+	m.focusDraft = m.sessionState() == core.StateTaskDraft
+	m.conflictNote = ""
+	m.recordTask(m.sessionState())
 }
 
 // CancelTask asks the plan or the run to stop.
@@ -1135,6 +1163,8 @@ func (m *Model) Keep() {
 		return
 	}
 	m.recordTask(core.StateKept)
+	m.thread().proposal = ""
+	m.thread().attachments = nil
 	m.draft = ""
 }
 
@@ -1461,9 +1491,14 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	}
 	if emit != nil {
 		emit(agent.Step{StepID: "edit", StepName: "edit", Status: "done"})
+	}
+	if req.Verification.Skip {
+		return agent.Result{AgentOutput: tail}, nil
+	}
+	if emit != nil {
 		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: "started"})
 	}
-	code, testTail, testErr := runLocalTests(ctx, req.Repo)
+	code, testTail, testErr := req.Verification.Verify(ctx, req.Repo)
 	if testErr != nil {
 		return agent.Result{}, testErr
 	}
@@ -1474,36 +1509,7 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	if emit != nil {
 		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: status})
 	}
-	return agent.Result{AgentOutput: tail, TestCommand: "go test .", TestExit: &code, OutputTail: testTail}, nil
-}
-
-func runLocalTests(ctx context.Context, repo string) (int, string, error) {
-	return runCommandTests(ctx, repo)
-}
-
-func runCommandTests(ctx context.Context, repo string) (int, string, error) {
-	bin := os.Getenv("WOODY_GO")
-	if bin == "" {
-		bin = "/snap/bin/go"
-		if _, err := os.Stat(bin); err != nil {
-			bin = "go"
-		}
-	}
-	cmd := exec.CommandContext(ctx, bin, "test", ".")
-	cmd.Dir = repo
-	out, err := cmd.CombinedOutput()
-	tail := strings.TrimSpace(string(out))
-	if err == nil {
-		return 0, tail, nil
-	}
-	if ctx.Err() != nil {
-		return 0, tail, ctx.Err()
-	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return exit.ExitCode(), tail, nil
-	}
-	return 1, tail, nil
+	return agent.Result{AgentOutput: tail, TestCommand: req.Verification.Label(), TestExit: &code, OutputTail: testTail}, nil
 }
 
 // Text responses belong to the conversation and never modify the repository.
