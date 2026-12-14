@@ -29,6 +29,7 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 Implemented and tested:
 
 - Per-project and per-member conversations, explicit references, read-only questions and editable plans
+- Optional [local conversation and review saves](docs/ux-polish/workflow.md#离开前保存重启后继续) with draft isolation, history search and checkout validation on resume
 - Review feedback with diff quotes and test output, round comparisons and rollback, file and hunk decisions, and per-project verification commands
 - Conversation-driven task lifecycle — plan → confirm → diff → test → keep / revert / fail / cancel — as a JSON event stream, from a scripted agent or a real `claude -p` CLI run
 - Concurrent-edit protection: each run snapshots the worktree; failure, cancel, and revert restore only paths the task touched; files you edited while the agent worked are reported in `conflict_files[]` and set a gate that blocks retry until you resolve it
@@ -108,6 +109,7 @@ CI runs gofmt, vet, tests and build on pull requests and pushes to main. Race an
 
 ## Privacy
 
+- Explicit local saves in `~/.woody/sessions/` are plaintext and may include private conversations or previous file contents. Review the data before saving.
 - Provider keys are stored as booleans (`configured_key_bool`); the value is never stored or logged.
 - Traces are redacted: a custom endpoint is recorded as configured, never as its URL.
 - The scripted-agent and fixture flows make no provider calls, and no test in this repo calls a real provider.

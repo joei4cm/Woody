@@ -17,6 +17,7 @@ type reviewTools struct {
 func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 	locked := rev.TestStatus == core.TestRunning
 	ui.Row(c).Padding(6, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+		m.actionButton(c, p, "保存审查", nil, false, locked, func() { m.openSaves(true) })
 		if rev.Round > 1 {
 			m.dispatchChip(c, p, "累计", !m.roundOnly, func() { m.roundOnly = false })
 			m.dispatchChip(c, p, "本轮", m.roundOnly, func() { m.roundOnly = true })
@@ -157,6 +158,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 					m.actionError = err.Error()
 					return
 				}
+				m.retireReview()
 				m.diffFile = ""
 				m.reviewTools = reviewTools{}
 				m.recordTask(m.sessionState())

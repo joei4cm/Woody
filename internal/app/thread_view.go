@@ -35,13 +35,23 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 			label = fmt.Sprintf("@ 引用 %d", len(t.attachments))
 		}
 		m.actionButton(c, p, label, nil, false, m.waiting != nil, func() { m.pathInput = ""; m.contextError = ""; m.contextOpen = true })
+		label = "对话记录"
 		if len(t.turns) > 0 {
-			m.actionButton(c, p, fmt.Sprintf("对话记录 %d", len(t.turns)), iconDM, false, false, func() { m.historyOpen = true })
+			label = fmt.Sprintf("对话记录 %d", len(t.turns))
+		} else if t.savedChat {
+			label = "已存会话"
 		}
+		m.actionButton(c, p, label, iconDM, false, false, func() { m.openSaves(false) })
 		if !textOnly {
 			m.actionButton(c, p, "项目测试", iconTest, false, false, func() { m.editVerify = m.verify; m.verifyError = ""; m.testsOpen = true })
 		}
 	})
+	if t.savedReview && m.sessionState() == core.StateRepoOpen {
+		ui.Row(c).Padding(8, 12).Radius(10).AlignItems(ui.Center).Background(p.subtle).Children(func() {
+			ui.Text(c, "本机有此成员的审查存档").FontSize(13).Grow(1)
+			m.actionButton(c, p, "查看存档", iconDiff, false, m.waiting != nil, func() { m.openSaves(true) })
+		})
+	}
 	if m.waiting != nil {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "等待只读答复…").Grow(1)
@@ -110,26 +120,8 @@ func (m *Model) useTurn(item turn) {
 }
 func (m *Model) threadDialogs(c *ui.Context, p paint) {
 	t := m.thread()
-	ui.DialogBase(c, &m.historyOpen, func(back, panel ui.Element) {
-		styleToolPanel(back, panel, p, 620)
-		ui.Text(c, "对话记录 · "+m.selectedTitle()).Bold().FontSize(18)
-		ui.Text(c, "按仓库和成员隔离，仅限本窗口。最近 6 轮会随下次请求发送。").FontSize(12).TextColor(p.ink2)
-		ui.Scroll(c).MaxHeight(360).Children(func() {
-			ui.Column(c).Gap(12).Children(func() {
-				for i := len(t.turns) - 1; i >= 0; i-- {
-					item := t.turns[i]
-					ui.Text(c, item.Question).Bold().TextColor(p.brand)
-					ui.Text(c, item.Answer)
-					m.actionButton(c, p, "追加到输入框", iconPrompt, false, false, func() { m.appendDraft(item.Answer); m.historyOpen = false })
-				}
-			})
-		})
-		ui.Row(c).Gap(10).Children(func() {
-			m.actionButton(c, p, "清空对话", nil, false, m.waiting != nil, func() { t.turns = nil; t.proposal = ""; m.historyOpen = false })
-			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "关闭", nil, true, false, func() { m.historyOpen = false })
-		})
-	})
+	m.saveDialog(c, p, false)
+	m.saveDialog(c, p, true)
 	ui.DialogBase(c, &m.contextOpen, func(back, panel ui.Element) {
 		styleToolPanel(back, panel, p, 590)
 		ui.Text(c, "引用上下文").Bold().FontSize(18)
