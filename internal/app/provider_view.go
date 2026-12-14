@@ -298,6 +298,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 					}
 				})
 			})
+			m.connectionPanel(c, p)
 			ui.Text(c, "这个成员的模态。除 LLM 外，保存后也不能真实调用。").FontSize(11).TextColor(p.ink3)
 			ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 				for _, mode := range modalities {
@@ -317,13 +318,17 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			} else {
 				ui.Text(c, "还没有自管成员。新建后会出现在左栏成员列表。").FontSize(11).TextColor(p.ink3)
 			}
-			sectionLabel(c, p, "绑定模型（来自左侧目录）")
-			m.boundModel(c, p)
-			m.routeSlots(c, p)
+			if m.editExecKind != "cli" {
+				sectionLabel(c, p, "绑定模型（来自左侧目录）")
+				m.boundModel(c, p)
+				m.routeSlots(c, p)
+			}
 			sectionLabel(c, p, "系统提示词")
 			ui.Text(c, "对下一次任务生效，不影响正在跑的任务。").FontSize(12).TextColor(p.ink3)
 			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("给这个成员的角色与输出要求")
-			m.comparison(c, p)
+			if m.editExecKind != "cli" {
+				m.comparison(c, p)
+			}
 			m.appearanceSection(c, p)
 		})
 	})
