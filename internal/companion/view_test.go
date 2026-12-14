@@ -119,3 +119,79 @@ func TestPhoneAndTablet(t *testing.T) {
 		t.Fatal("lost draft or restored stale confirmation")
 	}
 }
+
+func TestNativeWorkbench(t *testing.T) {
+	for _, width := range []int{360, 390, 768, 1024} {
+		w := &link.Workbench{Ready: true, Revision: "a", Member: "dev", CanChat: true, CanWrite: true, Group: "g", Members: []link.Member{{Name: "应用开发", ID: "dev", Writer: true, Reader: true, Managed: true, Source: "local"}}, Groups: []link.Group{{ID: "g", Name: "产品组", Members: []string{"dev"}}}, Messages: []link.Message{{Name: "应用开发", Text: "验证方案", Member: "dev"}}}
+		h := &host{client: link.Client{Endpoint: "https://demo.ts.net"}, view: link.Snapshot{Project: "demo", Branch: "main", Agent: "应用开发", State: "repo-open", Work: w, Control: true}, next: time.Now().Add(time.Hour)}
+		m := &Model{hosts: []*host{h}, selected: h}
+		tt := ui.NewTester(m.View, width, 844)
+		tt.Frame()
+		click := func(s string) {
+			t.Helper()
+			if e := tt.Click(s); e != nil {
+				t.Fatalf("width %d: %s: %v %v", width, s, e, tt.Texts())
+			}
+			tt.Frame()
+		}
+		if width < 760 {
+			click("切换会话")
+			click("返回会话")
+		} else if !tt.HasText("产品组") {
+			t.Fatal("missing sidebar")
+		}
+		click("回复")
+		if h.formFor().quote == "" {
+			t.Fatal("reply context")
+		}
+		click("移除引用")
+		click("执行")
+		h.formFor().text = "phone draft"
+		click("旁问")
+		if h.formFor().text != "" {
+			t.Fatal("aside inherited draft")
+		}
+		click("退出独立模式")
+		if h.formFor().text != "phone draft" {
+			t.Fatal("lost private draft")
+		}
+		h.parts = []link.Part{{Kind: "实现", Member: "dev"}, {Kind: "复核", Member: "dev", After: []int{0}}}
+		click("协作")
+		click("模块 2")
+		if h.node != 1 {
+			t.Fatal("module selection")
+		}
+		click("设置")
+		click("大海")
+		if m.landscape != 1 {
+			t.Fatal("theme")
+		}
+		click("对话")
+		if h.formFor().text != "phone draft" {
+			t.Fatal("lost draft")
+		}
+		h.view.State = "reviewing"
+		h.view.Tests = "passed"
+		h.view.Goal = "check"
+		w.Review = &link.Review{Round: 1, Files: []string{"a.go"}, Diff: "+ new"}
+		click("任务")
+		click("回退变更")
+		if h.pending == nil || h.pending.Revision != "a" || !h.pending.Confirmed || h.busy {
+			t.Fatal("missing review guard")
+		}
+		click("取消")
+		click("保留变更")
+		updated := *w
+		updated.Revision = "b"
+		s := h.view
+		s.Work = &updated
+		h.syncDesk(s)
+		if h.pending != nil {
+			t.Fatal("stale confirmation")
+		}
+		tt.Frame()
+		click("协作板")
+		click("交付物")
+		click("当前任务")
+	}
+}

@@ -1,0 +1,71 @@
+package link
+
+// Only projected for a full grant, separately from the read-only task view.
+type Workbench struct {
+	SkipTests                                                                bool
+	Conflicts                                                                []string
+	Presets                                                                  []Preset
+	Revision, Member, Group, Problem, Usage, Model                           string
+	Truncated, Ready, Waiting, Conflict, HasDraft, CanChat, CanWrite, InRoom bool
+	Members                                                                  []Member
+	Groups                                                                   []Group
+	Messages                                                                 []Message
+	Tasks                                                                    []Task
+	Review                                                                   *Review
+	Aside, AsideQuestion                                                     string
+	Asking, SavedChat, SavedReview                                           bool
+	Extensions                                                               []Extension
+	Tools                                                                    []Tool
+	Service, Result                                                          string
+	Calling                                                                  bool
+}
+type Preset struct{ ID, Name string }
+type Member struct {
+	CLI, Edit, NoStream, Locked                                           bool
+	ID, Name, Role, Specialty, Personality, Skills, Prompt, Source, Model string
+	Managed, Disabled, Writer, Reader                                     bool
+}
+type Group struct {
+	ID, Name string
+	Members  []string
+}
+type Message struct {
+	Name, Text, Quote, Member string
+	Mine, Pending, Proposal   bool
+}
+type Task struct {
+	ID, Goal, Owner, State string
+	Parts                  []Part
+}
+type Part struct {
+	Member, Goal, Scope, Status, Kind, Backup string
+	After                                     []int
+}
+type Review struct {
+	Hunks                                   map[string][]string
+	Round                                   int
+	Diff, RoundDiff, Output, Answer, Notice string
+	Files                                   []string
+	Partial, CanRetest                      bool
+}
+type Extension struct{ ID, Name, Kind, Content, Address string }
+type Tool struct{ Name, Description, Schema string }
+
+// The host resolves member and tool IDs from its own configuration.
+type Operation struct {
+	Revision, Kind, Target, Text, Mode, Quote, Path, Model string
+	Members                                                []string
+	Profile                                                *Member
+	Parts                                                  []Part
+	Failover, Confirmed                                    bool
+	Hunk                                                   int
+}
+
+var Actions = map[string]string{
+	"resolve": "标记冲突已处理", "tests": "更新项目测试",
+	"select": "切换成员", "room": "进入群聊", "group": "创建工作组",
+	"send": "发送消息", "discuss": "群聊讨论", "aside": "旁问", "stop": "停止回复", "branch": "分支任务",
+	"team": "编排协作", "revise": "继续修改", "redraft": "返回草稿", "keep": "保留变更", "revert": "回退变更", "previous": "回到上一轮", "partial": "局部审查", "retest": "重新验证",
+	"member": "保存成员", "delete": "删除成员", "save": "保存进度", "restore": "恢复进度",
+	"scan": "扫描扩展", "list": "读取工具", "call": "调用工具", "cancelTool": "停止工具",
+}

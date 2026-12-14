@@ -29,6 +29,7 @@ var (
 
 type Step struct{ Title, Status string }
 type Snapshot struct {
+	Work                                    *Workbench `json:",omitempty"`
 	Project, Branch, Agent, State           string
 	Goal, Version, Verification             string
 	Scope                                   []string
@@ -37,7 +38,10 @@ type Snapshot struct {
 	Tests, Diff, Notice                     string
 	Control, CanPlan, CanConfirm, CanCancel bool
 }
-type Command struct{ Action, Version, Goal string }
+type Command struct {
+	Action, Version, Goal string
+	Op                    *Operation `json:",omitempty"`
+}
 type pairing struct{ Name string }
 type grant struct {
 	Token   string
@@ -113,6 +117,12 @@ func request(ctx context.Context, base, op, token string, input, out any) error 
 	switch resp.StatusCode {
 	case 401, 403:
 		return ErrAccess
+	case 422:
+		var msg string
+		if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&msg) == nil && msg != "" {
+			return errors.New(msg)
+		}
+		return ErrConflict
 	case 409:
 		return ErrConflict
 	case 400:

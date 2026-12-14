@@ -1,0 +1,503 @@
+package app
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"woody/internal/core"
+	"woody/internal/extensions"
+	"woody/internal/link"
+	"woody/internal/provider"
+	"woody/internal/team"
+)
+
+var changed = link.ErrConflict
+
+func (m *Model) workAction(op link.Operation) error {
+	v := m.linkView()
+	if v.Version == "" || op.Revision != m.workRevision(v) {
+		return changed
+	}
+	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
+		return errors.New("请缩短内容并移除凭据")
+	}
+	if err := m.applyWork(v, op); err != nil {
+		return errors.New(limited(scrub(err.Error()), 240))
+	}
+	m.sharing.serial++
+	return nil
+}
+
+func (m *Model) applyWork(v link.Snapshot, o link.Operation) error {
+	text := strings.TrimSpace(o.Text)
+	switch o.Kind {
+	case "resolve":
+		if !o.Confirmed || !m.session.ConflictGate() {
+			return changed
+		}
+		m.ResolveConflicts()
+		if m.session.ConflictGate() {
+			return changed
+		}
+		return nil
+	case "stop":
+		if o.Target == "aside" {
+			if a := m.sharing.aside; a != nil && a.cancel != nil {
+				a.cancel()
+				return nil
+			}
+			return changed
+		}
+		if m.waiting == nil {
+			return changed
+		}
+		m.waiting()
+		return nil
+	case "save":
+		if o.Confirmed && (v.State == "reviewing" || m.canSwitchRepo()) {
+			return m.writeSave(v.State == "reviewing")
+		}
+		return changed
+	case "redraft":
+		if !o.Confirmed || m.session.ConflictGate() || !slices.Contains([]string{"planned", "failed", "cancelled", "reviewing"}, v.State) {
+			return changed
+		}
+		if err := m.session.Redraft(); err != nil {
+			return changed
+		}
+		m.recordTask(m.sessionState())
+		m.conflictNote = ""
+		return nil
+	case "revise", "keep", "revert", "previous", "partial", "retest":
+		return m.reviewAction(v, o)
+	case "cancelTool":
+		if d := m.sharing.tools; d != nil && d.cancel != nil {
+			d.cancel()
+			return nil
+		}
+		return changed
+	}
+	if !m.canSwitchRepo() || m.blockRemoteDraft() {
+		return errors.New("主机正在处理任务或编辑设置，请稍后重试")
+	}
+	if d := m.sharing.tools; d != nil && d.cancel != nil {
+		return errors.New("请等待工具执行完成")
+	}
+	switch o.Kind {
+	case "tests":
+		if !o.Confirmed || o.Mode != "skip" && o.Mode != "run" {
+			return changed
+		}
+		m.editVerify = m.verify
+		m.editVerify.Skip = o.Mode == "skip"
+		if err := m.saveVerification(); err != nil {
+			return errors.New("请先在主机配置有效的项目测试命令")
+		}
+	case "restore":
+		if !o.Confirmed || m.draft != "" {
+			return changed
+		}
+		return m.restoreSave(o.Mode == "review")
+	case "select":
+		if !m.knownMember(o.Target) {
+			return changed
+		}
+		m.SelectAgent(o.Target)
+		m.dispatchWorkgroup = false
+		m.page = pageDM
+	case "room":
+		for _, g := range m.workgroups {
+			if g.ID == o.Target && len(g.MemberAgentIDs) > 0 {
+				m.selectWorkgroup(o.Target)
+				m.page = pageDM
+				return nil
+			}
+		}
+		return changed
+	case "group":
+		if text == "" || len(o.Members) == 0 || len(o.Members) > 32 {
+			return changed
+		}
+		ids := map[string]bool{}
+		for _, id := range o.Members {
+			if !m.knownMember(id) {
+				return changed
+			}
+			ids[id] = true
+		}
+		m.newWorkgroupMembers = ids
+		m.newWorkgroupName = text
+		m.CreateWorkgroup()
+		if m.newWorkgroupError != "" {
+			return errors.New(m.newWorkgroupError)
+		}
+		m.selectWorkgroup(m.currentWorkgroupID)
+		m.page = pageDM
+	case "send":
+		return m.sendWork(o)
+	case "discuss":
+		if !m.inRoom || text == "" || !slices.Contains([]string{"all", "target", "ideas", "host"}, o.Mode) {
+			return changed
+		}
+		r := m.groupRoom()
+		if r.draft != "" || r.quote != "" {
+			return errors.New("请先处理主机的群聊草稿")
+		}
+		targets := map[string]bool{}
+		for _, id := range o.Members {
+			targets[id] = true
+		}
+		trial := room{mode: o.Mode, targets: targets, host: o.Target, draft: text}
+		if _, err := trial.schedule(m.speakers()); err != nil {
+			return err
+		}
+		r.mode, r.targets, r.host, r.draft, r.quote = trial.mode, targets, o.Target, text, limited(o.Quote, 600)
+		m.sendRoom()
+		if r.notice != "" {
+			return errors.New(r.notice)
+		}
+	case "aside":
+		s, ok := m.readSpeaker(o.Target)
+		if !m.knownMember(o.Target) || !ok || text == "" || m.sharing.aside != nil && m.sharing.aside.cancel != nil {
+			return changed
+		}
+		a := &aside{source: o.Quote, question: text, people: []speaker{s}, member: s.id}
+		m.sharing.aside = a
+		m.askAside(a)
+	case "branch":
+		if text == "" || !slices.Contains(m.writers(), o.Target) {
+			return changed
+		}
+		m.branchText, m.branchID, m.branchPath, m.branchErr = text, o.Target, o.Path, ""
+		m.planBranch()
+		if m.branchErr != "" {
+			return errors.New(m.branchErr)
+		}
+	case "team":
+		return m.planWork(o)
+	case "member", "delete":
+		return m.editWorkMember(o)
+	case "scan", "list", "call":
+		return m.extensionAction(o)
+	default:
+		return changed
+	}
+	return nil
+}
+
+func (m *Model) knownMember(id string) bool {
+	if id == "fake" {
+		return m.fixture
+	}
+	if a, _ := m.binding(id); a.ID != "" {
+		return true
+	}
+	_, ok := m.local(id)
+	return ok
+}
+
+// A task keeps its submitted goal in the desktop composer for retry. It is
+// safe to replace that exact goal, never subsequent local edits or refs.
+func (m *Model) previousGoal() bool {
+	task := m.session.Task()
+	if task == nil || m.independentRun || task.Description != m.draft || task.AgentRef.ID != m.selectedID {
+		return false
+	}
+	switch m.sessionState() {
+	case core.StateTaskDraft, core.StateFailed, core.StateCancelled, core.StateReverted:
+		return true
+	}
+	return false
+}
+
+func (m *Model) sendWork(o link.Operation) error {
+	t := m.thread()
+	if m.inRoom || m.selectedBlocked() || strings.TrimSpace(o.Text) == "" {
+		return changed
+	}
+	mode, ok := map[string]composeMode{"ask": askMode, "plan": planMode, "execute": executeMode}[o.Mode]
+	if !ok {
+		return changed
+	}
+	if mode == executeMode {
+		if !slices.Contains(m.writers(), m.selectedID) {
+			return changed
+		}
+	} else if _, ok := m.readSpeaker(m.selectedID); !ok {
+		return changed
+	}
+	if (m.draft != "" && !m.previousGoal()) || t.proposal != "" || len(t.attachments) > 0 || t.reply != "" || t.extraText != "" {
+		return errors.New("请先处理主机的未发送草稿和引用")
+	}
+	cfg, cli := m.selection()
+	if o.Model != "" && (!provider.ValidModel(o.Model) || scrub(o.Model) != o.Model) {
+		return changed
+	}
+	var refs []core.ContextRef
+	for _, name := range strings.Split(o.Path, "\n") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if _, err := fileContext(m.repoPath, name); err != nil {
+			return errors.New("请检查仓库内的相对路径，文件须为 16 KiB 以内的普通文本")
+		}
+		if mode == executeMode && cli == "" {
+			if _, err := editSource(m.repoPath, name); err != nil {
+				return errors.New("编辑需要引用可修改的普通文本文件")
+			}
+		}
+		refs = append(refs, core.ContextRef{Kind: "path", ID: name, Label: name})
+	}
+	if mode == executeMode && cli == "" && len(refs) == 0 {
+		return errors.New("请引用允许模型修改的文件")
+	}
+	if o.Target != "" {
+		ext, ok := m.workExtension(o.Target)
+		if !ok || ext.Server != nil || mode == executeMode {
+			return changed
+		}
+		t.extraName, t.extraText = ext.Name, ext.Body
+	}
+	t.mode = mode
+	t.attachments = refs
+	t.reply = limited(o.Quote, 600)
+	if mode != executeMode {
+		t.source, t.model = modelSource(cfg, cli), o.Model
+	}
+	prior := m.draft
+	m.draft = strings.TrimSpace(o.Text)
+	m.dispatchWorkgroup = false
+	m.page = pageDM
+	m.toolError = ""
+	m.submitMessage()
+	t.attachments = nil
+	if m.toolError != "" {
+		m.draft = prior
+		t.reply = ""
+		t.extraName, t.extraText = "", ""
+		return errors.New(m.toolError)
+	}
+	return nil
+}
+
+func (m *Model) planWork(o link.Operation) error {
+	if _, ok := m.activeWorkgroup(); !ok || strings.TrimSpace(o.Text) == "" || len(o.Parts) > team.MaxJobs {
+		return changed
+	}
+	prev := m.cooperation
+	m.cooperation = cooperation{goal: o.Text, roomTeam: true}
+	m.failover = o.Failover
+	if o.Mode == "auto" {
+		m.autoRoute()
+	} else {
+		if len(o.Parts) == 0 {
+			m.cooperation = prev
+			return changed
+		}
+		m.flow.editing = true
+		for _, p := range o.Parts {
+			kind, ok := map[string]moduleKind{"实现": implementation, "规划": planning, "复核": inspection}[p.Kind]
+			if !ok {
+				m.cooperation = prev
+				return changed
+			}
+			j := team.Job{Member: p.Member, Goal: p.Goal, Scope: p.Scope, After: p.After}
+			m.flow.nodes = append(m.flow.nodes, module{kind: kind, relayStep: relayStep{Job: j, backup: p.Backup}})
+		}
+		m.flow.arrange()
+	}
+	m.planTeam()
+	if m.teamError != "" {
+		msg := m.teamError
+		m.cooperation = prev
+		return errors.New(msg)
+	}
+	return nil
+}
+
+func (m *Model) reviewAction(v link.Snapshot, o link.Operation) error {
+	if v.State != "reviewing" || v.Tests == "running" || !o.Confirmed || m.confirmKeep || m.confirmRevert || m.decisionOpen || m.feedbackOpen {
+		return changed
+	}
+	r := m.session.Review()
+	if r == nil {
+		return changed
+	}
+	if (o.Kind == "keep" || o.Kind == "revert" || o.Kind == "partial") && m.workView(v).Review.Partial {
+		return errors.New("差异过长或含被隐藏的路径，请在主机核对")
+	}
+	switch o.Kind {
+	case "keep":
+		m.Keep()
+		if m.sessionState() != core.StateKept {
+			return changed
+		}
+	case "revert":
+		m.Revert()
+		if m.sessionState() != core.StateReverted {
+			return changed
+		}
+	case "revise":
+		if strings.TrimSpace(o.Text) == "" {
+			return changed
+		}
+		m.feedback, m.quote, m.includeLog = o.Text, o.Quote, o.Mode == "log"
+		m.followUp(r)
+		if m.actionError != "" {
+			return errors.New(m.actionError)
+		}
+	case "retest":
+		ack := make(chan bool, 1)
+		go func() {
+			if err := m.session.RerunTests(func() { ack <- true }); err != nil {
+				ack <- false
+			}
+			m.poke()
+		}()
+		if !<-ack {
+			return changed
+		}
+	case "previous", "partial":
+		var err error
+		if o.Kind == "previous" {
+			err = m.session.PreviousReview()
+		} else {
+			if !slices.Contains([]string{"keep", "revert"}, o.Mode) || o.Hunk < -1 || o.Hunk > 100000 {
+				return changed
+			}
+			err = m.session.DecideChange(o.Target, o.Hunk, o.Mode == "keep")
+		}
+		if err != nil {
+			return changed
+		}
+		m.finishDecision()
+	}
+	return nil
+}
+
+func (m *Model) editWorkMember(o link.Operation) error {
+	if m.store == nil || !o.Confirmed || m.page == pageProvider {
+		return errors.New("请先关闭主机上的成员编辑器")
+	}
+	a, _ := m.binding(o.Target)
+	if o.Target != "" && a.ID == "" {
+		return changed
+	}
+	if o.Kind == "delete" {
+		if a.ID == "" || m.store.Delete(a.ID) != nil {
+			return changed
+		}
+		if m.selectedID == o.Target {
+			m.SelectAgent("")
+		}
+		if m.editingID == a.ID {
+			m.editingID = ""
+		}
+	} else {
+		p := o.Profile
+		if p == nil || p.Locked || strings.TrimSpace(p.Name) == "" || p.Model != "" && !provider.ValidModel(p.Model) {
+			return changed
+		}
+		for _, field := range []struct {
+			value string
+			limit int
+		}{{p.Name, 96}, {p.Role, 150}, {p.Specialty, 300}, {p.Personality, 300}, {p.Skills, 400}, {p.Prompt, 4000}, {p.Model, 128}} {
+			if scrub(field.value) != field.value || len([]rune(field.value)) > field.limit {
+				return changed
+			}
+		}
+		// Use an existing host connection. Network destinations, credential
+		// variables, executable paths and process arguments never come from a client.
+		src, cli := m.binding(o.Mode)
+		if key, ok := strings.CutPrefix(o.Mode, "preset:"); ok {
+			if !slices.ContainsFunc(sources, func(s option) bool { return s.key == key && s.key != "custom" }) {
+				return changed
+			}
+			src = provider.ConfiguredAgent{ExecKind: "provider", ProviderID: key}
+			cli = ""
+		} else if !m.knownMember(o.Mode) || o.Mode == "fake" || src.Disabled && o.Mode != o.Target {
+			return changed
+		}
+		if a.ID == "" {
+			a.ID = newAgentID()
+		}
+		if src.ID == "" && cli != "" {
+			src = provider.ConfiguredAgent{ExecKind: "cli", ExecCLI: cli}
+		}
+		a.ExecKind, a.ExecCLI, a.ProviderID, a.Route = src.ExecKind, src.ExecCLI, src.ProviderID, src.Route
+		a.CLIPath, a.CLIArgs, a.Effort = src.CLIPath, src.CLIArgs, src.Effort
+		a.ModelID, a.CLIModel = "", ""
+		if cli != "" {
+			a.CLIModel = p.Model
+		} else {
+			a.ModelID = p.Model
+			a.Route.Edit = p.Edit
+			a.Route.NoStream = p.NoStream
+		}
+		a.DisplayName, a.SystemPrompt, a.Role, a.Specialty, a.Personality, a.Disabled = strings.TrimSpace(p.Name), p.Prompt, p.Role, p.Specialty, p.Personality, p.Disabled
+		a.Skills = splitSkills(p.Skills)
+		a.ConfiguredKeyBool = cli == "" && a.Ready() == nil && a.Connection().KeyEnv != ""
+		a.ModelBindings = copyBindings(a.ModelBindings)
+		if a.ModelBindings == nil {
+			a.ModelBindings = map[string]string{}
+		}
+		delete(a.ModelBindings, "LLM")
+		if a.ModelID != "" {
+			a.ModelBindings["LLM"] = sourceName(a)
+		}
+		if err := m.store.Save(a); err != nil {
+			return errors.New("保存成员失败，请核对模型配置")
+		}
+	}
+	m.reloadOwn()
+	if m.editingID != "" {
+		m.loadEdit(m.editingID)
+	}
+	m.applySelection()
+	return nil
+}
+
+func (m *Model) workExtension(id string) (extensions.Entry, bool) {
+	i, err := strconv.Atoi(id)
+	d := m.sharing.tools
+	if err != nil || d == nil || i < 0 || i >= min(50, len(d.catalog.Entries)) {
+		return extensions.Entry{}, false
+	}
+	return d.catalog.Entries[i], true
+}
+
+func (m *Model) extensionAction(o link.Operation) error {
+	if o.Kind == "scan" {
+		cat, err := extensions.Discover(m.repoPath)
+		if err != nil {
+			return errors.New("项目扩展不可用")
+		}
+		m.sharing.tools = &extensionPanel{open: true, index: -1, catalog: cat}
+		return nil
+	}
+	e, ok := m.workExtension(o.Target)
+	if !o.Confirmed || !ok || e.Server == nil {
+		return changed
+	}
+	d := m.sharing.tools
+	index, _ := strconv.Atoi(o.Target)
+	if o.Kind == "call" {
+		if index != d.index || d.tools == nil {
+			return changed
+		}
+		j := slices.IndexFunc(d.tools, func(t extensions.Tool) bool { return t.Name == o.Mode })
+		if j < 0 {
+			return changed
+		}
+		d.selected, d.args, d.confirm = j, o.Text, true
+	} else {
+		d.tools = nil
+		d.index = index
+	}
+	d.trust = true
+	m.runMCP(d, o.Kind == "call")
+	return nil
+}

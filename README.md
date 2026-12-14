@@ -34,7 +34,7 @@ Previous versions are archived in [docs/screenshots](docs/screenshots/).
 
 Implemented and tested:
 
-- [Woody Companion](docs/ux-polish/devices.md) for switching hosts, following tasks and reviewing diff excerpts. Opt in to remote planning, confirmation and cancellation per device. Keep and revert stay local. Tested with loopback HTTP and native layout tests on Linux.
+- [Woody Companion](docs/ux-polish/devices.md) for multi-host chat, group discussions, task graphs, execution, review and member settings. Sharing is off by default. **New pairing codes grant full workbench access, including keep and revert, unless you select read-only before generating a code.**
 - Searchable model picker with on-demand endpoint discovery and temporary overrides for private questions and plans
 - Independent brainstorming with a synthesis turn and editable task assignments on the canvas
 - [Project extensions](docs/ux-polish/workbench.md) with declarative plugin manifests, Skill and prompt previews, and manual MCP tool calls over stdio or Streamable HTTP. **Only trust known servers. Listing tools over stdio launches a program with your user permissions.**

@@ -15,6 +15,7 @@ import (
 )
 
 type host struct {
+	desk
 	client                        link.Client
 	view                          link.Snapshot
 	draft, problem, armed, notice string
@@ -22,6 +23,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	landscape                     int
 	mu                            sync.Mutex
 	hosts                         []*host
 	selected                      *host
@@ -70,6 +72,7 @@ func (m *Model) pair() {
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
 		m.selected.armed = ""
+		m.selected.pending = nil
 	}
 	if m.pairing {
 		m.code = ""
@@ -92,33 +95,49 @@ func (m *Model) remove(h *host) {
 // One request in flight per host. Commands are never retried. If the
 // response was lost, a read refreshes state before another action.
 func (m *Model) poll(h *host, action string) {
+	m.request(h, action, nil)
+}
+func (m *Model) request(h *host, action string, op *link.Operation) {
 	if h.busy || h.expired {
 		return
 	}
 	h.busy = true
-	cmd := link.Command{Version: h.view.Version, Action: action}
+	cmd := link.Command{Version: h.view.Version, Action: action, Op: op}
+	write := action != "" || op != nil
+	active := h.formFor()
+	if op != nil {
+		if op.Revision == "" {
+			op.Revision = h.view.Work.Revision
+		}
+		cmd.Version = ""
+	}
 	if action == link.Plan {
 		cmd.Goal = strings.TrimSpace(h.draft)
 	}
-	if action != "" {
+	if write {
 		h.armed = ""
 		h.notice = ""
 	}
 	go func() {
 		ctx := context.Background()
 		var sent error
-		if action != "" {
+		if write {
 			sent = h.client.Send(ctx, cmd)
 		}
 		snap, err := h.client.Fetch(ctx)
 		m.mu.Lock()
 		h.busy = false
 		h.next = time.Now().Add(4 * time.Second)
+		if m.selected == h && snap.Work != nil && (snap.Work.Waiting || snap.Work.Asking || snap.Work.Calling || snap.CanCancel) {
+			h.next = time.Now().Add(time.Second)
+		}
 		if err != nil {
 			h.problem = err.Error()
+			h.pending = nil
 			h.armed = ""
 			if errors.Is(err, link.ErrAccess) {
 				h.expired = true
+				h.desk = desk{}
 				h.view = link.Snapshot{}
 			}
 		} else {
@@ -127,6 +146,7 @@ func (m *Model) poll(h *host, action string) {
 				h.notice = ""
 			}
 			h.problem = ""
+			h.syncDesk(snap)
 			h.view = snap
 		}
 		if sent != nil {
@@ -134,11 +154,15 @@ func (m *Model) poll(h *host, action string) {
 			if errors.Is(sent, link.ErrNetwork) {
 				h.notice = "请求结果未知，请核对最新状态后再操作"
 			}
-		} else if action != "" {
+		} else if write {
 			if action == link.Plan && strings.TrimSpace(h.draft) == cmd.Goal {
 				h.draft = ""
 			}
-			h.notice = "主机已接收操作"
+			if op != nil {
+				h.completed(*op, active)
+			} else {
+				h.notice = "主机已接收操作"
+			}
 		}
 		m.mu.Unlock()
 		m.refresh()

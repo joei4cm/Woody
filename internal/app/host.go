@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"slices"
@@ -16,9 +17,13 @@ import (
 var iconDevices = strokeIcon(`<rect x="2" y="4" width="16" height="12" rx="2"/><path d="M6 20h5m-2-4v4"/><rect x="14" y="9" width="8" height="12" rx="2" fill="currentColor" fill-opacity="0.12"/><path d="M17 18h2"/>`)
 
 type hostPanel struct {
-	open, control, reveal, granted bool
-	host                           *link.Host
-	problem                        string
+	open, readOnly, reveal, granted bool
+	serial                          uint64
+	revisionKey                     []byte
+	aside                           *aside
+	tools                           *extensionPanel
+	host                            *link.Host
+	problem                         string
 }
 
 // The UI and the server hold m.mu. Closing a share invalidates even
@@ -26,6 +31,12 @@ type hostPanel struct {
 func (m *Model) stopSharing() {
 	if m.sharing.host != nil {
 		m.sharing.host.Close()
+	}
+	if d := m.sharing.tools; d != nil && d.cancel != nil {
+		d.cancel()
+	}
+	if a := m.sharing.aside; a != nil && a.cancel != nil {
+		a.cancel()
 	}
 	m.sharing = hostPanel{}
 }
@@ -43,6 +54,9 @@ func (m *Model) startSharing() {
 		m.sharing.problem = "无法启动本机连接"
 		return
 	}
+	m.sharing.revisionKey = []byte(rand.Text())
+	h.WorkView = m.workView
+	h.WorkAction = m.workAction
 	m.sharing.host = h
 	m.sharing.problem = ""
 }
@@ -173,7 +187,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Gap(13).Children(func() {
 				ui.Text(c, m.currentProjectName()).Bold().FontSize(15).SingleLine()
-				ui.Text(c, "共享当前项目的任务、计划、变更文件和差异摘录。可能包含私有代码。切换项目或退出后自动断开。").FontSize(13).TextColor(p.ink2)
+				ui.Text(c, "仅与可信设备配对。共享当前项目，切换项目或退出后断开。").FontSize(13).TextColor(p.ink2)
 				if d.problem != "" {
 					ui.Text(c, d.problem).TextColor(p.red)
 				}
@@ -201,15 +215,24 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				})
 				ui.Text(c, "2   配对新设备").Bold().FontSize(14)
 				if host.Code == "" {
-					ui.Checkbox(c, &d.control, "允许提交任务、确认执行和停止运行")
-					if d.control {
-						ui.Text(c, "可用主机权限运行所选 Agent，可能修改文件或产生费用。验收与回退仅限主机。").FontSize(12).TextColor(p.amber)
+					ui.Checkbox(c, &d.readOnly, "仅允许查看任务和变更")
+					if !d.readOnly {
+						ui.Text(c, "完整工作台 · 可读会话、修改成员、调用工具、运行 Agent、验收及回退。可能产生费用并修改主机文件。").FontSize(12).TextColor(p.amber)
 					}
-					m.actionButton(c, p, "生成一次性配对码", iconPlus, true, len(devices) >= 16, func() { host.Invite(d.control); d.granted = d.control; d.control = false; d.reveal = false })
+					m.actionButton(c, p, "生成一次性配对码", iconPlus, true, len(devices) >= 16, func() {
+						d.granted = !d.readOnly
+						if d.granted {
+							host.InviteFull()
+						} else {
+							host.Invite(false)
+						}
+						d.readOnly = false
+						d.reveal = false
+					})
 				} else {
 					role := "只读"
 					if d.granted {
-						role = "可执行"
+						role = "完整工作台"
 					}
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						pill(c, role, p.brand, p.active, p.active)
@@ -237,7 +260,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 						ui.Text(c, dev.Name).SingleLine().Grow(1)
 						ui.Text(c, dev.LastSeen.Format("15:04")+" 活跃").FontSize(11).TextColor(p.ink2)
 						if dev.Control {
-							pill(c, "可执行", p.amber, p.amberBg, p.amberBg)
+							pill(c, "完整工作台", p.amber, p.amberBg, p.amberBg)
 						} else {
 							pill(c, "只读", p.brand, p.active, p.active)
 						}

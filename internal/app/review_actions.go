@@ -158,16 +158,20 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 					m.actionError = err.Error()
 					return
 				}
-				m.retireReview()
-				m.diffFile = ""
-				m.reviewTools = reviewTools{}
-				m.recordTask(m.sessionState())
-				if m.sessionState() == core.StateKept && !m.independentRun {
-					m.draft = ""
-					m.thread().attachments = nil
-					m.thread().proposal = ""
-				}
+				m.finishDecision()
 			})
 		})
 	})
+}
+
+func (m *Model) finishDecision() {
+	m.retireReview()
+	m.diffFile = ""
+	m.reviewTools = reviewTools{}
+	m.recordTask(m.sessionState())
+	if m.sessionState() == core.StateKept && !m.independentRun {
+		m.draft = ""
+		m.thread().attachments = nil
+		m.thread().proposal = ""
+	}
 }
