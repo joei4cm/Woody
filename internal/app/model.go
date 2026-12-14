@@ -85,6 +85,9 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	checking                                   bool
+	checkedSource, checkResult                 string
+	checkOK                                    bool
 	appearance                                 appearance
 	appearancePath, appearanceErr, cachedScene string
 	themeOpen                                  bool
@@ -615,6 +618,9 @@ func (m *Model) selectedAgentSource() string {
 	if strings.HasPrefix(m.selectedID, "provider:") {
 		for _, a := range m.own {
 			if "provider:"+a.ID == m.selectedID {
+				if a.ExecKind == "cli" {
+					return "本机 CLI · " + a.ExecCLI
+				}
 				return "来源：" + a.ProviderID + "/" + a.ModelID
 			}
 		}
@@ -666,7 +672,10 @@ func (m *Model) recordTask(status core.State) {
 		Description:  task.Description,
 		Status:       string(status),
 	}
-	_ = m.ws.RecordTask(rec)
+	if err := m.ws.RecordTask(rec); err != nil {
+		m.conflictNote = "任务历史写入失败 · " + err.Error()
+		return
+	}
 	m.reloadWorkspace()
 }
 
@@ -962,69 +971,40 @@ func (m *Model) SelectAgent(id string) {
 
 func (m *Model) applySelection() {
 	id := m.selectedID
-	if strings.HasPrefix(id, "provider:") {
-		m.applyProvider(strings.TrimPrefix(id, "provider:"))
+	if id == "fake" || id == "" {
+		m.seedFixtureIdentity()
 		return
 	}
-	if id == "fake" {
-		m.session.SetAgent(fakeagent.New(), core.AgentRef{
-			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
-			RuntimeStatus: string(discover.Ready),
-		})
+	cfg, cli := m.selection()
+	if cli == "" {
+		m.session.SetAgent(&providerAgent{cfg: cfg}, core.AgentRef{Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.Name(), ProviderID: cfg.ProviderID, ModelID: cfg.ModelID, PromptID: cfg.PromptID})
 		return
 	}
-	if id == "" {
-		// No real agent selected yet; keep the scripted fallback for tests.
-		m.session.SetAgent(fakeagent.New(), core.AgentRef{
-			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
-			RuntimeStatus: string(discover.Ready),
-		})
+	a, ok := m.local(cli)
+	if !ok || !selectable(a.Status) {
+		m.session.SetAgent(nil, core.AgentRef{})
 		return
 	}
-	var found discover.Agent
-	ok := false
-	for _, a := range m.agents {
-		if a.ID == id {
-			found = a
-			ok = true
-			break
+	var worker agent.Agent
+	if cli == "claude" {
+		c := runner.New(filepath.Join(filepath.Dir(m.appearancePath), "woody-trace.jsonl"))
+		if a.BinaryPath != "" {
+			c.Binary = a.BinaryPath
 		}
-	}
-	if !ok {
-		// Unknown id (e.g. fixture before scan) — keep the fake fallback.
-		m.session.SetAgent(fakeagent.New(), core.AgentRef{
-			Kind: core.AgentLocalInstalled, ID: "fake", Name: "scripted fake",
-			RuntimeStatus: string(discover.Ready),
-		})
-		return
-	}
-	switch id {
-	case "claude":
-		m.session.SetAgent(runner.New(filepath.Join(m.repoPath, "woody-trace.jsonl")), core.AgentRef{
-			Kind: core.AgentLocalInstalled, ID: "claude", Name: found.Name,
-			RuntimeStatus: string(found.Status),
-		})
-	default:
-		m.session.SetAgent(&cliAgent{bin: id, name: found.Name, login: found.LoginHint}, core.AgentRef{
-			Kind: core.AgentLocalInstalled, ID: id, Name: found.Name,
-			RuntimeStatus: string(found.Status),
-		})
-	}
-}
-
-func (m *Model) applyProvider(id string) {
-	var cfg provider.ConfiguredAgent
-	for _, a := range m.own {
-		if a.ID == id {
-			cfg = a
-			break
+		worker = c
+	} else {
+		bin := a.BinaryPath
+		if bin == "" {
+			bin = cli
 		}
+		worker = &cliAgent{bin: bin, name: a.Name, login: a.LoginHint}
 	}
-	m.session.SetAgent(&providerAgent{cfg: cfg}, core.AgentRef{
-		Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.ID,
-		RuntimeStatus: "ready", ProviderID: cfg.ProviderID, ModelID: cfg.ModelID,
-		PromptID: cfg.PromptID,
-	})
+	name := a.Name
+	if cfg.ID != "" {
+		name = cfg.Name()
+		worker = &personalCLI{worker, cfg.SystemPrompt}
+	}
+	m.session.SetAgent(worker, core.AgentRef{Kind: core.AgentLocalInstalled, ID: id, Name: name, RuntimeStatus: string(a.Status)})
 }
 
 // selectable reports whether a discovered agent may receive a DM.
@@ -1038,7 +1018,7 @@ func selectable(s discover.Status) bool {
 func (m *Model) SubmitDraft() {
 	m.authHint = ""
 	text := strings.TrimSpace(m.draft)
-	if text == "" {
+	if text == "" || (m.selectedID != "fake" && m.selectedBlocked()) {
 		return
 	}
 	m.applySelection()
@@ -1064,7 +1044,11 @@ func (m *Model) SubmitDraft() {
 // ConfirmPlan runs the planned task.
 func (m *Model) ConfirmPlan() {
 	go func() {
-		_ = m.session.Confirm(context.Background())
+		if err := m.session.Confirm(context.Background()); err != nil {
+			m.mu.Lock()
+			m.conflictNote = err.Error()
+			m.mu.Unlock()
+		}
 		m.noteAuth()
 		m.mu.Lock()
 		st, _ := m.session.State()
@@ -1166,7 +1150,10 @@ func (m *Model) AskRevert() {
 // Revert restores the baseline. A conflict stops it and raises the gate.
 func (m *Model) Revert() {
 	m.confirmRevert = false
-	_ = m.session.Revert()
+	if err := m.session.Revert(); err != nil {
+		m.conflictNote = "撤销失败 · " + err.Error()
+		return
+	}
 	m.recordTask(m.sessionState())
 }
 
@@ -1436,6 +1423,8 @@ type cliAgent struct {
 	bin, name, login string
 }
 
+func (a *cliAgent) SubprocessRun() bool { return true }
+
 func (a *cliAgent) Plan(ctx context.Context, _ agent.Request) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -1454,10 +1443,11 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	if req.SystemPrompt != "" {
 		prompt = req.SystemPrompt + "\n\n" + prompt
 	}
-	cmd := exec.CommandContext(ctx, a.bin, "-p", prompt)
-	cmd.Dir = req.Repo
-	out, err := cmd.CombinedOutput()
-	tail := string(out)
+	args := []string{"-p", prompt}
+	if filepath.Base(a.bin) == "codex" {
+		args = []string{"exec", "--sandbox", "workspace-write", "--", prompt}
+	}
+	tail, err := runner.RunCLI(ctx, req, a.bin, args)
 	if len(tail) > 4000 {
 		tail = tail[len(tail)-4000:]
 	}
@@ -1484,7 +1474,7 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	if emit != nil {
 		emit(agent.Step{StepID: "go-test", StepName: "go-test", Status: status})
 	}
-	return agent.Result{TestCommand: "go test .", TestExit: &code, OutputTail: testTail}, nil
+	return agent.Result{AgentOutput: tail, TestCommand: "go test .", TestExit: &code, OutputTail: testTail}, nil
 }
 
 func runLocalTests(ctx context.Context, repo string) (int, string, error) {
@@ -1516,9 +1506,7 @@ func runCommandTests(ctx context.Context, repo string) (int, string, error) {
 	return 1, tail, nil
 }
 
-// providerAgent runs one configured provider agent. Plan is one step; Run
-// makes the real call and writes the answer into the worktree so the review
-// has a diff. The credential is read by provider.Complete and never logged.
+// Text responses belong to the conversation and never modify the repository.
 type providerAgent struct {
 	cfg provider.ConfiguredAgent
 }
@@ -1543,12 +1531,6 @@ func (a *providerAgent) Run(ctx context.Context, req agent.Request, emit func(ag
 		return agent.Result{ExitCode: 1, Reason: err.Error()}, nil
 	}
 	body := res.Text
-	if !strings.HasSuffix(body, "\n") {
-		body += "\n"
-	}
-	if err := os.WriteFile(filepath.Join(req.Repo, "WOODY_PROVIDER_REPLY.txt"), []byte(body), 0o644); err != nil {
-		return agent.Result{}, err
-	}
 	if emit != nil {
 		emit(agent.Step{StepID: "ask-provider", StepName: "ask-provider", Status: "done", SummaryLine: res.Endpoint})
 	}

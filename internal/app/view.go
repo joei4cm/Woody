@@ -797,7 +797,9 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 				role = "未设角色"
 			}
 			source := "未绑定模型"
-			if a.ProviderID != "" && a.ModelID != "" {
+			if a.ExecKind == "cli" {
+				source = "本机 CLI · " + a.ExecCLI
+			} else if a.ProviderID != "" && a.ModelID != "" {
 				source = "来源：" + a.ProviderID + "/" + a.ModelID
 			}
 			ui.Text(c, role).Tooltip(source).FontSize(11).TextColor(p.ink2).SingleLine()
@@ -805,7 +807,17 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 		if a.Disabled {
 			ui.Text(c, "已停用").FontSize(11).TextColor(p.ink3).SingleLine()
 		} else {
-			m.ownStatus(c, p)
+			if a.ExecKind == "cli" {
+				if local, ok := m.local(a.ExecCLI); ok {
+					statusBadge(c, p, local.Status)
+				} else {
+					ui.Text(c, "待绑定").FontSize(11)
+				}
+			} else if a.ModelID == "" || !provider.CredentialFound() {
+				ui.Text(c, "待配置").FontSize(11).TextColor(p.amber)
+			} else {
+				ui.Text(c, "仅文本").FontSize(11).TextColor(p.ink2)
+			}
 		}
 	})
 	if row.Clicked() && !a.Disabled {
@@ -1181,19 +1193,15 @@ func (m *Model) selectedBlocked() bool {
 	if m.selectedID == "fake" || m.selectedID == "" {
 		return !m.fixture
 	}
-	if strings.HasPrefix(m.selectedID, "provider:") {
-		for _, a := range m.own {
-			if "provider:"+a.ID == m.selectedID {
-				return a.Disabled
-			}
-		}
+	cfg, cli := m.selection()
+	if cfg.Disabled {
 		return true
 	}
-	a, ok := m.selectedDiscovered()
-	if !ok {
-		return true
+	if cli != "" {
+		a, ok := m.local(cli)
+		return !ok || !selectable(a.Status)
 	}
-	return !selectable(a.Status)
+	return cfg.ID == "" || cfg.ExecKind == "cli" || cfg.ModelID == "" || !provider.CredentialFound()
 }
 
 // workbench is the right canvas: plan, progress, review, or recovery.
@@ -1449,7 +1457,10 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 			m.runTestsButton(c, p, rev.TestCommand)
 		}
 	})
-	reason := strings.TrimSpace((&redact.Redactor{}).String(rev.OutputTail))
+	reason := strings.TrimSpace(rev.Answer)
+	if reason == "" {
+		reason = strings.TrimSpace((&redact.Redactor{}).String(rev.OutputTail))
+	}
 	if reason == "" {
 		reason = "Agent 未提供原因"
 	}

@@ -59,6 +59,7 @@ const (
 
 // Review is the diff and the test result. A failing test stays here.
 type Review struct {
+	Answer      string     `json:"answer,omitempty"`
 	Diff        string     `json:"diff"`
 	Files       []string   `json:"files"`
 	ExitCode    int        `json:"exit_code"`

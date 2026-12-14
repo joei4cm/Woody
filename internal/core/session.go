@@ -330,6 +330,7 @@ func (s *Session) DraftTask(description string) error {
 	if s.conflictGate {
 		return ErrConflictGate
 	}
+	var priorID string
 	switch s.state {
 	case StateRepoOpen, StateKept, StateReverted, StateFailed, StateCancelled:
 	case StateTaskDraft:
@@ -339,11 +340,12 @@ func (s *Session) DraftTask(description string) error {
 		if !s.redrafted {
 			return ErrBusy
 		}
+		priorID = s.task.ID
 		s.redrafted = false
 	default:
 		return ErrBusy
 	}
-	s.task = &Task{
+	s.task = &Task{ID: priorID,
 		ProjectID:   s.assignProjectID,
 		WorkgroupID: s.assignWorkgroupID,
 		Assignee:    s.assign,
@@ -370,7 +372,13 @@ func (s *Session) Plan(ctx context.Context) error {
 		s.mu.Unlock()
 		return errors.New("no agent is configured")
 	}
-	s.task.ID = newID()
+	if s.task.ID == "" {
+		s.task.ID = newID()
+	}
+	// Planning must not roll back a preceding task or intervening edits.
+	s.exitSnap = &s.base
+	s.runClashes = nil
+	s.traceLost = false
 	s.task.BaselineID = s.base.ID
 	s.task.Source.SourceID = s.task.ID
 	s.state = StatePlanning
@@ -427,13 +435,21 @@ func (s *Session) Confirm(ctx context.Context) error {
 		s.mu.Unlock()
 		return ErrState
 	}
+	// A confirmed run owns a distinct baseline, including all earlier kept
+	// changes and any edits made while considering the plan.
+	base, err := baseline.CaptureBaseline(s.repo)
+	if err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("执行前快照失败: %w", err)
+	}
+	s.base = base
+	s.task.BaselineID = base.ID
 	s.state = StateRunning
 	s.seenSteps = make(map[string]struct{})
 	s.notedSteps = make(map[string]struct{})
 	task := *s.task
 	repo := s.repo
 	worker := s.agent
-	base := s.base
 	ctx, cancel := context.WithCancel(ctx)
 	s.runCancel = cancel
 	s.traceLost = false
@@ -791,7 +807,6 @@ func (s *Session) Redraft() error {
 	if s.task == nil {
 		return ErrState
 	}
-	s.task.ID = ""
 	s.task.Steps = nil
 	s.task.Plan = ""
 	s.task.BaselineID = ""
@@ -833,6 +848,7 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 	}
 	perf.MarkStart("diff.present")
 	s.review = &Review{
+		Answer:      res.AgentOutput,
 		Diff:        diff,
 		Files:       files,
 		ExitCode:    code,

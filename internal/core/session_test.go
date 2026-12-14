@@ -141,7 +141,7 @@ func TestFailTestStaysInReview(t *testing.T) {
 	if _, err := again.OpenRepo(repo); err != nil {
 		t.Fatal(err)
 	}
-	base := again.Baseline()
+
 	// The fixture is already broken, so put the original Add back before
 	// the second task; the agent looks for the original line.
 	original, err := os.ReadFile(filepath.Join("..", "..", "testdata", "tiny", "add.go"))
@@ -149,6 +149,10 @@ func TestFailTestStaysInReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repo, "add.go"), original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base, err := baseline.CaptureBaseline(repo)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := again.DraftTask("break Add once more"); err != nil {
@@ -160,19 +164,19 @@ func TestFailTestStaysInReview(t *testing.T) {
 	if err := again.Confirm(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// The agent writes the opened baseline back, so the review has no
-	// file changes and revert is refused. The tree is already the baseline.
-	if err := again.Revert(); err != ErrNoChanges {
-		t.Fatalf("revert empty diff: %v", err)
+	// The edit made after opening the repo is the user's new starting point.
+	if rev := again.Review(); rev == nil || len(rev.Files) != 1 || rev.Files[0] != "add.go" {
+		t.Fatalf("missing edit against the confirmed baseline: %+v", rev)
 	}
-	state, _ = again.State()
-	if state != StateReviewing {
-		t.Fatalf("state %s, want reviewing", state)
+	if err := again.Revert(); err != nil {
+		t.Fatal(err)
 	}
-	assertNo(t, again.Events(), "changes.reverted")
+	if state, _ = again.State(); state != StateReverted {
+		t.Fatalf("state %s, want reverted", state)
+	}
 	eq, report := baseline.BaselineEqual(repo, base)
 	if !eq {
-		t.Fatalf("empty run left the baseline:\n%s", report)
+		t.Fatalf("revert lost the pre-execution edit:\n%s", report)
 	}
 }
 
