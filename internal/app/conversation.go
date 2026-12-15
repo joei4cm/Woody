@@ -238,6 +238,12 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		textWidth := available - 2*assets.ReadingInset(available, 16) - 30
 		height = max(height, 48+assets.DraftHeight(c, m.draft, textWidth, 14, min(125, h*.17)))
 	}
+	if tools {
+		if !m.showEditor(c, p) {
+			return
+		}
+		height = m.editorSize(c, height)
+	}
 	box := assets.Composer(c).Height(height)
 	box.Children(func() {
 		hint := "描述工程目标、涉及的文件和验收条件…"
@@ -275,6 +281,9 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				m.submitMessage()
 			}
 		})
+		if tools {
+			m.editorGrip(c, height)
+		}
 	})
 }
 
@@ -425,5 +434,5 @@ func (m *Model) modalOpen() bool {
 }
 
 func (m *Model) otherModalOpen() bool {
-	return m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.layout.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

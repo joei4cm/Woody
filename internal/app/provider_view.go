@@ -14,8 +14,12 @@ func (m *Model) providerPage(c *ui.Context, p paint) {
 	w, _ := c.Size()
 	_, _, ratio := frameFor(w)
 	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Width(w*ratio).Background(p.canvas).
-			BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.catalogPane(c, p) })
+		bar := &m.panels().Left
+		width := bar.Extent(w*ratio, 300, w-418)
+		if width > 0 {
+			ui.Column(c).Width(width).Background(p.canvas).
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.catalogPane(c, p); bar.Grip(c, "成员与目录", true, 1, width, 300, w-418, m.saveLayout) })
+		}
 		ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.promptPane(c, p) })
 	})
 }

@@ -95,6 +95,9 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 			ui.Icon(c, iconExtensions).FontSize(20).TextColor(p.brand)
 			ui.Text(c, "项目扩展").Bold().FontSize(18)
 			ui.Text(c, fmt.Sprintf("%d 项", len(d.catalog.Entries))).Grow(1).TextColor(p.ink2).FontSize(12)
+			if len(d.catalog.Entries) > 0 {
+				m.toggleInspector(c, p, "扩展列表")
+			}
 			if glyph(c, p, iconScan, "重新扫描扩展", "重新扫描扩展", false, d.cancel != nil, true) {
 				m.openExtensions()
 			}
@@ -111,46 +114,49 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 			})
 		} else {
 			ui.Row(c).Grow(1).Gap(16).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c).Width(min(w*.28, 248)).Gap(10).Children(func() {
-					singleInput(c, &d.search, m.currentDensity(), p).Placeholder("搜索名称、插件或类型")
-					ui.Scroll(c).Grow(1).Children(func() {
-						ui.Column(c).Gap(6).Children(func() {
-							count := 0
-							for i, e := range d.catalog.Entries {
-								if !strings.Contains(strings.ToLower(e.Kind+e.Name+e.Bundle+e.Path), strings.ToLower(strings.TrimSpace(d.search))) {
-									continue
-								}
-								count++
-								b := ui.ButtonBase(c).Label(e.Kind + " " + e.Name).Padding(10).Radius(10).Gap(8).AlignItems(ui.Center).Disabled(d.cancel != nil)
-								if d.index == i {
-									b.Background(p.active)
-								} else if b.Hovered() {
-									b.Background(p.hover)
-								}
-								b.Children(func() {
-									ui.Column(c).Grow(1).Gap(4).Children(func() {
-										ui.Text(c, e.Name).SingleLine().Bold().FontSize(13)
-										owner := e.Bundle
-										if owner == "" {
-											owner = "当前项目"
-										}
-										ui.Text(c, e.Kind+" · "+owner).TextColor(p.ink2).SingleLine().FontSize(12)
-									})
-									if d.index == i {
-										ui.Icon(c, iconKeep).FontSize(15).TextColor(p.brand)
+				bar := &m.panelSet("扩展列表").Secondary
+				if size := bar.Extent(min(w*.28, 248), 180, min(324, w*.36)); size > 0 {
+					ui.Column(c).Width(size).Padding(0, 6, 0, 0).Gap(10).Children(func() {
+						singleInput(c, &d.search, m.currentDensity(), p).Placeholder("搜索名称、插件或类型")
+						ui.Scroll(c).Grow(1).Children(func() {
+							ui.Column(c).Gap(6).Children(func() {
+								count := 0
+								for i, e := range d.catalog.Entries {
+									if !strings.Contains(strings.ToLower(e.Kind+e.Name+e.Bundle+e.Path), strings.ToLower(strings.TrimSpace(d.search))) {
+										continue
 									}
-								})
-								if b.Clicked() && d.index != i {
-									*d = extensionPanel{catalog: d.catalog, index: i, search: d.search, open: true, args: "{}"}
+									count++
+									b := ui.ButtonBase(c).Label(e.Kind + " " + e.Name).Padding(10).Radius(10).Gap(8).AlignItems(ui.Center).Disabled(d.cancel != nil)
+									if d.index == i {
+										b.Background(p.active)
+									} else if b.Hovered() {
+										b.Background(p.hover)
+									}
+									b.Children(func() {
+										ui.Column(c).Grow(1).Gap(4).Children(func() {
+											ui.Text(c, e.Name).SingleLine().Bold().FontSize(13)
+											owner := e.Bundle
+											if owner == "" {
+												owner = "当前项目"
+											}
+											ui.Text(c, e.Kind+" · "+owner).TextColor(p.ink2).SingleLine().FontSize(12)
+										})
+										if d.index == i {
+											ui.Icon(c, iconKeep).FontSize(15).TextColor(p.brand)
+										}
+									})
+									if b.Clicked() && d.index != i {
+										*d = extensionPanel{catalog: d.catalog, index: i, search: d.search, open: true, args: "{}"}
+									}
 								}
-							}
-							if count == 0 {
-								ui.Text(c, "没有匹配项").TextColor(p.ink2)
-							}
+								if count == 0 {
+									ui.Text(c, "没有匹配项").TextColor(p.ink2)
+								}
+							})
 						})
+						bar.Grip(c, "扩展列表", true, 1, size, 180, min(324, w*.36), m.saveLayout)
 					})
-				})
-				ui.Box(c).Width(1).Background(p.line)
+				}
 				e := d.catalog.Entries[d.index]
 				ui.Column(c).Grow(1).Gap(9).Children(func() {
 					ui.Text(c, e.Name).Bold().FontSize(16).SingleLine()

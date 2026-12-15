@@ -14,7 +14,9 @@ import (
 // Only appearance is persisted. Pairing secrets, messages and drafts stay in RAM.
 type appearance struct{ Scene, Mode string }
 
+type panelSizes struct{ Side, Input, Nav assets.Pane }
 type style struct {
+	panels          panelSizes
 	preference      appearance
 	path, saveError string
 	landscape       int
@@ -31,6 +33,10 @@ func (m *Model) LoadAppearance(dir string) {
 		return
 	}
 	m.path = filepath.Join(dir, "companion-appearance.json")
+	m.panels = panelSizes{}
+	if data, err := os.ReadFile(m.path + ".panels"); err == nil {
+		_ = json.Unmarshal(data, &m.panels)
+	}
 	if data, err := os.ReadFile(m.path); err == nil {
 		var a appearance
 		if json.Unmarshal(data, &a) == nil {
@@ -156,8 +162,12 @@ func (m *Model) themeDialog(c *ui.Context) {
 	ui.DialogBase(c, &m.open, func(bg, panel ui.Element) {
 		width, height := c.Size()
 		bg.Background(ui.RGBA(8, 20, 24, .36))
-		panel.Width(min(518, width-24)).Height(min(height-24, 446)).Radius(18).Padding(16).Gap(10).Background(c.Theme().Surface)
-		ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Gap(12).Children(func() { m.appearancePanel(c) }) })
+		target := float32(446)
+		if m.selected != nil && m.selected.view.Work != nil {
+			target = 646
+		}
+		panel.Width(min(518, width-24)).Height(min(height-24, target)).Radius(18).Padding(16).Gap(10).Background(c.Theme().Surface)
+		ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Gap(12).Children(func() { m.appearancePanel(c); m.layoutControls(c) }) })
 		if button(c, "完成", true, false) {
 			m.open = false
 		}
@@ -197,4 +207,38 @@ func (m *Model) landscapeBanner(c *ui.Context, heading string) {
 			ui.Text(c, heading).FontSize(16).Bold().SingleLine().Shrink(1)
 		})
 	})
+}
+
+func (m *Model) savePanels() {
+	if m.path == "" {
+		return
+	}
+	data, err := json.Marshal(m.panels)
+	if err != nil || os.MkdirAll(filepath.Dir(m.path), 0700) != nil || os.WriteFile(m.path+".panels", data, 0600) != nil {
+		m.saveError = "布局仅在当前窗口生效"
+	}
+}
+func (m *Model) sideWidth(w float32) float32 {
+	if w < 760 {
+		return 0
+	}
+	return m.panels.Side.Extent(sidebarWidth(w), 168, min(400, w-508))
+}
+func (m *Model) layoutControls(c *ui.Context) {
+	if m.selected == nil || m.selected.view.Work == nil {
+		return
+	}
+	w, h := c.Size()
+	line(c)
+	title(c, "工作台布局")
+	if w >= 760 {
+		m.panels.Side.Controls(c, "会话栏", sidebarWidth(w), 168, min(400, w-508), 24, m.savePanels)
+	} else if !landscapeTabs(c) {
+		m.panels.Nav.Controls(c, "导航栏", 48, 44, 84, 8, m.savePanels)
+	}
+	m.panels.Input.Controls(c, "输入区", 36, 32, min(h*.24, 230), 20, m.savePanels)
+	if button(c, "恢复默认布局", false, false) {
+		m.panels = panelSizes{}
+		m.savePanels()
+	}
 }

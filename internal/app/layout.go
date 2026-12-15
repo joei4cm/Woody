@@ -1,0 +1,224 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/core"
+)
+
+var iconPanels = strokeIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m0-5h12"/>`)
+
+type paneSet struct {
+	Left, Secondary, Editor, Output, Footer assets.Pane
+}
+type workLayout struct {
+	sets map[string]*paneSet
+	open bool
+	err  string
+}
+
+func (m *Model) layoutKey() string {
+	switch m.page {
+	case pageResearch:
+		return "会话"
+	case pageOverview:
+		return "项目概览"
+	case pageProvider:
+		return "成员设置"
+	case pageBoard:
+		return "协作板"
+	case pageDelivery:
+		return "交付物"
+	}
+	if m.sessionState() == core.StateReviewing || m.demo == demoReview {
+		return "审查"
+	}
+	return "项目对话"
+}
+
+func (m *Model) panels() *paneSet {
+	return m.panelSet(m.layoutKey())
+}
+
+func (m *Model) panelSet(k string) *paneSet {
+	if m.layout.sets[k] == nil {
+		m.layout.sets[k] = &paneSet{}
+	}
+	return m.layout.sets[k]
+}
+
+func (m *Model) layoutPath() string {
+	return filepath.Join(filepath.Dir(m.appearancePath), "panels.json")
+}
+
+func (m *Model) loadLayout() {
+	b, _ := os.ReadFile(m.layoutPath())
+	if json.Unmarshal(b, &m.layout.sets) != nil || m.layout.sets == nil {
+		m.layout.sets = map[string]*paneSet{}
+	}
+}
+
+func (m *Model) saveLayout() {
+	if m.demo != demoNone {
+		return
+	}
+	m.layout.err = ""
+	if savePreference(m.layoutPath(), m.layout.sets) != nil {
+		m.layout.err = "无法保存布局，仅在当前窗口生效"
+	}
+}
+
+func (m *Model) layoutDialog(c *ui.Context, p paint) {
+	if !m.layout.open {
+		return
+	}
+	w, h := c.Size()
+	a := m.panels()
+	ui.DialogBase(c, &m.layout.open, func(bg, panel ui.Element) {
+		styleToolPanel(bg, panel, p, 406)
+		ui.Text(c, m.layoutKey()+" · 布局").FontSize(17).Bold()
+		ui.Text(c, "拖动分隔线或用加减键调节，尺寸单位为 dp。").FontSize(12).TextColor(p.ink2)
+		ui.Scroll(c).MaxHeight(h * .53).Children(func() {
+			ui.Column(c).Gap(6).Children(func() {
+				l, d, r := frameFor(w)
+				switch m.page {
+				case pageOverview:
+					a.Left.Controls(c, "项目列表", 212, 174, w*.34, 24, m.saveLayout)
+				case pageResearch:
+					a.Left.Controls(c, "会话列表", 202, 156, w*.28, 24, m.saveLayout)
+					a.Secondary.Controls(c, "项目资料", 252, 208, w*.34, 24, m.saveLayout)
+				case pageProvider:
+					a.Left.Controls(c, "成员与目录", w*r, 300, w-418, 24, m.saveLayout)
+				case pageDM:
+					a.Left.Controls(c, "成员栏", l, 182, rosterLimit(w), 24, m.saveLayout)
+					if !canCompose(m.sessionState()) && m.repoPath != "" || m.demo != demoNone {
+						a.Secondary.Controls(c, "任务摘要", d, 224, summaryLimit(w, m.leftSize(w)), 24, m.saveLayout)
+					}
+					if m.layoutKey() == "审查" {
+						a.Output.Controls(c, "测试输出", 134, 80, h*.4, 24, m.saveLayout)
+					}
+				}
+				if m.page == pageResearch || m.page == pageDM && canCompose(m.sessionState()) {
+					a.Editor.Controls(c, "输入区", 92, 80, h*.38, 24, m.saveLayout)
+				}
+				if m.page == pageBoard && m.boardDetail != "" {
+					a.Output.Controls(c, "任务详情", 146, 100, h*.4, 24, m.saveLayout)
+				}
+				if m.page != pageResearch && m.page != pageOverview {
+					a.Footer.Controls(c, "底部操作栏", m.currentDensity().footerHeight(), m.currentDensity().footerHeight(), 92, 8, m.saveLayout)
+				}
+			})
+		})
+		if m.layout.err != "" {
+			ui.Text(c, m.layout.err).TextColor(p.red)
+		}
+		ui.Row(c).Gap(8).Children(func() {
+			m.actionButton(c, p, "恢复默认布局", iconRetry, false, false, func() { *a = paneSet{}; m.focusMode = false; m.saveLayout() })
+			ui.Box(c).Grow(1)
+			m.actionButton(c, p, "完成", iconKeep, true, false, func() { m.layout.open = false })
+		})
+	})
+}
+
+func rosterLimit(w float32) float32        { return min(390, w*.31) }
+func summaryLimit(w, left float32) float32 { return min(500, w-left-432) }
+func (m *Model) leftSize(w float32) float32 {
+	l, _, _ := frameFor(w)
+	if m.focusMode {
+		return 0
+	}
+	return m.panels().Left.Extent(l, 182, rosterLimit(w))
+}
+
+func (m *Model) showEditor(c *ui.Context, p paint) bool {
+	a := m.panels()
+	if !a.Editor.Hidden {
+		return true
+	}
+	ui.Row(c).Height(32).Center().Gap(12).Children(func() {
+		if glyph(c, p, iconPrompt, "展开输入区", "展开输入区 · Ctrl J", false, false, true) {
+			a.Editor.Hidden = false
+			m.saveLayout()
+		}
+		if m.page == pageDM && m.waiting != nil {
+			m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
+		}
+	})
+	return false
+}
+
+func (m *Model) editorSize(c *ui.Context, auto float32) float32 {
+	_, h := c.Size()
+	return m.panels().Editor.Extent(auto, 80, h*.38)
+}
+
+func (m *Model) editorGrip(c *ui.Context, height float32) {
+	_, h := c.Size()
+	m.panels().Editor.Grip(c, "输入区", false, -1, height, 80, h*.38, m.saveLayout)
+}
+
+func (m *Model) rosterGrip(c *ui.Context, width float32) {
+	w, _ := c.Size()
+	m.panels().Left.Grip(c, "成员栏", true, 1, width, 182, rosterLimit(w), m.saveLayout)
+}
+
+func (m *Model) toggleBar(side bool) {
+	a := m.panels()
+	bar := &a.Footer
+	if side {
+		if m.page == pageBoard || m.page == pageDelivery {
+			return
+		}
+		m.focusMode = false
+		bar = &a.Left
+	} else if m.page == pageResearch || m.page == pageDM && canCompose(m.sessionState()) {
+		bar = &a.Editor
+	} else if m.page == pageOverview {
+		return
+	}
+	bar.Hidden = !bar.Hidden
+	m.saveLayout()
+}
+
+func (m *Model) viewSwitcher(c *ui.Context, p paint) {
+	ui.Row(c).Gap(2).Radius(7).Padding(2).Background(p.chrome).Children(func() {
+		for _, v := range []struct {
+			title string
+			dest  page
+			hint  string
+		}{{"会话", pageResearch, "跨项目会话 · Ctrl 4"}, {"项目", pageOverview, "项目概览 · Ctrl 5"}} {
+			b := ui.ButtonBase(c).Label(v.title + "视图").Height(26).Width(45).Radius(5).Center().Tooltip(v.hint)
+			col := p.ink2
+			if (v.dest == pageResearch) == (m.page == pageResearch) {
+				b.Background(p.canvas).Border(1, p.line)
+				col = p.brand
+			} else if b.Hovered() {
+				b.Background(p.active)
+			}
+			b.Children(func() { ui.Text(c, v.title).FontSize(13).Bold().TextColor(col) })
+			if b.Clicked() {
+				m.page = v.dest
+				m.projectMenuOpen = false
+				m.commandOpen = false
+			}
+		}
+	})
+}
+
+func (m *Model) toggleInspector(c *ui.Context, p paint, name string) *assets.Pane {
+	bar := &m.panelSet(name).Secondary
+	label := "隐藏" + name
+	if bar.Hidden {
+		label = "展开" + name
+	}
+	if glyph(c, p, iconPanels, label, label, !bar.Hidden, false, true) {
+		bar.Hidden = !bar.Hidden
+		m.saveLayout()
+	}
+	return bar
+}

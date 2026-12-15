@@ -148,3 +148,52 @@ func TestCompactChatControls(t *testing.T) {
 		t.Fatal("collapsing advanced settings changed the prompt")
 	}
 }
+
+func TestCompanionPanels(t *testing.T) {
+	dir := t.TempDir()
+	m := New()
+	m.LoadAppearance(dir)
+	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "开发"}}}
+	h := &host{view: link.Snapshot{Project: "one", State: "repo-open", Work: w}, next: time.Now().Add(time.Hour)}
+	m.hosts = []*host{h}
+	m.selected = h
+	m.pairing = false
+	h.formFor().text = "private"
+	tt := ui.NewTester(m.View, 390, 844)
+	tt.Frame()
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	click("主题")
+	if !tt.HasText("工作台布局") {
+		t.Fatalf("missing controls %v", tt.Texts())
+	}
+	click("完成")
+	m.panels.Nav.Hidden = true
+	m.panels.Side.Hidden = true
+	m.panels.Input.Hidden = true
+	m.savePanels()
+	m.LoadAppearance(dir)
+	tt.Frame()
+	if !m.panels.Nav.Hidden || !m.panels.Input.Hidden || !m.panels.Side.Hidden {
+		t.Fatal("hidden state lost")
+	}
+	click("展开输入区")
+	click("展开导航栏")
+	tt.SetSize(800, 730)
+	tt.Frame()
+	click("切换会话")
+	if h.panel != "roster" {
+		t.Fatal("hidden sidebar made members inaccessible")
+	}
+	h.panel = ""
+	m.panels.Side = assets.Pane{Size: 390}
+	tt.Frame()
+	if m.sideWidth(800) > 292 || m.sideWidth(1200) != 390 || h.formFor().text != "private" {
+		t.Fatal("rotation lost draft or desktop width")
+	}
+}

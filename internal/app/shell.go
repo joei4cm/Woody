@@ -29,8 +29,13 @@ func (m *Model) header(c *ui.Context, p paint) {
 	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.canvas).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
 			brandMark(c, 24)
-			if w >= 920 {
+			if m.demo == demoNone {
+				m.viewSwitcher(c, p)
+			} else if w >= 920 {
 				ui.Text(c, "Woody").FontSize(15).Bold()
+			}
+			if m.page == pageResearch {
+				return
 			}
 			ui.Box(c).Size(1, 18).Background(p.line)
 			repo := ui.ButtonBase(c).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
@@ -39,7 +44,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 			}
 			repo.Children(func() {
 				ui.Icon(c, iconRepo).FontSize(16).TextColor(p.ink2)
-				ui.Text(c, name).MaxWidth(max(94, w/2-337)).FontSize(13).Bold().SingleLine()
+				ui.Text(c, name).MaxWidth(max(70, w/2-339)).FontSize(13).Bold().SingleLine()
 				ui.Icon(c, iconDown).FontSize(14).TextColor(p.ink3)
 			})
 			if repo.Clicked() {
@@ -50,12 +55,16 @@ func (m *Model) header(c *ui.Context, p paint) {
 				m.interactiveDone = true
 				perf.MarkEnd("window.interactive")
 			}
-			if branch != "" && w >= 1050 {
+			if branch != "" && w >= 1120 {
 				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink3)
 				ui.Text(c, branch).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
 		})
 		ui.Row(c).Gap(4).Center().Children(func() {
+			if m.page == pageResearch {
+				ui.Text(c, "跨项目会话").Bold().FontSize(13)
+				return
+			}
 			for _, item := range []struct {
 				label string
 				icon  *ui.SVG
@@ -73,7 +82,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 			if m.fixture || m.demo != demoNone {
 				pill(c, "演示", p.amber, p.amberBg, p.amberBg)
 			}
-			if busy || dirty > 0 && w >= 840 {
+			if busy || dirty > 0 && w >= 840 && m.page != pageResearch {
 				label := fmt.Sprintf("%d 个改动受保护", dirty)
 				if w < 1200 {
 					label = fmt.Sprintf("保护 %d 项", dirty)
@@ -82,6 +91,11 @@ func (m *Model) header(c *ui.Context, p paint) {
 					label = "执行中"
 				}
 				ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
+			}
+			if m.demo == demoNone && toolButton(c, p, iconPanels, "布局", false, m.layout.open) {
+				m.layout.open = true
+				m.commandOpen = false
+				m.projectMenuOpen = false
 			}
 			if m.page == pageDM && (m.repoPath != "" || m.demo != demoNone) {
 				label, ico := "专注", iconExpand
@@ -140,7 +154,8 @@ func (m *Model) paneWidths(w float32) (left, summary float32) {
 	if m.focusMode {
 		return 0, 0
 	}
-	left, summary, _ = frameFor(w)
+	_, summary, _ = frameFor(w)
+	left = m.leftSize(w)
 	st := m.sessionState()
 	if m.demo != demoNone {
 		st, _ = m.demoTask()
@@ -157,6 +172,9 @@ func (m *Model) paneWidths(w float32) (left, summary float32) {
 	if w < 940 {
 		left = 0
 	}
+	if summary > 0 {
+		summary = m.panels().Secondary.Extent(summary, 224, summaryLimit(w, left))
+	}
 	return left, summary
 }
 
@@ -168,7 +186,10 @@ func (m *Model) panes(c *ui.Context, p paint, main func(*ui.Context, paint)) {
 			m.sidebar(c, p, left)
 		}
 		if summary > 0 {
-			ui.Column(c).Width(summary).Background(p.canvas).Clip().Children(func() { m.composer(c, p) })
+			ui.Column(c).Width(summary).Background(p.canvas).Clip().Children(func() {
+				m.composer(c, p)
+				m.panels().Secondary.Grip(c, "任务摘要", true, 1, summary, 224, summaryLimit(w, left), m.saveLayout)
+			})
 			ui.Box(c).Width(1).Background(p.line)
 		}
 		ui.Column(c).Basis(0).Grow(1).Background(p.canvas).Clip().Children(func() { main(c, p) })
@@ -176,7 +197,7 @@ func (m *Model) panes(c *ui.Context, p paint, main func(*ui.Context, paint)) {
 }
 
 func (m *Model) sidebar(c *ui.Context, p paint, left float32) {
-	ui.Column(c).Width(left - 1).Background(p.chrome).Children(func() { m.roster(c, p) })
+	ui.Column(c).Width(left - 1).Background(p.chrome).Children(func() { m.roster(c, p); m.rosterGrip(c, left) })
 	ui.Box(c).Width(1).Background(p.line)
 }
 
