@@ -57,6 +57,10 @@ func (m *Model) View(c *ui.Context) {
 		switch {
 		case m.demo != demoNone && m.demo != demoBoard && m.demo != demoDelivery:
 			m.demoBody(c, p)
+		case m.page == pageResearch:
+			m.researchPage(c, p)
+		case m.page == pageOverview:
+			m.overviewPage(c, p)
 		case m.page == pageProvider:
 			m.providerPage(c, p)
 		case m.page == pageBoard:
@@ -77,6 +81,8 @@ func (m *Model) View(c *ui.Context) {
 		m.newProjectDialog(c, p)
 		m.newWorkgroupDialog(c, p)
 	}
+	m.layoutDialog(c, p)
+	m.researchDialogs(c, p)
 	m.themeDialog(c, p)
 	if m.demo == demoNone {
 		m.promptDialog(c, p)
@@ -121,6 +127,20 @@ func (m *Model) shortcuts(c *ui.Context) {
 	}
 	if m.newProjectOpen || m.newWorkgroupOpen || m.confirmDelete || m.confirmKeep || m.confirmRevert {
 		return
+	}
+	if !m.overlayOpen() {
+		if c.Shortcut(ui.Cmd, ui.KeyB) {
+			m.toggleBar(true)
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyJ) {
+			m.toggleBar(false)
+		}
+		if c.Shortcut(ui.Cmd, ui.Key4) {
+			m.page = pageResearch
+		}
+		if c.Shortcut(ui.Cmd, ui.Key5) {
+			m.page = pageOverview
+		}
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyO) && m.canSwitchRepo() {
 		m.pickRepo()
@@ -337,6 +357,9 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 		m.commandItem(c, p, "对话", "Ctrl 1", func() { m.page = pageDM })
 		m.commandItem(c, p, "协作板", "Ctrl 2", func() { m.page = pageBoard })
 		m.commandItem(c, p, "交付物", "Ctrl 3", func() { m.page = pageDelivery })
+		m.commandItem(c, p, "跨项目会话", "Ctrl 4", func() { m.page = pageResearch })
+		m.commandItem(c, p, "项目概览", "Ctrl 5", func() { m.page = pageOverview })
+		m.commandItem(c, p, "布局", "", func() { m.layout.open = true })
 		m.commandItem(c, p, "成员与设置", "Ctrl ,", func() { m.page = pageProvider })
 		toggleLabel := "切换到深色"
 		if c.Theme().Dark {
@@ -1534,7 +1557,7 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 			perf.MarkEnd("ui.diff_open")
 		})
 	})
-	if m.overlayOpen() || rev != nil && rev.TestStatus == core.TestRunning {
+	if m.panels().Footer.Hidden || m.overlayOpen() || rev != nil && rev.TestStatus == core.TestRunning {
 		return
 	}
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyR) {
@@ -1702,7 +1725,20 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 	default:
 		return
 	}
-	ui.Column(c).Padding(12, columnPadX).Gap(p.spacing/2).
+	bar := &m.panels().Output
+	_, h := c.Size()
+	if bar.Hidden {
+		ui.Row(c).Padding(2, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(12).TextColor(p.ink2)
+			if glyph(c, p, iconTest, "展开测试输出", "展开测试输出", false, false, true) {
+				bar.Hidden = false
+				m.saveLayout()
+			}
+		})
+		return
+	}
+	size := bar.Extent(134, 80, h*.4)
+	ui.Column(c).Height(size).Padding(10, columnPadX).Gap(p.spacing/2).
 		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "测试").Bold()
@@ -1711,7 +1747,8 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 				ui.Text(c, rev.TestCommand).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine()
 			}
 		})
-		ui.Scroll(c).MaxHeight(132).Children(func() { banner(c, p, tone, title, rev.OutputTail) })
+		ui.Scroll(c).Grow(1).Children(func() { banner(c, p, tone, title, rev.OutputTail) })
+		bar.Grip(c, "测试输出", false, -1, size, 80, h*.4, m.saveLayout)
 	})
 }
 
@@ -1834,10 +1871,16 @@ func (m *Model) recoveryFooter(c *ui.Context, p paint) {
 func (m *Model) footer(c *ui.Context, p paint, fn func()) {
 	// Explicit 1px top line + content row avoids a 1dp cross-column rounding
 	// step (audit P1-4d): every footer shares the same top edge.
-	h := m.currentDensity().footerHeight()
+	base := m.currentDensity().footerHeight()
+	bar := &m.panels().Footer
+	h := bar.Extent(base, base, 92)
+	if h == 0 {
+		return
+	}
 	ui.Column(c).Height(h).Background(p.chrome).Children(func() {
 		ui.Box(c).Height(1).Background(p.line)
 		ui.Row(c).Height(h-1).Padding(0, columnPadX).Gap(p.spacing * 1.5).AlignItems(ui.Center).Children(fn)
+		bar.Grip(c, "底部操作栏", false, -1, h, base, 92, m.saveLayout)
 	})
 }
 

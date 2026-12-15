@@ -116,6 +116,9 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 		})
 	})
 
+	if !m.showEditor(c, p) {
+		return
+	}
 	ui.Column(c).Padding(4, pad, 9, pad).Gap(5).Children(func() {
 		for _, v := range []string{r.storageErr, r.notice} {
 			if v != "" {
@@ -167,7 +170,8 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					}
 				})
 			}
-			area := ui.TextAreaBase(c, &r.draft).Height(assets.DraftHeight(c, r.draft, w-left-2*pad-30, 14, 90)).Padding(3, 4).Label("群聊消息").FontSize(14).Placeholder("问问工作组，或用 @ 点名…")
+			height := m.editorSize(c, 48+assets.DraftHeight(c, r.draft, w-left-2*pad-30, 14, 90))
+			area := ui.TextAreaBase(c, &r.draft).Height(height-48).Padding(3, 4).Label("群聊消息").FontSize(14).Placeholder("问问工作组，或用 @ 点名…")
 			if r.focus {
 				area.Focus()
 				r.focus = false
@@ -214,6 +218,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					}
 				}
 			})
+			m.editorGrip(c, height)
 		})
 		hint := "群聊只读，后续发言人可见群历史 · 调用可能计费"
 		if r.mode == "ideas" && err == nil {

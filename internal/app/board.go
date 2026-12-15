@@ -143,12 +143,21 @@ func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
 			m.boardDetail = ""
 		} else {
 			m.boardDetail = t.ID
+			m.panels().Output.Hidden = false
+			m.saveLayout()
 		}
 	}
 }
 
 func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
-	ui.Column(c).Padding(16, 20).Gap(10).Background(p.subtle).Children(func() {
+	_, h := c.Size()
+	bar := &m.panels().Output
+	if bar.Hidden {
+		return
+	}
+	size := bar.Extent(146, 100, h*.4)
+	ui.Column(c).Height(size).Padding(12, 20).Gap(8).Background(p.subtle).Children(func() {
+		bar.Grip(c, "任务详情", false, -1, size, 100, h*.4, m.saveLayout)
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "任务详情").Bold()
 			if len(t.Parts) > 0 && glyph(c, p, iconFlow, "查看画布", "查看模块与执行状态", false, false, true) {
@@ -165,7 +174,7 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 			}
 			m.actionButton(c, p, "关闭", nil, false, false, func() { m.boardDetail = "" })
 		})
-		ui.Scroll(c).MaxHeight(100).Children(func() {
+		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Gap(6).Children(func() {
 				ui.Text(c, t.Description).FontSize(15)
 				if t.Note != "" {

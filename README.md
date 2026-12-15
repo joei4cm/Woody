@@ -10,6 +10,8 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
+[跨项目会话、项目工作流与面板布局](docs/ux-polish/viewsets.md)
+
 [多台主机与手机、平板、桌面端配对指南](docs/ux-polish/devices.md)
 
 [成员模型、连续私聊、头脑风暴与项目扩展](docs/ux-polish/workbench.md)

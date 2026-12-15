@@ -1,6 +1,5 @@
-// Package app is the native window: one repository, one task, and the
-// provider settings beside them. It drives internal/core and adds nothing to
-// the state machine.
+// Package app hosts read-only cross-project conversations alongside the
+// single-repository task machine in internal/core.
 package app
 
 import (
@@ -57,6 +56,8 @@ const (
 	pageBoard
 	pageDelivery
 	pageProvider
+	pageResearch
+	pageOverview
 )
 
 // pageDM remains the name the existing flow uses for the conversation page.
@@ -86,7 +87,10 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
-	sharing hostPanel
+	sharing  hostPanel
+	layout   workLayout
+	research researchSpace
+	briefs   map[string]*projectBrief
 	roomsState
 	messageTools
 	gatewayEditor
@@ -287,6 +291,7 @@ func NewModel(storePath string) *Model {
 		RuntimeStatus: string(discover.Ready),
 	})
 	m.loadAppearance(filepath.Join(filepath.Dir(storePath), "appearance.json"))
+	m.loadLayout()
 	m.loadCatalog()
 	if store, err := provider.Open(storePath); err == nil {
 		m.store = store
@@ -913,6 +918,8 @@ func (m *Model) OpenRepo(path string) {
 		_, err := m.session.OpenRepo(path)
 		m.mu.Lock()
 		m.opening = false
+		transfer := m.research.transfer
+		m.research.transfer = nil
 		if err != nil {
 			m.page = pageDM
 			m.repoError = err.Error()
@@ -925,7 +932,9 @@ func (m *Model) OpenRepo(path string) {
 			m.currentWorkgroupID, m.dispatchWorkgroup = "", false
 			m.conflictNote = ""
 			m.boardDetail, m.boardQuery, m.boardOpenOnly = "", "", false
-			m.page = pageDM
+			if m.page != pageOverview && m.page != pageResearch {
+				m.page = pageDM
+			}
 			m.focusMode = false
 			m.currentProjectID = ""
 			if m.ws != nil {
@@ -946,6 +955,9 @@ func (m *Model) OpenRepo(path string) {
 				m.reloadWorkspace()
 			}
 			m.repoError = ""
+			if transfer != nil {
+				m.finishTransfer(*transfer)
+			}
 		}
 		m.mu.Unlock()
 		m.poke()

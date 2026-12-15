@@ -198,6 +198,7 @@ func icon(path string) *ui.SVG {
 }
 
 var (
+	revealNav   = icon("M3 4h18v16H3zM3 15h18M9 10l3-3 3 3")
 	nextIcon    = icon("M9 5l7 7-7 7")
 	play        = assets.Icon("play")
 	localIcon   = assets.Icon("agent-local")
@@ -323,8 +324,13 @@ func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 	strip := ui.Row(c).Gap(2)
 	n, width, bar := len(tabs), float32(0), float32(48)
 	if wide {
-		n--
+		if !m.panels.Side.Hidden {
+			n--
+		}
 		width = 76
+		if n == 4 {
+			width = 62
+		}
 	} else if landscapeTabs(c) {
 		width = 62
 	} else {
@@ -332,6 +338,9 @@ func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 	}
 	if height < 490 {
 		bar = 44
+	}
+	if !wide && !landscapeTabs(c) {
+		bar = m.panels.Nav.Extent(bar, 44, 84)
 	}
 	strip.Children(func() {
 		for i := range n {
@@ -412,7 +421,12 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if (h.tab != settings || h.panel != "") && glyph(c, palette, "主题", false, false) {
 				m.open = true
 			}
-			if glyph(c, reload, "刷新", false, h.busy) {
+			if !wide && !landscapeTabs(c) && m.panels.Nav.Hidden {
+				if glyph(c, revealNav, "展开导航栏", false, false) {
+					m.panels.Nav.Hidden = false
+					m.savePanels()
+				}
+			} else if glyph(c, reload, "刷新", false, h.busy) {
 				m.poll(h, "")
 			}
 		})
@@ -423,7 +437,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 	t, w := c.Theme(), h.view.Work
 	width, _ := c.Size()
-	if wide && h.panel == "roster" {
+	if wide && !m.panels.Side.Hidden && h.panel == "roster" {
 		h.panel = ""
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
@@ -431,8 +445,8 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 			m.header(c, h, wide)
 		}
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
-			if wide {
-				ui.Column(c).Width(sidebarWidth(width)).Children(func() {
+			if size := m.sideWidth(width); wide && size > 0 {
+				ui.Column(c).Width(size).Children(func() {
 					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(4, 6).Gap(2).Children(func() { m.roster(c, h) }) })
 					line(c)
 					b := ui.ButtonBase(c).Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).Label("设置")
@@ -446,6 +460,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					if b.Clicked() {
 						h.goTo(settings)
 					}
+					m.panels.Side.Grip(c, "会话栏", true, 1, size, 168, min(400, width-508), m.savePanels)
 				})
 				ui.Box(c).Width(1).Background(t.Border)
 			}
@@ -485,9 +500,17 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				}
 			})
 		})
-		if !wide && !landscapeTabs(c) {
+		if !wide && !landscapeTabs(c) && !m.panels.Nav.Hidden {
 			line(c)
-			ui.Row(c).Background(t.Surface).Padding(0, 6, 2, 6).Children(func() { m.nav(c, h, false) })
+			ui.Row(c).Background(t.Surface).Padding(0, 6, 2, 6).Children(func() {
+				m.nav(c, h, false)
+				_, height := c.Size()
+				auto := float32(48)
+				if height < 490 {
+					auto = 44
+				}
+				m.panels.Nav.Grip(c, "导航栏", false, -1, m.panels.Nav.Extent(auto, 44, 84), 44, 84, m.savePanels)
+			})
 		}
 	})
 	if o := h.pending; o != nil {

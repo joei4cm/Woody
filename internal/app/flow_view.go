@@ -23,6 +23,7 @@ func (m *Model) flowPanel(c *ui.Context, p paint, back, panel ui.Element) {
 		ui.Icon(c, iconFlow).FontSize(21).TextColor(p.brand)
 		ui.Text(c, "协作画布").FontSize(18).Bold()
 		ui.Text(c, wg.Name).FontSize(13).TextColor(p.ink2).Grow(1).SingleLine()
+		m.toggleInspector(c, p, "模块设置")
 		ui.Checkbox(c, &m.failover, "自动切换")
 		ui.Box(c).Size(1, 18).Background(p.lineStrong)
 		if glyph(c, p, iconLayout, "自动布局", "按依赖重新排列", false, false, true) {
@@ -49,7 +50,13 @@ func (m *Model) flowPanel(c *ui.Context, p paint, back, panel ui.Element) {
 	})
 	ui.Row(c).Grow(1).Gap(14).AlignItems(ui.Stretch).Children(func() {
 		m.flowSurface(c, p, f.nodes, true)
-		ui.Scroll(c).Key(f.selected).Width(min(256, w*.27)).Children(func() { m.flowInspector(c, p, ids) })
+		bar := &m.panelSet("模块设置").Secondary
+		if size := bar.Extent(min(256, w*.27), 216, min(420, w*.4)); size > 0 {
+			ui.Column(c).Width(size).Padding(0, 0, 0, 6).Children(func() {
+				ui.Scroll(c).Key(f.selected).Grow(1).Children(func() { m.flowInspector(c, p, ids) })
+				bar.Grip(c, "模块设置", true, -1, size, 216, min(420, w*.4), m.saveLayout)
+			})
+		}
 	})
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		hint := fmt.Sprintf("%d 个模块 · 拖动卡片排布，从右侧圆点连到下游。无依赖的模块可并行。", len(f.nodes))

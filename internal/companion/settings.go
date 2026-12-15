@@ -27,7 +27,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			ui.Box(c).Size(62, 32).Radius(6).Clip().Background(c.Theme().SurfaceHover).Children(func() {
 				ui.Image(c, scene.Art).Size(94, 32).Absolute().Right(0).Bottom(0)
 			})
-			ui.Text(c, "外观").FontSize(14).Bold().Grow(1)
+			ui.Text(c, "外观与布局").FontSize(14).Bold().Grow(1)
 			desc := scene.Name
 			if m.preference.Scene == "" {
 				desc += " · 跟随主机"

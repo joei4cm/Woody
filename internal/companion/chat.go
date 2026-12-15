@@ -133,7 +133,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				m.selectHost(nil)
 			}
 		}
-		if wide {
+		if wide && !m.panels.Side.Hidden {
 			ic := dm
 			if w.InRoom {
 				ic = people
@@ -190,7 +190,12 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		if w.AsideQuestion != "" && glyph(c, asideIcon, "旁问结果", false, false) {
 			h.panel = "aside"
 		}
-		if compact && showPalette && glyph(c, palette, "主题", false, false) {
+		if compact && m.panels.Nav.Hidden {
+			if glyph(c, revealNav, "展开导航栏", false, false) {
+				m.panels.Nav.Hidden = false
+				m.savePanels()
+			}
+		} else if compact && showPalette && glyph(c, palette, "主题", false, false) {
 			m.open = true
 		}
 		if glyph(c, tune, "对话选项", f.options == "all", false) {
@@ -205,7 +210,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					title(c, "对话选项")
 					ui.Box(c).Grow(1)
-					if compact && !showPalette && glyph(c, palette, "主题", false, false) {
+					if compact && (!showPalette || m.panels.Nav.Hidden) && glyph(c, palette, "主题", false, false) {
 						m.open = true
 					}
 					if compact && glyph(c, reload, "刷新", false, h.busy) {
@@ -247,7 +252,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		})
 		return
 	}
-	pad := assets.ReadingInset(width-sidebarWidth(width), 12)
+	pad := assets.ReadingInset(width-m.sideWidth(width), 12)
 	// A rotated display or the soft keyboard changes the message viewport.
 	// Follow the newest reply only if the reader was already at the bottom.
 	if width != f.width || height != f.height {
@@ -320,6 +325,20 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 		return
 	}
+	if m.panels.Input.Hidden {
+		ui.Row(c).Center().Children(func() {
+			b := ui.ButtonBase(c).Height(42).Label("展开输入区").Padding(0, 12).Gap(6).Center()
+			b.Children(func() {
+				ui.Icon(c, dm).FontSize(15).TextColor(t.Accent)
+				ui.Text(c, "展开输入区").FontSize(13).TextColor(t.Accent)
+			})
+			if b.Clicked() {
+				m.panels.Input.Hidden = false
+				m.savePanels()
+			}
+		})
+		return
+	}
 	ui.Column(c).Padding(4, pad, 8, pad).Gap(4).Background(t.Surface).Children(func() {
 		special := f.mode == "aside" || f.mode == "branch"
 		if special {
@@ -361,12 +380,13 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 		box := assets.Composer(c).Padding(5, 6, 4, 6)
 		box.Children(func() {
-			available := width - sidebarWidth(width) - 2*pad - 28
-			area := ui.TextAreaBase(c, &f.text).Label("输入消息").FontSize(15).Padding(3, 6).Placeholder(placeholder).Height(assets.DraftHeight(c, f.text, available, 15, min(94, height*.14)))
-			inline := height < 490 && width-sidebarWidth(width) >= 520
+			available := width - m.sideWidth(width) - 2*pad - 28
+			size := m.panels.Input.Extent(assets.DraftHeight(c, f.text, available, 15, min(94, height*.14)), 32, min(height*.24, 230))
+			area := ui.TextAreaBase(c, &f.text).Label("输入消息").FontSize(15).Padding(3, 6).Placeholder(placeholder).Height(size)
+			inline := height < 490 && width-m.sideWidth(width) >= 520
 			if inline {
 				box.Row().AlignItems(ui.Center)
-				area.Grow(1).Basis(0).Height(36)
+				area.Grow(1).Basis(0).Height(max(36, size))
 			}
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				if !special {
@@ -393,6 +413,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					m.issue(h, o)
 				}
 			})
+			m.panels.Input.Grip(c, "输入区", false, -1, size, 32, min(height*.24, 230), m.savePanels)
 		})
 	})
 }
