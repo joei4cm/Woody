@@ -25,7 +25,7 @@ func label(s string) string {
 }
 func button(c *ui.Context, text string, primary, disabled bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(text).Radius(10).Center().Height(44).Padding(0, 15).Disabled(disabled)
+	b := ui.ButtonBase(c).Label(text).Radius(8).Center().Height(42).Padding(0, 12).Disabled(disabled)
 	fg := t.Text
 	if primary {
 		b.Background(t.Accent)
@@ -39,20 +39,20 @@ func button(c *ui.Context, text string, primary, disabled bool) bool {
 			b.Background(t.SurfaceHover)
 		}
 	}
-	b.Children(func() { ui.Text(c, text).Bold().FontSize(14).TextColor(fg) })
+	b.Children(func() { ui.Text(c, text).Bold().FontSize(13).TextColor(fg) })
 	return b.Clicked() && !disabled
 }
 func muted(c *ui.Context, text string) {
 	ui.Text(c, text).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.35)
 }
 func tag(c *ui.Context, text string, col ui.Color) {
-	ui.Box(c).Radius(12).Padding(5, 10).Background(col.Alpha(.12)).Center().Children(func() { ui.Text(c, text).FontSize(12).TextColor(col).Bold().SingleLine() })
+	ui.Box(c).Radius(6).Padding(3, 7).Background(col.Alpha(.12)).Center().Children(func() { ui.Text(c, text).FontSize(12).TextColor(col).Bold().SingleLine() })
 }
 func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	w, _ := c.Size()
-	wide := w >= 760
+	wide := sidebarWidth(w) > 0
 	t := m.applyStyle(c)
 	defer m.themeDialog(c)
 	for _, h := range m.hosts {
@@ -71,15 +71,15 @@ func (m *Model) View(c *ui.Context) {
 		m.selectHost(m.hosts[0])
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Height(62).Padding(0, 16).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Row(c).Height(50).Padding(0, 16).AlignItems(ui.Center).Gap(10).Children(func() {
 			if !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0) {
 				if button(c, "返回", false, m.waiting) {
 					m.selectHost(nil)
 				}
 			} else {
-				assets.BrandMark(c, 30)
+				assets.BrandMark(c, 25)
 			}
-			ui.Text(c, "Woody").FontSize(19).Bold()
+			ui.Text(c, "Woody").FontSize(16).Bold()
 			if w >= 395 || (m.pairing && len(m.hosts) == 0) {
 				ui.Text(c, "Companion").FontSize(14).TextColor(t.TextMuted).Grow(1).SingleLine()
 			} else {
@@ -111,7 +111,7 @@ func (m *Model) View(c *ui.Context) {
 			if m.pairing || m.selected != nil || wide {
 				pad := max(float32(16), (w-268-660)/2)
 				ui.Scroll(c).Grow(1).Background(t.Surface).Key(m.selected).Children(func() {
-					ui.Column(c).Padding(22, pad, 32, pad).Gap(15).Children(func() {
+					ui.Column(c).Padding(16, pad, 24, pad).Gap(11).Children(func() {
 						if m.pairing || m.selected == nil {
 							m.form(c)
 						} else {

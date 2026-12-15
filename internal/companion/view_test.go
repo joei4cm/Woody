@@ -162,7 +162,9 @@ func TestNativeWorkbench(t *testing.T) {
 			t.Fatal("module selection")
 		}
 		click("设置")
+		click("主题")
 		click("大海")
+		click("完成")
 		if m.landscape != 1 {
 			t.Fatal("theme")
 		}

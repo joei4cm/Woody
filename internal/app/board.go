@@ -78,20 +78,20 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 			}
 		})
 	} else {
-		ui.Row(c).Grow(1).Padding(18, 14).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).Padding(10, 10).Gap(8).AlignItems(ui.Stretch).Children(func() {
 			for i, col := range boardColumns {
 				if m.boardOpenOnly && i >= 3 {
 					continue
 				}
 				tone := []ui.Color{p.ink3, p.info, p.amberDot, p.brand, p.img}[i]
-				ui.Column(c).Basis(0).Grow(1).Clip().Radius(12).Background(p.chrome).Children(func() {
-					ui.Row(c).Padding(12, 10).Gap(7).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Basis(0).Grow(1).Clip().Radius(8).Background(p.chrome).Children(func() {
+					ui.Row(c).Padding(8, 9).Gap(7).AlignItems(ui.Center).Children(func() {
 						statusDot(c, tone)
 						ui.Text(c, col.label).FontSize(13).Bold().Grow(1)
 						pill(c, fmt.Sprint(len(cols[i])), p.ink2, p.canvas, p.line)
 					})
 					ui.Scroll(c).Grow(1).Children(func() {
-						ui.Column(c).Gap(10).Padding(0, 7, 12, 7).Children(func() {
+						ui.Column(c).Gap(6).Padding(0, 5, 8, 5).Children(func() {
 							for _, t := range cols[i] {
 								m.taskCard(c, p, t)
 							}
@@ -114,12 +114,12 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 }
 
 func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
-	b := ui.ButtonBase(c).Padding(12, 10).Radius(9).Background(p.elevated).Border(1, p.line).Tooltip(t.Description)
+	b := ui.ButtonBase(c).Padding(9).Radius(7).Background(p.elevated).Border(1, p.line).Tooltip(t.Description)
 	if b.Hovered() || m.boardDetail == t.ID {
 		b.Border(1, p.brand)
 	}
 	b.Children(func() {
-		ui.Column(c).Grow(1).Gap(10).Children(func() {
+		ui.Column(c).Grow(1).Gap(6).Children(func() {
 			ui.Row(c).Children(func() { statusPill(c, p, t.Status) })
 			ui.Text(c, t.Description).FontSize(13).Bold().MaxLines(3)
 			ui.Box(c).Height(1).Background(p.line)
@@ -128,7 +128,8 @@ func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
 				if t.WorkgroupID != "" {
 					ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
 				} else {
-					m.avatarBadge(c, p, "", t.AssigneeID, 20, avatarInitial(name), p.brand)
+					cfg, _ := m.binding(t.AssigneeID)
+					m.avatarBadge(c, p, cfg.AvatarID, t.AssigneeID, 20, avatarInitial(name), p.brand)
 				}
 				ui.Text(c, name).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			})

@@ -31,17 +31,17 @@ type colors struct {
 // Keep warning, error, success and diff colors semantic across Scenes.
 var Scenes = []Scene{
 	{"forest", "山林", illustration("landscape"),
-		colors{"#11755e", "#095942", "#162f2b", "#405e55", "#58716a", "#f4f8f6", "#ffffff", "#ffffff", "#eaf3ef", "#d7efe6", "#dce6e2", "#9ab7ad"},
-		colors{"#65ddbc", "#90efd1", "#e6f5f0", "#aecac3", "#96b5ae", "#101d1d", "#162625", "#1d3130", "#223836", "#204e45", "#2e4846", "#547672"}},
+		colors{"#11755e", "#095942", "#202725", "#54605c", "#65736e", "#f7f8f8", "#ffffff", "#ffffff", "#f0f4f2", "#e3efea", "#e2e7e5", "#bdc9c4"},
+		colors{"#65ddbc", "#90efd1", "#e6f5f0", "#aecac3", "#96b5ae", "#141a19", "#19201e", "#1d3130", "#25302d", "#204e45", "#2e4846", "#547672"}},
 	{"ocean", "大海", illustration("ocean"),
-		colors{"#1765b5", "#10529c", "#152e4d", "#425d7b", "#596e88", "#f2f7fc", "#ffffff", "#ffffff", "#e9f2fc", "#d9eeff", "#dce5ef", "#a2b7d0"},
-		colors{"#7fc5ff", "#a6d7ff", "#edf5ff", "#bdcfe9", "#9eafc9", "#0d1726", "#121f32", "#1a2b41", "#20344d", "#1b4369", "#2a4059", "#567899"}},
+		colors{"#1765b5", "#10529c", "#1d2530", "#525f71", "#657185", "#f7f8fa", "#ffffff", "#ffffff", "#eff3f8", "#e3edfb", "#e2e7ed", "#bcc7d5"},
+		colors{"#7fc5ff", "#a6d7ff", "#edf5ff", "#bdcfe9", "#9eafc9", "#14181e", "#191e25", "#1a2b41", "#242d37", "#1b4369", "#2a4059", "#567899"}},
 	{"dunes", "沙丘", illustration("dunes"),
-		colors{"#ae4f28", "#843315", "#392b26", "#694e41", "#7d6558", "#fbf6f1", "#fffefd", "#ffffff", "#f8ede3", "#ffe5cb", "#ebddd2", "#c39f88"},
-		colors{"#ffac78", "#ffc998", "#fff1e8", "#dfc1ae", "#c2a696", "#231a18", "#2c211e", "#382b25", "#46322b", "#5a3829", "#513b32", "#956c54"}},
+		colors{"#ae4f28", "#843315", "#302923", "#68594e", "#75695e", "#f9f8f6", "#fffefd", "#ffffff", "#f5f1ec", "#f8e9dc", "#e9e3de", "#d0c1b7"},
+		colors{"#ffac78", "#ffc998", "#fff1e8", "#dfc1ae", "#c2a696", "#1b1816", "#211e1c", "#2e2825", "#46322b", "#5a3829", "#513b32", "#956c54"}},
 	{"stars", "星夜", illustration("stars"),
-		colors{"#6852bb", "#4b389c", "#262341", "#574f76", "#6e658c", "#f6f5fc", "#ffffff", "#ffffff", "#efedfb", "#e6e2ff", "#e2dff1", "#afa6ca"},
-		colors{"#b9a8ff", "#d2c7ff", "#f2eeff", "#d2cbe9", "#b0a8ce", "#151627", "#1e1e33", "#282740", "#302f4b", "#40376b", "#3b3959", "#7268a1"}},
+		colors{"#6852bb", "#4b389c", "#262531", "#5c586e", "#726e81", "#f8f8fb", "#ffffff", "#ffffff", "#f1f0f8", "#eae6fb", "#e6e4ef", "#c5c1d8"},
+		colors{"#b9a8ff", "#d2c7ff", "#f2eeff", "#d2cbe9", "#b0a8ce", "#16161d", "#1b1b23", "#22222e", "#292935", "#38344e", "#343440", "#7268a1"}},
 }
 
 func (s Scene) palette(dark bool) colors {

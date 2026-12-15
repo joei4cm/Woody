@@ -49,7 +49,7 @@ func disclosure(c *ui.Context, p paint, icon *ui.SVG, name string, show *bool) {
 	}
 }
 func tab(c *ui.Context, p paint, ic *ui.SVG, name string, on bool) bool {
-	b := ui.ButtonBase(c).Height(32).Label(name).Tooltip(name).Center().Gap(6).Padding(0, 9).Radius(8)
+	b := ui.ButtonBase(c).Height(27).Label(name).Tooltip(name).Center().Gap(5).Padding(0, 7).Radius(6)
 	col := p.ink2
 	if on {
 		col = p.brand
@@ -165,14 +165,14 @@ func (m *Model) palList(c *ui.Context, p paint) {
 					continue
 				}
 				n++
-				b := ui.ButtonBase(c).Height(64).Label(a.Name()).Gap(10).AlignItems(ui.Center).Padding(0, 12).Radius(12)
+				b := ui.ButtonBase(c).Height(47).Label(a.Name()).Gap(8).AlignItems(ui.Center).Padding(0, 8).Radius(7)
 				if a.ID == m.editingID {
 					b.Background(p.active)
 				} else if b.Hovered() {
 					b.Background(p.hover)
 				}
 				b.Children(func() {
-					m.avatarBadge(c, p, a.AvatarID, a.ID, 34, avatarInitial(a.Name()), p.brand)
+					m.avatarBadge(c, p, a.AvatarID, a.ID, 26, avatarInitial(a.Name()), p.brand)
 					ui.Column(c).Grow(1).Gap(4).Children(func() {
 						ui.Text(c, a.Name()).Bold().SingleLine().FontSize(14)
 						ui.Text(c, sourceName(a)).TextColor(p.ink2).SingleLine().FontSize(12)

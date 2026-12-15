@@ -111,3 +111,40 @@ func TestAppearanceFallback(t *testing.T) {
 		t.Fatal("expected in-memory fallback")
 	}
 }
+
+func TestCompactChatControls(t *testing.T) {
+	w := &link.Workbench{Ready: true, CanChat: true, CanWrite: true, Member: "dev", Members: []link.Member{{Name: "开发", ID: "dev", Model: "demo-model", Managed: true, Prompt: "保留系统提示词"}}}
+	h := &host{view: link.Snapshot{Work: w, Project: "demo", State: "repo-open"}, next: time.Now().Add(time.Hour)}
+	m := &Model{selected: h, hosts: []*host{h}}
+	tt := ui.NewTester(m.View, 320, 658)
+	for _, width := range []int{320, 360, 390, 760, 1024} {
+		tt.SetSize(width, 658)
+		tt.Frame()
+		var previous float32
+		for _, label := range []string{"执行", "询问", "规划", "引用文件", "查找消息", "发送"} {
+			btn, ok := tt.AccessByRole(ui.RoleButton, label)
+			b := btn.Bounds
+			if !ok || b.W < 42 || b.H < 42 || b.X < previous || b.X+b.W > float32(width) || b.Y+b.H > 658 {
+				t.Fatalf("width %d: %s, misplaced touch target %+v", width, label, b)
+			}
+			previous = b.X + b.W
+		}
+		if width < 760 {
+			b, ok := tt.AccessByRole(ui.RoleButton, "切换会话")
+			if !ok || b.Bounds.Y+b.Bounds.H > 46 {
+				t.Fatalf("expected one header row: %v", b.Bounds)
+			}
+		}
+	}
+	tt.SetSize(390, 844)
+	tt.Frame()
+	for _, key := range []string{"设置", "开发", "角色与提示词", "角色与提示词"} {
+		if err := tt.Click(key); err != nil {
+			t.Fatal(key, err)
+		}
+		tt.Frame()
+	}
+	if h.details || h.editor == nil || h.editor.Prompt != "保留系统提示词" {
+		t.Fatal("collapsing advanced settings changed the prompt")
+	}
+}

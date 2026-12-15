@@ -25,13 +25,13 @@ var markdownMarks = regexp.MustCompile(`(?m)\x60|\*|__|~~|\]\(|^ {0,3}(#{1,6} |[
 func Answer(c *ui.Context, text string, stream bool) {
 	t := c.Theme()
 	if !markdownMarks.MatchString(text) {
-		ui.Text(c, text).FontSize(15).LineHeight(1.4).TextColor(t.Text).Selectable()
+		ui.Text(c, text).FontSize(14).LineHeight(1.48).TextColor(t.Text).Selectable()
 		return
 	}
 	theme := markdown.Theme{
-		Font: FontUI, CodeFont: FontMono, FontSize: 15, LineHeight: 1.4, BlockSpacing: .55,
+		Font: FontUI, CodeFont: FontMono, FontSize: 14, LineHeight: 1.48, BlockSpacing: .55,
 		Text: t.Text, Strong: t.Text, Muted: t.TextMuted, Link: t.Accent, QuoteBar: t.Accent, QuoteText: t.TextMuted,
-		Code: t.Accent, CodeBackground: t.SurfacePressed, CodeBlockBackground: t.Surface, CodeBlockBorder: t.Border, CodeBlockRadius: 10,
+		Code: t.Accent, CodeBackground: t.SurfacePressed, CodeBlockBackground: t.Background, CodeBlockBorder: t.Border, CodeBlockRadius: 7,
 	}
 	for i := range theme.Headings {
 		theme.Headings[i] = markdown.HeadingStyle{Size: max(1.0, 1.24-float32(i)*.08), Weight: 650, Top: .6, Bottom: .35}

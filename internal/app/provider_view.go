@@ -115,7 +115,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 		r := rows[row.Index]
 		chosen := m.editExecKind != "cli" && r.ProviderID == m.editProvider && r.ModelID == m.editModel
 		line := ui.ButtonBase(row.Context)
-		line.MarginX(10).Padding(10, 10).Gap(10).Radius(10).AlignItems(ui.Center)
+		line.MarginX(8).Padding(6, 9).Gap(8).Radius(7).AlignItems(ui.Center)
 		if chosen {
 			line.Background(p.active)
 		} else if line.Hovered() {
@@ -125,16 +125,16 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 			if chosen {
 				ui.Box(row.Context).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(0).Top(0).Bottom(0)
 			}
-			ui.Box(row.Context).Size(34, 34).Radius(10).Center().Background(p.subtle).Children(func() {
+			ui.Box(row.Context).Size(26, 26).Radius(7).Center().Background(p.subtle).Children(func() {
 				name := r.ProviderName
 				if name == "" {
 					name = r.ProviderID
 				}
-				ui.Text(row.Context, avatarInitial(name)).Bold().FontSize(16).TextColor(p.brand)
+				ui.Text(row.Context, avatarInitial(name)).Bold().FontSize(13).TextColor(p.brand)
 			})
-			ui.Column(row.Context).Gap(3).Grow(1).Children(func() {
+			ui.Column(row.Context).Gap(1).Grow(1).Children(func() {
 				ui.Row(row.Context).Gap(6).Children(func() {
-					ui.Text(row.Context, r.ModelName).Bold().SingleLine()
+					ui.Text(row.Context, r.ModelName).FontSize(13).Bold().SingleLine().Shrink(1)
 					ui.Text(row.Context, r.ProviderName).FontSize(12).TextColor(p.ink3).SingleLine()
 				})
 				ui.Text(row.Context, r.ModelID).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()

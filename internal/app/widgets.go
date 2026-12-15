@@ -64,10 +64,10 @@ func countText(c *ui.Context, text string, col ui.Color) {
 	ui.Text(c, text).FontFeatures("tnum").TextColor(col)
 }
 
-const formFieldGroupGap float32 = 16
+const formFieldGroupGap float32 = 12
 
 func singleInput(c *ui.Context, value *string, d density, p paint) ui.Element {
-	return ui.TextInput(c, value).Height(d.controlHeight()).Padding(0, 10).Radius(8).
+	return ui.TextInput(c, value).Height(d.controlHeight()).Padding(0, 9).Radius(6).
 		Border(1, p.control).Background(p.elevated)
 }
 

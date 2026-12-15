@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 )
 
@@ -64,7 +65,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 		})
 	})
 	if editable {
-		ui.Column(c).Padding(12).Children(func() { m.editor(c, p, 148) })
+		ui.Column(c).Padding(12).Children(func() { m.editor(c, p, 108, false) })
 	} else {
 		m.footer(c, p, func() {
 			ui.Icon(c, iconAgentLocal).FontSize(16).TextColor(p.brand)
@@ -144,11 +145,12 @@ func (m *Model) dispatchRow(c *ui.Context, p paint) {
 func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	w, h := c.Size()
 	left, _ := m.paneWidths(w)
-	pad := max(float32(20), (w-left-840)/2)
+	pad := assets.ReadingInset(w-left, 16)
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDM).FontSize(17).TextColor(p.brand)
-		ui.Text(c, "任务工作台").Bold().Grow(1)
+		ui.Text(c, m.selectedTitle()).Bold().FontSize(13).SingleLine().Shrink(1)
 		m.currentModelButton(c, p)
+		ui.Box(c).Grow(1)
 		if _, ok := m.activeWorkgroup(); ok {
 			if glyph(c, p, iconRelay, "自动接力", "工作组自动接力", false, !m.canSwitchRepo(), true) {
 				m.openTeam()
@@ -167,7 +169,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		return
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(24, pad, 32, pad).Gap(16).Children(func() {
+		ui.Column(c).Padding(18, pad, 20, pad).Gap(10).Children(func() {
 			title := "开始新任务"
 			if st == core.StateTaskDraft {
 				title = "修改任务描述"
@@ -185,9 +187,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			if len(t.turns) == 0 {
 				m.hero(c, p, title, caption)
 			} else {
-				ui.Text(c, caption).FontSize(13).TextColor(p.ink2)
+				ui.Text(c, caption).FontSize(12).TextColor(p.ink2)
 			}
-			m.modeRow(c, p)
+			m.composeContext(c, p)
 			m.composerNotices(c, p, st)
 			if m.selectedBlocked() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -196,7 +198,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 					m.actionButton(c, p, "配置成员", iconSettings, false, false, func() { m.page = pageProvider })
 				})
 			}
-			m.editor(c, p, min(200, max(156, h*.23)))
+			m.editor(c, p, min(132, max(98, h*.15)), true)
 			if len(t.turns) == 0 {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "快速起草").FontSize(12).Bold().TextColor(p.ink2)
@@ -208,13 +210,13 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 						{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
 						{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
 					} {
-						b := ui.ButtonBase(c).Height(34).Padding(0, 13).Gap(6).Center().Radius(9).Border(1, p.line).Tooltip("追加到草稿 · " + t.body)
+						b := ui.ButtonBase(c).Height(28).Padding(0, 8).Gap(5).Center().Radius(6).Tooltip("追加到草稿 · " + t.body)
 						if b.Hovered() {
-							b.Background(p.subtle).Border(1, p.brand)
+							b.Background(p.subtle)
 						}
 						b.Children(func() {
 							ui.Icon(c, t.icon).FontSize(16).TextColor(p.brand)
-							ui.Text(c, t.title).FontSize(13).SingleLine()
+							ui.Text(c, t.title).FontSize(12).TextColor(p.ink2).SingleLine()
 						})
 						if b.Clicked() {
 							m.appendDraft(t.body)
@@ -228,51 +230,48 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	})
 }
 
-func (m *Model) editor(c *ui.Context, p paint, height float32) {
-	box := ui.Column(c).Height(height).Padding(12, 16).Gap(6).Radius(19).Background(p.elevated).Border(1, p.lineStrong.Mix(p.line, .45)).Shadow(0, 4, 14, 0, ui.RGBA(15, 35, 60, .06))
-	if box.FocusWithin() {
-		box.Border(1, p.brand).FocusRingColor(p.focus)
+func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
+	if tools {
+		width, h := c.Size()
+		left, _ := m.paneWidths(width)
+		available := width - left
+		textWidth := available - 2*assets.ReadingInset(available, 16) - 30
+		height = max(height, 48+assets.DraftHeight(c, m.draft, textWidth, 14, min(125, h*.17)))
 	}
+	box := assets.Composer(c).Height(height)
 	box.Children(func() {
 		hint := "描述工程目标、涉及的文件和验收条件…"
 		switch m.thread().mode {
 		case askMode:
-			hint = "继续提问，或引用一条回答…"
+			hint = "向成员提问，或引用文件…"
 		case planMode:
 			hint = "说明需求与约束，生成可编辑的方案…"
 		}
 		if m.waiting != nil {
 			hint = "可以先写下一条消息…"
 		}
-		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(6, 2).FontSize(16).Placeholder(hint).Label("任务描述")
+		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(3, 4).FontSize(14).Placeholder(hint).Label("任务描述")
 		if m.focusDraft {
 			area.Focus()
 			m.focusDraft = false
 		}
-		ui.Row(c).Height(40).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Grow(1).Children(func() { m.dispatchRow(c, p) })
-			w, _ := c.Size()
-			if w >= 900 && height >= 150 {
-				ui.Text(c, "Ctrl Enter").FontSize(11).Font(fontMono).TextColor(p.ink3)
+		ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
+			if !tools {
+				m.dispatchRow(c, p)
+			} else {
+				m.editorTools(c, p)
 			}
 			if m.waiting != nil {
 				m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
 				return
 			}
 			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
-			b := ui.ButtonBase(c).Label("发送任务").Height(36).Padding(0, 14).Gap(6).Radius(10).Center().Background(p.primaryBg).Disabled(!send)
-			if b.Hovered() && send {
-				b.Background(p.primaryHover)
+			hint := "发送 · Ctrl Enter"
+			if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
+				hint = "拆分协作 · Ctrl Enter"
 			}
-			b.Children(func() {
-				label := "发送"
-				if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
-					label = "拆分协作"
-				}
-				ui.Text(c, label).FontSize(13).Bold().TextColor(p.onPrimary)
-				ui.Icon(c, iconSend).FontSize(16).TextColor(p.onPrimary)
-			})
-			if send && (b.Clicked() || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
+			clicked := assets.Send(c, iconSend, "发送任务", hint, !send, 30)
+			if send && (clicked || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
 				m.submitMessage()
 			}
 		})
@@ -280,20 +279,16 @@ func (m *Model) editor(c *ui.Context, p paint, height float32) {
 }
 
 func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
-	w, h := c.Size()
-	left, dm := m.paneWidths(w)
-	artW := min(float32(455), max(195, w-left-dm-276))
-	height := min(float32(158), max(110, artW*144/420))
-	if h < 740 {
-		height = min(height, 128)
-	}
-	artW = min(artW, height*420/144)
-	ui.Column(c).Height(height).Radius(16).Clip().Gradient(p.subtle, p.active, 15).Children(func() {
+	w, _ := c.Size()
+	left, _ := m.paneWidths(w)
+	artW := min(float32(255), max(160, w-left-330))
+	height := float32(78)
+	ui.Column(c).Height(height).Radius(10).Clip().Gradient(p.chrome, p.subtle, 15).Children(func() {
 		ui.Image(c, m.appearance.landscape().Art).Size(artW, artW*144/420).Absolute().Bottom(0).Right(0)
-		ui.Row(c).Grow(1).Padding(0, 24).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Padding(0, 16).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Gap(7).Children(func() {
-				ui.Text(c, title).Bold().FontSize(25)
-				ui.Text(c, caption).FontSize(13).TextColor(p.ink2)
+				ui.Text(c, title).Bold().FontSize(18)
+				ui.Text(c, caption).FontSize(12).TextColor(p.ink2)
 			})
 		})
 	})

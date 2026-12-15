@@ -27,7 +27,7 @@ var (
 
 // Keep hit targets stable while revealing tools on hover and keyboard focus.
 func glyph(c *ui.Context, p paint, ic *ui.SVG, name, hint string, on, disabled, visible bool) bool {
-	b := ui.ButtonBase(c).Size(30, 30).Radius(8).Center().Label(name).Tooltip(hint).Disabled(disabled)
+	b := ui.ButtonBase(c).Size(26, 26).Radius(6).Center().Label(name).Tooltip(hint).Disabled(disabled)
 	fg := p.ink2
 	if b.Hovered() || b.Focused() || on {
 		fg = p.brand
@@ -35,7 +35,7 @@ func glyph(c *ui.Context, p paint, ic *ui.SVG, name, hint string, on, disabled, 
 	} else if !visible {
 		b.Opacity(0)
 	}
-	b.Children(func() { ui.Icon(c, ic).FontSize(17).TextColor(fg) })
+	b.Children(func() { ui.Icon(c, ic).FontSize(15).TextColor(fg) })
 	return b.Clicked() && !disabled
 }
 
