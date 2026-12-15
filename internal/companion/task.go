@@ -238,28 +238,6 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	}
 }
 
-// Bound the number of layout nodes for large patches. The complete text
-// remains selectable even when line highlighting is skipped.
 func (m *Model) diff(c *ui.Context, diff string) {
-	t, colors := c.Theme(), m.colors.Semantic
-	ui.Column(c).Radius(12).Clip().Border(1, t.Border).Padding(6, 0).Children(func() {
-		if strings.Count(diff, "\n") >= 150 {
-			ui.Text(c, diff).Padding(4, 10).Font(assets.FontMono).FontSize(12).LineHeight(1.35).Selectable()
-			return
-		}
-		for line := range strings.SplitSeq(strings.TrimSuffix(diff, "\n"), "\n") {
-			bg, fg := t.Surface, t.Text
-			switch {
-			case strings.HasPrefix(line, "@@"), strings.HasPrefix(line, "diff --git "):
-				bg, fg = t.SurfaceHover, t.Accent
-			case strings.HasPrefix(line, "+++ "), strings.HasPrefix(line, "--- "):
-				fg = t.TextMuted
-			case strings.HasPrefix(line, "+"):
-				bg, fg = ui.Hex(colors.DiffAddBg), t.Success
-			case strings.HasPrefix(line, "-"):
-				bg, fg = ui.Hex(colors.DiffDelBg), t.Danger
-			}
-			ui.Text(c, line).Padding(3, 10).Font(assets.FontMono).FontSize(12).TextColor(fg).Background(bg).Selectable()
-		}
-	})
+	ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { assets.Patch(c, diff) })
 }

@@ -19,6 +19,7 @@ import (
 // The research notebook never becomes the active project thread. In
 // particular a paired client sees only its explicitly shared repository.
 type researchSpace struct {
+	query                 string
 	sessions              []*notebook
 	current               *notebook
 	browse, handoff       bool
@@ -45,6 +46,7 @@ type notebook struct {
 func (m *Model) newNotebook() {
 	n := &notebook{member: m.selectedID}
 	r := &m.research
+	r.query = ""
 	r.sessions = append([]*notebook{n}, r.sessions...)
 	r.current = n
 }

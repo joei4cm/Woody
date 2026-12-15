@@ -271,7 +271,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 										ui.Text(c, "未知 ID").FontSize(11).TextColor(p.ink3).SingleLine()
 									}
 								} else {
-									ui.Text(c, "按成员 ID 稳定选择").FontSize(11).TextColor(p.ink3).SingleLine()
+									ui.Text(c, "各设备显示相同图标").FontSize(11).TextColor(p.ink3).SingleLine()
 								}
 							})
 							ui.Box(c).Grow(1)
@@ -402,7 +402,7 @@ func (m *Model) avatarPickLabel() string {
 		}
 		return "未知的头像 ID，显示通用首字母头像"
 	}
-	return "自动（按成员 ID 稳定选择）"
+	return "自动图标"
 }
 
 // avatarPackChip is one Winkfold pack filter of the expanded avatar grid.

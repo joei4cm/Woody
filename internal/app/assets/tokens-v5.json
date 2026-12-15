@@ -204,8 +204,8 @@
     }
   },
   "typography": {
-    "sans": "Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans CJK SC', 'PingFang SC', sans-serif",
-    "mono": "'JetBrains Mono', 'SF Mono', ui-monospace, monospace",
+    "sans": "Geist, Woody Sans SC, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, system-ui",
+    "mono": "Geist Mono, Woody Sans SC, JetBrains Mono, monospace",
     "scale": {
       "title": {
         "size": 15,

@@ -154,4 +154,4 @@ Internal Alpha — data formats and behavior will change without notice. Issues 
 
 ## License
 
-No project license has been chosen yet; until one is added, all rights are reserved. Bundled third-party assets keep their own licenses: [mygo](https://github.com/egoist/mygo) (MIT) and the Winkfold sample avatars (`internal/app/assets/avatars/winkfold/`, MIT — upstream `LICENSE` and `NOTICE` preserved).
+No project license has been chosen yet; until one is added, all rights are reserved. The [bundled fonts](internal/app/assets/fonts/README.md) use the SIL Open Font License 1.1. Other third-party assets keep their own licenses, including [mygo](https://github.com/egoist/mygo) (MIT) and the Winkfold sample avatars (`internal/app/assets/avatars/winkfold/`, MIT — upstream `LICENSE` and `NOTICE` preserved).

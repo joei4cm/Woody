@@ -129,9 +129,14 @@ func TestV4AgentRowAndDiffGutter(t *testing.T) {
 	if !ok || !okVersion {
 		t.Fatalf("agent row content missing: name %+v versionFound %v", name, okVersion)
 	}
-	gutter, ok := tt.Find("   1")
-	if !ok || gutter.W < 43 || gutter.W > 45 {
-		t.Fatalf("diff number gutter is %+v", gutter)
+	// Check both sides. The demo has three net additions, ending at file lines 18 and 21.
+	old, okOld := tt.Find("14")
+	next, okNew := tt.Find("21")
+	if !okOld || !okNew || old.W < 43 || old.W > 45 || next.W != old.W || old.X+old.W != next.X {
+		t.Fatalf("expected adjacent old/new gutters: %+v %+v", old, next)
+	}
+	if _, ok := tt.Find("18"); !ok {
+		t.Fatal("missing last original line number")
 	}
 }
 

@@ -88,7 +88,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 		if r.OutputTail != "" {
 			m.dispatchChip(c, p, "附上测试输出", m.includeLog, func() { m.includeLog = !m.includeLog })
 			if m.includeLog {
-				ui.Scroll(c).MaxHeight(78).Children(func() { ui.Text(c, scrub(r.OutputTail)).FontSize(12) })
+				ui.Scroll(c).MaxHeight(78).Children(func() { ui.Text(c, scrub(r.OutputTail)).Font(fontMono).TabSize(4).FontSize(12) })
 			}
 		}
 		ui.Text(c, "反馈会写入任务历史。核对计划后继续，上一轮可以恢复。").FontSize(12).TextColor(p.ink2)

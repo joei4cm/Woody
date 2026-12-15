@@ -125,10 +125,10 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	width, height := c.Size()
 	compact := phoneChat(c, h)
 	showPalette := width >= 360 && w.AsideQuestion == ""
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(44).Children(func() {
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(44).Background(t.Background).Children(func() {
 		if compact {
 			host := ui.ButtonBase(c).Label("我的主机").Tooltip("切换主机").Size(42, 42).Center()
-			host.Children(func() { assets.BrandMark(c, 25) })
+			host.Children(func() { assets.BrandMark(c, 22) })
 			if host.Clicked() {
 				m.selectHost(nil)
 			}
@@ -478,7 +478,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 		portrait.Children(func() { avatar(c, findMember(h.view.Work, msg.Member), 24) })
 		ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Height(headingHeight).Children(func() {
-				ui.Text(c, msg.Name).FontSize(13).Bold().SingleLine().Shrink(1)
+				ui.Text(c, msg.Name).FontSize(14).FontWeight(600).SingleLine().Shrink(1)
 				if msg.Proposal {
 					tag(c, "方案", t.Accent)
 				}

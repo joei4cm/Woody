@@ -88,10 +88,10 @@ func (m *Model) layoutDialog(c *ui.Context, p paint) {
 				l, d, r := frameFor(w)
 				switch m.page {
 				case pageOverview:
-					a.Left.Controls(c, "项目列表", 212, 174, w*.34, 24, m.saveLayout)
+					a.Left.Controls(c, "项目列表", 218, 174, w*.34, 24, m.saveLayout)
 				case pageResearch:
-					a.Left.Controls(c, "会话列表", 202, 156, w*.28, 24, m.saveLayout)
-					a.Secondary.Controls(c, "项目资料", 252, 208, w*.34, 24, m.saveLayout)
+					a.Left.Controls(c, "会话列表", min(218, w*.205), 156, w*.28, 24, m.saveLayout)
+					a.Secondary.Controls(c, "项目资料", min(252, w*.236), 208, w*.34, 24, m.saveLayout)
 				case pageProvider:
 					a.Left.Controls(c, "成员与目录", w*r, 300, w-418, 24, m.saveLayout)
 				case pageDM:
@@ -186,7 +186,7 @@ func (m *Model) toggleBar(side bool) {
 }
 
 func (m *Model) viewSwitcher(c *ui.Context, p paint) {
-	ui.Row(c).Gap(2).Radius(7).Padding(2).Background(p.chrome).Children(func() {
+	ui.Row(c).Gap(2).Radius(8).Padding(2).Background(p.ink.Alpha(.045)).Children(func() {
 		for _, v := range []struct {
 			title string
 			dest  page
@@ -195,12 +195,12 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 			b := ui.ButtonBase(c).Label(v.title + "视图").Height(26).Width(45).Radius(5).Center().Tooltip(v.hint)
 			col := p.ink2
 			if (v.dest == pageResearch) == (m.page == pageResearch) {
-				b.Background(p.canvas).Border(1, p.line)
-				col = p.brand
+				b.Background(p.canvas).Shadow(0, 1, 3, 0, ui.RGBA(15, 18, 34, .1))
+				col = p.ink
 			} else if b.Hovered() {
 				b.Background(p.active)
 			}
-			b.Children(func() { ui.Text(c, v.title).FontSize(13).Bold().TextColor(col) })
+			b.Children(func() { ui.Text(c, v.title).FontSize(13).FontWeight(500).TextColor(col) })
 			if b.Clicked() {
 				m.page = v.dest
 				m.projectMenuOpen = false

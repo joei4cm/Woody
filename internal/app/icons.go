@@ -171,3 +171,10 @@ var (
 	iconPlus     = strokeIcon(`<path d="M5 12h14M12 5v14"/>`)
 	iconGroup    = strokeIcon(`<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M17 14q5 1 5 6"/>`)
 )
+
+var (
+	iconComposeNote = strokeIcon(`<path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M18 3l3 3-9 9-4 1 1-4z"/>`)
+	iconForward     = strokeIcon(`<path d="M9 6l6 6-6 6"/>`)
+	iconSource      = strokeIcon(`<path d="M8 7l-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>`)
+	iconClipFile    = strokeIcon(`<path d="M20 11l-8 8a6 6 0 0 1-8-8l8-8a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l8-8"/>`)
+)

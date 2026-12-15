@@ -9,7 +9,7 @@ import (
 	"woody/internal/app/assets"
 )
 
-// Keep user text literal, including code and the exact line breaks of a prompt.
+// Editing always restores the original prompt, including Markdown fences.
 // A private turn is editable. A room post has the shared message actions.
 func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool) {
 	row := ui.Row(c).AlignItems(ui.Center).Gap(8)
@@ -51,7 +51,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 		}
 		ui.Column(c).Basis(0).Grow(1).Gap(2).Children(func() {
 			ui.Row(c).Height(24).AlignItems(ui.Center).Gap(7).Children(func() {
-				ui.Text(c, msg.Name).Bold().FontSize(13).TextColor(p.ink).SingleLine().Shrink(1).Tooltip(msg.Name)
+				ui.Text(c, msg.Name).FontWeight(600).FontSize(14).TextColor(p.ink).SingleLine().Shrink(1).Tooltip(msg.Name)
 				switch msg.Phase {
 				case "idea":
 					pill(c, "提案", p.brand, p.active, p.active)
