@@ -20,6 +20,7 @@ import (
 type projectBrief struct {
 	Goal, Acceptance, Version, Artifact, Release string
 	tab                                          int
+	filter                                       string
 	note                                         string
 }
 
@@ -56,98 +57,422 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 		m.openPage(c, p)
 		return
 	}
-	w, _ := c.Size()
+	w, h := c.Size()
 	bar := &m.panels().Left
 	width := bar.Extent(218, 174, w*.34)
-	b := m.brief()
-	ready := m.canSwitchRepo()
+	b, ready := m.brief(), m.canSwitchRepo()
+	tasks := m.projectTasks()
+	available := w - width - 16
+	pad := max(float32(20), min(36, available*.035), (available-1130)/2)
+	side := &m.panels().Secondary
+	sideMax := max(214, min(375, available-2*pad-469))
+	sideWidth := side.Extent(268, 214, sideMax)
+	split := available-2*pad-sideWidth >= 465
 	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 		if width > 0 {
-			ui.Column(c).Width(width).Children(func() {
-				m.subHeader(c, p, false, func() {
-					ui.Text(c, locale.T(c, "我的项目")).FontSize(12).TextColor(p.ink2).Grow(1)
-					if glyph(c, p, iconPlus, locale.T(c, "导入仓库"), locale.T(c, "导入 Git 仓库"), false, !ready, true) {
-						m.pickRepo()
-					}
-				})
-				ui.Scroll(c).Grow(1).Children(func() {
-					ui.Column(c).Padding(8).Gap(4).Children(func() {
-						for _, proj := range m.projects {
-							if proj.Kind != workspace.KindGitRepo {
-								continue
-							}
-							row := ui.ButtonBase(c).Label(locale.T(c, "打开 ")+proj.Name).Height(35).Padding(0, 9).Gap(8).Radius(7).Tooltip(proj.RootPath).AlignItems(ui.Center).Disabled(!ready)
-							if proj.ID == m.currentProjectID {
-								row.Background(p.ink.Alpha(.065))
-							} else if row.Hovered() {
-								row.Background(p.hover)
-							}
-							row.Children(func() {
-								ui.Icon(c, iconRepo).FontSize(16).TextColor(assets.Tint(c, proj.Name))
-								ui.Text(c, proj.Name).FontSize(13).SingleLine().Basis(0).Grow(1)
-							})
-							if row.Clicked() && proj.ID != m.currentProjectID && ready {
-								m.SelectProject(proj.ID)
-							}
-						}
-					})
-				})
-				bar.Grip(c, locale.T(c, "项目列表"), true, 1, width, 174, w*.34, m.saveLayout)
-			})
+			m.projectRail(c, p, width, ready)
 		}
 		insetPanel(ui.Column(c).Basis(0).Grow(1), p, width).Children(func() {
-			panelHeader(c, p, func() {
-				ui.Icon(c, iconRepo).FontSize(15).TextColor(p.ink3)
-				ui.Text(c, locale.T(c, "项目")).FontSize(13).TextColor(p.ink2)
-				ui.Icon(c, iconForward).FontSize(12).TextColor(p.ink3)
-				ui.Text(c, locale.T(c, "项目概览")).FontSize(13).FontWeight(500).Grow(1)
-				if glyph(c, p, iconSettings, locale.T(c, "成员与设置"), locale.T(c, "成员与设置"), false, false, true) {
-					m.page = pageProvider
-				}
-			})
-			ui.Scroll(c).Key(b).Grow(1).Children(func() {
-				pad := max(float32(24), (w-width-724)/2)
-				ui.Column(c).Padding(35, pad).Gap(20).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-						tint := assets.Tint(c, m.currentProjectName())
-						ui.Box(c).Size(46, 46).Radius(12).Background(tint.Alpha(.11)).Center().Children(func() { ui.Icon(c, iconCanvas).FontSize(26).TextColor(tint) })
-						ui.Column(c).Gap(5).Basis(0).Grow(1).Children(func() {
-							ui.Text(c, m.currentProjectName()).FontWeight(600).FontSize(24).SingleLine()
-							ui.Row(c).Gap(6).AlignItems(ui.Center).FontSize(12).TextColor(p.ink2).Tooltip(m.repoPath).Children(func() {
-								_, info := m.session.Repo()
-								if info.Branch != "" {
-									ui.Icon(c, iconBranch).FontSize(14)
-									p.fonts.Monospace(ui.Text(c, info.Branch)).MaxWidth(150).SingleLine()
-									ui.Text(c, "  ·  ")
+			ui.Scroll(c).Key(struct {
+				brief  *projectBrief
+				tab    int
+				filter string
+			}{b, b.tab, b.filter}).Grow(1).Children(func() {
+				m.projectCover(c, p, available, h, pad, len(tasks))
+				m.projectTabs(c, p, b, pad, width == 0, side)
+				ui.Column(c).Padding(23, pad, 30, pad).Gap(20).Children(func() {
+					if !ready {
+						ui.Row(c).Gap(10).Padding(9, 12).Radius(8).Background(p.amberBg).AlignItems(ui.Center).Children(func() {
+							ui.Icon(c, iconUnverified).FontSize(16).TextColor(p.amber)
+							ui.Text(c, locale.T(c, "本轮尚未验收")).FontSize(13).TextColor(p.amber).Grow(1)
+							text := "回到当前任务"
+							if m.session.Review() != nil {
+								text = "查看审查"
+							}
+							m.actionButton(c, p, locale.T(c, text), iconPlay, true, false, m.resumeProjectTask)
+						})
+					}
+					if split && sideWidth > 0 {
+						ui.Row(c).AlignItems(ui.Stretch).Gap(24).Children(func() {
+							ui.Column(c).Basis(0).Grow(1).Gap(18).Children(func() { m.projectStages(c, p, b, ready, tasks) })
+							ui.Column(c).Width(sideWidth).Children(func() {
+								rule := ui.Box(c).Absolute().Top(0).Bottom(0).Width(1).Background(p.line)
+								if c.Direction() == ui.RightToLeft {
+									rule.Right(0)
+								} else {
+									rule.Left(0)
 								}
-								ui.Icon(c, iconGroup).FontSize(14)
-								ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个工作组"), len(m.workgroups)))
-								ui.Text(c, "  ·  ")
-								ui.Icon(c, iconBoard).FontSize(14)
-								ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项任务"), len(m.projectTasks())))
+								ui.Column(c).Padding(0, 12, 0, 22).Gap(16).Children(func() { m.projectSummary(c, p, tasks, b) })
+								side.Grip(c, locale.T(c, "任务摘要"), true, -1, sideWidth, 214, sideMax, m.saveLayout)
 							})
 						})
-						if !ready && b.tab < 2 {
-							m.actionButton(c, p, locale.T(c, "回到当前任务"), iconPlay, true, false, m.resumeProjectTask)
+					} else {
+						m.projectStages(c, p, b, ready, tasks)
+						if sideWidth > 0 {
+							ui.Box(c).Height(1).Background(p.line)
+							m.projectSummary(c, p, tasks, b)
 						}
-					})
-					ui.Row(c).Gap(4).Children(func() {
-
-						for i, x := range []struct {
-							name string
-							icon *ui.SVG
-						}{{locale.T(c, "需求定义"), iconPrompt}, {locale.T(c, "团队协作"), iconGroup}, {locale.T(c, "开发与验收"), iconTest}, {locale.T(c, "封装与发布"), iconCanvas}} {
-							if p.fonts.SectionTab(c, x.icon, x.name, b.tab == i, false, 0, 34) {
-								b.tab = i
-							}
-						}
-					})
-
-					ui.Box(c).Height(1).Background(p.line)
-					m.projectStages(c, p, b, ready)
+					}
 				})
 			})
 		})
+	})
+}
+
+func (m *Model) projectCover(c *ui.Context, p paint, available, windowHeight, pad float32, total int) {
+	height := min(float32(150), max(106, windowHeight*.185))
+	ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8).Draw(m.panorama(c, p)).Children(func() {
+		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconRepo).FontSize(15).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "项目概览")).FontSize(12).FontWeight(500).TextColor(p.ink2)
+			_, repo := m.session.Repo()
+			if repo.Branch != "" {
+				ui.Box(c).Size(1, 12).MarginX(3).Background(p.control)
+				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink2)
+				p.fonts.Monospace(ui.Text(c, repo.Branch)).MaxWidth(available * .24).SingleLine().FontSize(12).TextColor(p.ink2).Tooltip(repo.Branch)
+			}
+		})
+		ui.Text(c, m.currentProjectName()).FontSize(min(30, height*.23)).FontWeight(600).MaxWidth(available * .55).SingleLine().Tooltip(m.repoPath)
+		ui.Row(c).AlignItems(ui.Center).FontSize(12).TextColor(p.ink2).Gap(6).Children(func() {
+			ui.Icon(c, iconGroup).FontSize(15)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个工作组"), len(m.workgroups)))
+			ui.Box(c).Size(3, 3).Radius(2).Background(p.ink3).MarginX(4)
+			ui.Icon(c, iconPlan).FontSize(14)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项任务"), total))
+		})
+	})
+}
+
+func (m *Model) projectTabs(c *ui.Context, p paint, b *projectBrief, pad float32, railHidden bool, side *assets.Pane) {
+	ui.Row(c).Padding(0, pad-6).Gap(4).AlignItems(ui.Center).Children(func() {
+		for i, k := range []struct {
+			name string
+			icon *ui.SVG
+		}{{"需求定义", iconPrompt}, {"团队协作", iconGroup}, {"开发与验收", iconTest}, {"封装与发布", iconCanvas}} {
+			name := locale.T(c, k.name)
+			active := b.tab == i
+			tab := ui.ButtonBase(c).Height(47).Padding(0, 9).Center().Gap(7).Label(name).Tooltip(name).Shrink(1).MinWidth(40)
+			fg := p.ink2
+			if active || tab.Hovered() {
+				fg = p.brand
+			}
+			tab.Children(func() {
+				if active {
+					ui.Box(c).Absolute().Left(6).Right(6).Bottom(0).Height(2).Radius(1).Background(p.brand)
+				}
+				ui.Icon(c, k.icon).FontSize(16).TextColor(fg)
+				ui.Text(c, name).SingleLine().Shrink(1).FontSize(13.5).TextColor(fg).FontWeight(500).LetterSpacing(p.fonts.Spacing(name))
+			})
+			if tab.Clicked() {
+				b.tab, b.filter = i, ""
+			}
+		}
+		ui.Box(c).Grow(1)
+		action := "收起"
+		if side.Hidden {
+			action = "展开"
+		}
+		hint := locale.T(c, action) + " · " + locale.T(c, "任务摘要")
+		if glyph(c, p, iconPanels, hint, hint, false, false, true) {
+			side.Hidden = !side.Hidden
+			m.saveLayout()
+		}
+		if railHidden && glyph(c, p, iconSettings, locale.T(c, "成员与设置"), locale.T(c, "成员与设置"), false, false, true) {
+			m.page = pageProvider
+		}
+	})
+	ui.Box(c).Height(1).Background(p.line)
+}
+
+func (m *Model) projectRail(c *ui.Context, p paint, width float32, ready bool) {
+	w, _ := c.Size()
+	ui.Column(c).Width(width).Padding(4, 10, 10, 10).Children(func() {
+		ui.Row(c).Height(38).Padding(0, 5).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locale.T(c, "我的项目")).FontSize(12).FontWeight(500).TextColor(p.ink2).Grow(1)
+			if glyph(c, p, iconPlus, locale.T(c, "导入仓库"), locale.T(c, "导入 Git 仓库"), false, !ready, true) {
+				m.pickRepo()
+			}
+		})
+		ui.Scroll(c).Grow(1).Children(func() {
+			ui.Column(c).Gap(3).Children(func() {
+				for _, proj := range m.projects {
+					if proj.Kind != workspace.KindGitRepo {
+						continue
+					}
+					active := proj.ID == m.currentProjectID
+					row := ui.ButtonBase(c).Label(locale.T(c, "打开 ")+proj.Name).Height(38).Padding(0, 8).Gap(9).Radius(7).Tooltip(proj.RootPath).AlignItems(ui.Center).Disabled(!ready).DimDisabled(false)
+					if active {
+						row.Background(p.canvas).Border(1, p.line).Shadow(0, 1, 2, 0, p.ink.Alpha(.045))
+					} else if row.Hovered() {
+						row.Background(p.hover)
+					}
+					row.Children(func() {
+						tint := assets.Tint(c, proj.Name)
+						ui.Box(c).Size(22, 22).Radius(6).Background(tint.Alpha(.11)).Center().Children(func() { ui.Icon(c, iconRepo).FontSize(14).TextColor(tint) })
+						ui.Text(c, proj.Name).FontSize(13).SingleLine().Basis(0).Grow(1).FontWeight(500)
+						if active {
+							ui.Box(c).Size(6, 6).Radius(3).Background(p.brand)
+						}
+					})
+					if row.Clicked() && !active && ready {
+						m.SelectProject(proj.ID)
+					}
+				}
+				ui.Box(c).Height(1).Background(p.line).Margin(13, 6)
+				ui.Text(c, locale.T(c, "执行成员")).FontSize(12).TextColor(p.ink2).FontWeight(500).Padding(0, 6, 6, 6)
+				members := 0
+				member := func(id, detail string, disabled bool) {
+					members++
+					cfg, _ := m.binding(id)
+					name := m.agentDisplayName(id)
+					btn := ui.ButtonBase(c).Label(locale.T(c, "开始对话")+" · "+name).Tooltip(name+" · "+detail).Height(43).Radius(7).Gap(9).Padding(0, 7).AlignItems(ui.Center).Disabled(!ready || disabled)
+					if btn.Hovered() {
+						btn.Background(p.hover)
+					}
+					btn.Children(func() {
+						m.avatarBadge(c, p, cfg.AvatarID, id, 26, avatarInitial(name), p.brand)
+						ui.Column(c).Basis(0).Grow(1).Gap(2).Children(func() {
+							ui.Text(c, name).FontSize(13).SingleLine()
+							if detail != "" {
+								ui.Text(c, detail).FontSize(11).TextColor(p.ink2).SingleLine()
+							}
+						})
+						if btn.Hovered() {
+							ui.Icon(c, iconDM).FontSize(14).TextColor(p.brand)
+						}
+					})
+					if btn.Clicked() && ready && !disabled {
+						m.SelectAgent(id)
+						m.dispatchWorkgroup = false
+						m.page = pageDM
+						m.panels().Editor.Hidden = false
+					}
+				}
+				for _, a := range m.own {
+					detail := a.ModelID
+					if a.ExecKind == "cli" {
+						detail = a.ExecCLI
+					}
+					if detail == "" {
+						detail = locale.T(c, "未绑定模型")
+					}
+					member("provider:"+a.ID, detail, a.Disabled)
+				}
+				for _, a := range m.agents {
+					if selectable(a.Status) {
+						member(a.ID, locale.T(c, "本机 CLI"), false)
+					}
+				}
+				if members == 0 {
+					ui.Text(c, locale.T(c, "暂无可用成员")).FontSize(12).TextColor(p.ink3).Padding(8)
+				}
+			})
+		})
+		b := ui.ButtonBase(c).Height(36).Gap(8).Radius(7).AlignItems(ui.Center).Padding(0, 8)
+		if b.Hovered() {
+			b.Background(p.active)
+		}
+		b.Children(func() {
+			ui.Icon(c, iconSettings).FontSize(16).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "成员与模型")).SingleLine().FontSize(13).TextColor(p.ink2).Grow(1)
+			ui.Icon(c, iconForward).FontSize(13).TextColor(p.ink3)
+		})
+		if b.Clicked() {
+			m.page = pageProvider
+		}
+		m.panelSet("项目概览").Left.Grip(c, locale.T(c, "项目列表"), true, 1, width, 174, w*.34, m.saveLayout)
+	})
+}
+
+// Count parent tasks here. The kanban expands parallel parts separately.
+func projectCounts(tasks []workspace.TaskRecord) []int {
+	counts := make([]int, len(boardColumns))
+	for _, t := range tasks {
+		if i := boardColumnOf(t.Status); i >= 0 {
+			counts[i]++
+		}
+	}
+	return counts
+}
+
+func taskTone(p paint, i int) ui.Color {
+	return []ui.Color{p.ink3, p.info, p.amberDot, p.brand, p.img}[i]
+}
+
+func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRecord, b *projectBrief) {
+	counts := projectCounts(tasks)
+	ui.Row(c).AlignItems(ui.Center).Height(26).Gap(8).Children(func() {
+		ui.Icon(c, iconBoard).FontSize(16).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "任务摘要")).FontWeight(600).FontSize(14).Grow(1)
+		if glyph(c, p, iconForward, locale.T(c, "协作板"), locale.T(c, "协作板"), false, false, true) {
+			m.showRecord("")
+		}
+	})
+	if len(tasks) > 0 {
+		ui.Row(c).Gap(3).Height(7).Radius(4).Clip().Children(func() {
+			for i, n := range counts {
+				if n > 0 {
+					ui.Box(c).Height(7).Basis(0).Grow(float32(n)).Background(taskTone(p, i)).Tooltip(fmt.Sprintf("%s · %d", locale.T(c, boardColumns[i].label), n))
+				}
+			}
+		})
+		ui.Column(c).Gap(1).Children(func() {
+			for i, n := range counts {
+				if n == 0 {
+					continue
+				}
+				key := boardColumns[i].label
+				label := locale.T(c, key)
+				active := b.tab == 2 && b.filter == key
+				item := ui.ButtonBase(c).Label(label).Tooltip(label).Height(29).Gap(8).Padding(0, 6).Radius(5).AlignItems(ui.Center)
+				if active {
+					item.Background(p.active)
+				} else if item.Hovered() {
+					item.Background(p.hover)
+				}
+				item.Children(func() {
+					statusDot(c, taskTone(p, i))
+					ui.Text(c, label).FontSize(13).Grow(1).SingleLine().TextColor(p.ink2)
+					ui.Text(c, fmt.Sprint(n)).FontSize(13).FontWeight(600).FontFeatures("tnum")
+				})
+				if item.Clicked() {
+					b.tab, b.filter = 2, key
+					if active {
+						b.filter = ""
+					}
+				}
+			}
+		})
+
+	} else {
+		ui.Column(c).Gap(9).Children(func() {
+			ui.Text(c, locale.T(c, "当前项目还没有任务")).FontSize(13).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "在对话中派发第一个任务，回到这里查看进度。")).FontSize(12).TextColor(p.ink3).LineHeight(1.55)
+			ui.Row(c).Children(func() { m.actionButton(c, p, locale.T(c, "开始对话"), iconDM, false, false, m.resumeProjectTask) })
+		})
+	}
+	if b.tab != 1 {
+		ui.Box(c).Height(1).Background(p.line)
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, locale.T(c, "项目工作组")).FontSize(14).FontWeight(600).Grow(1)
+			if glyph(c, p, iconForward, locale.T(c, "工作组"), locale.T(c, "团队协作"), false, false, true) {
+				b.tab = 1
+			}
+		})
+		for i, g := range m.workgroups {
+			if i == 3 {
+				break
+			}
+			btn := ui.ButtonBase(c).Radius(7).Gap(8).AlignItems(ui.Center).Label(locale.T(c, "进入群聊") + " · " + g.Name).Tooltip(m.workgroupMembersLabel(c, g)).Height(34).Disabled(!m.canSwitchRepo())
+			if btn.Hovered() {
+				btn.Background(p.hover)
+			}
+			btn.Children(func() {
+				m.teamFaces(c, p, g)
+				ui.Text(c, g.Name).FontSize(13).SingleLine().Basis(0).Grow(1)
+				ui.Icon(c, iconForward).FontSize(13).TextColor(p.ink3)
+			})
+			if btn.Clicked() {
+				m.openProjectRoom(g.ID)
+			}
+		}
+		if len(m.workgroups) == 0 {
+			ui.Row(c).Children(func() {
+				m.actionButton(c, p, locale.T(c, "创建工作组"), iconPlus, false, !m.canSwitchRepo(), m.OpenWorkgroupDialog)
+			})
+		}
+	}
+	if b.tab != 3 && (b.Version != "" || b.Artifact != "") {
+		ui.Box(c).Height(1).Background(p.line)
+		row := ui.ButtonBase(c).Gap(8).AlignItems(ui.Center).Radius(6).Padding(3, 0).Label(locale.T(c, "发布记录"))
+		if row.Hovered() {
+			row.Background(p.hover)
+		}
+		row.Children(func() {
+			ui.Icon(c, iconCanvas).FontSize(17).TextColor(p.brand)
+			ui.Column(c).Gap(5).Basis(0).Grow(1).Children(func() {
+				ui.Text(c, locale.T(c, "发布记录")).FontSize(14).FontWeight(600)
+				if b.Version != "" {
+					p.fonts.Monospace(ui.Text(c, b.Version)).SingleLine().FontSize(12).TextColor(p.ink2)
+				}
+				if b.Artifact != "" {
+					ui.Text(c, b.Artifact).SingleLine().FontSize(12).TextColor(p.ink3).Tooltip(b.Artifact)
+				}
+			})
+			ui.Icon(c, iconForward).FontSize(13).TextColor(p.ink3)
+		})
+		if row.Clicked() {
+			b.tab = 3
+		}
+	}
+}
+
+func (m *Model) openProjectRoom(id string) {
+	if !m.canSwitchRepo() {
+		return
+	}
+	m.selectWorkgroup(id)
+	m.page = pageDM
+	m.panels().Editor.Hidden = false
+}
+
+func (m *Model) teamFaces(c *ui.Context, p paint, g workspace.Workgroup) {
+	if len(g.MemberAgentIDs) == 0 {
+		ui.Icon(c, iconGroup).FontSize(20).TextColor(p.ink2)
+		return
+	}
+	ui.Row(c).Children(func() {
+		for i, id := range g.MemberAgentIDs {
+			if i >= 3 {
+				break
+			}
+			cfg, _ := m.binding(id)
+			face := ui.Box(c).Padding(2).Radius(9).Background(p.canvas)
+			if i > 0 {
+				face.MarginLeft(-7)
+			}
+			face.Children(func() { m.avatarBadge(c, p, cfg.AvatarID, id, 23, avatarInitial(m.agentDisplayName(id)), p.brand) })
+		}
+	})
+}
+
+func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
+	ui.Column(c).Gap(3).Children(func() {
+		for _, t := range tasks {
+			btn := ui.ButtonBase(c).Height(53).Padding(0, 5).Gap(9).Radius(7).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
+			if btn.Hovered() {
+				btn.Background(p.hover)
+			}
+			btn.Children(func() {
+				fg, _ := statusColors(p, t.Status)
+				icon := iconPlan
+				switch boardColumnOf(t.Status) {
+				case 1:
+					icon = iconPlay
+				case 2:
+					icon = iconDiff
+				case 3:
+					icon = iconReady
+				case 4:
+					icon = iconArchive
+				}
+				ui.Icon(c, icon).FontSize(16).TextColor(fg)
+				ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
+					ui.Text(c, t.Description).SingleLine().FontWeight(500).FontSize(13)
+					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, m.ownerLabel(c, t)).FontSize(11.5).TextColor(p.ink2).Shrink(1).SingleLine()
+						if t.UpdatedAt != "" {
+							ui.Text(c, shortDate(t.UpdatedAt)).FontSize(11.5).TextColor(p.ink3)
+						}
+					})
+				})
+				statusPill(c, p, t.Status)
+			})
+			if btn.Clicked() {
+				m.showRecord(t.ID)
+				m.panels().Output.Hidden = false
+			}
+		}
 	})
 }
 
@@ -155,7 +480,7 @@ func (m *Model) resumeProjectTask() {
 	m.page, m.inRoom = pageDM, false
 }
 
-func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready bool) {
+func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready bool, tasks []workspace.TaskRecord) {
 	field := func(name, hint string, value *string, height float32) {
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
@@ -168,10 +493,10 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 				case "版本":
 					icon = iconBranch
 				}
-				ui.Icon(c, icon).FontSize(16).TextColor(p.ink2)
-				ui.Text(c, locale.T(c, name)).FontSize(14).FontWeight(500)
+				ui.Icon(c, icon).FontSize(16).TextColor(p.brand)
+				ui.Text(c, locale.T(c, name)).FontSize(14).FontWeight(600)
 			})
-			area := ui.TextAreaBase(c, value).Padding(12, 14).Radius(9).Background(p.chrome).Border(1, p.chrome).FontSize(14).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
+			area := ui.TextAreaBase(c, value).Padding(12, 14).Radius(8).Background(p.canvas.Mix(p.chrome, .45)).Border(1, p.line).FontSize(14).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
 			if area.FocusWithin() || c.Preferences().HighContrast {
 				area.Background(p.canvas).Border(1, p.brand)
 			} else if area.Hovered() {
@@ -183,11 +508,11 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 		})
 	}
 	save := func(extra func()) {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			if extra != nil {
 				extra()
 			}
-			ui.Text(c, locale.T(c, b.note)).SingleLine().FontSize(12).TextColor(p.ink2).Grow(1)
+			ui.Box(c).Grow(1)
 			m.actionButton(c, p, locale.T(c, "保存到本机"), iconSave, false, false, func() {
 				if savePreference(m.briefPath(), b) != nil {
 					b.note = "保存失败，请检查目录权限"
@@ -196,21 +521,14 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 				}
 			})
 		})
-	}
-	if !ready && b.tab >= 2 {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			text := "继续当前任务"
-			if m.session.Review() != nil {
-				text = "查看审查"
-			}
-			ui.Text(c, locale.T(c, "本轮尚未验收")).FontSize(13).TextColor(p.amber).Grow(1)
-			m.actionButton(c, p, locale.T(c, text), iconPlay, true, false, m.resumeProjectTask)
-		})
+		if b.note != "" {
+			ui.Text(c, locale.T(c, b.note)).FontSize(12).TextColor(p.ink2)
+		}
 	}
 	switch b.tab {
 	case 0:
-		field("项目目标", "本轮要解决什么问题？哪些内容不在范围内？", &b.Goal, 76)
-		field("验收标准", "写下可验证的结果和边界条件…", &b.Acceptance, 76)
+		field("项目目标", "本轮要解决什么问题？哪些内容不在范围内？", &b.Goal, 92)
+		field("验收标准", "写下可验证的结果和边界条件…", &b.Acceptance, 106)
 		save(func() {
 			m.actionButton(c, p, locale.T(c, "交给成员"), iconDM, true, !ready || strings.TrimSpace(b.Goal) == "", func() {
 				m.finishTransfer(projectTransfer{m.currentProjectID, b.description(c)})
@@ -227,8 +545,26 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 			m.actionButton(c, p, locale.T(c, "协作板"), iconBoard, false, false, func() { m.page = pageBoard })
 			m.actionButton(c, p, locale.T(c, "测试设置"), iconTest, false, !ready, func() { m.editVerify = m.verify; m.testsOpen = true })
 		})
-		ui.Text(c, locale.T(c, "最近任务")).Bold()
-		m.recentTasks(c, p, nil)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locale.T(c, "最近任务")).FontSize(15).FontWeight(600).Grow(1)
+			if b.filter != "" {
+				filtered := make([]workspace.TaskRecord, 0)
+				for _, task := range tasks {
+					if i := boardColumnOf(task.Status); i >= 0 && boardColumns[i].label == b.filter {
+						filtered = append(filtered, task)
+					}
+				}
+				tasks = filtered
+				m.actionButton(c, p, locale.T(c, b.filter), iconClose, false, false, func() { b.filter = "" })
+			}
+		})
+		if len(tasks) > 0 {
+			m.activity(c, p, tasks)
+		} else if b.filter != "" {
+			ui.Text(c, locale.T(c, "没有匹配的任务")).FontSize(13).TextColor(p.ink2)
+		} else {
+			ui.Text(c, locale.T(c, "当前项目还没有任务")).FontSize(13).TextColor(p.ink2)
+		}
 	case 3:
 		ui.Text(c, locale.T(c, "手动记录构建与发布结果。保存只更新本机记录，不会上传产物或触发部署。")).FontSize(13).TextColor(p.ink2)
 		field("版本", "版本号或提交 ID", &b.Version, 50)
@@ -238,7 +574,21 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 			m.actionButton(c, p, locale.T(c, "查看交付物"), iconCanvas, false, false, func() { m.page = pageDelivery })
 		})
 	}
+	if len(tasks) > 0 && (b.tab == 0 || b.tab == 1) {
+		m.recentActivity(c, p, tasks, 3)
+	}
+}
 
+func (m *Model) recentActivity(c *ui.Context, p paint, tasks []workspace.TaskRecord, limit int) {
+	ui.Box(c).Height(1).Background(p.line).MarginTop(6)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, iconHistory).FontSize(16).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "最近任务")).FontSize(14).FontWeight(600).Grow(1)
+		if glyph(c, p, iconForward, locale.T(c, "查看全部 →"), locale.T(c, "协作板"), false, false, true) {
+			m.showRecord("")
+		}
+	})
+	m.activity(c, p, tasks[:min(limit, len(tasks))])
 }
 
 func (m *Model) teamStage(c *ui.Context, p paint, b *projectBrief, ready bool) {
@@ -251,10 +601,16 @@ func (m *Model) teamStage(c *ui.Context, p paint, b *projectBrief, ready bool) {
 	}
 	for _, g := range m.workgroups {
 		ui.Column(c).Padding(14).Gap(10).Radius(9).Border(1, p.line).Children(func() {
-			ui.Text(c, g.Name).Bold()
-			ui.Text(c, m.workgroupMembersLabel(c, g)).FontSize(13).TextColor(p.ink2)
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				m.teamFaces(c, p, g)
+				ui.Column(c).Basis(0).Grow(1).Gap(3).Children(func() {
+					ui.Text(c, g.Name).FontWeight(600).FontSize(15)
+					ui.Text(c, m.workgroupMembersLabel(c, g)).FontSize(12).TextColor(p.ink2)
+				})
+			})
+			ui.Box(c).Height(1).Background(p.line)
 			ui.Row(c).Gap(8).Wrap().Children(func() {
-				m.actionButton(c, p, locale.T(c, "进入群聊"), iconDM, false, !ready, func() { m.selectWorkgroup(g.ID); m.page = pageDM; m.panels().Editor.Hidden = false })
+				m.actionButton(c, p, locale.T(c, "进入群聊"), iconDM, false, !ready, func() { m.openProjectRoom(g.ID) })
 				m.actionButton(c, p, locale.T(c, "头脑风暴"), iconGroup, false, !ready, func() {
 					m.selectWorkgroup(g.ID)
 					m.groupRoom().startIdeas(b.description(c))

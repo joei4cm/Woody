@@ -58,7 +58,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				m.interactiveDone = true
 				perf.MarkEnd("window.interactive")
 			}
-			if branch != "" && w >= 1120 {
+			if branch != "" && w >= 1120 && m.page != pageOverview {
 				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink3)
 				p.fonts.Monospace(ui.Text(c, branch)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
@@ -222,8 +222,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 		}
 		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Width(568).Radius(14).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
-				ui.Column(c).Height(122).Padding(0, 24).Justify(ui.Center).Gap(3).Background(p.active).Children(func() {
-					ui.Image(c, m.appearance.landscape().Art).Size(348, 119).Absolute().Bottom(0).Right(0)
+				ui.Column(c).Height(122).Padding(0, 24).Justify(ui.Center).Gap(3).Background(p.active).Draw(m.panorama(c, p)).Children(func() {
 					brandMark(c, 28)
 					ui.Text(c, "Woody").Bold().FontSize(24)
 					ui.Text(c, locale.T(c, "Agent 开发工作台")).FontSize(14).TextColor(p.ink2)
@@ -274,7 +273,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 }
 
 func (m *Model) insetPage() bool {
-	return m.demo == demoNone && (m.page == pageResearch || m.page == pageOverview || m.page == pageDM && m.repoPath != "" && canCompose(m.sessionState()))
+	return m.demo == demoNone && (m.page == pageBoard || m.page == pageDelivery || m.page == pageResearch || m.page == pageOverview || m.page == pageDM && m.repoPath != "" && canCompose(m.sessionState()))
 }
 func insetPanel(panel ui.Element, p paint, left float32) ui.Element {
 	var start float32

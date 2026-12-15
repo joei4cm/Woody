@@ -103,7 +103,7 @@ func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
 			}
 			ui.Text(c, t.Description).FontSize(13).SingleLine().Grow(1)
 			if task == nil {
-				ui.Text(c, m.owner(t)).Width(128).SingleLine().FontSize(12).TextColor(p.ink2)
+				ui.Text(c, m.ownerLabel(c, t)).Width(128).SingleLine().FontSize(12).TextColor(p.ink2)
 				p.fonts.Monospace(ui.Text(c, shortDate(t.UpdatedAt)).Width(106)).FontSize(11).TextColor(p.ink3)
 			}
 			statusPill(c, p, t.Status)
@@ -170,7 +170,11 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		return
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(18, pad, 20, pad).Gap(10).Children(func() {
+		top := float32(20)
+		if len(m.taskRecords) == 0 && !m.selectedBlocked() {
+			top = max(top, min(112, (h-500)*.36))
+		}
+		ui.Column(c).Padding(top, pad, 20, pad).Gap(14).Children(func() {
 			title := locale.T(c, "开始新任务")
 			if st == core.StateTaskDraft {
 				title = locale.T(c, "修改任务描述")
@@ -201,7 +205,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			}
 			m.editor(c, p, min(132, max(98, h*.15)), true)
 			if len(t.turns) == 0 {
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locale.T(c, "快速起草")).FontSize(12).Bold().TextColor(p.ink2)
 					for _, t := range []struct {
 						title, body string
@@ -211,13 +215,13 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 						{locale.T(c, "修复问题"), locale.T(c, "定位问题的根因，做最小修复，并添加对应的回归测试。"), iconDiff},
 						{locale.T(c, "重构代码"), locale.T(c, "简化重复逻辑，保留公开接口和现有行为，运行测试验证。"), iconBranch},
 					} {
-						b := ui.ButtonBase(c).Height(28).Padding(0, 8).Gap(5).Center().Radius(6).Tooltip(locale.T(c, "追加到草稿 · ") + t.body)
+						b := ui.ButtonBase(c).Height(30).Padding(0, 10).Gap(6).Center().Radius(7).Background(p.chrome).Label(t.title).Tooltip(locale.T(c, "追加到草稿 · ") + t.body)
 						if b.Hovered() {
 							b.Background(p.subtle)
 						}
 						b.Children(func() {
 							ui.Icon(c, t.icon).FontSize(16).TextColor(p.brand)
-							ui.Text(c, t.title).FontSize(12).TextColor(p.ink2).SingleLine()
+							ui.Text(c, t.title).FontSize(12).LetterSpacing(p.fonts.Spacing(t.title)).TextColor(p.ink2).SingleLine()
 						})
 						if b.Clicked() {
 							m.appendDraft(t.body)
@@ -225,7 +229,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 						}
 					}
 				})
-				ui.Column(c).Padding(6, 0).Gap(5).Children(func() { m.recentTasks(c, p, nil) })
+				if tasks := m.projectTasks(); len(tasks) > 0 {
+					m.recentActivity(c, p, tasks, 4)
+				}
 			}
 		})
 	})
@@ -289,17 +295,10 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 }
 
 func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
-	w, _ := c.Size()
-	left, _ := m.paneWidths(w)
-	artW := min(float32(255), max(160, w-left-330))
-	height := float32(78)
-	ui.Column(c).Height(height).Radius(10).Clip().Gradient(p.chrome, p.subtle, 15).Children(func() {
-		ui.Image(c, m.appearance.landscape().Art).Size(artW, artW*144/420).Absolute().Bottom(0).Right(0)
-		ui.Row(c).Grow(1).Padding(0, 16).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Gap(7).Children(func() {
-				ui.Text(c, title).Bold().FontSize(18)
-				ui.Text(c, caption).FontSize(12).TextColor(p.ink2)
-			})
+	ui.Column(c).MinHeight(94).Radius(10).Clip().Draw(m.panorama(c, p)).Padding(14, 20).Justify(ui.Center).Children(func() {
+		ui.Column(c).MaxWidthPercent(62).Gap(6).Children(func() {
+			ui.Text(c, title).FontWeight(600).FontSize(19)
+			ui.Text(c, caption).FontSize(13).TextColor(p.ink2).LineHeight(1.38)
 		})
 	})
 }

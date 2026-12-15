@@ -2,6 +2,14 @@
 
 [18 种界面语言、图标与项目流转复审](i18n.md) · [Pal、消息操作与自动接力](pals-and-relay.md) · [V0.8 与 V0.9 · 成员接入与群聊](gateways-and-rooms.md) · [工作组协作与提示词](teams.md) · [V0.6 与 V0.7 工作流](workflow.md) · [观看早期界面导览 · 64 秒](woody-tour.mp4) · [回到项目首页](../../README.md)
 
+## 从项目概览开始
+
+![大海主题下的项目概览，包含分支、目标、任务分布和工作组](overview.png)
+
+点击右侧「待验收」筛出需要检查的任务，再点击任务查看协作板详情。左侧成员可以直接打开个人对话，右侧工作组进入群聊。两种入口都保留原有草稿，不会自动发送。项目概览、打开仓库、[新对话](project-chat.png)、计划确认和[交付页](delivery.png)共用随自然主题变化的封面。
+
+[山林](project-forest.png) · [沙丘](project-dunes.png) · [星夜](project-night.png) · [按状态筛选](project-review.png) · [协作板](project-board.png) · [项目工作流和布局](viewsets.md)
+
 ## 聊天、代码与变更
 
 桌面、手机和平板默认使用 **Lato** 和 **Noto Sans SC**。主要英文操作按钮采用 13.5 号中等字重，标准字距额外增加 0.42 个逻辑像素，宽松档增加 0.8，紧凑档不加字距。中文、阿拉伯文、对话正文和代码不受按钮字距影响。

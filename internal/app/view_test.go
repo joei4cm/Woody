@@ -384,7 +384,7 @@ func TestV5Keyboard(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.Key3)
 	tt.Frame()
-	if !tt.HasText("交付物") || !tt.HasText("当前没有进行中的交付") || !tt.HasText("占位 · 第二批") {
+	if !tt.HasText("交付物") || !tt.HasText("当前没有进行中的交付") || !tt.HasText("图像与视频交付暂未开放") {
 		t.Fatalf("delivery page missing real code section and honest placeholder: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyComma)

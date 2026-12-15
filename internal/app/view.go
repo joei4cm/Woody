@@ -72,10 +72,18 @@ func (m *Model) View(c *ui.Context) {
 			m.overviewPage(c, p)
 		case m.page == pageProvider:
 			m.providerPage(c, p)
-		case m.page == pageBoard:
-			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.boardPage(c, p) })
-		case m.page == pageDelivery:
-			ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.deliveryPage(c, p) })
+		case m.page == pageBoard || m.page == pageDelivery:
+			panel := ui.Column(c).Grow(1).Background(p.canvas)
+			if m.demo == demoNone {
+				panel = insetPanel(panel, p, 0)
+			}
+			panel.Children(func() {
+				if m.page == pageBoard {
+					m.boardPage(c, p)
+				} else {
+					m.deliveryPage(c, p)
+				}
+			})
 		default:
 			m.dmPage(c, p)
 		}
@@ -236,28 +244,48 @@ func shortDate(rfc3339 string) string {
 // live session's review state and the registry's task history. Image and
 // video delivery stay honest placeholders.
 func (m *Model) deliveryPage(c *ui.Context, p paint) {
-	m.subHeader(c, p, true, func() {
-		ui.Text(c, m.currentProjectName()+locale.T(c, " / 交付物")).Bold().Grow(1)
-		ui.Icon(c, iconBranch).TextColor(p.brand)
+	w, _ := c.Size()
+	pad := max(float32(24), (w-970)/2)
+	panelHeader(c, p, func() {
+		m.projectCrumb(c, p, locale.T(c, "交付物"))
+		ui.Icon(c, iconBranch).TextColor(p.ink2).FontSize(15)
 		ui.Text(c, locale.T(c, "本地工作区")).FontSize(12).TextColor(p.ink2)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(columnPadX, columnPadX, columnPadX, columnPadX).Gap(14).Children(func() {
-			ui.Text(c, locale.T(c, "当前交付")).FontSize(17).Bold()
-			m.deliveryCurrent(c, p)
-			ui.Text(c, locale.T(c, "交付历史")).FontSize(17).Bold()
-			m.deliveryHistory(c, p)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				pill(c, locale.T(c, "占位 · 第二批"), p.ink3, p.subtle, p.line)
-				ui.Text(c, locale.T(c, "图像与视频交付暂未开放")).FontSize(12).TextColor(p.ink3)
+		ui.Column(c).Padding(24, pad, 30, pad).Gap(16).Children(func() {
+			ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center).Draw(m.panorama(c, p)).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconCanvas).FontSize(17).TextColor(p.brand)
+					ui.Text(c, locale.T(c, "交付物")).TextColor(p.ink2).FontSize(13)
+				})
+				name := m.currentProjectName()
+				if m.demo != demoNone {
+					name = "payments-api"
+				}
+				ui.Text(c, name).FontSize(23).FontWeight(600).MaxWidth((w - 2*pad) * .5).SingleLine()
 			})
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, locale.T(c, "当前交付")).FontSize(16).FontWeight(600).Grow(1)
+				if m.demo == demoNone && m.repoPath != "" {
+					m.actionButton(c, p, locale.T(c, "封装与发布"), iconCanvas, false, false, func() { m.brief().tab = 3; m.page = pageOverview })
+				}
+			})
+			m.deliveryCurrent(c, p)
+			ui.Box(c).Height(1).Background(p.line).MarginY(4)
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Icon(c, iconHistory).FontSize(16).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "交付历史")).FontSize(15).FontWeight(600).Grow(1)
+				if glyph(c, p, iconForward, locale.T(c, "查看全部 →"), locale.T(c, "协作板"), false, false, true) {
+					m.showRecord("")
+				}
+			})
+			m.deliveryHistory(c, p)
+			ui.Text(c, locale.T(c, "图像与视频交付暂未开放")).FontSize(12).TextColor(p.ink3)
 		})
 	})
 	m.footer(c, p, func() {
 		ui.Text(c, locale.T(c, "保留改动后，仍需手动提交到 Git。")).FontSize(12).TextColor(p.ink3).SingleLine().Grow(1)
-		if ui.Button(c, locale.T(c, "返回对话 Ctrl 1")).Clicked() {
-			m.page = pageDM
-		}
+		m.actionButton(c, p, locale.T(c, "返回对话 Ctrl 1"), iconDM, false, false, func() { m.page = pageDM })
 	})
 }
 
@@ -318,42 +346,18 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 }
 
 func (m *Model) deliveryHistory(c *ui.Context, p paint) {
-	closed := 0
+	var closed []workspace.TaskRecord
 	for _, t := range m.projectTasks() {
 		switch t.Status {
 		case "kept", "reverted", "failed", "cancelled":
-			closed++
+			closed = append(closed, t)
 		}
 	}
-	if closed == 0 {
-		ui.Text(c, locale.T(c, "还没有已收尾的任务。保留或撤销一个任务后，历史会出现在这里。")).FontSize(12).TextColor(p.ink2)
+	if len(closed) == 0 {
+		ui.Text(c, locale.T(c, "还没有已收尾的任务。保留或撤销一个任务后，历史会出现在这里。")).FontSize(13).TextColor(p.ink2)
 		return
 	}
-	ui.Column(c).Gap(4).Children(func() {
-		for _, t := range m.projectTasks() {
-			switch t.Status {
-			case "kept", "reverted", "failed", "cancelled":
-			default:
-				continue
-			}
-			t := t
-			entry := ui.ButtonBase(c).Gap(10).Padding(12).Radius(9).AlignItems(ui.Center).
-				Background(p.canvas).Border(1, p.line)
-			if entry.Hovered() {
-				entry.Background(p.hover)
-			}
-			entry.Children(func() {
-				ui.Text(c, t.Description).FontSize(12.5).SingleLine().Grow(1)
-				if t.UpdatedAt != "" {
-					countText(c, shortDate(t.UpdatedAt), p.ink3)
-				}
-				statusPill(c, p, t.Status)
-			})
-			if entry.Clicked() {
-				m.showRecord(t.ID)
-			}
-		}
-	})
+	m.activity(c, p, closed)
 }
 
 func (m *Model) commandPalette(c *ui.Context, p paint) {
