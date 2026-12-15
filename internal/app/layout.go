@@ -90,6 +90,7 @@ func (m *Model) layoutDialog(c *ui.Context, p paint) {
 				switch m.page {
 				case pageOverview:
 					a.Left.Controls(c, locale.T(c, "项目列表"), 218, 174, w*.34, 24, m.saveLayout)
+					a.Secondary.Controls(c, locale.T(c, "任务摘要"), 268, 214, 375, 24, m.saveLayout)
 				case pageResearch:
 					a.Left.Controls(c, locale.T(c, "会话列表"), min(218, w*.205), 156, w*.28, 24, m.saveLayout)
 					a.Secondary.Controls(c, locale.T(c, "项目资料"), min(252, w*.236), 208, w*.34, 24, m.saveLayout)

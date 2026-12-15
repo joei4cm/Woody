@@ -1,0 +1,103 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/locale"
+	"woody/internal/workspace"
+)
+
+func TestProjectOverviewDrilldown(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageOverview
+	m.taskRecords = []workspace.TaskRecord{
+		{ID: "review", Status: "reviewing", Description: "Review callback", Parts: []workspace.Part{{Goal: "Check ID", Status: "assembled"}}},
+		{ID: "done", Status: "kept", Description: "Fix index"},
+	}
+	counts := projectCounts(m.projectTasks())
+	if counts[2] != 1 || counts[3] != 1 {
+		t.Fatal("subtasks counted twice", counts)
+	}
+	b := m.brief()
+	b.Goal = "Unsaved"
+	tt := ui.NewTester(m.View, 1180, 800)
+	tt.Frame()
+	clickSave(t, tt, "待验收")
+	if b.tab != 2 || b.filter != "待验收" || tt.HasText("Fix index") || !tt.HasText("Review callback") {
+		t.Fatalf("wrong project filter: %+v", b)
+	}
+	clickSave(t, tt, "Review callback")
+	if m.page != pageBoard || m.boardDetail != "review" || !tt.HasText("任务详情") {
+		t.Fatal("missing board detail")
+	}
+	clickSave(t, tt, "项目概览", "开发与验收")
+	if m.page != pageOverview || b.filter != "" || !tt.HasText("Fix index") {
+		t.Fatal("lost overview navigation")
+	}
+	clickSave(t, tt, "交付物", "封装与发布")
+	if b.tab != 3 || m.page != pageOverview || b.Goal != "Unsaved" {
+		t.Fatal("release navigation changed the brief")
+	}
+}
+
+func TestProjectOverviewPanelsAndAgent(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageOverview
+	tt := ui.NewTester(m.View, 1240, 820)
+	tt.Frame()
+	pane := &m.panels().Secondary
+	r, ok := tt.Find("调整任务摘要")
+	if !ok {
+		t.Fatal("no summary grip")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	tt.Move(x-33, y)
+	tt.Frame()
+	tt.Release(x-33, y)
+	tt.Frame()
+	if pane.Size <= 268 {
+		t.Fatal("summary did not grow", pane.Size)
+	}
+	clickSave(t, tt, "收起 · 任务摘要")
+	if !pane.Hidden || tt.HasText("项目工作组") {
+		t.Fatal("summary not hidden")
+	}
+	m.loadLayout()
+	if !m.panels().Secondary.Hidden || m.panels().Secondary.Size <= 268 {
+		t.Fatal("panel dimensions lost")
+	}
+	clickSave(t, tt, "展开 · 任务摘要", "支付服务组")
+	if m.page != pageDM || !m.inRoom || !m.dispatchWorkgroup {
+		t.Fatal("team not selected")
+	}
+	clickSave(t, tt, "项目视图", "开始对话 · 测试工程师")
+	if m.page != pageDM || m.inRoom || m.dispatchWorkgroup || m.selectedID != "provider:qa" || m.session.Task() != nil {
+		t.Fatal("direct conversation did not select the right agent")
+	}
+}
+
+func TestProjectToolbarLanguages(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageBoard
+	m.projects[0].Name = "long-repository-name-with-a-prefix"
+	m.taskRecords = []workspace.TaskRecord{{ID: "active", Description: "task", Status: "running"}}
+	m.typePicker.Active.Tracking = 2
+	tt := ui.NewTester(m.View, 800, 620)
+	for _, lang := range locale.Tags() {
+		tt.SetLocale(lang)
+		if lang == "ar" {
+			tt.SetDirection(ui.RightToLeft)
+		}
+		tt.Frame()
+		for _, label := range []string{"全部", "未完成", "协作画布", "拆分任务"} {
+			a, ok := tt.AccessByRole(ui.RoleButton, locale.Text(lang, label))
+			r := a.Bounds
+			if !ok || r.W < 24 || r.H < 24 || r.X < 0 || r.X+r.W > 801 {
+				t.Errorf("%s %q unreachable: %+v", lang, label, r)
+			}
+		}
+	}
+}
