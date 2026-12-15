@@ -11,12 +11,11 @@ import (
 //go:embed tokens-v5.json
 var tokensJSON []byte
 
-// FontUI prefers Inter and falls back to the system sans and the embedded
-// CJK face. FontMono prefers JetBrains Mono and falls back to the system
-// monospace.
+// Resolve both scripts before the platform default. Code retains a distinct
+// monospace face, including in Markdown and the diff viewer.
 const (
-	FontUI   = "Inter, system-ui, Noto Sans CJK SC"
-	FontMono = "JetBrains Mono, Liberation Mono, DejaVu Sans Mono, monospace"
+	FontUI   = "Geist, Woody Sans SC, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, system-ui"
+	FontMono = "Geist Mono, Woody Sans SC, JetBrains Mono, monospace"
 )
 
 // Base tokens come from tokens-v5.json. Scene.Tokens applies the palette.
@@ -213,9 +212,6 @@ func Theme(src Tokens, dark bool, prefs ui.Preferences, spacing float32) *ui.The
 	t.Focus = ui.Hex(src.Focus.RingColor)
 	t.FocusRingWidth = float32(src.Focus.RingWidth)
 	t.FocusRingOffset = float32(src.Focus.RingOffset)
-	// CJK falls back to a sans face registered with the app, listed after
-	// the interface font so Latin stays the desktop's own and the marks
-	// sit on the line instead of in a serif fallback's gap.
 	t.Font = FontUI
 	t.Success = ui.Hex(src.Semantic.SuccessText)
 	t.Warning = ui.Hex(src.Semantic.WarningText)

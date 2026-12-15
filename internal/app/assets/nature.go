@@ -31,10 +31,10 @@ type colors struct {
 // Keep warning, error, success and diff colors semantic across Scenes.
 var Scenes = []Scene{
 	{"forest", "山林", illustration("landscape"),
-		colors{"#11755e", "#095942", "#202725", "#54605c", "#65736e", "#f7f8f8", "#ffffff", "#ffffff", "#f0f4f2", "#e3efea", "#e2e7e5", "#bdc9c4"},
+		colors{"#11755e", "#095942", "#202323", "#565d5d", "#697170", "#f6f7f7", "#ffffff", "#ffffff", "#f1f3f3", "#e4eae8", "#e5e8e7", "#ced4d2"},
 		colors{"#65ddbc", "#90efd1", "#e6f5f0", "#aecac3", "#96b5ae", "#141a19", "#19201e", "#1d3130", "#25302d", "#204e45", "#2e4846", "#547672"}},
 	{"ocean", "大海", illustration("ocean"),
-		colors{"#1765b5", "#10529c", "#1d2530", "#525f71", "#657185", "#f7f8fa", "#ffffff", "#ffffff", "#eff3f8", "#e3edfb", "#e2e7ed", "#bcc7d5"},
+		colors{"#4e5bc4", "#3945a3", "#202127", "#555964", "#696e79", "#f6f6f8", "#ffffff", "#ffffff", "#f1f2f5", "#e8eaf4", "#e6e7eb", "#cdd0d8"},
 		colors{"#7fc5ff", "#a6d7ff", "#edf5ff", "#bdcfe9", "#9eafc9", "#14181e", "#191e25", "#1a2b41", "#242d37", "#1b4369", "#2a4059", "#567899"}},
 	{"dunes", "沙丘", illustration("dunes"),
 		colors{"#ae4f28", "#843315", "#302923", "#68594e", "#75695e", "#f9f8f6", "#fffefd", "#ffffff", "#f5f1ec", "#f8e9dc", "#e9e3de", "#d0c1b7"},

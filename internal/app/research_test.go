@@ -215,3 +215,21 @@ func TestHiddenFooterAndLayoutReset(t *testing.T) {
 		t.Fatal("shortcut did not restore list")
 	}
 }
+
+func TestNotebookSearch(t *testing.T) {
+	n := &notebook{draft: "临时草稿", turns: []exchange{{question: "第一轮"}, {question: "第二轮", answer: "GET /api", sources: "web / handlers.go"}}}
+	for _, q := range []string{"草稿", "第一", "第二轮", " get ", "HANDLERS.go", ""} {
+		if !matchesNotebook(n, q) {
+			t.Errorf("missing %q", q)
+		}
+	}
+	if matchesNotebook(n, "unrelated") {
+		t.Fatal("incorrect match")
+	}
+	var m Model
+	m.research.query = "unrelated"
+	m.newNotebook()
+	if m.research.query != "" {
+		t.Fatal("new notebook was filtered out")
+	}
+}

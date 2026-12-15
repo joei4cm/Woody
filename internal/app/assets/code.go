@@ -1,0 +1,193 @@
+package assets
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
+)
+
+// A line's prefix alone is ambiguous. For example, "+++ value" inside a
+// hunk adds "++ value". Track both ranges until the hunk is exhausted.
+type PatchLine struct {
+	Text     string
+	Kind     byte
+	Old, New int
+}
+
+var hunkHeader = regexp.MustCompile(`^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@`)
+
+func PatchLines(lines []string) []PatchLine {
+	rows := make([]PatchLine, len(lines))
+	old, next, left, right := 0, 0, 0, 0
+	count := func(v string) int {
+		if v == "" {
+			return 1
+		}
+		n, _ := strconv.Atoi(v)
+		return n
+	}
+	for i, line := range lines {
+		r := &rows[i]
+		r.Text = line
+		if line == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "@@"):
+			r.Kind = '@'
+			left, right = 0, 0
+			if m := hunkHeader.FindStringSubmatch(line); m != nil {
+				old, next = count(m[1]), count(m[3])
+				left, right = count(m[2]), count(m[4])
+			}
+		case strings.HasPrefix(line, "diff --git "):
+			left, right = 0, 0
+			r.Kind = '@'
+		case left == 0 && right == 0 && (strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")):
+			r.Kind = 'f'
+		case line[0] == '-':
+			r.Kind = '-'
+			if left > 0 {
+				r.Old = old
+				old++
+				left--
+			}
+		case line[0] == '+':
+			r.Kind = '+'
+			if right > 0 {
+				r.New = next
+				next++
+				right--
+			}
+		case line[0] == ' ' && left > 0 && right > 0:
+			r.Kind = ' '
+			r.Old, r.New = old, next
+			old++
+			next++
+			left--
+			right--
+		}
+	}
+	return rows
+}
+
+func (r PatchLine) Colors(t *ui.Theme) (bg, fg ui.Color) {
+	semantic := &Design.Themes.Light.Semantic
+	if t.Dark {
+		semantic = &Design.Themes.Dark.Semantic
+	}
+	switch r.Kind {
+	case '+':
+		return ui.Hex(semantic.DiffAddBg), t.Success
+	case '-':
+		return ui.Hex(semantic.DiffDelBg), t.Danger
+	case '@':
+		return t.SurfacePressed, t.Accent
+	case 'f':
+		return t.SurfaceHover, t.TextMuted
+	}
+	return ui.Color{}, t.Text
+}
+
+// Group consecutive rows by tone. Very large patches use bounded rich text
+// chunks to keep all lines visible and colored without a widget per line.
+func Patch(c *ui.Context, src string) {
+	t := c.Theme()
+	rows := PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n"))
+	ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Children(func() {
+		if len(rows) > 256 {
+			var spans []ui.Span
+			for i, r := range rows {
+				bg, fg := r.Colors(t)
+				if len(spans) > 0 {
+					spans = append(spans, ui.Span{Text: "\n"})
+				}
+				spans = append(spans, ui.Span{Text: r.Text, Color: fg, Background: bg})
+				if i%64 == 63 || i == len(rows)-1 {
+					ui.RichText(c, spans...).Padding(0, 10).Selectable()
+					spans = nil
+				}
+			}
+			return
+		}
+		for i := 0; i < len(rows); {
+			r := rows[i]
+			j := i + 1
+			for j < len(rows) && rows[j].Kind == r.Kind {
+				j++
+			}
+			var b strings.Builder
+			for k := i; k < j; k++ {
+				if k > i {
+					b.WriteByte('\n')
+				}
+				b.WriteString(rows[k].Text)
+			}
+			bg, fg := r.Colors(t)
+			ui.Text(c, b.String()).Padding(1, 10).Background(bg).TextColor(fg).Selectable()
+			i = j
+		}
+	})
+}
+
+func isPatch(text string) bool {
+	return strings.HasPrefix(text, "diff --git ") || hunkHeader.MatchString(text) ||
+		strings.HasPrefix(text, "--- ") && strings.Contains(text, "\n+++ ") && strings.Contains(text, "\n@@ ")
+}
+
+func codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
+	lang := strings.ToLower(b.Language)
+	if lang != "diff" && lang != "patch" && lang != "udiff" && !(lang == "" && isPatch(b.Code())) {
+		markdown.DefaultCodeBlock(c, b)
+		return
+	}
+	t := c.Theme()
+	ui.Column(c).Role(ui.RoleGroup).Label("Code, diff").AlignSelf(ui.Stretch).Background(t.Background).Border(1, t.Border).Radius(9).Clip().PaddingBottom(6).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Padding(4, 6, 4, 12).Children(func() {
+			ui.Text(c, "diff").Font(FontMono).FontSize(12).TextColor(t.TextMuted)
+			ui.Spacer(c)
+			b.CopyButton(c)
+		})
+		Patch(c, b.Code())
+	})
+}
+
+// Preview never parses a file as Markdown. In particular, code fences in
+// the file must not escape the preview or turn paths into clickable links.
+func Preview(c *ui.Context, path, src string) {
+	lang := editor.LanguageForText(path, src)
+	if strings.HasSuffix(path, ".patch") || strings.HasSuffix(path, ".diff") || isPatch(src) {
+		Patch(c, src)
+		return
+	}
+	if lang == nil || lang.Tokenizer == nil {
+		ui.Text(c, src).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+		return
+	}
+	theme := editor.DefaultTheme(c.Theme())
+	var spans []ui.Span
+	var state uint64
+	var tokens []editor.Token
+	for i, line := range strings.Split(src, "\n") {
+		if i > 0 {
+			spans = append(spans, ui.Span{Text: "\n"})
+		}
+		tokens, state = lang.Tokenizer.Tokenize(line, state, tokens[:0])
+		start := 0
+		for _, tok := range tokens {
+			end := min(len(line), tok.End)
+			if end > start {
+				spans = append(spans, ui.Span{Text: line[start:end], Color: theme.TokenColor(tok.Kind)})
+				start = end
+			}
+		}
+		if start < len(line) {
+			spans = append(spans, ui.Span{Text: line[start:]})
+		}
+	}
+	ui.RichText(c, spans...).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+}

@@ -358,7 +358,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 	if height < 490 {
 		barHeight = 44
 	}
-	ui.Row(c).Height(barHeight).Background(t.Surface).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(barHeight).Background(t.Background).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
 		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
 		left.Children(func() {
 			b := ui.ButtonBase(c).Label("我的主机").Tooltip("切换主机").Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
@@ -431,7 +431,9 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			}
 		})
 	})
-	line(c)
+	if !wide {
+		line(c)
+	}
 }
 
 func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
@@ -462,9 +464,16 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					}
 					m.panels.Side.Grip(c, "会话栏", true, 1, size, 168, min(400, width-508), m.savePanels)
 				})
-				ui.Box(c).Width(1).Background(t.Border)
 			}
-			ui.Column(c).Grow(1).Basis(0).Background(t.Surface).Children(func() {
+			panel := ui.Column(c).Grow(1).Basis(0).Background(t.Surface)
+			if wide {
+				start := float32(0)
+				if m.panels.Side.Hidden {
+					start = 8
+				}
+				panel.Margin(0, 8, 8, start).Radius(12).Border(1, t.Border).Clip()
+			}
+			panel.Children(func() {
 				if h.notice != "" || w.Problem != "" {
 					msg := h.notice
 					if msg == "" {
@@ -502,7 +511,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 		})
 		if !wide && !landscapeTabs(c) && !m.panels.Nav.Hidden {
 			line(c)
-			ui.Row(c).Background(t.Surface).Padding(0, 6, 2, 6).Children(func() {
+			ui.Row(c).Background(t.Background).Padding(0, 6, 2, 6).Children(func() {
 				m.nav(c, h, false)
 				_, height := c.Size()
 				auto := float32(48)

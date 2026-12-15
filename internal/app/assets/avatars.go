@@ -3,9 +3,7 @@ package assets
 import (
 	"embed"
 	"encoding/json"
-	"hash/fnv"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -120,9 +118,5 @@ func AutoAvatarID(seed string) string {
 	if len(avatarList) == 0 {
 		return ""
 	}
-	// Workbench and room IDs prefix the raw member ID used by settings.
-	seed = strings.TrimPrefix(seed, "provider:")
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(seed))
-	return avatarList[int(h.Sum32())%len(avatarList)].ID
+	return avatarList[identity(seed)%uint32(len(avatarList))].ID
 }

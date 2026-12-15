@@ -177,7 +177,8 @@ func (m *Model) themeDialog(c *ui.Context) {
 func avatar(c *ui.Context, p link.Member, size float32) {
 	id := p.AvatarID
 	if _, ok := assets.AvatarMeta(id); !ok {
-		id = assets.AutoAvatarID(p.ID)
+		assets.MemberMark(c, p.ID, size)
+		return
 	}
 	if svg, ok := assets.AvatarSVG(id); ok {
 		meta, _ := assets.AvatarMeta(id)

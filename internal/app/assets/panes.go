@@ -49,8 +49,8 @@ func (p *Pane) Grip(c *ui.Context, name string, vertical bool, direction, curren
 	if _, _, end := b.DragEnded(); end {
 		save()
 	}
-	col := t.Border
-	if held || b.Hovered() {
+	col := ui.Color{}
+	if held || b.Hovered() || b.FocusWithin() || c.Preferences().HighContrast {
 		col = t.Accent
 		b.Background(t.Accent.Alpha(.12))
 	}

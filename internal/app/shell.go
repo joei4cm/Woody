@@ -26,9 +26,12 @@ func (m *Model) header(c *ui.Context, p paint) {
 	st, cancelling := m.session.State()
 	busy := st == core.StatePlanning || st == core.StateRunning || cancelling
 	// Keep the three navigation controls centered even when the path changes.
-	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.canvas).Children(func() {
+	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
-			brandMark(c, 24)
+			brandMark(c, 22)
+			if m.demo == demoNone && (w >= 1120 || m.page == pageResearch || m.page == pageOverview) {
+				ui.Text(c, "Woody").FontSize(15).FontWeight(600).MarginRight(6)
+			}
 			if m.demo == demoNone {
 				m.viewSwitcher(c, p)
 			} else if w >= 920 {
@@ -62,7 +65,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 		})
 		ui.Row(c).Gap(4).Center().Children(func() {
 			if m.page == pageResearch {
-				ui.Text(c, "跨项目会话").Bold().FontSize(13)
+
 				return
 			}
 			for _, item := range []struct {
@@ -116,12 +119,15 @@ func (m *Model) header(c *ui.Context, p paint) {
 				m.commandOpen = false
 				m.projectMenuOpen = false
 			}
-			if toolButton(c, p, iconPrompt, "Ctrl K", w >= 1000, m.commandOpen) {
+			if toolButton(c, p, iconSearch, "Ctrl K", w >= 1000, m.commandOpen) {
 				m.commandOpen = !m.commandOpen
 				m.projectMenuOpen = false
 			}
 		})
 	})
+	if m.insetPage() {
+		return
+	}
 	ui.Box(c).Height(1).Absolute().Left(0).Right(0).Top(m.currentDensity().headerHeight() - 1).Background(p.line)
 }
 
@@ -192,13 +198,19 @@ func (m *Model) panes(c *ui.Context, p paint, main func(*ui.Context, paint)) {
 			})
 			ui.Box(c).Width(1).Background(p.line)
 		}
-		ui.Column(c).Basis(0).Grow(1).Background(p.canvas).Clip().Children(func() { main(c, p) })
+		panel := ui.Column(c).Basis(0).Grow(1).Background(p.canvas).Clip()
+		if m.insetPage() {
+			insetPanel(panel, p, left)
+		}
+		panel.Children(func() { main(c, p) })
 	})
 }
 
 func (m *Model) sidebar(c *ui.Context, p paint, left float32) {
 	ui.Column(c).Width(left - 1).Background(p.chrome).Children(func() { m.roster(c, p); m.rosterGrip(c, left) })
-	ui.Box(c).Width(1).Background(p.line)
+	if !m.insetPage() {
+		ui.Box(c).Width(1).Background(p.line)
+	}
 }
 
 func (m *Model) openPage(c *ui.Context, p paint) {
@@ -259,4 +271,20 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 			})
 		})
 	})
+}
+
+func (m *Model) insetPage() bool {
+	return m.demo == demoNone && (m.page == pageResearch || m.page == pageOverview || m.page == pageDM && m.repoPath != "" && canCompose(m.sessionState()))
+}
+func insetPanel(panel ui.Element, p paint, left float32) ui.Element {
+	var start float32
+	if left == 0 {
+		start = 8
+	}
+	return panel.Margin(0, 8, 8, start).Border(1, p.line).Background(p.canvas).Radius(12).Clip().Shadow(0, 1, 3, 0, ui.RGBA(20, 25, 40, .035))
+}
+
+func panelHeader(c *ui.Context, p paint, fn func()) {
+	ui.Row(c).Height(48).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(fn)
+	ui.Box(c).Height(1).Background(p.line)
 }

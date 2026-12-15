@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/discover"
 	"woody/internal/perf"
@@ -51,7 +52,7 @@ func (m *Model) View(c *ui.Context) {
 
 	ui.Column(c).Fill().Background(p.chrome).Children(func() {
 		m.header(c, p)
-		if m.repoPath != "" || m.page != pageDM || m.demo != demoNone {
+		if !m.insetPage() && (m.repoPath != "" || m.page != pageDM || m.demo != demoNone) {
 			m.subHeaderLine(c, p)
 		}
 		switch {
@@ -891,12 +892,13 @@ func (m *Model) avatar(c *ui.Context, p paint, letter string, fg ui.Color) {
 }
 
 // avatarBadge draws the member's avatar: the pinned Winkfold piece when the
-// id is bundled, an auto-picked piece for an empty id, and the deterministic
+// id is bundled, a geometric mark for an empty id, and the deterministic
 // initial-letter box when the id is unknown or the art fails to parse.
 func (m *Model) avatarBadge(c *ui.Context, p paint, avatarID, seed string, size float32, fallbackLetter string, fallbackFg ui.Color) {
 	id := avatarID
 	if id == "" {
-		id = AutoAvatarID(seed)
+		assets.MemberMark(c, seed, size)
+		return
 	}
 	if svg, ok := avatarSVG(id); ok {
 		meta, _ := AvatarMeta(id)
@@ -1679,32 +1681,39 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		ui.Text(c, "此文件没有可显示的文本差异").Padding(16).TextColor(p.ink2).Grow(1)
 		return
 	}
-	lines := section.lines
+	lines := assets.PatchLines(section.lines)
 	var state ui.ListState
 	ui.List(c, &state, len(lines)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
-		line := lines[row.Index]
-		bg := ui.Color{}
-		fg := p.ink
-		marker := " "
-		switch {
-		case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
-			bg, fg, marker = p.addBg, p.green, "+"
-		case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
-			bg, fg, marker = p.delBg, p.red, "-"
-		case strings.HasPrefix(line, "@@"):
-			fg = p.focus
+		r := lines[row.Index]
+		line := r.Text
+		bg, fg := r.Colors(c.Theme())
+		marker := ""
+		if r.Kind == '+' || r.Kind == '-' || r.Kind == ' ' {
+			marker = string(r.Kind)
 		}
-		b := ui.ButtonBase(row.Context).Padding(4, 0).Background(bg).AlignItems(ui.Start)
+		b := ui.ButtonBase(row.Context).Padding(2, 0).Background(bg).AlignItems(ui.Start)
 		if b.Hovered() {
 			b.Background(p.active)
 		}
 		if b.Clicked() && m.demo == demoNone && rev.TestStatus != core.TestRunning {
-			m.openFeedback(fmt.Sprintf("%s · 差异行 %d · %s", selected, row.Index+1, line), false)
+			location := fmt.Sprintf("补丁第 %d 行", row.Index+1)
+			if r.New > 0 {
+				location = fmt.Sprintf("新文件第 %d 行", r.New)
+			} else if r.Old > 0 {
+				location = fmt.Sprintf("原文件第 %d 行", r.Old)
+			}
+			m.openFeedback(fmt.Sprintf("%s · 差异行 · %s · %s", selected, location, line), false)
 		}
 		b.Children(func() {
-			ui.Text(row.Context, fmt.Sprintf("%4d", row.Index+1)).Width(diffLineNumWidth).TextAlign(ui.End).Font(fontMono).FontSize(12).TextColor(p.ink3)
+			for _, num := range []int{r.Old, r.New} {
+				label := ""
+				if num > 0 {
+					label = fmt.Sprint(num)
+				}
+				ui.Text(row.Context, label).Width(diffLineNumWidth).TextAlign(ui.End).Font(fontMono).FontSize(12).LineHeight(1.6).TextColor(p.ink3)
+			}
 			ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center).Font(fontMono).FontSize(12).TextColor(fg)
-			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad).Font(fontMono).FontSize(13).TextColor(fg).Basis(0).Grow(1)
+			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad).Font(fontMono).FontSize(13).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
 		})
 	})
 }
@@ -1747,7 +1756,12 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 				ui.Text(c, rev.TestCommand).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine()
 			}
 		})
-		ui.Scroll(c).Grow(1).Children(func() { banner(c, p, tone, title, rev.OutputTail) })
+		ui.Scroll(c).Grow(1).Children(func() {
+			banner(c, p, tone, title, "")
+			if rev.OutputTail != "" {
+				ui.Text(c, scrub(rev.OutputTail)).Padding(6, 0).Font(fontMono).FontSize(12).TabSize(4).Selectable()
+			}
+		})
 		bar.Grip(c, "测试输出", false, -1, size, 80, h*.4, m.saveLayout)
 	})
 }
@@ -1886,24 +1900,27 @@ func (m *Model) footer(c *ui.Context, p paint, fn func()) {
 
 // actionButton pairs a label with an optional monochrome icon.
 func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG, primary, disabled bool, fn func()) {
-	var btn ui.Element
+	btn := ui.ButtonBase(c).Label(label).Height(m.currentDensity().controlHeight()).Padding(0, 11).Gap(6).Radius(7).Center().Disabled(disabled)
+	fg := p.ink
 	if primary {
-		btn = ui.PrimaryButton(c, "")
-	} else {
-		btn = ui.Button(c, "")
-	}
-	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Center()
-	btn.Children(func() {
-		if icon == nil {
-			ui.Text(c, label).SingleLine()
-			return
+		fg = p.onBrand
+		btn.Background(p.brand)
+		if btn.Hovered() && !disabled {
+			btn.Background(p.primaryHover)
 		}
-		iconText(c, icon, label, 16)
-	})
-	if disabled {
-		btn.Disabled(true)
+	} else {
+		btn.Background(p.canvas).Border(1, p.line.Mix(p.control, .4))
+		if btn.Hovered() && !disabled {
+			btn.Background(p.hover)
+		}
 	}
-	if btn.Clicked() && fn != nil {
+	btn.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).FontSize(15).TextColor(fg)
+		}
+		ui.Text(c, label).FontWeight(500).FontSize(13).TextColor(fg).SingleLine()
+	})
+	if btn.Clicked() && !disabled && fn != nil {
 		fn()
 	}
 }
