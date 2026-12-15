@@ -2,6 +2,7 @@ package link
 
 // Only projected for a full grant, separately from the read-only task view.
 type Workbench struct {
+	Scene                                                                    string `json:",omitempty"`
 	SkipTests                                                                bool
 	Conflicts                                                                []string
 	Presets                                                                  []Preset
@@ -21,6 +22,7 @@ type Workbench struct {
 }
 type Preset struct{ ID, Name string }
 type Member struct {
+	AvatarID                                                              string `json:",omitempty"`
 	CLI, Edit, NoStream, Locked                                           bool
 	ID, Name, Role, Specialty, Personality, Skills, Prompt, Source, Model string
 	Managed, Disabled, Writer, Reader                                     bool
@@ -30,6 +32,8 @@ type Group struct {
 	Members  []string
 }
 type Message struct {
+	Phase                     string `json:",omitempty"`
+	Failed                    bool   `json:",omitempty"`
 	Name, Text, Quote, Member string
 	Mine, Pending, Proposal   bool
 }

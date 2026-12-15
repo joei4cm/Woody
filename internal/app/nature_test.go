@@ -26,12 +26,12 @@ func TestAppearancePicker(t *testing.T) {
 	}
 	click("主题")
 	for _, scene := range landscapes {
-		click(scene.name)
+		click(scene.Name)
 		for _, mode := range []string{"浅色", "深色"} {
 			click(mode)
 			dark := mode == "深色"
-			if m.themeDark != dark || m.cachedScene != scene.id || m.cachedTheme.Accent != ui.Hex(scene.palette(dark).accent) {
-				t.Fatalf("theme did not update for %s / %s", scene.name, mode)
+			if m.themeDark != dark || m.cachedScene != scene.ID || m.cachedTheme.Accent != ui.Hex(scene.Tokens(dark).Action.BrandBg) {
+				t.Fatalf("theme did not update for %s / %s", scene.Name, mode)
 			}
 		}
 	}
@@ -59,7 +59,7 @@ func TestAppearanceFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := NewModel(filepath.Join(dir, "providers.json"))
-		if m.appearance.landscape().id != "forest" || m.appearance.Mode != "" {
+		if m.appearance.landscape().ID != "forest" || m.appearance.Mode != "" {
 			t.Fatal("invalid preferences must fall back to defaults")
 		}
 		m.appearancePath = dir // Cannot replace a directory with a preferences file.

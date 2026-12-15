@@ -289,7 +289,7 @@ func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
 	}
 	artW = min(artW, height*420/144)
 	ui.Column(c).Height(height).Radius(16).Clip().Gradient(p.subtle, p.active, 15).Children(func() {
-		ui.Image(c, m.appearance.landscape().art).Size(artW, artW*144/420).Absolute().Bottom(0).Right(0)
+		ui.Image(c, m.appearance.landscape().Art).Size(artW, artW*144/420).Absolute().Bottom(0).Right(0)
 		ui.Row(c).Grow(1).Padding(0, 24).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Gap(7).Children(func() {
 				ui.Text(c, title).Bold().FontSize(25)

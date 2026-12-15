@@ -14,6 +14,9 @@ import (
 func main() {
 	mygo.App.WhenReady(func() {
 		m := companion.New()
+		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+			m.LoadAppearance(dir)
+		}
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "Woody Companion", Width: 980, Height: 740, Content: ui.View(m.View)})
 		m.Refresh = func() { win.Invalidate() }
 	})

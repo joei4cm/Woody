@@ -10,7 +10,7 @@ import (
 	"woody/internal/link"
 )
 
-func (m *Model) teamPage(c *ui.Context, h *host) {
+func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	w := h.view.Work
 	section(c, "groups"+h.panel, func() {
 		if h.panel == "group" {
@@ -39,27 +39,31 @@ func (m *Model) teamPage(c *ui.Context, h *host) {
 			})
 			return
 		}
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			title(c, "协作空间")
-			ui.Box(c).Grow(1)
-			if glyph(c, add, "新建工作组", false, false) {
-				h.panel = "group"
-			}
-		})
+		if !wide {
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				title(c, "协作空间")
+				ui.Box(c).Grow(1)
+				if glyph(c, add, "新建工作组", false, false) {
+					h.panel = "group"
+				}
+			})
+		}
 		var active *link.Group
 		for _, g := range w.Groups {
 			if g.ID == w.Group {
 				active = &g
 			}
-			if rowItem(c, g.Name, fmt.Sprintf("%d 位成员 · 进入讨论", len(g.Members)), w.Group == g.ID, !w.Ready || h.busy) {
+			if !wide && rowItem(c, g.Name, fmt.Sprintf("%d 位成员 · 进入讨论", len(g.Members)), w.Group == g.ID, !w.Ready || h.busy) {
 				m.issue(h, link.Operation{Kind: "room", Target: g.ID})
 			}
 		}
 		if active == nil {
-			muted(c, "选择一个工作组，或点右上角添加。进入群聊可以讨论、主持和头脑风暴。")
+			muted(c, "选择或新建工作组。进入群聊可以讨论、主持和头脑风暴。")
 			return
 		}
-		line(c)
+		if !wide {
+			line(c)
+		}
 		title(c, active.Name+" · 模块分工")
 		ui.TextArea(c, &h.goal).Height(92).Placeholder("项目目标，每行一个实施步骤…")
 		ui.Checkbox(c, &h.failover, "限流、额度不足或失败时切换组内候补")

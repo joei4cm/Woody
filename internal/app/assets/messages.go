@@ -1,0 +1,45 @@
+package assets
+
+import (
+	"regexp"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+)
+
+func QuoteStrip(c *ui.Context, text string, color ui.Color) {
+	if text == "" {
+		return
+	}
+	ui.Row(c).Gap(9).AlignItems(ui.Stretch).Children(func() {
+		ui.Box(c).Width(3).Radius(2).Background(color.Alpha(.55))
+		ui.Text(c, text).FontSize(13).LineHeight(1.35).TextColor(color).Tooltip(text).SingleLine().Shrink(1)
+	})
+}
+
+// Literal multi-line output (logs, paths, prose) must retain its newlines.
+var markdownMarks = regexp.MustCompile(`(?m)\x60|\*|__|~~|\]\(|^ {0,3}(#{1,6} |[-+>] |[0-9]+[.)] |---|\|)`)
+
+// Short prose hugs its contents. Markdown blocks get a bounded reading
+// column. Leave image loading unset so model output cannot fetch resources.
+func Answer(c *ui.Context, text string, stream bool) {
+	t := c.Theme()
+	if !markdownMarks.MatchString(text) {
+		ui.Text(c, text).FontSize(15).LineHeight(1.4).TextColor(t.Text).Selectable()
+		return
+	}
+	theme := markdown.Theme{
+		Font: FontUI, CodeFont: FontMono, FontSize: 15, LineHeight: 1.4, BlockSpacing: .55,
+		Text: t.Text, Strong: t.Text, Muted: t.TextMuted, Link: t.Accent, QuoteBar: t.Accent, QuoteText: t.TextMuted,
+		Code: t.Accent, CodeBackground: t.SurfacePressed, CodeBlockBackground: t.Surface, CodeBlockBorder: t.Border, CodeBlockRadius: 10,
+	}
+	for i := range theme.Headings {
+		theme.Headings[i] = markdown.HeadingStyle{Size: max(1.0, 1.24-float32(i)*.08), Weight: 650, Top: .6, Bottom: .35}
+	}
+	opts := markdown.Options{Theme: &theme, WrapCode: true}
+	if stream {
+		markdown.Stream(c, text, &opts)
+	} else {
+		markdown.View(c, text, &opts)
+	}
+}

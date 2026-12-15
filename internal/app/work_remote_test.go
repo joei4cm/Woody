@@ -235,3 +235,21 @@ func TestRemoteProviderPresets(t *testing.T) {
 		t.Fatal("member not deleted")
 	}
 }
+
+func TestRemoteAppearance(t *testing.T) {
+	m := workspaceModel(t)
+	m.appearance.Scene = "ocean"
+	pinned := AvatarIDs()[0]
+	m.own = []provider.ConfiguredAgent{{ID: "dev", AvatarID: pinned}, {ID: "other", AvatarID: "file:///private/profile.svg"}}
+	w := fetchWork(t, grantWork(t, m, true)).Work
+	if w.Scene != "ocean" {
+		t.Fatal("missing host scene")
+	}
+	got := map[string]string{}
+	for _, member := range w.Members {
+		got[member.ID] = member.AvatarID
+	}
+	if got["provider:dev"] != pinned || got["provider:other"] != "" {
+		t.Fatal("must only transmit bundled avatar IDs", got)
+	}
+}

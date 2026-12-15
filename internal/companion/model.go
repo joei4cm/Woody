@@ -23,7 +23,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
-	landscape                     int
+	style
 	mu                            sync.Mutex
 	hosts                         []*host
 	selected                      *host

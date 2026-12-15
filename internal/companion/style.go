@@ -1,0 +1,200 @@
+package companion
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/link"
+)
+
+// Only appearance is persisted. Pairing secrets, messages and drafts stay in RAM.
+type appearance struct{ Scene, Mode string }
+
+type style struct {
+	preference      appearance
+	path, saveError string
+	landscape       int
+	dark, open      bool
+	prefs           ui.Preferences
+	theme           *ui.Theme
+	colors          assets.Tokens
+}
+
+// LoadAppearance restores this device’s palette and light/dark preference at startup.
+func (m *Model) LoadAppearance(dir string) {
+	m.preference = appearance{}
+	if dir == "" {
+		return
+	}
+	m.path = filepath.Join(dir, "companion-appearance.json")
+	if data, err := os.ReadFile(m.path); err == nil {
+		var a appearance
+		if json.Unmarshal(data, &a) == nil {
+			if a.Mode != "dark" && a.Mode != "light" {
+				a.Mode = ""
+			}
+			for _, scene := range assets.Scenes {
+				if scene.ID == a.Scene {
+					m.preference.Scene = a.Scene
+				}
+			}
+			m.preference.Mode = a.Mode
+		}
+	}
+}
+
+func (m *Model) setAppearance(a appearance) {
+	m.preference = a
+	if m.path == "" {
+		return
+	}
+	data, _ := json.Marshal(a)
+	m.saveError = ""
+	if os.MkdirAll(filepath.Dir(m.path), 0700) != nil || os.WriteFile(m.path, data, 0600) != nil {
+		m.saveError = "设置仅在本次打开时生效"
+	}
+}
+
+func (m *Model) applyStyle(c *ui.Context) *ui.Theme {
+	id := m.preference.Scene
+	if id == "" && m.selected != nil && m.selected.view.Work != nil {
+		id = m.selected.view.Work.Scene
+	}
+	index := 0
+	for i, scene := range assets.Scenes {
+		if scene.ID == id {
+			index = i
+			break
+		}
+	}
+	dark := c.Theme().Dark
+	switch m.preference.Mode {
+	case "light":
+		dark = false
+	case "dark":
+		dark = true
+	}
+	prefs := c.Preferences()
+	if m.theme == nil || index != m.landscape || m.dark != dark || prefs != m.prefs {
+		m.colors = assets.Scenes[index].Tokens(dark)
+		m.theme = assets.Theme(m.colors, dark, prefs, 4)
+		m.prefs, m.dark, m.landscape = prefs, dark, index
+	}
+	c.SetTheme(m.theme)
+	return m.theme
+}
+
+func (m *Model) appearancePanel(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Icon(c, palette).TextColor(t.Accent).FontSize(20)
+		title(c, "自然主题")
+		ui.Box(c).Grow(1)
+		if m.selected != nil && m.selected.view.Work != nil {
+			b := ui.ButtonBase(c).Center().Height(42).Padding(0, 6).Label("跟随主机")
+			b.Children(func() {
+				col := t.TextMuted
+				if m.preference.Scene == "" {
+					col = t.Accent
+				}
+				ui.Text(c, "跟随主机").TextColor(col).FontSize(13).Bold()
+			})
+			if b.Clicked() {
+				m.setAppearance(appearance{Mode: m.preference.Mode})
+			}
+		}
+	})
+	for row := range 2 {
+		ui.Row(c).Gap(12).Children(func() {
+			for j := range 2 {
+				i := row*2 + j
+				scene := assets.Scenes[i]
+				p := scene.Tokens(t.Dark)
+				active := m.landscape == i
+				b := ui.ButtonBase(c).Label(scene.Name).Basis(0).Grow(1).Radius(13).Clip().Background(t.Surface).Border(1, t.Border)
+				if active {
+					b.Border(2, ui.Hex(p.Action.BrandBg))
+				}
+				b.Children(func() {
+					ui.Column(c).Grow(1).Children(func() {
+						ui.Box(c).Height(68).Clip().Background(ui.Hex(p.Surface.Active)).Children(func() { ui.Image(c, scene.Art).Size(198, 68).Absolute().Right(0).Bottom(0) })
+						ui.Row(c).Height(39).Gap(8).Padding(0, 12).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(10, 10).Radius(5).Background(ui.Hex(p.Action.BrandBg))
+							ui.Text(c, scene.Name).FontSize(14).Bold().Grow(1)
+							if active {
+								ui.Icon(c, ready).FontSize(18).TextColor(t.Accent)
+							}
+						})
+					})
+				})
+				if b.Clicked() {
+					m.setAppearance(appearance{Scene: scene.ID, Mode: m.preference.Mode})
+				}
+			}
+		})
+	}
+	ui.Row(c).Background(t.SurfaceHover).Padding(3).Radius(12).Gap(3).Children(func() {
+		for _, mode := range [][2]string{{"", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}} {
+			if choice(c, mode[1], m.preference.Mode == mode[0]) {
+				m.setAppearance(appearance{Scene: m.preference.Scene, Mode: mode[0]})
+			}
+		}
+	})
+	if m.saveError != "" {
+		muted(c, m.saveError)
+	}
+}
+
+func (m *Model) themeDialog(c *ui.Context) {
+	if !m.open {
+		return
+	}
+	ui.DialogBase(c, &m.open, func(bg, panel ui.Element) {
+		width, height := c.Size()
+		bg.Background(ui.RGBA(8, 20, 24, .36))
+		panel.Width(min(518, width-24)).Height(min(height-24, 446)).Radius(18).Padding(16).Gap(10).Background(c.Theme().Surface)
+		ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Gap(12).Children(func() { m.appearancePanel(c) }) })
+		if button(c, "完成", true, false) {
+			m.open = false
+		}
+	})
+}
+
+func avatar(c *ui.Context, p link.Member, size float32) {
+	id := p.AvatarID
+	if _, ok := assets.AvatarMeta(id); !ok {
+		id = assets.AutoAvatarID(p.ID)
+	}
+	if svg, ok := assets.AvatarSVG(id); ok {
+		meta, _ := assets.AvatarMeta(id)
+		ui.Box(c).Size(size, size).Radius(size / 4).Clip().Center().Background(ui.Hex(meta.DefaultBg)).Children(func() {
+			ui.Image(c, svg).Size(size, size)
+		})
+	} else {
+		initial(c, p.Name)
+	}
+}
+
+func findMember(w *link.Workbench, id string) link.Member {
+	for _, p := range w.Members {
+		if p.ID == id {
+			return p
+		}
+	}
+	return link.Member{ID: id}
+}
+
+func (m *Model) landscapeBanner(c *ui.Context, heading string) {
+	t := c.Theme()
+	ui.Column(c).Height(114).Radius(16).Clip().Gradient(t.SurfaceHover, t.SurfacePressed, 15).Children(func() {
+		ui.Image(c, assets.Scenes[m.landscape].Art).Size(320, 110).Absolute().Bottom(0).Right(0)
+		ui.Row(c).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
+			assets.BrandMark(c, 26)
+			ui.Text(c, heading).FontSize(18).Bold().SingleLine().Shrink(1)
+		})
+	})
+}

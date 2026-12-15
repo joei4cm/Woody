@@ -1,4 +1,4 @@
-package app
+package assets
 
 import (
 	"strings"
@@ -24,10 +24,10 @@ func TestAvatarBundleCleanAndParseable(t *testing.T) {
 		if meta.ID != id {
 			t.Fatalf("meta id mismatch for %s", id)
 		}
-		if _, ok := avatarSVG(id); !ok {
+		if _, ok := AvatarSVG(id); !ok {
 			t.Fatalf("avatar %s failed to parse", id)
 		}
-		raw, err := avatarFS.ReadFile("assets/avatars/winkfold/svg/" + meta.Pack + "/" + meta.Slug + ".svg")
+		raw, err := avatarFS.ReadFile("avatars/winkfold/svg/" + meta.Pack + "/" + meta.Slug + ".svg")
 		if err != nil {
 			t.Fatalf("read %s: %v", id, err)
 		}
@@ -41,10 +41,10 @@ func TestAvatarBundleCleanAndParseable(t *testing.T) {
 }
 
 func TestAvatarUnknownIDFallsBack(t *testing.T) {
-	if _, ok := avatarSVG("no-such-pack/no-such-slug"); ok {
+	if _, ok := AvatarSVG("no-such-pack/no-such-slug"); ok {
 		t.Fatal("unknown avatar id must not parse")
 	}
-	if _, ok := avatarSVG("../../etc/passwd"); ok {
+	if _, ok := AvatarSVG("../../etc/passwd"); ok {
 		t.Fatal("path-shaped avatar id must not resolve")
 	}
 }

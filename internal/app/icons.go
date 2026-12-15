@@ -4,6 +4,8 @@ import (
 	_ "embed"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
 )
 
 // Icon pack, embedded. Mono icons are currentColor strokes drawn by
@@ -82,14 +84,6 @@ var svgConflict []byte
 //go:embed assets/svg/color/woody-mark-color.svg
 var svgMark []byte
 
-// Brand marks (v5.2): theme-bound light/dark, zero filter/animation.
-//
-//go:embed assets/brand/woody-mark-light.svg
-var svgBrandLight []byte
-
-//go:embed assets/brand/woody-mark-dark.svg
-var svgBrandDark []byte
-
 //go:embed assets/svg/color/agent-local-duotone.svg
 var svgAgentLocalColor []byte
 
@@ -133,9 +127,8 @@ var (
 	iconUnverified = ui.MustParseSVG(svgUnverified)
 	iconConflict   = ui.MustParseSVG(svgConflict)
 
-	markColor         = ui.MustParseSVG(svgMark)
-	brandMarkLight    = ui.MustParseSVG(svgBrandLight)
-	brandMarkDark     = ui.MustParseSVG(svgBrandDark)
+	markColor = ui.MustParseSVG(svgMark)
+
 	agentLocalColor   = ui.MustParseSVG(svgAgentLocalColor)
 	agentWoodyColor   = ui.MustParseSVG(svgAgentWoodyColor)
 	protectedColor    = ui.MustParseSVG(svgProtected)
@@ -163,14 +156,7 @@ func colorIcon(c *ui.Context, svg *ui.SVG, size float32) {
 	ui.Image(c, colorSchemes[svg][variant]).Size(size, size)
 }
 
-// brandMark draws the Woody top-bar mark bound to the current theme.
-func brandMark(c *ui.Context, size float32) {
-	svg := brandMarkLight
-	if c.Theme().Dark {
-		svg = brandMarkDark
-	}
-	ui.Image(c, svg).Size(size, size)
-}
+var brandMark = assets.BrandMark
 
 func strokeIcon(content string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + content + `</svg>`))

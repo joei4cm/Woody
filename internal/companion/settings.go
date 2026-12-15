@@ -20,14 +20,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			m.extensions(c, h)
 			return
 		}
-		title(c, "外观")
-		ui.Row(c).Gap(4).Children(func() {
-			for i, s := range []string{"山林", "大海", "沙丘", "星夜"} {
-				if choice(c, s, m.landscape == i) {
-					m.landscape = i
-				}
-			}
-		})
+		m.appearancePanel(c)
 		line(c)
 		title(c, "成员与模型")
 		muted(c, "复用主机连接。编辑会同步到主机，多个项目可共用这些成员。")
@@ -39,7 +32,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			if p.Disabled {
 				desc += " · 已停用"
 			}
-			if rowItem(c, p.Name, desc, false, !w.Ready || h.busy || p.ID == "fake") {
+			if rowItem(c, p.Name, desc, false, !w.Ready || h.busy || p.ID == "fake", p) {
 				h.editor = &p
 				h.source = p.ID
 				if !p.Managed {
