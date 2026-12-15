@@ -17,7 +17,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	people := m.speakers()
 	busy := m.waiting != nil
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconDM).FontSize(18).TextColor(p.brand)
+		assets.Symbol(c, iconDM).TextColor(p.brand)
 		ui.Text(c, wg.Name).Bold().Grow(1).SingleLine()
 		pill(c, fmt.Sprintf(locale.T(c, "%d/%d 可发言"), len(people), len(wg.MemberAgentIDs)), p.brand, p.active, p.active)
 		if glyph(c, p, iconSearch, locale.T(c, "搜索群聊"), locale.T(c, "搜索群聊"), r.search, false, true) {
@@ -134,7 +134,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 						if r.mode == "host" {
 							on = r.host == s.id || r.host == "" && i == 0
 						}
-						b := ui.ButtonBase(c).Label(s.name).Tooltip(s.name).Height(30).Gap(6).Padding(0, 8).AlignItems(ui.Center).Radius(15).Disabled(busy)
+						b := assets.Control(c).Label(s.name).Tooltip(s.name).Height(30).Gap(6).Padding(0, 8).AlignItems(ui.Center).Radius(15).Disabled(busy)
 						col := p.ink2
 						if on || b.Hovered() {
 							b.Background(p.active)
@@ -144,7 +144,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 							m.avatarBadge(c, p, s.cfg.AvatarID, s.id, 20, avatarInitial(s.name), col)
 							ui.Text(c, limited(s.name, 14)).TextColor(col).FontSize(12).SingleLine()
 							if on {
-								ui.Icon(c, iconReady).FontSize(12).TextColor(col)
+								assets.Inline(c, iconReady).TextColor(col)
 							}
 						})
 						if b.Clicked() {
@@ -192,7 +192,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 						id, label string
 						ic        *ui.SVG
 					}{{"", locale.T(c, "自由讨论"), iconGroup}, {"ideas", locale.T(c, "头脑风暴"), iconPrompt}, {"host", locale.T(c, "主持人"), iconAgentWoody}, {"target", locale.T(c, "指定发言"), iconDM}} {
-						b := ui.ButtonBase(c).Height(28).Radius(7).Padding(0, 8).Gap(5).Center().Label(mode.label).Tooltip(mode.label).Disabled(busy)
+						b := assets.Control(c).Height(28).Radius(7).Padding(0, 8).Gap(5).Center().Label(mode.label).Tooltip(mode.label).Disabled(busy)
 						active := r.mode == mode.id
 						col := p.ink2
 						if active {
@@ -202,7 +202,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 							b.Background(p.hover)
 						}
 						b.Children(func() {
-							ui.Icon(c, mode.ic).FontSize(16).TextColor(col)
+							assets.Symbol(c, mode.ic).TextColor(col)
 							if active {
 								ui.Text(c, mode.label).FontSize(12).Bold().TextColor(col)
 							}

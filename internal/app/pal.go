@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/discover"
 	"woody/internal/locale"
 	"woody/internal/provider"
@@ -40,25 +41,25 @@ func choose(c *ui.Context, key string, options []option, change func(string)) {
 	}
 }
 func disclosure(c *ui.Context, p paint, icon *ui.SVG, name string, show *bool) {
-	b := ui.ButtonBase(c).Label(name).Height(36).Gap(8).Radius(8).Padding(0, 8).AlignItems(ui.Center)
+	b := assets.Control(c).Label(name).Height(36).Gap(8).Radius(8).Padding(0, 8).AlignItems(ui.Center)
 	if b.Hovered() {
 		b.Background(p.hover)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(16).TextColor(p.ink2)
+		assets.Symbol(c, icon).TextColor(p.ink2)
 		ui.Text(c, name).FontSize(13).TextColor(p.ink2).Grow(1)
-		ic := iconDown
+		angle := float32(0)
 		if *show {
-			ic = iconClose
+			angle = 180
 		}
-		ui.Icon(c, ic).FontSize(14).TextColor(p.ink2)
+		assets.Inline(c, iconDown).TextColor(p.ink2).TransformOrigin(.5, .5).Rotate(b.Animate("expand", angle, assets.ChangeTime))
 	})
 	if b.Clicked() {
 		*show = !*show
 	}
 }
 func tab(c *ui.Context, p paint, ic *ui.SVG, name string, on bool) bool {
-	b := ui.ButtonBase(c).Height(27).Label(name).Tooltip(name).Center().Gap(5).Padding(0, 7).Radius(6)
+	b := assets.Control(c).Height(27).Label(name).Tooltip(name).Center().Gap(5).Padding(0, 7).Radius(6)
 	col := p.ink2
 	if on {
 		col = p.brand
@@ -67,7 +68,7 @@ func tab(c *ui.Context, p paint, ic *ui.SVG, name string, on bool) bool {
 		b.Background(p.hover)
 	}
 	b.Children(func() {
-		ui.Icon(c, ic).FontSize(16).TextColor(col)
+		assets.PressIcon(c, b, ic).TextColor(col)
 		ui.Text(c, name).FontSize(12).TextColor(col).SingleLine()
 	})
 	return b.Clicked()
@@ -127,11 +128,11 @@ func (m *Model) palSource(c *ui.Context, p paint) {
 	}
 	ui.Column(c).Background(p.subtle).Padding(15).Radius(13).Gap(12).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ic := iconAgentWoody
+			source := a.ProviderID
 			if a.ExecKind == "cli" {
-				ic = iconAgentLocal
+				source = a.ExecCLI
 			}
-			ui.Box(c).Size(38, 38).Center().Radius(11).Background(p.active).Children(func() { ui.Icon(c, ic).FontSize(20).TextColor(p.brand) })
+			assets.ProviderMark(c, source, a.ExecKind == "cli", 38)
 			ui.Column(c).Gap(3).Grow(1).Children(func() {
 				ui.Text(c, sourceLabel(c, a)).SingleLine().Bold().FontSize(14)
 				note, col := locale.T(c, "配置就绪"), p.green
@@ -181,7 +182,7 @@ func (m *Model) palList(c *ui.Context, p paint) {
 					continue
 				}
 				n++
-				b := ui.ButtonBase(c).Height(47).Label(a.Name()).Gap(8).AlignItems(ui.Center).Padding(0, 8).Radius(7)
+				b := assets.Control(c).Height(47).Label(a.Name()).Gap(8).AlignItems(ui.Center).Padding(0, 8).Radius(7)
 				if a.ID == m.editingID {
 					b.Background(p.active)
 				} else if b.Hovered() {
@@ -196,7 +197,7 @@ func (m *Model) palList(c *ui.Context, p paint) {
 					if a.Disabled {
 						ui.Text(c, locale.T(c, "停用")).FontSize(11).TextColor(p.ink3)
 					} else if a.ID == m.editingID {
-						ui.Icon(c, iconReady).FontSize(16).TextColor(p.brand)
+						assets.Symbol(c, iconReady).TextColor(p.brand)
 					}
 				})
 				if b.Clicked() {
@@ -249,10 +250,23 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			singleInput(c, v, m.currentDensity(), p).Placeholder(hint)
 		})
 	}
-	pick := func(label, id string, opts []option, changed func(string)) {
+	pick := func(label, id string, opts []option, branded bool, changed func(string)) {
 		ui.Column(c).Basis(0).Grow(1).Gap(6).Children(func() {
 			ui.Text(c, label).Bold().FontSize(12)
-			ui.Row(c).Height(m.currentDensity().controlHeight()).Children(func() { choose(c, id, opts, changed) })
+			ui.Row(c).Height(m.currentDensity().controlHeight()).Children(func() {
+				if !branded {
+					choose(c, id, opts, changed)
+					return
+				}
+				items := make([]assets.SourceOption, 0, len(opts))
+				for _, o := range opts {
+					items = append(items, assets.SourceOption{ID: o.key, Label: o.label, Provider: o.key, CLI: cli})
+				}
+				value := id
+				if assets.SourceSelect(c, &value, items, id, m.currentDensity().controlHeight()).Grow(1).Changed() && value != id {
+					changed(value)
+				}
+			})
 		})
 	}
 	if cli {
@@ -261,7 +275,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			known = append(known, option{a.ID, a.Name})
 		}
 		ui.Row(c).Gap(12).Children(func() {
-			pick(locale.T(c, "本机程序"), m.editExecCLI, known, func(id string) { m.editExecCLI = id; m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", "" })
+			pick(locale.T(c, "本机程序"), m.editExecCLI, known, true, func(id string) { m.editExecCLI = id; m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", "" })
 			field(locale.T(c, "模型 · 选填"), &m.cliModel, locale.T(c, "跟随 CLI 默认值"))
 		})
 		local, _ := m.local(m.editExecCLI)
@@ -275,10 +289,10 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		}
 		disclosure(c, p, iconTune, locale.T(c, "路径、推理强度与参数"), &m.advanced)
 		if m.advanced {
-			ui.Row(c).Children(func() { field(locale.T(c, "程序绝对路径"), &m.cliPath, hint) })
+			assets.Enter(c, ui.Row(c)).Children(func() { field(locale.T(c, "程序绝对路径"), &m.cliPath, hint) })
 			ui.Row(c).Gap(12).Children(func() {
 				if m.editExecCLI == "claude" || m.editExecCLI == "codex" {
-					pick(locale.T(c, "推理强度"), m.effort, []option{{"", locale.T(c, "跟随 CLI")}, {"low", locale.T(c, "低")}, {"medium", locale.T(c, "中")}, {"high", locale.T(c, "高")}}, func(v string) { m.effort = v })
+					pick(locale.T(c, "推理强度"), m.effort, []option{{"", locale.T(c, "跟随 CLI")}, {"low", locale.T(c, "低")}, {"medium", locale.T(c, "中")}, {"high", locale.T(c, "高")}}, false, func(v string) { m.effort = v })
 				}
 				field(locale.T(c, "执行附加参数"), &m.cliArgs, locale.T(c, "按空白分隔，不解析 Shell"))
 			})
@@ -290,7 +304,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			id = "anthropic"
 		}
 		ui.Row(c).Gap(12).Children(func() {
-			pick(locale.T(c, "供应商"), id, sourceOptions(c, sources), func(id string) {
+			pick(locale.T(c, "供应商"), id, sourceOptions(c, sources), true, func(id string) {
 				m.preset(id)
 				m.providerPick = id
 				m.modelQuery = ""
@@ -309,13 +323,13 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		}
 		ui.Column(c).Gap(6).Padding(14).Background(p.subtle).Radius(12).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				col := p.green
+				col, ic := p.green, iconReady
 				label := locale.T(c, "配置就绪")
 				if err != nil {
-					col = p.amber
+					col, ic = p.amber, iconKey
 					label = err.Error()
 				}
-				ui.Icon(c, iconKey).FontSize(16).TextColor(col)
+				assets.Symbol(c, ic).TextColor(col)
 				ui.Text(c, label).Grow(1).SingleLine().Tooltip(label).FontSize(13).TextColor(col)
 				ui.Text(c, conn.Protocol).FontSize(12).TextColor(p.ink2)
 			})
@@ -331,8 +345,8 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			ui.Row(c).Children(func() { field(locale.T(c, "密钥环境变量名 · 请勿粘贴密钥"), &m.routeEdit.KeyEnv, key) })
 		}
 		if custom || m.advanced {
-			ui.Row(c).Gap(12).Children(func() {
-				pick(locale.T(c, "接口协议"), conn.Protocol, sourceOptions(c, protocols), func(id string) { m.routeEdit.Protocol = id })
+			assets.Enter(c, ui.Row(c)).Gap(12).Children(func() {
+				pick(locale.T(c, "接口协议"), conn.Protocol, sourceOptions(c, protocols), false, func(id string) { m.routeEdit.Protocol = id })
 				field(locale.T(c, "端点 · 包含版本路径"), &m.routeEdit.Base, preset.Base)
 			})
 		}

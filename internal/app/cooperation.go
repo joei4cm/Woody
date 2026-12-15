@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 	"woody/internal/team"
@@ -207,6 +208,7 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &m.teamOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		if m.flow.editing {
 			m.flowPanel(c, p, back, panel)
 			return
@@ -215,7 +217,7 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		wg, _ := m.activeWorkgroup()
 		ids := m.teamMembers()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconBoard).FontSize(18).TextColor(p.brand)
+			assets.Symbol(c, iconBoard).TextColor(p.brand)
 			ui.Text(c, locale.T(c, "拆分协作 · ")+wg.Name).Bold().FontSize(18).Grow(1).SingleLine()
 			if tab(c, p, iconFlow, locale.T(c, "协作画布"), false) {
 				m.openFlow()

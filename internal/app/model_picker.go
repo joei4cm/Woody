@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/locale"
 	"woody/internal/provider"
 )
@@ -131,6 +132,7 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 540)
 		_, h := c.Size()
 		title := locale.T(c, "为成员选择模型")
@@ -138,7 +140,11 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 			title = locale.T(c, "切换私聊模型")
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, iconAgentWoody).FontSize(20).TextColor(p.brand)
+			source := d.cfg.ProviderID
+			if d.cli != "" {
+				source = d.cli
+			}
+			assets.ProviderMark(c, source, d.cli != "", 28)
 			ui.Text(c, title).Bold().FontSize(18).Grow(1)
 			if glyph(c, p, iconClose, locale.T(c, "关闭模型选择"), locale.T(c, "关闭"), false, false, true) {
 				d.open = false
@@ -172,7 +178,7 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 			d.list.Key = func(i int) any { return rows[i] }
 			ui.List(c, &d.list, len(rows)).Height(min(232, h*.3, float32(len(rows))*40)).Rows(func(row ui.ListRow) {
 				id := rows[row.Index]
-				b := ui.ButtonBase(row.Context).Label(locale.T(c, "选择 ")+id).Height(40).Radius(9).AlignItems(ui.Center).Padding(0, 12)
+				b := assets.Control(row.Context).Label(locale.T(c, "选择 ")+id).Height(40).Radius(9).AlignItems(ui.Center).Padding(0, 12)
 				if id == d.id {
 					b.Background(p.active)
 				} else if b.Hovered() {
@@ -181,7 +187,7 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 				b.Children(func() {
 					ui.Text(row.Context, id).SingleLine().Grow(1).Tooltip(id).FontSize(13)
 					if id == d.id {
-						ui.Icon(row.Context, iconReady).FontSize(16).TextColor(p.brand)
+						assets.Symbol(row.Context, iconReady).TextColor(p.brand)
 					}
 				})
 				if b.Clicked() {

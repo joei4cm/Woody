@@ -23,7 +23,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			return
 		}
 		scene := assets.Scenes[m.landscape]
-		theme := ui.ButtonBase(c).Label(locale.T(c, "主题")).Height(46).AlignItems(ui.Center).Gap(9)
+		theme := assets.Control(c).Label(locale.T(c, "主题")).Height(46).AlignItems(ui.Center).Gap(9)
 		theme.Children(func() {
 			ui.Box(c).Size(62, 32).Radius(6).Clip().Background(c.Theme().SurfaceHover).Children(func() {
 				ui.Image(c, scene.Art).Size(94, 32).Absolute().Right(0).Bottom(0)
@@ -34,7 +34,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 				desc += locale.T(c, " · 跟随主机")
 			}
 			muted(c, desc)
-			ui.Icon(c, nextIcon).FontSize(14).TextColor(c.Theme().TextMuted)
+			assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
 		})
 		if theme.Clicked() {
 			m.open = true
@@ -89,11 +89,11 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			}
 		})
 		line(c)
-		ext := ui.ButtonBase(c).Label(locale.T(c, "插件、Skill 与 MCP")).Height(42).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
+		ext := assets.Control(c).Label(locale.T(c, "插件、Skill 与 MCP")).Height(42).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
 		ext.Children(func() {
-			ui.Icon(c, localIcon).TextColor(c.Theme().TextMuted).FontSize(17)
+			assets.Symbol(c, localIcon).TextColor(c.Theme().TextMuted)
 			ui.Text(c, locale.T(c, "插件、Skill 与 MCP")).Grow(1).Bold().FontSize(14)
-			ui.Icon(c, nextIcon).TextColor(c.Theme().TextMuted).FontSize(15)
+			assets.Symbol(c, nextIcon).TextColor(c.Theme().TextMuted)
 		})
 		if ext.Clicked() && !h.busy {
 			h.panel = "extensions"
@@ -126,18 +126,21 @@ func (m *Model) edit(c *ui.Context, h *host) {
 	field(c, locale.T(c, "显示名称"), &p.Name)
 	muted(c, locale.T(c, "主机已有连接或内置供应商"))
 	old := h.source
-	var ids, names []string
+	var opts []assets.SourceOption
 	for _, a := range w.Members {
 		if a.ID != "fake" && (!a.Disabled || a.ID == p.ID) {
-			ids = append(ids, a.ID)
-			names = append(names, fmt.Sprintf("%d  %s · %s", len(ids), a.Name, a.Source))
+			opts = append(opts, assets.SourceOption{ID: a.ID, Label: fmt.Sprintf("%d  %s · %s", len(opts)+1, a.Name, a.Source), Provider: a.Source, CLI: a.CLI})
 		}
 	}
 	for _, a := range w.Presets {
-		ids = append(ids, "preset:"+a.ID)
-		names = append(names, locale.T(c, "内置 · ")+a.Name)
+		opts = append(opts, assets.SourceOption{ID: "preset:" + a.ID, Label: locale.T(c, "内置 · ") + a.Name, Provider: a.ID})
 	}
-	pick(c, &h.source, ids, names, locale.T(c, "选择供应商或成员连接"))
+	hint := locale.T(c, "选择供应商或成员连接")
+	if len(opts) > 0 {
+		assets.SourceSelect(c, &h.source, opts, hint, 44)
+	} else {
+		muted(c, hint)
+	}
 	if old != h.source {
 		p.Model = ""
 		p.CLI = false
@@ -161,13 +164,13 @@ func (m *Model) edit(c *ui.Context, h *host) {
 		ui.Checkbox(c, &p.NoStream, locale.T(c, "关闭流式回复"))
 	}
 	line(c)
-	b := ui.ButtonBase(c).Label(locale.T(c, "角色与提示词")).Height(42).AlignItems(ui.Center).Gap(8)
+	b := assets.Control(c).Label(locale.T(c, "角色与提示词")).Height(42).AlignItems(ui.Center).Gap(8)
 	b.Children(func() {
 		ui.Text(c, locale.T(c, "角色与提示词")).FontSize(14).Bold().Grow(1)
 		if h.details {
 			muted(c, locale.T(c, "收起"))
 		} else {
-			ui.Icon(c, down).FontSize(16).TextColor(c.Theme().TextMuted)
+			assets.Symbol(c, down).TextColor(c.Theme().TextMuted)
 		}
 	})
 	if b.Clicked() {

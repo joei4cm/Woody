@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
+	"woody/internal/app/assets"
 	"woody/internal/locale"
 )
 
@@ -75,7 +76,7 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 }
 
 func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	if m.editMods[mode] {
 		btn.Background(p.primaryBg)
@@ -93,7 +94,7 @@ func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
 }
 
 func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	label := locale.T(c, mode)
 	if m.route[mode] != "" {
@@ -119,7 +120,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 	ui.List(c, &m.modelState, len(rows)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
 		r := rows[row.Index]
 		chosen := m.editExecKind != "cli" && r.ProviderID == m.editProvider && r.ModelID == m.editModel
-		line := ui.ButtonBase(row.Context)
+		line := assets.Control(row.Context)
 		line.MarginX(8).Padding(6, 9).Gap(8).Radius(7).AlignItems(ui.Center)
 		if chosen {
 			line.Background(p.active)
@@ -130,13 +131,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 			if chosen {
 				ui.Box(row.Context).Width(2.5).Radius(999).Background(p.brand).Absolute().Left(0).Top(0).Bottom(0)
 			}
-			ui.Box(row.Context).Size(26, 26).Radius(7).Center().Background(p.subtle).Children(func() {
-				name := r.ProviderName
-				if name == "" {
-					name = r.ProviderID
-				}
-				ui.Text(row.Context, avatarInitial(name)).Bold().FontSize(13).TextColor(p.brand)
-			})
+			assets.ProviderMark(row.Context, r.ProviderID, false, 28)
 			ui.Column(row.Context).Gap(1).Grow(1).Children(func() {
 				ui.Row(row.Context).Gap(6).Children(func() {
 					ui.Text(row.Context, r.ModelName).FontSize(13).Bold().SingleLine().Shrink(1)
@@ -145,7 +140,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 				p.fonts.Monospace(ui.Text(row.Context, r.ModelID)).FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 			if chosen {
-				ui.Icon(row.Context, iconReady).FontSize(16).TextColor(p.brand)
+				assets.Symbol(row.Context, iconReady).TextColor(p.brand)
 			}
 		})
 		if line.Clicked() {
@@ -170,7 +165,10 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		}
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(columnPadX, columnPadX).Gap(formFieldGroupGap).Children(func() {
+		assets.Change(c, ui.Column(c).Padding(columnPadX, columnPadX).Gap(formFieldGroupGap), struct {
+			Tab                         int
+			Member, Provider, CLI, Kind string
+		}{m.settingsTab, m.editingID, m.editProvider, m.editExecCLI, m.editExecKind}).Children(func() {
 			if m.saveNotice != "" {
 				tone := "good"
 				if m.saveFailed {
@@ -276,20 +274,20 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 								}
 							})
 							ui.Box(c).Grow(1)
-							pick := ui.ButtonBase(c)
+							pick := assets.Control(c)
 							pick.Height(30).Padding(0, 10).Radius(p.radius).Gap(6).Border(1, p.lineStrong).AlignItems(ui.Center)
 							if m.avatarPickerOpen {
 								pick.Background(p.subtle)
 							}
 							pick.Children(func() {
 								ui.Text(c, locale.T(c, "更换头像")).FontSize(12).SingleLine()
-								ui.Text(c, "▾").FontSize(11).TextColor(p.ink3)
+								assets.Inline(c, iconDown).TextColor(p.ink3)
 							})
 							if pick.Clicked() {
 								m.avatarPickerOpen = !m.avatarPickerOpen
 							}
 							if m.editAvatarID != "" {
-								reset := ui.ButtonBase(c)
+								reset := assets.Control(c)
 								reset.Height(30).Padding(0, 10).Radius(p.radius).Border(1, p.lineStrong).AlignItems(ui.Center)
 								reset.Children(func() { ui.Text(c, locale.T(c, "恢复自动")).FontSize(12).SingleLine() })
 								if reset.Clicked() {
@@ -315,7 +313,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 													continue
 												}
 											}
-											pick := ui.ButtonBase(c)
+											pick := assets.Control(c)
 											pick.Size(32, 32).Radius(8).Padding(2).Center()
 											if m.editAvatarID == id {
 												pick.Background(p.active).Border(2, p.brand)
@@ -408,7 +406,7 @@ func (m *Model) avatarPickLabel() string {
 
 // avatarPackChip is one Winkfold pack filter of the expanded avatar grid.
 func (m *Model) avatarPackChip(c *ui.Context, p paint, pack, label string) {
-	chip := ui.ButtonBase(c)
+	chip := assets.Control(c)
 	chip.Padding(2, 8).Radius(999).AlignItems(ui.Center)
 	if m.avatarPackFilter == pack {
 		chip.Background(p.primaryBg)
@@ -430,7 +428,7 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 	ui.Row(c).Gap(8).Children(func() {
 		for _, d := range []density{densityCompact, densityStandard, densityComfortable} {
 			d := d
-			btn := ui.ButtonBase(c)
+			btn := assets.Control(c)
 			btn.Height(30).Padding(0, 12).Center().Radius(8)
 			if m.density == d {
 				btn.Background(p.primaryBg)
@@ -452,7 +450,7 @@ func (m *Model) comparison(c *ui.Context, p paint) {
 	ui.Column(c).Gap(p.spacing).Padding(p.spacing * 2).Radius(10).
 		Background(p.subtle).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconPrompt).FontSize(14)
+			assets.Inline(c, iconPrompt)
 			ui.Text(c, locale.T(c, "提示词对照")).Bold()
 		})
 		ui.Text(c, locale.T(c, "使用相同的只读询问对比默认规则和成员偏好。将发起两次模型请求，可能计费。")).
@@ -555,6 +553,7 @@ func (m *Model) promptDialog(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &m.promptPreview, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 656)
 		ui.Text(c, locale.T(c, "提示词预览")).Bold().FontSize(18)
 		ui.Row(c).Gap(6).Wrap().Children(func() {

@@ -106,12 +106,12 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 		bg = p.active
 	}
 	ui.Column(c).Gap(8).Radius(12).Background(bg).Padding(6, 10).Children(func() {
-		b := ui.ButtonBase(c).Label(locale.T(c, "编辑")+title).Height(48).AlignItems(ui.Center).Padding(0, 5).Gap(10).Radius(8)
+		b := assets.Control(c).Label(locale.T(c, "编辑")+title).Height(48).AlignItems(ui.Center).Padding(0, 5).Gap(10).Radius(8)
 		if b.Hovered() {
 			b.Background(p.hover)
 		}
 		b.Children(func() {
-			ui.Icon(c, icon).FontSize(18).TextColor(p.brand)
+			assets.Symbol(c, icon).TextColor(p.brand)
 			ui.Text(c, title).Width(62).FontSize(13).Bold()
 			ui.Column(c).Grow(1).Gap(3).Children(func() {
 				name := locale.T(c, "待分配")
@@ -145,7 +145,7 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 			if open {
 				ic = iconTune
 			}
-			ui.Icon(c, ic).FontSize(15).TextColor(p.ink2)
+			assets.Symbol(c, ic).TextColor(p.ink2)
 		})
 		if b.Clicked() {
 			m.expanded = key

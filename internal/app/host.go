@@ -176,11 +176,12 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		w, h := c.Size()
 		styleToolPanel(back, panel, p, min(w-36, 590))
 		panel.Height(min(h-36, 608))
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconDevices).FontSize(22).TextColor(p.brand)
+			assets.Heading(c, iconDevices).TextColor(p.brand)
 			ui.Text(c, locale.T(c, "设备连接")).FontSize(19).Bold().Grow(1)
 			if glyph(c, p, iconClose, locale.T(c, "关闭设备面板"), locale.T(c, "关闭"), false, false, true) {
 				d.open = false

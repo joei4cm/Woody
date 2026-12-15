@@ -26,7 +26,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	}
 	editable := canCompose(st) && !m.session.ConflictGate() && m.demo == demoNone
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconDM).FontSize(16).TextColor(p.brand)
+		assets.Symbol(c, iconDM).TextColor(p.brand)
 		title := m.selectedTitle()
 		if wg, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
 			title = wg.Name
@@ -44,7 +44,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 					ui.Text(c, task.Description)
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconAgentLocal).FontSize(16).TextColor(p.brand)
+					assets.Symbol(c, iconAgentLocal).TextColor(p.brand)
 					ui.Text(c, task.AgentRef.Name).FontSize(13).Bold().SingleLine().Grow(1)
 					ui.Text(c, locale.T(c, "执行成员")).FontSize(11).TextColor(p.ink3)
 				})
@@ -69,7 +69,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 		ui.Column(c).Padding(12).Children(func() { m.editor(c, p, 108, false) })
 	} else {
 		m.footer(c, p, func() {
-			ui.Icon(c, iconAgentLocal).FontSize(16).TextColor(p.brand)
+			assets.Symbol(c, iconAgentLocal).TextColor(p.brand)
 			ui.Text(c, m.dispatchTargetLabel(c)).FontSize(12).SingleLine().TextColor(p.ink2).Grow(1)
 		})
 	}
@@ -86,20 +86,20 @@ func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locale.T(c, "最近任务")).FontSize(14).Bold()
 				ui.Box(c).Grow(1)
-				b := ui.ButtonBase(c).Padding(2, 4)
+				b := assets.Control(c).Padding(2, 4)
 				b.Children(func() { ui.Text(c, locale.T(c, "查看全部 →")).TextColor(p.brand).FontSize(12) })
 				if b.Clicked() {
 					m.showRecord("")
 				}
 			})
 		}
-		b := ui.ButtonBase(c).Gap(10).Height(40).Padding(0, 8).AlignItems(ui.Center).Radius(6).Tooltip(t.Description)
+		b := assets.Control(c).Gap(10).Height(40).Padding(0, 8).AlignItems(ui.Center).Radius(6).Tooltip(t.Description)
 		if b.Hovered() {
 			b.Background(p.hover)
 		}
 		b.Children(func() {
 			if task == nil {
-				ui.Icon(c, iconPlan).FontSize(16).TextColor(p.ink3)
+				assets.Symbol(c, iconPlan).TextColor(p.ink3)
 			}
 			ui.Text(c, t.Description).FontSize(13).SingleLine().Grow(1)
 			if task == nil {
@@ -148,7 +148,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	left, _ := m.paneWidths(w)
 	pad := assets.ReadingInset(w-left, 16)
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconDM).FontSize(17).TextColor(p.brand)
+		assets.Symbol(c, iconDM).TextColor(p.brand)
 		ui.Text(c, m.selectedTitle()).Bold().FontSize(13).SingleLine().Shrink(1)
 		m.currentModelButton(c, p)
 		ui.Box(c).Grow(1)
@@ -198,7 +198,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			m.composerNotices(c, p, st)
 			if m.selectedBlocked() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconUnverified).FontSize(16).TextColor(p.amber)
+					assets.Symbol(c, iconUnverified).TextColor(p.amber)
 					ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).Grow(1).TextColor(p.ink2)
 					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
 				})
@@ -215,12 +215,12 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 						{locale.T(c, "修复问题"), locale.T(c, "定位问题的根因，做最小修复，并添加对应的回归测试。"), iconDiff},
 						{locale.T(c, "重构代码"), locale.T(c, "简化重复逻辑，保留公开接口和现有行为，运行测试验证。"), iconBranch},
 					} {
-						b := ui.ButtonBase(c).Height(30).Padding(0, 10).Gap(6).Center().Radius(7).Background(p.chrome).Label(t.title).Tooltip(locale.T(c, "追加到草稿 · ") + t.body)
+						b := assets.Control(c).Height(30).Padding(0, 10).Gap(6).Center().Radius(7).Background(p.chrome).Label(t.title).Tooltip(locale.T(c, "追加到草稿 · ") + t.body)
 						if b.Hovered() {
 							b.Background(p.subtle)
 						}
 						b.Children(func() {
-							ui.Icon(c, t.icon).FontSize(16).TextColor(p.brand)
+							assets.Symbol(c, t.icon).TextColor(p.brand)
 							ui.Text(c, t.title).FontSize(12).LetterSpacing(p.fonts.Spacing(t.title)).TextColor(p.ink2).SingleLine()
 						})
 						if b.Clicked() {
@@ -295,7 +295,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 }
 
 func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
-	ui.Column(c).MinHeight(94).Radius(10).Clip().Draw(m.panorama(c, p)).Padding(14, 20).Justify(ui.Center).Children(func() {
+	assets.Panorama(c, ui.Column(c).MinHeight(94).Radius(10).Clip(), m.appearance.landscape().ID).Padding(14, 20).Justify(ui.Center).Children(func() {
 		ui.Column(c).MaxWidthPercent(62).Gap(6).Children(func() {
 			ui.Text(c, title).FontWeight(600).FontSize(19)
 			ui.Text(c, caption).FontSize(13).TextColor(p.ink2).LineHeight(1.38)
@@ -305,7 +305,7 @@ func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
 
 func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconPlan).FontSize(16).TextColor(p.brand)
+		assets.Symbol(c, iconPlan).TextColor(p.brand)
 		ui.Text(c, locale.T(c, "执行计划")).Bold().Grow(1)
 		pill(c, locale.T(c, "等待确认"), p.amber, p.amberBg, p.amberBg)
 	})

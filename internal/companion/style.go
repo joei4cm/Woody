@@ -102,11 +102,11 @@ func (m *Model) applyStyle(c *ui.Context) *ui.Theme {
 func (m *Model) appearancePanel(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Icon(c, palette).TextColor(t.Accent).FontSize(20)
+		assets.Heading(c, palette).TextColor(t.Accent)
 		title(c, locale.T(c, "自然主题"))
 		ui.Box(c).Grow(1)
 		if m.selected != nil && m.selected.view.Work != nil {
-			b := ui.ButtonBase(c).Center().Height(42).Padding(0, 6).Label(locale.T(c, "跟随主机"))
+			b := assets.Control(c).Center().Height(42).Padding(0, 6).Label(locale.T(c, "跟随主机"))
 			b.Children(func() {
 				col := t.TextMuted
 				if m.preference.Scene == "" {
@@ -126,18 +126,18 @@ func (m *Model) appearancePanel(c *ui.Context) {
 				scene := assets.Scenes[i]
 				p := scene.Tokens(t.Dark)
 				active := m.landscape == i
-				b := ui.ButtonBase(c).Label(locale.T(c, scene.Name)).Basis(0).Grow(1).Radius(13).Clip().Background(t.Surface).Border(1, t.Border)
+				b := assets.Control(c).Label(locale.T(c, scene.Name)).Basis(0).Grow(1).Radius(13).Clip().Background(t.Surface).Border(1, t.Border)
 				if active {
 					b.Border(2, ui.Hex(p.Action.BrandBg))
 				}
 				b.Children(func() {
 					ui.Column(c).Grow(1).Children(func() {
-						ui.Box(c).Height(68).Clip().Background(ui.Hex(p.Surface.Active)).Children(func() { ui.Image(c, scene.Art).Size(198, 68).Absolute().Right(0).Bottom(0) })
+						scene.Preview(c, ui.Box(c).Height(68).Clip(), active || b.Hovered() || b.Focused())
 						ui.Row(c).Height(39).Gap(8).Padding(0, 12).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(10, 10).Radius(5).Background(ui.Hex(p.Action.BrandBg))
 							ui.Text(c, locale.T(c, scene.Name)).FontSize(14).Bold().Grow(1)
 							if active {
-								ui.Icon(c, ready).FontSize(18).TextColor(t.Accent)
+								assets.Symbol(c, ready).TextColor(t.Accent)
 							}
 						})
 					})
@@ -166,6 +166,7 @@ func (m *Model) themeDialog(c *ui.Context) {
 		return
 	}
 	ui.DialogBase(c, &m.open, func(bg, panel ui.Element) {
+		assets.Enter(c, panel)
 		width, height := c.Size()
 		bg.Background(ui.RGBA(8, 20, 24, .36))
 		target := float32(502)
@@ -219,12 +220,10 @@ func findMember(w *link.Workbench, id string) link.Member {
 }
 
 func (m *Model) landscapeBanner(c *ui.Context, heading string) {
-	t := c.Theme()
-	ui.Column(c).Height(82).Radius(10).Clip().Gradient(t.SurfaceHover, t.SurfacePressed, 15).Children(func() {
-		ui.Image(c, assets.Scenes[m.landscape].Art).Size(240, 82).Absolute().Bottom(0).Right(0)
+	assets.Panorama(c, ui.Column(c).MinHeight(82).Radius(10).Clip(), assets.Scenes[m.landscape].ID).Children(func() {
 		ui.Row(c).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
 			assets.BrandMark(c, 22)
-			ui.Text(c, heading).FontSize(16).Bold().SingleLine().Shrink(1)
+			ui.Text(c, heading).FontSize(16).FontWeight(600).MaxWidthPercent(60).Shrink(1)
 		})
 	})
 }

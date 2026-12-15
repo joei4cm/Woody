@@ -288,7 +288,7 @@ var typeBack = Icon("back")
 
 func (p *TypePicker) Entry(c *ui.Context) {
 	label := locale.T(c, "字体与间距")
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Center().Padding(0, 10).Gap(8).Radius(8).Height(38).Background(c.Theme().SurfaceHover)
+	b := Control(c).Label(label).Tooltip(label).Center().Padding(0, 10).Gap(8).Radius(8).Height(38).Background(c.Theme().SurfaceHover)
 	b.Children(func() {
 		ui.Text(c, "Aa").Font(FontUI).FontSize(16).FontWeight(500)
 		ui.Text(c, label).FontSize(13).Shrink(1).SingleLine()
@@ -303,8 +303,8 @@ func (p *TypePicker) View(c *ui.Context) {
 	t := c.Theme()
 	f := p.Active
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		b := ui.ButtonBase(c).Label(locale.T(c, "返回")).Size(40, 40).Center().Radius(8).Background(t.SurfaceHover)
-		b.Children(func() { ui.Icon(c, typeBack).FontSize(17) })
+		b := Control(c).Label(locale.T(c, "返回")).Size(40, 40).Center().Radius(8).Background(t.SurfaceHover)
+		b.Children(func() { PressIcon(c, b, typeBack) })
 		if b.Clicked() {
 			p.Open = false
 		}

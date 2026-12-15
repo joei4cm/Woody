@@ -1,7 +1,11 @@
 // Package flowui draws dependency edges in the native workspace and Companion.
 package flowui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"math"
+
+	"github.com/egoist/mygo/ui"
+)
 
 func Wire(g *ui.Painter, r ui.Rect, cardHeight, x, y, u, v float32, col ui.Color, live bool, phase float32) {
 	// A backward edge needs a visible lane outside both cards.
@@ -31,11 +35,7 @@ func drawWire(g *ui.Painter, points [][2]float32, col ui.Color, live bool, phase
 	u, v := tip[0], tip[1]
 	g.StrokePolyline([][2]float32{{u - 14, v - 4}, {u - 8, v}, {u - 14, v + 4}}, 2, col)
 	if live {
-		t := phase * float32(len(points)-1)
-		i := min(int(t), len(points)-2)
-		a, b := points[i], points[i+1]
-		t -= float32(i)
-		dot := [2]float32{a[0] + t*(b[0]-a[0]), a[1] + t*(b[1]-a[1])}
+		dot := along(points, phase)
 		for _, size := range []float32{8, 4} {
 			color := col
 			if size > 4 {
@@ -44,4 +44,28 @@ func drawWire(g *ui.Painter, points [][2]float32, col ui.Color, live bool, phase
 			g.Fill(ui.Rect{X: dot[0] - size, Y: dot[1] - size, W: 2 * size, H: 2 * size}, color, size)
 		}
 	}
+}
+
+// Interpolate by distance so the indicator keeps its speed through bends,
+// including the short entry and exit segments of a backward edge.
+func along(points [][2]float32, phase float32) [2]float32 {
+	length := func(a, b [2]float32) float32 {
+		dx, dy := b[0]-a[0], b[1]-a[1]
+		return float32(math.Sqrt(float64(dx*dx + dy*dy)))
+	}
+	var total float32
+	for i := 1; i < len(points); i++ {
+		total += length(points[i-1], points[i])
+	}
+	remaining := total * phase
+	for i := 1; i < len(points); i++ {
+		a, b := points[i-1], points[i]
+		d := length(a, b)
+		if remaining <= d && d > 0 {
+			t := remaining / d
+			return [2]float32{a[0] + t*(b[0]-a[0]), a[1] + t*(b[1]-a[1])}
+		}
+		remaining -= d
+	}
+	return points[len(points)-1]
 }

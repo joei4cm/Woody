@@ -139,7 +139,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 func responding(c *ui.Context, p paint, name, text string) {
 	ui.Column(c).Gap(6).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-			ui.Icon(c, iconAgentWoody).FontSize(18).TextColor(p.brand)
+			assets.Symbol(c, iconAgentWoody).TextColor(p.brand)
 			ui.Text(c, name).Bold().FontSize(13).TextColor(p.brand).SingleLine().Grow(1)
 
 		})

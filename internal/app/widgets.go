@@ -1,14 +1,18 @@
 package app
 
-import "woody/internal/locale"
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/locale"
+)
 
 // iconText is a mono icon followed by a label, both in the current text
 // color. The gap is the shared 6dp: icon-and-text pairs across buttons and
 // titles keep one rhythm (Peter's icon/type audit, item 7).
-func iconText(c *ui.Context, svg *ui.SVG, label string, size float32) {
+func iconText(c *ui.Context, svg *ui.SVG, label string) {
 	ui.Row(c).Gap(6).Center().Children(func() {
-		ui.Icon(c, svg).FontSize(size)
+		assets.Symbol(c, svg)
 		ui.Text(c, label).FontSize(13).SingleLine()
 	})
 }
@@ -34,10 +38,10 @@ func banner(c *ui.Context, p paint, tone, title, body string) {
 	default:
 		fg = p.info
 	}
-	ui.Column(c).Padding(p.spacing, p.spacing*1.5).Gap(p.spacing/2).
+	assets.Enter(c, ui.Column(c)).Padding(p.spacing, p.spacing*1.5).Gap(p.spacing/2).
 		Radius(p.radius).Background(bg).Border(1, edge).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).FontSize(16).TextColor(fg)
+			assets.Symbol(c, icon).TextColor(fg)
 			if title != "" {
 				ui.Text(c, title).Bold().TextColor(fg).SingleLine()
 			}

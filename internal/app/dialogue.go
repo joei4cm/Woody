@@ -38,13 +38,13 @@ func (m *Model) currentModelButton(c *ui.Context, p paint) {
 	if read {
 		hint = locale.T(c, "切换私聊模型")
 	}
-	b := ui.ButtonBase(c).Label(hint).Tooltip(hint+" · "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
+	b := assets.Control(c).Label(hint).Tooltip(hint+" · "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
 	if b.Hovered() {
 		b.Background(p.active)
 	}
 	b.Children(func() {
 		ui.Text(c, id).SingleLine().MaxWidth(165).FontSize(12).TextColor(p.ink2)
-		ui.Icon(c, iconDown).FontSize(12).TextColor(p.ink2)
+		assets.Inline(c, iconDown).TextColor(p.ink2)
 	})
 	if b.Clicked() {
 		if read && !m.selectedBlocked() {

@@ -3,10 +3,10 @@ package app
 import (
 	"fmt"
 	"math"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/flowui"
 	"woody/internal/locale"
 )
@@ -65,12 +65,7 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 		boxes[i] = ui.Rect{X: flowInset + unit(n.position.X)*dx, Y: flowInset + unit(n.position.Y)*dy, W: cardWidth, H: cardHeight}
 		moving = moving || n.status == "running"
 	}
-	phase := float32(.5)
-	if moving && !c.Preferences().ReduceMotion {
-		const period = 1500 * time.Millisecond
-		phase = float32(c.Now().UnixNano()%int64(period)) / float32(period)
-		c.After(time.Second / 30)
-	}
+	phase := assets.WirePhase(c, scroll, moving)
 	scroll.Children(func() {
 		plane := ui.Box(c).Size(w, h).Shrink(0)
 		f := &m.flow
@@ -90,7 +85,7 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 				if n.status == "failed" {
 					border = p.red
 				}
-				card := ui.ButtonBase(c).Key(i).Label(fmt.Sprintf(locale.T(c, "模块 %d"), i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(cardWidth, cardHeight).Radius(13).Background(p.elevated).Shadow(0, 3, 8, 0, ui.RGBA(20, 42, 68, .07))
+				card := assets.Control(c).Key(i).Label(fmt.Sprintf(locale.T(c, "模块 %d"), i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(cardWidth, cardHeight).Radius(13).Background(p.elevated).Shadow(0, 3, 8, 0, ui.RGBA(20, 42, 68, .07))
 				hint := n.Goal
 				if n.Scope != "" {
 					hint += " · " + n.Scope
@@ -235,7 +230,7 @@ func (m *Model) flowPort(c *ui.Context, p paint, boxes []ui.Rect, i int, out boo
 	if out {
 		label = locale.T(c, "连接模块")
 	}
-	port := ui.ButtonBase(c).Label(fmt.Sprintf("%s %d", label, i+1)).Absolute().Left(x-11).Top(y-11).Size(22, 22).Center().Radius(11)
+	port := assets.Control(c).Label(fmt.Sprintf("%s %d", label, i+1)).Absolute().Left(x-11).Top(y-11).Size(22, 22).Center().Radius(11)
 	tone, fill := p.lineStrong, p.elevated
 	if out || f.linking != 0 {
 		tone = p.brand

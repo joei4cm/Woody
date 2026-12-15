@@ -71,6 +71,7 @@ func (m *Model) setAppearance(a appearance) {
 
 func (m *Model) themeDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &m.themeOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		back.Background(ui.RGBA(10, 20, 36, .34))
 		_, height := c.Size()
 		panel.Width(584).Padding(24).Radius(18).Background(p.elevated).Border(1, p.line).Shadow(0, 12, 42, 0, ui.RGBA(8, 12, 26, .18))
@@ -81,11 +82,11 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 		}
 		ui.Column(c).Gap(14).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-				ui.Icon(c, iconPalette).FontSize(22).TextColor(p.brand)
+				assets.Heading(c, iconPalette).TextColor(p.brand)
 				ui.Text(c, locale.T(c, "自然主题")).Bold().FontSize(19).Grow(1)
 				m.typePicker.Entry(c)
-				close := ui.ButtonBase(c).Label(locale.T(c, "关闭主题")).Center().Size(30, 30).Radius(8).Background(p.subtle)
-				close.Children(func() { ui.Icon(c, iconClose).FontSize(16).TextColor(p.ink2) })
+				close := assets.Control(c).Label(locale.T(c, "关闭主题")).Center().Size(30, 30).Radius(8).Background(p.subtle)
+				close.Children(func() { assets.PressIcon(c, close, iconClose).TextColor(p.ink2) })
 				if close.Clicked() {
 					m.themeOpen = false
 				}
@@ -95,20 +96,18 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 					for _, s := range landscapes[row*2 : row*2+2] {
 						selected := m.appearance.landscape().ID == s.ID
 						pal := s.Tokens(c.Theme().Dark)
-						b := ui.ButtonBase(c).Basis(0).Grow(1).Padding(0).Radius(12).Clip().Border(2, p.line).Label(locale.T(c, s.Name))
+						b := assets.Control(c).Basis(0).Grow(1).Padding(0).Radius(12).Clip().Border(2, p.line).Label(locale.T(c, s.Name))
 						if selected || b.Hovered() {
 							b.Border(2, ui.Hex(pal.Action.BrandBg))
 						}
 						b.Children(func() {
 							ui.Column(c).Grow(1).Children(func() {
-								ui.Box(c).Height(84).Background(ui.Hex(pal.Surface.Active)).Children(func() {
-									ui.Image(c, s.Art).Size(245, 84).Absolute().Right(0).Bottom(0)
-								})
+								s.Preview(c, ui.Box(c).Height(84).Clip(), selected || b.Hovered() || b.Focused())
 								ui.Row(c).Height(40).Padding(0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 									ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(pal.Action.BrandBg))
 									ui.Text(c, locale.T(c, s.Name)).FontSize(13).Bold().Grow(1)
 									if selected {
-										ui.Icon(c, iconReady).FontSize(18).TextColor(p.brand)
+										assets.Symbol(c, iconReady).TextColor(p.brand)
 									}
 								})
 							})
@@ -123,7 +122,7 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 				ui.Text(c, locale.T(c, "显示模式")).Bold().FontSize(13)
 				ui.Row(c).Padding(3).Gap(2).Radius(10).Background(p.subtle).Children(func() {
 					for _, mode := range []struct{ id, label string }{{"", locale.T(c, "跟随系统")}, {"light", locale.T(c, "浅色")}, {"dark", locale.T(c, "深色")}} {
-						b := ui.ButtonBase(c).Center().Height(28).Padding(0, 13).Radius(8)
+						b := assets.Control(c).Center().Height(28).Padding(0, 13).Radius(8)
 						fg := p.ink2
 						if m.appearance.Mode == mode.id {
 							b.Background(p.elevated)

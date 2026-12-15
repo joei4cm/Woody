@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 )
@@ -48,6 +49,7 @@ func (m *Model) saveDialog(c *ui.Context, p paint, review bool) {
 	}
 	t := m.thread()
 	ui.DialogBase(c, open, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 616)
 		title := locale.T(c, "对话记录 · ") + m.selectedTitle()
 		saved := t.savedChat

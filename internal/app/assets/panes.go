@@ -82,7 +82,7 @@ func (p *Pane) Controls(c *ui.Context, name string, auto, low, high, step float3
 		}
 		ui.Text(c, name).FontSize(13).Basis(0).Grow(1)
 		adjust := func(symbol, desc string, disabled bool, action func()) {
-			b := ui.ButtonBase(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(44, 42).Radius(7).Center().Background(t.SurfaceHover)
+			b := Control(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(44, 42).Radius(7).Center().Background(t.SurfaceHover)
 			b.Children(func() {
 				if symbol != "" {
 					ui.Text(c, symbol).FontSize(16).TextColor(t.Text)
@@ -92,7 +92,7 @@ func (p *Pane) Controls(c *ui.Context, name string, auto, low, high, step float3
 				if p.Hidden {
 					icon = showPane
 				}
-				ui.Icon(c, icon).FontSize(17).TextColor(t.Text)
+				Symbol(c, icon).TextColor(t.Text)
 			})
 			if b.Clicked() && !disabled {
 				action()

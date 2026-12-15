@@ -26,7 +26,7 @@ func label(s string) string {
 }
 func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(text).Radius(8).Center().MinHeight(42).Shrink(1).Padding(6, 9).Disabled(disabled)
+	b := assets.Control(c).Label(text).Radius(8).Center().MinHeight(42).Shrink(1).Padding(6, 9).Disabled(disabled)
 	fg := t.Text
 	if primary {
 		b.Background(t.Accent)
@@ -41,6 +41,11 @@ func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool 
 		}
 	}
 	b.Children(func() {
+		if strings.HasPrefix(text, "＋ ") || strings.HasPrefix(text, "+ ") {
+			b.Gap(4)
+			assets.PressIcon(c, b, add).TextColor(fg)
+			text = strings.TrimSpace(strings.TrimLeft(text, "＋+"))
+		}
 		ui.Text(c, text).LetterSpacing(m.typePicker.Active.Spacing(text)).FontWeight(500).FontSize(13.5).TextAlign(ui.Center).Shrink(1).TextColor(fg)
 	})
 	return b.Clicked() && !disabled
@@ -169,7 +174,7 @@ func (m *Model) list(c *ui.Context) {
 			} else if status == "" {
 				status = locale.T(c, "连接中")
 			}
-			b := ui.ButtonBase(c).Label(h.client.Endpoint).Padding(13).Radius(16).Border(1, t.Border).Disabled(m.waiting)
+			b := assets.Control(c).Label(h.client.Endpoint).Padding(13).Radius(16).Border(1, t.Border).Disabled(m.waiting)
 			if m.selected == h {
 				b.Background(t.Accent.Alpha(.1)).Border(1, t.Accent)
 			} else if b.Hovered() {
