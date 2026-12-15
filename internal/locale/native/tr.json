@@ -1,0 +1,16 @@
+{
+  "mygo.cancel": "İptal",
+  "mygo.copied": "Kopyalandı",
+  "mygo.copy": "Kopyala",
+  "mygo.copyCode": "Kodu kopyala",
+  "mygo.cut": "Kes",
+  "mygo.menuCopy": "Kopyala",
+  "mygo.menuCut": "Kes",
+  "mygo.menuPaste": "Yapıştır",
+  "mygo.menuRedo": "Yinele",
+  "mygo.menuSelectAll": "Tümünü seç",
+  "mygo.menuUndo": "Geri al",
+  "mygo.paste": "Yapıştır",
+  "mygo.selectAll": "Tümünü seç",
+  "mygo.undo": "Geri al"
+}

@@ -33,7 +33,7 @@ func TestEmbeddedTypefaces(t *testing.T) {
 			registered[family.Name] = true
 		}
 	}
-	for _, face := range []string{"Geist", "Geist Mono", "Geist Latin Ext", "Geist Vietnamese", "Geist Cyrillic", "Woody Sans SC", "Woody Sans TC", "Woody Sans JP", "Woody Sans KR", "Woody Sans Arabic"} {
+	for _, face := range []string{"Inter", "JetBrains Mono", "Woody Noto SC", "Woody Sans KR", "Woody Sans Arabic"} {
 		if !registered[face] {
 			t.Errorf("missing app font %s", face)
 		}
@@ -81,5 +81,26 @@ func TestMessageCodeCopy(t *testing.T) {
 				t.Errorf("code copy differs from source: %q", got[:min(len(got), 100)])
 			}
 		})
+	}
+}
+
+func TestLocalizedCodeCopy(t *testing.T) {
+	for tag, label := range map[string]string{"zh-Hans": "复制代码", "zh-Hant": "複製程式碼", "ja": "コードをコピー", "de": "Code kopieren", "ar": "نسخ الكود"} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(Theme(Scenes[1].Tokens(false), false, c.Preferences(), 4))
+			Answer(c, "```go\nvar key = \"中文\"\n```", false)
+		}, 320, 260)
+		tt.SetLocale(tag)
+		if tag == "ar" {
+			tt.SetDirection(ui.RightToLeft)
+		}
+		tt.Frame()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("%s: %v %v", tag, err, tt.Texts())
+		}
+		tt.Frame()
+		if strings.TrimSpace(tt.Clipboard()) != `var key = "中文"` {
+			t.Fatalf("%s: %q", tag, tt.Clipboard())
+		}
 	}
 }

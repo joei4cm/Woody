@@ -1,0 +1,16 @@
+{
+  "mygo.cancel": "취소",
+  "mygo.copied": "복사됨",
+  "mygo.copy": "복사",
+  "mygo.copyCode": "코드 복사",
+  "mygo.cut": "잘라내기",
+  "mygo.menuCopy": "복사",
+  "mygo.menuCut": "잘라내기",
+  "mygo.menuPaste": "붙여넣기",
+  "mygo.menuRedo": "다시 실행",
+  "mygo.menuSelectAll": "모두 선택",
+  "mygo.menuUndo": "실행 취소",
+  "mygo.paste": "붙여넣기",
+  "mygo.selectAll": "모두 선택",
+  "mygo.undo": "실행 취소"
+}

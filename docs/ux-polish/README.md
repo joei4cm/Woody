@@ -4,7 +4,9 @@
 
 ## 聊天、代码与变更
 
-桌面、手机和平板都用 Geist 排英文，中文使用基于 IBM Plex Sans SC 裁出的 Woody Sans SC。代码、命令与测试输出改用等宽的 Geist Mono。应用已内置这些字体及多语言补充字形，缺少的字形由系统补全。[字体来源、授权和重建步骤](../../internal/app/assets/fonts/README.md)
+桌面、手机和平板的界面与聊天正文使用 **Inter** 和 **Noto Sans SC**。标签和标题分别使用中等和半粗字重。代码、diff 和命令使用 **JetBrains Mono**，中文注释沿用 Noto Sans SC。应用内置字体，当前语言包以外的字形由系统补全。
+
+[中文对话与代码](studio.png) · [英文对话与代码](i18n/en-studio.png) · [手机聊天](device-phone.png) · [字体来源、授权和重建步骤](../../internal/app/assets/fonts/README.md)
 
 ![提问中的 Go 代码与回答中的差异块](code-review.png)
 

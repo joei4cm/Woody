@@ -1,19 +1,15 @@
-# Offline typefaces
+# Embedded text faces
 
-Both native apps register these static faces at startup. The regular build uses the checked-in TrueType files and needs no font downloads.
+Both clients load these static TrueType faces without a network request. The interface and chat use Inter at its 14 pt optical setting, Noto Sans SC for Chinese, and supplemental Korean and Arabic glyphs. Code uses JetBrains Mono with the same CJK fallback. Operating-system fonts supply any remaining glyphs in user content.
 
-| Face | Input archive | Changes | License |
+| Face | Original source | Local input | License |
 | --- | --- | --- | --- |
-| Geist 400, 600 | [@fontsource/geist 5.3.1](https://registry.npmjs.org/@fontsource/geist/-/geist-5.3.1.tgz) | Latin WOFF decoded to TTF, plus Latin Ext, Vietnamese and Cyrillic at weight 400 | [SIL OFL 1.1](OFL-Geist.txt) |
-| Geist Mono 400 | [@fontsource/geist-mono 5.3.1](https://registry.npmjs.org/@fontsource/geist-mono/-/geist-mono-5.3.1.tgz) | Latin WOFF decoded to TTF | [SIL OFL 1.1](OFL-GeistMono.txt) |
-| Woody Sans SC 400, 500 | [@ibm/plex-sans-sc 1.1.0](https://registry.npmjs.org/@ibm/plex-sans-sc/-/plex-sans-sc-1.1.0.tgz) | IBM Plex Sans SC subset, renamed to respect the reserved name Plex | [SIL OFL 1.1](OFL-SC.txt) |
-| Woody Sans TC 400 | [@ibm/plex-sans-tc 1.1.1](https://registry.npmjs.org/@ibm/plex-sans-tc/-/plex-sans-tc-1.1.1.tgz) | Renamed supplemental subset | [SIL OFL 1.1](OFL-SC.txt) |
-| Woody Sans JP 400 | [@ibm/plex-sans-jp 3.0.0](https://registry.npmjs.org/@ibm/plex-sans-jp/-/plex-sans-jp-3.0.0.tgz) | Renamed supplemental subset | [SIL OFL 1.1](OFL-SC.txt) |
-| Woody Sans KR 400 | [@ibm/plex-sans-kr 1.1.0](https://registry.npmjs.org/@ibm/plex-sans-kr/-/plex-sans-kr-1.1.0.tgz) | Renamed supplemental subset | [SIL OFL 1.1](OFL-SC.txt) |
-| Woody Sans Arabic 400 | [@ibm/plex-sans-arabic 1.1.0](https://registry.npmjs.org/@ibm/plex-sans-arabic/-/plex-sans-arabic-1.1.0.tgz) | Renamed supplemental subset | [SIL OFL 1.1](OFL-SC.txt) |
+| Inter 4.001, 400 / 500 / 600 | [Inter variable](https://github.com/google/fonts/tree/main/ofl/inter) | `inter.ttf` and `inter.txt` | [OFL](OFL-inter.txt) |
+| Woody Noto SC 400 / 500 | [Noto Sans SC 2.004 variable](https://github.com/google/fonts/tree/main/ofl/notosanssc) | `noto-sc.ttf` and `noto-sc.txt` | [OFL](OFL-noto-sc.txt) |
+| JetBrains Mono 2.211, 400 | [JetBrains Mono variable](https://github.com/google/fonts/tree/main/ofl/jetbrainsmono) | `jetbrains-mono.ttf` and `jetbrains-mono.txt` | [OFL](OFL-jetbrains-mono.txt) |
+| Woody Sans KR 400 | [@ibm/plex-sans-kr 1.1.0](https://registry.npmjs.org/@ibm/plex-sans-kr/-/plex-sans-kr-1.1.0.tgz) | `plex-sans-kr.tgz` | [OFL](OFL-Plex.txt) |
+| Woody Sans Arabic 400 | [@ibm/plex-sans-arabic 1.1.0](https://registry.npmjs.org/@ibm/plex-sans-arabic/-/plex-sans-arabic-1.1.0.tgz) | `plex-sans-arabic.tgz` | [OFL](OFL-Plex.txt) |
 
-The IBM archives contain the same license text. The additional subsets cover catalog characters missing from earlier faces. Arabic retains shaping tables.
+The variable faces are converted to static weights. The Chinese subset requests GB 2312, CJK punctuation, fullwidth ASCII and additional characters from the Go sources and UI catalogs. The Noto and IBM subsets are renamed. Both IBM archives contain the same license. The Arabic subset retains the shaping tables.
 
-The Chinese subset requests GB 2312, CJK punctuation, fullwidth ASCII and non-ASCII characters found in the Go sources. Unavailable glyphs fall back to installed fonts. Code uses Geist Mono for Latin and Woody Sans SC for Chinese comments.
-
-To regenerate, save each archive above as `<package>.tgz` in one directory, omitting the npm scope and version (for example `plex-sans-kr.tgz`). With Python 3 and `fonttools==4.61.1`, run `python3 internal/app/assets/fonts/rebuild.py /path/to/archives`. The script verifies SHA-256 before reading each archive.
+To rebuild, save the upright TTF and its adjacent `OFL.txt` from each Google Fonts directory under the local names above, alongside the two IBM tarballs. Use Python 3 and `fonttools==4.61.1`. Run `python3 internal/app/assets/fonts/rebuild.py /path/to/inputs`. The script checks every SHA-256 digest before use and rejects missing UI glyphs. The build and tests use the checked-in TTFs.
