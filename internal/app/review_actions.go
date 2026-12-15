@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/core"
+	"woody/internal/locale"
 )
 
 type reviewTools struct {
@@ -17,19 +19,19 @@ type reviewTools struct {
 func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 	locked := rev.TestStatus == core.TestRunning
 	ui.Row(c).Padding(6, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-		m.actionButton(c, p, "保存审查", nil, false, locked, func() { m.openSaves(true) })
+		m.actionButton(c, p, locale.T(c, "保存审查"), nil, false, locked, func() { m.openSaves(true) })
 		if rev.Round > 1 {
-			m.dispatchChip(c, p, "累计", !m.roundOnly, func() { m.roundOnly = false })
-			m.dispatchChip(c, p, "本轮", m.roundOnly, func() { m.roundOnly = true })
+			m.dispatchChip(c, p, locale.T(c, "累计"), !m.roundOnly, func() { m.roundOnly = false })
+			m.dispatchChip(c, p, locale.T(c, "本轮"), m.roundOnly, func() { m.roundOnly = true })
 		} else {
-			ui.Text(c, "点击差异行可评论").FontSize(11).TextColor(p.ink3).SingleLine().Grow(1)
+			ui.Text(c, locale.T(c, "点击差异行可评论")).FontSize(11).TextColor(p.ink3).SingleLine().Grow(1)
 		}
 		ui.Box(c).Grow(1)
 		if rev.Round > 1 {
-			m.actionButton(c, p, "上一轮", nil, false, locked, func() { m.openDecision("回到上一轮") })
+			m.actionButton(c, p, locale.T(c, "上一轮"), nil, false, locked, func() { m.openDecision("回到上一轮") })
 		}
-		m.actionButton(c, p, "局部处理", nil, false, locked || m.roundOnly, func() { m.openDecision("") })
-		m.actionButton(c, p, "继续修改", iconDM, false, locked, func() { m.openFeedback("", rev.TestStatus == core.TestFailed) })
+		m.actionButton(c, p, locale.T(c, "局部处理"), nil, false, locked || m.roundOnly, func() { m.openDecision("") })
+		m.actionButton(c, p, locale.T(c, "继续修改"), iconDM, false, locked, func() { m.openFeedback("", rev.TestStatus == core.TestFailed) })
 	})
 	if rev.Notice != "" {
 		ui.Text(c, rev.Notice).Padding(4, 14).TextColor(p.amber).FontSize(12)
@@ -80,25 +82,25 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 	}
 	ui.DialogBase(c, &m.feedbackOpen, func(back, panel ui.Element) {
 		styleToolPanel(back, panel, p, 550)
-		ui.Text(c, "继续修改").Bold().FontSize(19)
+		ui.Text(c, locale.T(c, "继续修改")).Bold().FontSize(19)
 		if m.quote != "" {
 			ui.Text(c, m.quote).MaxLines(3).Font(fontMono).FontSize(12).TextColor(p.ink2)
 		}
-		ui.TextArea(c, &m.feedback).Height(116).Placeholder("告诉 Agent 要保留什么、如何修改…")
+		ui.TextArea(c, &m.feedback).Height(116).Placeholder(locale.T(c, "告诉 Agent 要保留什么、如何修改…"))
 		if r.OutputTail != "" {
-			m.dispatchChip(c, p, "附上测试输出", m.includeLog, func() { m.includeLog = !m.includeLog })
+			m.dispatchChip(c, p, locale.T(c, "附上测试输出"), m.includeLog, func() { m.includeLog = !m.includeLog })
 			if m.includeLog {
 				ui.Scroll(c).MaxHeight(78).Children(func() { ui.Text(c, scrub(r.OutputTail)).Font(fontMono).TabSize(4).FontSize(12) })
 			}
 		}
-		ui.Text(c, "反馈会写入任务历史。核对计划后继续，上一轮可以恢复。").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "反馈会写入任务历史。核对计划后继续，上一轮可以恢复。")).FontSize(12).TextColor(p.ink2)
 		if m.actionError != "" {
-			ui.Text(c, m.actionError).TextColor(p.red)
+			ui.Text(c, locale.T(c, m.actionError)).TextColor(p.red)
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "取消", nil, false, false, func() { m.feedbackOpen = false })
-			m.actionButton(c, p, "核对修改", iconPlan, true, false, func() { m.followUp(r) })
+			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.feedbackOpen = false })
+			m.actionButton(c, p, locale.T(c, "核对修改"), iconPlan, true, false, func() { m.followUp(r) })
 		})
 	})
 	if len(r.Files) == 0 && m.decision != "回到上一轮" {
@@ -111,10 +113,10 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 			name = r.Files[0]
 		}
 		if m.decision == "回到上一轮" {
-			ui.Text(c, m.decision).FontSize(18).Bold()
-			ui.Text(c, fmt.Sprintf("恢复至第 %d 轮的文件与审查结果。本轮改动将撤销。", r.Round-1))
+			ui.Text(c, locale.T(c, m.decision)).FontSize(18).Bold()
+			ui.Text(c, fmt.Sprintf(locale.T(c, "恢复至第 %d 轮的文件与审查结果。本轮改动将撤销。"), r.Round-1))
 		} else {
-			ui.Text(c, "局部处理 · "+name).SingleLine().Bold().FontSize(18)
+			ui.Text(c, locale.T(c, "局部处理 · ")+name).SingleLine().Bold().FontSize(18)
 			var hunks []string
 			if section := splitDiff(r.Diff)[name]; section != nil {
 				for _, line := range section.lines {
@@ -125,29 +127,29 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 			}
 			ui.Scroll(c).MaxHeight(172).Children(func() {
 				ui.Column(c).Gap(6).Children(func() {
-					m.dispatchChip(c, p, "整个文件", m.hunk < 0, func() { m.hunk = -1; m.decision = "" })
+					m.dispatchChip(c, p, locale.T(c, "整个文件"), m.hunk < 0, func() { m.hunk = -1; m.decision = "" })
 					for i, title := range hunks {
 						m.dispatchChip(c, p, title, m.hunk == i, func() { m.hunk = i; m.decision = "" })
 					}
 				})
 			})
-			ui.Text(c, "保留后该部分将从待审查范围中移除。撤销会改动磁盘，需要重新测试。局部处理后不能再回到上一轮。").FontSize(13)
+			ui.Text(c, locale.T(c, "保留后该部分将从待审查范围中移除。撤销会改动磁盘，需要重新测试。局部处理后不能再回到上一轮。")).FontSize(13)
 			if r.TestStatus == core.TestFailed {
-				ui.Text(c, "当前测试失败，请确认是否仍要保留。").TextColor(p.amber)
+				ui.Text(c, locale.T(c, "当前测试失败，请确认是否仍要保留。")).TextColor(p.amber)
 			}
 			ui.Row(c).Gap(10).Children(func() {
 				for _, label := range []string{"保留所选", "撤销所选"} {
-					m.dispatchChip(c, p, label, m.decision == label, func() { m.decision = label })
+					m.dispatchChip(c, p, locale.T(c, label), m.decision == label, func() { m.decision = label })
 				}
 			})
 		}
 		if m.actionError != "" {
-			ui.Text(c, m.actionError).TextColor(p.red)
+			ui.Text(c, locale.T(c, m.actionError)).TextColor(p.red)
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "取消", nil, false, false, func() { m.decisionOpen = false })
-			m.actionButton(c, p, "确认"+m.decision, nil, true, m.decision == "", func() {
+			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.decisionOpen = false })
+			m.actionButton(c, p, locale.Confirm(c, m.decision), nil, true, m.decision == "", func() {
 				var err error
 				if m.decision == "回到上一轮" {
 					err = m.session.PreviousReview()

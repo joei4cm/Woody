@@ -9,9 +9,10 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/core"
+	"woody/internal/locale"
 )
 
-var iconPanels = strokeIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m0-5h12"/>`)
+var iconPanels = assets.Icon("panels")
 
 type paneSet struct {
 	Left, Secondary, Editor, Output, Footer assets.Pane
@@ -81,46 +82,46 @@ func (m *Model) layoutDialog(c *ui.Context, p paint) {
 	a := m.panels()
 	ui.DialogBase(c, &m.layout.open, func(bg, panel ui.Element) {
 		styleToolPanel(bg, panel, p, 406)
-		ui.Text(c, m.layoutKey()+" · 布局").FontSize(17).Bold()
-		ui.Text(c, "拖动分隔线或用加减键调节，尺寸单位为 dp。").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, m.layoutKey())+locale.T(c, " · 布局")).FontSize(17).Bold()
+		ui.Text(c, locale.T(c, "拖动分隔线或用加减键调节，尺寸单位为 dp。")).FontSize(12).TextColor(p.ink2)
 		ui.Scroll(c).MaxHeight(h * .53).Children(func() {
 			ui.Column(c).Gap(6).Children(func() {
 				l, d, r := frameFor(w)
 				switch m.page {
 				case pageOverview:
-					a.Left.Controls(c, "项目列表", 218, 174, w*.34, 24, m.saveLayout)
+					a.Left.Controls(c, locale.T(c, "项目列表"), 218, 174, w*.34, 24, m.saveLayout)
 				case pageResearch:
-					a.Left.Controls(c, "会话列表", min(218, w*.205), 156, w*.28, 24, m.saveLayout)
-					a.Secondary.Controls(c, "项目资料", min(252, w*.236), 208, w*.34, 24, m.saveLayout)
+					a.Left.Controls(c, locale.T(c, "会话列表"), min(218, w*.205), 156, w*.28, 24, m.saveLayout)
+					a.Secondary.Controls(c, locale.T(c, "项目资料"), min(252, w*.236), 208, w*.34, 24, m.saveLayout)
 				case pageProvider:
-					a.Left.Controls(c, "成员与目录", w*r, 300, w-418, 24, m.saveLayout)
+					a.Left.Controls(c, locale.T(c, "成员与目录"), w*r, 300, w-418, 24, m.saveLayout)
 				case pageDM:
-					a.Left.Controls(c, "成员栏", l, 182, rosterLimit(w), 24, m.saveLayout)
+					a.Left.Controls(c, locale.T(c, "成员栏"), l, 182, rosterLimit(w), 24, m.saveLayout)
 					if !canCompose(m.sessionState()) && m.repoPath != "" || m.demo != demoNone {
-						a.Secondary.Controls(c, "任务摘要", d, 224, summaryLimit(w, m.leftSize(w)), 24, m.saveLayout)
+						a.Secondary.Controls(c, locale.T(c, "任务摘要"), d, 224, summaryLimit(w, m.leftSize(w)), 24, m.saveLayout)
 					}
 					if m.layoutKey() == "审查" {
-						a.Output.Controls(c, "测试输出", 134, 80, h*.4, 24, m.saveLayout)
+						a.Output.Controls(c, locale.T(c, "测试输出"), 134, 80, h*.4, 24, m.saveLayout)
 					}
 				}
 				if m.page == pageResearch || m.page == pageDM && canCompose(m.sessionState()) {
-					a.Editor.Controls(c, "输入区", 92, 80, h*.38, 24, m.saveLayout)
+					a.Editor.Controls(c, locale.T(c, "输入区"), 92, 80, h*.38, 24, m.saveLayout)
 				}
 				if m.page == pageBoard && m.boardDetail != "" {
-					a.Output.Controls(c, "任务详情", 146, 100, h*.4, 24, m.saveLayout)
+					a.Output.Controls(c, locale.T(c, "任务详情"), 146, 100, h*.4, 24, m.saveLayout)
 				}
 				if m.page != pageResearch && m.page != pageOverview {
-					a.Footer.Controls(c, "底部操作栏", m.currentDensity().footerHeight(), m.currentDensity().footerHeight(), 92, 8, m.saveLayout)
+					a.Footer.Controls(c, locale.T(c, "底部操作栏"), m.currentDensity().footerHeight(), m.currentDensity().footerHeight(), 92, 8, m.saveLayout)
 				}
 			})
 		})
 		if m.layout.err != "" {
-			ui.Text(c, m.layout.err).TextColor(p.red)
+			ui.Text(c, locale.T(c, m.layout.err)).TextColor(p.red)
 		}
 		ui.Row(c).Gap(8).Children(func() {
-			m.actionButton(c, p, "恢复默认布局", iconRetry, false, false, func() { *a = paneSet{}; m.focusMode = false; m.saveLayout() })
+			m.actionButton(c, p, locale.T(c, "恢复默认布局"), iconRetry, false, false, func() { *a = paneSet{}; m.focusMode = false; m.saveLayout() })
 			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "完成", iconKeep, true, false, func() { m.layout.open = false })
+			m.actionButton(c, p, locale.T(c, "完成"), iconReady, true, false, func() { m.layout.open = false })
 		})
 	})
 }
@@ -141,12 +142,12 @@ func (m *Model) showEditor(c *ui.Context, p paint) bool {
 		return true
 	}
 	ui.Row(c).Height(32).Center().Gap(12).Children(func() {
-		if glyph(c, p, iconPrompt, "展开输入区", "展开输入区 · Ctrl J", false, false, true) {
+		if glyph(c, p, iconPrompt, locale.T(c, "展开输入区"), locale.T(c, "展开输入区 · Ctrl J"), false, false, true) {
 			a.Editor.Hidden = false
 			m.saveLayout()
 		}
 		if m.page == pageDM && m.waiting != nil {
-			m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
+			m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, m.waiting)
 		}
 	})
 	return false
@@ -159,12 +160,12 @@ func (m *Model) editorSize(c *ui.Context, auto float32) float32 {
 
 func (m *Model) editorGrip(c *ui.Context, height float32) {
 	_, h := c.Size()
-	m.panels().Editor.Grip(c, "输入区", false, -1, height, 80, h*.38, m.saveLayout)
+	m.panels().Editor.Grip(c, locale.T(c, "输入区"), false, -1, height, 80, h*.38, m.saveLayout)
 }
 
 func (m *Model) rosterGrip(c *ui.Context, width float32) {
 	w, _ := c.Size()
-	m.panels().Left.Grip(c, "成员栏", true, 1, width, 182, rosterLimit(w), m.saveLayout)
+	m.panels().Left.Grip(c, locale.T(c, "成员栏"), true, 1, width, 182, rosterLimit(w), m.saveLayout)
 }
 
 func (m *Model) toggleBar(side bool) {
@@ -191,8 +192,8 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 			title string
 			dest  page
 			hint  string
-		}{{"会话", pageResearch, "跨项目会话 · Ctrl 4"}, {"项目", pageOverview, "项目概览 · Ctrl 5"}} {
-			b := ui.ButtonBase(c).Label(v.title + "视图").Height(26).Width(45).Radius(5).Center().Tooltip(v.hint)
+		}{{locale.T(c, "会话"), pageResearch, locale.T(c, "跨项目会话 · Ctrl 4")}, {locale.T(c, "项目"), pageOverview, locale.T(c, "项目概览 · Ctrl 5")}} {
+			b := ui.ButtonBase(c).Label(v.title+locale.T(c, "视图")).Height(26).MinWidth(45).Padding(0, 6).Radius(5).Center().Tooltip(v.hint)
 			col := p.ink2
 			if (v.dest == pageResearch) == (m.page == pageResearch) {
 				b.Background(p.canvas).Shadow(0, 1, 3, 0, ui.RGBA(15, 18, 34, .1))
@@ -200,7 +201,7 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 			} else if b.Hovered() {
 				b.Background(p.active)
 			}
-			b.Children(func() { ui.Text(c, v.title).FontSize(13).FontWeight(500).TextColor(col) })
+			b.Children(func() { ui.Text(c, v.title).FontSize(13).SingleLine().FontWeight(500).TextColor(col) })
 			if b.Clicked() {
 				m.page = v.dest
 				m.projectMenuOpen = false
@@ -212,9 +213,10 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 
 func (m *Model) toggleInspector(c *ui.Context, p paint, name string) *assets.Pane {
 	bar := &m.panelSet(name).Secondary
-	label := "隐藏" + name
+	name = locale.T(c, name)
+	label := locale.T(c, "隐藏") + name
 	if bar.Hidden {
-		label = "展开" + name
+		label = locale.T(c, "展开") + name
 	}
 	if glyph(c, p, iconPanels, label, label, !bar.Hidden, false, true) {
 		bar.Hidden = !bar.Hidden

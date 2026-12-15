@@ -6,10 +6,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
 	"woody/internal/extensions"
+	"woody/internal/locale"
 )
 
-var iconExtensions = strokeIcon(`<path d="M3 3h7a3 3 0 1 0 5 0h6v7a3 3 0 1 0 0 5v6h-6a3 3 0 1 0-5 0H3v-6a3 3 0 1 0 0-5z"/>`)
+var iconExtensions = assets.Icon("extensions")
 
 type extensionPanel struct {
 	open, trust, confirm          bool
@@ -93,31 +96,31 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 		panel.Height(min(h-48, 644))
 		ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconExtensions).FontSize(20).TextColor(p.brand)
-			ui.Text(c, "项目扩展").Bold().FontSize(18)
-			ui.Text(c, fmt.Sprintf("%d 项", len(d.catalog.Entries))).Grow(1).TextColor(p.ink2).FontSize(12)
+			ui.Text(c, locale.T(c, "项目扩展")).Bold().FontSize(18)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项"), len(d.catalog.Entries))).Grow(1).TextColor(p.ink2).FontSize(12)
 			if len(d.catalog.Entries) > 0 {
 				m.toggleInspector(c, p, "扩展列表")
 			}
-			if glyph(c, p, iconScan, "重新扫描扩展", "重新扫描扩展", false, d.cancel != nil, true) {
+			if glyph(c, p, iconScan, locale.T(c, "重新扫描扩展"), locale.T(c, "重新扫描扩展"), false, d.cancel != nil, true) {
 				m.openExtensions()
 			}
-			if glyph(c, p, iconClose, "关闭扩展", "关闭扩展", false, false, true) {
+			if glyph(c, p, iconClose, locale.T(c, "关闭扩展"), locale.T(c, "关闭扩展"), false, false, true) {
 				d.open = false
 			}
 		})
 		if len(d.catalog.Entries) == 0 {
 			ui.Column(c).Grow(1).Center().Gap(12).Background(p.subtle).Radius(15).Children(func() {
 				ui.Icon(c, iconExtensions).FontSize(32).TextColor(p.brand)
-				ui.Text(c, "当前仓库还没有可用扩展").Bold()
-				ui.Text(c, "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。").FontSize(13).TextColor(p.ink2)
-				ui.Text(c, "也可读取 plugins/ 下的 Claude Code 和 Codex 插件包。").FontSize(13).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "当前仓库还没有可用扩展")).Bold()
+				ui.Text(c, locale.T(c, "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。")).FontSize(13).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "也可读取 plugins/ 下的 Claude Code 和 Codex 插件包。")).FontSize(13).TextColor(p.ink2)
 			})
 		} else {
 			ui.Row(c).Grow(1).Gap(16).AlignItems(ui.Stretch).Children(func() {
 				bar := &m.panelSet("扩展列表").Secondary
 				if size := bar.Extent(min(w*.28, 248), 180, min(324, w*.36)); size > 0 {
 					ui.Column(c).Width(size).Padding(0, 6, 0, 0).Gap(10).Children(func() {
-						singleInput(c, &d.search, m.currentDensity(), p).Placeholder("搜索名称、插件或类型")
+						singleInput(c, &d.search, m.currentDensity(), p).Placeholder(locale.T(c, "搜索名称、插件或类型"))
 						ui.Scroll(c).Grow(1).Children(func() {
 							ui.Column(c).Gap(6).Children(func() {
 								count := 0
@@ -137,12 +140,12 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 											ui.Text(c, e.Name).SingleLine().Bold().FontSize(13)
 											owner := e.Bundle
 											if owner == "" {
-												owner = "当前项目"
+												owner = locale.T(c, "当前项目")
 											}
 											ui.Text(c, e.Kind+" · "+owner).TextColor(p.ink2).SingleLine().FontSize(12)
 										})
 										if d.index == i {
-											ui.Icon(c, iconKeep).FontSize(15).TextColor(p.brand)
+											ui.Icon(c, iconReady).FontSize(15).TextColor(p.brand)
 										}
 									})
 									if b.Clicked() && d.index != i {
@@ -150,11 +153,11 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 									}
 								}
 								if count == 0 {
-									ui.Text(c, "没有匹配项").TextColor(p.ink2)
+									ui.Text(c, locale.T(c, "没有匹配项")).TextColor(p.ink2)
 								}
 							})
 						})
-						bar.Grip(c, "扩展列表", true, 1, size, 180, min(324, w*.36), m.saveLayout)
+						bar.Grip(c, locale.T(c, "扩展列表"), true, 1, size, 180, min(324, w*.36), m.saveLayout)
 					})
 				}
 				e := d.catalog.Entries[d.index]
@@ -178,8 +181,8 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 						}
 					}
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "只在下次私聊询问或规划时发送").FontSize(12).TextColor(p.ink2).Grow(1)
-						m.actionButton(c, p, "引用到私聊", iconAttach, true, body == "" || d.cancel != nil, func() {
+						ui.Text(c, locale.T(c, "只在下次私聊询问或规划时发送")).FontSize(12).TextColor(p.ink2).Grow(1)
+						m.actionButton(c, p, locale.T(c, "引用到私聊"), iconAttach, true, body == "" || d.cancel != nil, func() {
 							t := m.thread()
 							t.extraName, t.extraText = scrub(name), scrub(body)
 							if t.mode == executeMode {
@@ -193,10 +196,10 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 			})
 		}
 		if d.problem != "" {
-			ui.Text(c, d.problem).TextColor(p.red).FontSize(12)
+			ui.Text(c, locale.T(c, d.problem)).TextColor(p.red).FontSize(12)
 		}
 		if len(d.catalog.Warnings) > 0 {
-			ui.Text(c, fmt.Sprintf("跳过 %d 项不支持或无效的配置 · %s", len(d.catalog.Warnings), d.catalog.Warnings[0])).SingleLine().FontSize(12).TextColor(p.amber).Tooltip(strings.Join(d.catalog.Warnings, "\n"))
+			ui.Text(c, fmt.Sprintf(locale.T(c, "跳过 %d 项不支持或无效的配置 · %s"), len(d.catalog.Warnings), d.catalog.Warnings[0])).SingleLine().FontSize(12).TextColor(p.amber).Tooltip(strings.Join(d.catalog.Warnings, "\n"))
 		}
 	})
 	if !d.open && d.cancel != nil {
@@ -205,19 +208,19 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 }
 
 func (m *Model) serverView(c *ui.Context, p paint, d *extensionPanel, s extensions.Server) {
-	note := "将向此服务发送 MCP 请求。请确认地址可信。"
+	note := locale.T(c, "将向此服务发送 MCP 请求。请确认地址可信。")
 	if s.Command != "" {
-		note = "将以当前用户权限在仓库中启动程序，可能读写文件或访问网络。"
+		note = locale.T(c, "将以当前用户权限在仓库中启动程序，可能读写文件或访问网络。")
 	}
 	ui.Text(c, note).FontSize(12).TextColor(p.amber)
 	ui.Column(c).Background(p.subtle).Padding(12).Radius(10).Children(func() { ui.Text(c, s.Address()).Font(fontMono).FontSize(12).Selectable() })
 	if d.cancel != nil {
-		m.actionButton(c, p, "停止请求", iconStop, false, false, d.cancel)
+		m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, d.cancel)
 		return
 	}
-	ui.Checkbox(c, &d.trust, "我信任此服务，允许连接")
+	ui.Checkbox(c, &d.trust, locale.T(c, "我信任此服务，允许连接"))
 	if len(d.tools) == 0 {
-		m.actionButton(c, p, "读取工具列表", iconScan, true, !d.trust, func() { m.runMCP(d, false) })
+		m.actionButton(c, p, locale.T(c, "读取工具列表"), iconScan, true, !d.trust, func() { m.runMCP(d, false) })
 		return
 	}
 	var opts []option
@@ -240,15 +243,15 @@ func (m *Model) serverView(c *ui.Context, p paint, d *extensionPanel, s extensio
 	tool := d.tools[d.selected]
 	ui.Text(c, scrub(tool.Description)).FontSize(13)
 	ui.Text(c, scrub(string(tool.InputSchema))).FontSize(11).TextColor(p.ink2).Selectable()
-	ui.Text(c, "参数 · JSON 对象").FontSize(12).Bold()
+	ui.Text(c, locale.T(c, "参数 · JSON 对象")).FontSize(12).Bold()
 	if ui.TextArea(c, &d.args).Height(68).Changed() {
 		d.confirm = false
 		d.result = ""
 	}
-	ui.Checkbox(c, &d.confirm, "允许执行此工具一次，可能产生外部操作")
-	m.actionButton(c, p, "调用工具", iconPlay, true, !d.trust || !d.confirm, func() { m.runMCP(d, true) })
+	ui.Checkbox(c, &d.confirm, locale.T(c, "允许执行此工具一次，可能产生外部操作"))
+	m.actionButton(c, p, locale.T(c, "调用工具"), iconPlay, true, !d.trust || !d.confirm, func() { m.runMCP(d, true) })
 	if d.result != "" {
-		ui.Text(c, "工具返回").FontSize(12).Bold()
+		ui.Text(c, locale.T(c, "工具返回")).FontSize(12).Bold()
 		ui.Text(c, d.result).FontSize(13).Selectable()
 	}
 }

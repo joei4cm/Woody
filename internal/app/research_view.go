@@ -9,17 +9,18 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/locale"
 	"woody/internal/workspace"
 )
 
-func notebookTitle(n *notebook) string {
+func notebookTitle(n *notebook, tag string) string {
 	if len(n.turns) > 0 {
 		return limited(n.turns[0].question, 44)
 	}
 	if n.draft != "" {
 		return limited(n.draft, 44)
 	}
-	return "新会话"
+	return locale.Text(tag, "新会话")
 }
 
 func (m *Model) researchPage(c *ui.Context, p paint) {
@@ -39,15 +40,15 @@ func (m *Model) researchPage(c *ui.Context, p paint) {
 		insetPanel(ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch), p, left).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).Background(p.canvas).Clip().Children(func() {
 				panelHeader(c, p, func() {
-					ui.Text(c, notebookTitle(n)).SingleLine().FontWeight(500).FontSize(14).Basis(0).Grow(1)
-					if left == 0 && glyph(c, p, iconDM, "显示会话列表", "显示会话列表", false, false, true) {
+					ui.Text(c, notebookTitle(n, c.Locale())).SingleLine().FontWeight(500).FontSize(14).Basis(0).Grow(1)
+					if left == 0 && glyph(c, p, iconDM, locale.T(c, "显示会话列表"), locale.T(c, "显示会话列表"), false, false, true) {
 						m.toggleBar(true)
 					}
-					if right == 0 && glyph(c, p, iconRepo, "显示项目资料", "显示项目资料", false, false, true) {
+					if right == 0 && glyph(c, p, iconRepo, locale.T(c, "显示项目资料"), locale.T(c, "显示项目资料"), false, false, true) {
 						a.Secondary.Hidden = false
 						m.saveLayout()
 					}
-					m.actionButton(c, p, "转项目任务", iconBranch, false, n.cancel != nil || !m.canSwitchRepo() || len(n.turns) == 0 && strings.TrimSpace(n.draft) == "", func() {
+					m.actionButton(c, p, locale.T(c, "转项目任务"), iconBranch, false, n.cancel != nil || !m.canSwitchRepo() || len(n.turns) == 0 && strings.TrimSpace(n.draft) == "", func() {
 						r.task = projectTransfer{text: n.draft}
 						if r.task.text == "" && len(n.turns) > 0 {
 							r.task.text = n.turns[len(n.turns)-1].question
@@ -70,13 +71,13 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 	if left > 0 {
 		ui.Column(c).Width(left).Children(func() {
 			ui.Column(c).Padding(6, 10, 0, 10).Gap(5).Children(func() {
-				b := ui.ButtonBase(c).Height(34).AlignSelf(ui.Start).AlignItems(ui.Center).Gap(9).Padding(0, 10).Label("新建会话").Radius(7)
+				b := ui.ButtonBase(c).Height(34).AlignSelf(ui.Start).AlignItems(ui.Center).Gap(9).Padding(0, 10).Label(locale.T(c, "新建会话")).Radius(7)
 				if b.Hovered() {
 					b.Background(p.active)
 				}
 				b.Children(func() {
 					ui.Icon(c, iconComposeNote).FontSize(16).TextColor(p.ink)
-					ui.Text(c, "新建会话").FontWeight(500).FontSize(13)
+					ui.Text(c, locale.T(c, "新建会话")).FontWeight(500).FontSize(13)
 				})
 				if b.Clicked() {
 					m.newNotebook()
@@ -87,23 +88,23 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 				}
 				search.Children(func() {
 					ui.Icon(c, iconSearch).FontSize(15).TextColor(p.ink3)
-					ui.TextInputBase(c, &r.query).Label("搜索会话").Placeholder("搜索会话").Grow(1).Basis(0).FontSize(13)
-					if r.query != "" && glyph(c, p, iconClose, "清除搜索", "清除搜索", false, false, true) {
+					ui.TextInputBase(c, &r.query).Label(locale.T(c, "搜索会话")).Placeholder(locale.T(c, "搜索会话")).Grow(1).Basis(0).FontSize(13)
+					if r.query != "" && glyph(c, p, iconClose, locale.T(c, "清除搜索"), locale.T(c, "清除搜索"), false, false, true) {
 						r.query = ""
 					}
 				})
-				ui.Text(c, "最近会话").FontSize(12).TextColor(p.ink3).Padding(14, 9, 3, 9)
+				ui.Text(c, locale.T(c, "最近会话")).FontSize(12).TextColor(p.ink3).Padding(14, 9, 3, 9)
 			})
 			ui.Scroll(c).Grow(1).Children(func() {
 				ui.Column(c).Gap(2).Padding(8).Children(func() {
 					matched := 0
 					for i, item := range r.sessions {
-						title := notebookTitle(item)
+						title := notebookTitle(item, c.Locale())
 						if !matchesNotebook(item, r.query) {
 							continue
 						}
 						matched++
-						b := ui.ButtonBase(c).Key(item).Label(fmt.Sprintf("会话 %d", i+1)).Tooltip(title).Height(34).Radius(7).AlignItems(ui.Center).Padding(0, 9).Gap(7)
+						b := ui.ButtonBase(c).Key(item).Label(fmt.Sprintf(locale.T(c, "会话 %d"), i+1)).Tooltip(title).Height(34).Radius(7).AlignItems(ui.Center).Padding(0, 9).Gap(7)
 						if n == item {
 							b.Background(p.ink.Alpha(.065))
 						} else if b.Hovered() {
@@ -121,12 +122,12 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 						}
 					}
 					if matched == 0 {
-						ui.Text(c, "没有匹配的会话").Padding(8).TextColor(p.ink3).FontSize(12)
+						ui.Text(c, locale.T(c, "没有匹配的会话")).Padding(8).TextColor(p.ink3).FontSize(12)
 					}
 				})
 			})
-			ui.Text(c, "会话仅在当前窗口保留").FontSize(11).TextColor(p.ink3).Padding(16)
-			m.panels().Left.Grip(c, "会话列表", true, 1, left, 156, w*.28, m.saveLayout)
+			ui.Text(c, locale.T(c, "会话仅在当前窗口保留")).FontSize(11).TextColor(p.ink3).Padding(16)
+			m.panels().Left.Grip(c, locale.T(c, "会话列表"), true, 1, left, 156, w*.28, m.saveLayout)
 		})
 	}
 
@@ -142,9 +143,9 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 		ui.Column(c).Gap(24).Padding(26, pad).Children(func() {
 			if len(n.turns) == 0 {
 				ui.Column(c).Gap(9).Padding(22, 0).Children(func() {
-					ui.Text(c, "想了解哪些项目？").Bold().FontSize(21)
-					ui.Text(c, "从项目资料中引用文件，或直接和成员讨论需求。").TextColor(p.ink2).FontSize(14).LineHeight(1.5)
-					for _, q := range []string{"对照两边的接口，哪些字段不兼容？", "梳理调用链，列出各项目需要补的测试。"} {
+					ui.Text(c, locale.T(c, "想了解哪些项目？")).Bold().FontSize(21)
+					ui.Text(c, locale.T(c, "从项目资料中引用文件，或直接和成员讨论需求。")).TextColor(p.ink2).FontSize(14).LineHeight(1.5)
+					for _, q := range []string{locale.T(c, "对照两边的接口，哪些字段不兼容？"), locale.T(c, "梳理调用链，列出各项目需要补的测试。")} {
 						b := ui.ButtonBase(c).Height(34).Gap(7).AlignItems(ui.Center)
 						b.Children(func() {
 							ui.Icon(c, iconForward).FontSize(15).TextColor(p.ink3)
@@ -166,7 +167,7 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 						ui.Row(c).Gap(4).AlignItems(ui.Center).Tooltip(t.sources).Children(func() {
 							ui.Spacer(c)
 							ui.Icon(c, iconClipFile).FontSize(13).TextColor(p.ink3)
-							ui.Text(c, fmt.Sprintf("%d 份引用", 1+strings.Count(t.sources, "  ·  "))).FontSize(12).TextColor(p.ink3)
+							ui.Text(c, fmt.Sprintf(locale.T(c, "%d 份引用"), 1+strings.Count(t.sources, "  ·  "))).FontSize(12).TextColor(p.ink3)
 						})
 					}
 				})
@@ -176,16 +177,16 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 					ui.Column(c).Basis(0).Grow(1).Gap(6).Children(func() {
 						ui.Text(c, t.name).FontWeight(600).FontSize(14)
 						if t.answer == "" {
-							responding(c, p, "正在分析…", n.stream)
+							responding(c, p, locale.T(c, "正在分析…"), n.stream)
 							return
 						}
 						assets.Answer(c, t.answer, false)
 						if i == len(n.turns)-1 {
 							ui.Row(c).Gap(3).Children(func() {
-								if glyph(c, p, iconDuplicate, "复制回答", "复制回答", false, false, true) {
+								if glyph(c, p, iconDuplicate, locale.T(c, "复制回答"), locale.T(c, "复制回答"), false, false, true) {
 									c.WriteClipboard(t.answer)
 								}
-								if glyph(c, p, iconBranch, "从回答起草", "核对后转为项目任务", false, !m.canSwitchRepo(), true) {
+								if glyph(c, p, iconBranch, locale.T(c, "从回答起草"), locale.T(c, "核对后转为项目任务"), false, !m.canSwitchRepo(), true) {
 									r.task = projectTransfer{text: t.answer}
 									r.handoff = true
 								}
@@ -202,17 +203,17 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h float32) {
 	ui.Column(c).Padding(4, pad, 14, pad).Gap(6).Children(func() {
 		if n.problem != "" {
-			ui.Text(c, n.problem).TextColor(p.red).FontSize(12)
+			ui.Text(c, locale.T(c, n.problem)).TextColor(p.red).FontSize(12)
 		}
 		if !m.showEditor(c, p) {
 			if n.cancel != nil {
-				m.actionButton(c, p, "停止分析", iconStop, false, false, n.cancel)
+				m.actionButton(c, p, locale.T(c, "停止分析"), iconStop, false, false, n.cancel)
 			}
 			return
 		}
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, 14, h*.21))
 		assets.Composer(c).Height(height).Children(func() {
-			ui.TextAreaBase(c, &n.draft).Label("会话草稿").Grow(1).FontSize(14).Padding(3, 4).Placeholder("询问成员，或对照引用的项目资料…")
+			ui.TextAreaBase(c, &n.draft).Label(locale.T(c, "会话草稿")).Grow(1).FontSize(14).Padding(3, 4).Placeholder(locale.T(c, "询问成员，或对照引用的项目资料…"))
 			ui.Row(c).Height(30).AlignItems(ui.Center).Gap(6).Children(func() {
 				var members []option
 				add := func(id string) {
@@ -235,14 +236,14 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 					ready = true
 				}
 				if len(members) == 0 {
-					m.actionButton(c, p, "配置成员", iconSettings, false, false, func() { m.page = pageProvider })
+					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
 				} else {
-					picker := ui.ButtonBase(c).Label("选择会话成员").Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
+					picker := ui.ButtonBase(c).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
 					if picker.Hovered() {
 						picker.Background(p.hover)
 					}
 					picker.Children(func() {
-						name := "选择成员"
+						name := locale.T(c, "选择成员")
 						if speaker, ok := m.readSpeaker(n.member); ok {
 							name = speaker.name
 							cfg, _ := m.binding(n.member)
@@ -260,12 +261,12 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 					})
 				}
 				ui.Box(c).Grow(1)
-				ui.Text(c, fmt.Sprintf("只读 · %d 份引用", len(n.refs))).SingleLine().FontSize(12).TextColor(p.ink2)
+				ui.Text(c, fmt.Sprintf(locale.T(c, "只读 · %d 份引用"), len(n.refs))).SingleLine().FontSize(12).TextColor(p.ink2)
 				if n.cancel != nil {
-					m.actionButton(c, p, "停止分析", iconStop, false, false, n.cancel)
+					m.actionButton(c, p, locale.T(c, "停止分析"), iconStop, false, false, n.cancel)
 				} else {
 					disabled := !ready || strings.TrimSpace(n.draft) == "" || m.overlayOpen()
-					if assets.Send(c, iconSend, "发送问题", "发送问题 · Ctrl Enter", disabled, 30) || !disabled && c.Shortcut(ui.Cmd, ui.KeyEnter) {
+					if assets.Send(c, iconSend, locale.T(c, "发送问题"), locale.T(c, "发送问题 · Ctrl Enter"), disabled, 30) || !disabled && c.Shortcut(ui.Cmd, ui.KeyEnter) {
 						m.askResearch(n)
 					}
 				}
@@ -283,21 +284,21 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 		ui.Box(c).Width(1).Background(p.line)
 		ui.Column(c).Width(right).Background(p.chrome.Mix(p.canvas, .68)).Children(func() {
 			panelHeader(c, p, func() {
-				ui.Text(c, "项目资料").FontSize(14).FontWeight(500).Grow(1)
-				if glyph(c, p, iconPlus, "导入项目", "登记只读参考项目", false, m.ws == nil, true) {
+				ui.Text(c, locale.T(c, "项目资料")).FontSize(14).FontWeight(500).Grow(1)
+				if glyph(c, p, iconPlus, locale.T(c, "导入项目"), locale.T(c, "登记只读参考项目"), false, m.ws == nil, true) {
 					m.pickReferenceProject(n)
 				}
 			})
 			ui.Scroll(c).Grow(1).Children(func() {
 				ui.Column(c).Padding(16, 12).Gap(4).Children(func() {
-					ui.Text(c, "项目").Padding(0, 6).FontSize(12).TextColor(p.ink3)
+					ui.Text(c, locale.T(c, "项目")).Padding(0, 6).FontSize(12).TextColor(p.ink3)
 					count := 0
 					for _, proj := range m.projects {
 						if proj.Kind != workspace.KindGitRepo {
 							continue
 						}
 						count++
-						b := ui.ButtonBase(c).Label("查看 "+proj.Name).Height(36).Padding(0, 6).Radius(6).AlignItems(ui.Center).Gap(7).Tooltip(proj.RootPath)
+						b := ui.ButtonBase(c).Label(locale.T(c, "查看 ")+proj.Name).Height(36).Padding(0, 6).Radius(6).AlignItems(ui.Center).Gap(7).Tooltip(proj.RootPath)
 						if b.Hovered() {
 							b.Background(p.hover)
 						}
@@ -314,14 +315,14 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 						}
 					}
 					if count == 0 {
-						ui.Text(c, "点上方加号导入 Git 仓库。").TextColor(p.ink2).FontSize(13)
+						ui.Text(c, locale.T(c, "点上方加号导入 Git 仓库。")).TextColor(p.ink2).FontSize(13)
 					}
 					ui.Box(c).Height(1).Background(p.line).Margin(11, 5)
-					ui.Text(c, fmt.Sprintf("随问题发送  ·  %d", len(n.refs))).Padding(0, 6).FontSize(12).TextColor(p.ink3)
+					ui.Text(c, fmt.Sprintf(locale.T(c, "随问题发送  ·  %d"), len(n.refs))).Padding(0, 6).FontSize(12).TextColor(p.ink3)
 					remove := -1
 					for i, x := range n.refs {
 						ui.Row(c).Height(48).AlignItems(ui.Center).Gap(4).Children(func() {
-							b := ui.ButtonBase(c).Label("预览 " + x.name + "/" + x.path).Basis(0).Grow(1)
+							b := ui.ButtonBase(c).Label(locale.T(c, "预览 ") + x.name + "/" + x.path).Basis(0).Grow(1)
 							b.Children(func() {
 								ui.Row(c).PaddingLeft(5).Gap(9).AlignItems(ui.Center).Grow(1).Tooltip(x.name + "/" + x.path).Children(func() {
 									icon := iconSource
@@ -342,7 +343,7 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 								r.problem = ""
 								r.browse = true
 							}
-							if glyph(c, p, iconClose, "移除 "+x.name+"/"+x.path, "移除引用", false, false, true) {
+							if glyph(c, p, iconClose, locale.T(c, "移除 ")+x.name+"/"+x.path, locale.T(c, "移除引用"), false, false, true) {
 								remove = i
 							}
 						})
@@ -350,10 +351,10 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 					if remove >= 0 {
 						n.refs = append(n.refs[:remove], n.refs[remove+1:]...)
 					}
-					ui.Text(c, "仅在本机预览，引用后随每轮发送。").Padding(10, 6).Tooltip("引用快照会随每轮问题发送给所选成员，直至移除。最近六轮对话仍会保留。").FontSize(12).LineHeight(1.5).TextColor(p.ink3)
+					ui.Text(c, locale.T(c, "仅在本机预览，引用后随每轮发送。")).Padding(10, 6).Tooltip(locale.T(c, "引用快照会随每轮问题发送给所选成员，直至移除。最近六轮对话仍会保留。")).FontSize(12).LineHeight(1.5).TextColor(p.ink3)
 				})
 			})
-			m.panels().Secondary.Grip(c, "项目资料", true, -1, right, 208, w*.34, m.saveLayout)
+			m.panels().Secondary.Grip(c, locale.T(c, "项目资料"), true, -1, right, 208, w*.34, m.saveLayout)
 		})
 	}
 
@@ -368,19 +369,19 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 	ui.DialogBase(c, &r.browse, func(bg, panel ui.Element) {
 		styleToolPanel(bg, panel, p, 640)
 		proj, _ := m.researchProject(r.source)
-		ui.Text(c, proj.Name+" · 本机预览").FontSize(17).Bold().SingleLine().Tooltip(proj.RootPath)
+		ui.Text(c, proj.Name+locale.T(c, " · 本机预览")).FontSize(17).Bold().SingleLine().Tooltip(proj.RootPath)
 		ui.Row(c).Gap(6).Children(func() {
-			if glyph(c, p, iconRevert, "上一级", "返回上一级", false, r.path == "." || r.path == "", true) {
+			if glyph(c, p, iconBack, locale.T(c, "上一级"), locale.T(c, "返回上一级"), false, r.path == "." || r.path == "", true) {
 				r.path = filepath.Dir(r.path)
 				m.previewExcerpt()
 			}
-			if singleInput(c, &r.path, m.currentDensity(), p).Grow(1).Placeholder("输入项目内相对路径").Changed() {
+			if singleInput(c, &r.path, m.currentDensity(), p).Grow(1).Placeholder(locale.T(c, "输入项目内相对路径")).Changed() {
 				r.preview = nil
 			}
-			m.actionButton(c, p, "预览", iconRepo, false, false, m.previewExcerpt)
+			m.actionButton(c, p, locale.T(c, "预览"), iconRepo, false, false, m.previewExcerpt)
 		})
 		if r.problem != "" {
-			ui.Text(c, r.problem).FontSize(13).TextColor(p.red)
+			ui.Text(c, locale.T(c, r.problem)).FontSize(13).TextColor(p.red)
 		}
 		ui.Scroll(c).Height(h * .43).Key(r.preview).Children(func() {
 			if x := r.preview; x != nil {
@@ -406,11 +407,11 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 				}
 			}
 		})
-		ui.Text(c, "只引用预览内容。目录最多列出 200 项，文本文件上限 16 KiB。请先核对敏感信息。").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "只引用预览内容。目录最多列出 200 项，文本文件上限 16 KiB。请先核对敏感信息。")).FontSize(12).TextColor(p.ink2)
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "取消", nil, false, false, func() { r.browse = false })
-			m.actionButton(c, p, "引用到会话", iconPlus, true, r.preview == nil, func() {
+			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { r.browse = false })
+			m.actionButton(c, p, locale.T(c, "引用到会话"), iconPlus, true, r.preview == nil, func() {
 				if r.preview != nil {
 					r.current.addRef(*r.preview)
 					r.browse = false
@@ -420,7 +421,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 	})
 	ui.DialogBase(c, &r.handoff, func(bg, panel ui.Element) {
 		styleToolPanel(bg, panel, p, 568)
-		ui.Text(c, "转项目任务").Bold().FontSize(17)
+		ui.Text(c, locale.T(c, "转项目任务")).Bold().FontSize(17)
 		opts := []option{}
 		for _, pr := range m.projects {
 			if pr.Kind == workspace.KindGitRepo {
@@ -429,19 +430,19 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 		}
 		key := r.task.id
 		if key == "" {
-			key = "选择唯一的目标项目"
+			key = locale.T(c, "选择唯一的目标项目")
 		}
 		ui.Row(c).Children(func() { choose(c, key, opts, func(id string) { r.task.id = id }) })
 		pr, ok := m.researchProject(r.task.id)
 		if ok {
 			ui.Text(c, pr.RootPath).Font(fontMono).FontSize(12).TextColor(p.ink2).Selectable()
 		}
-		ui.TextArea(c, &r.task.text).Label("任务草稿").Height(h * .29)
-		ui.Text(c, "只将上方文字追加到目标项目的个人草稿。原有草稿和项目内引用会保留。切换仓库会断开当前设备共享。请核对后再发送。").FontSize(13).TextColor(p.ink2)
+		ui.TextArea(c, &r.task.text).Label(locale.T(c, "任务草稿")).Height(h * .29)
+		ui.Text(c, locale.T(c, "只将上方文字追加到目标项目的个人草稿。原有草稿和项目内引用会保留。切换仓库会断开当前设备共享。请核对后再发送。")).FontSize(13).TextColor(p.ink2)
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "取消", nil, false, false, func() { r.handoff = false })
-			m.actionButton(c, p, "打开项目并追加", iconBranch, true, !ok || !m.canSwitchRepo() || strings.TrimSpace(r.task.text) == "", m.transferDraft)
+			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { r.handoff = false })
+			m.actionButton(c, p, locale.T(c, "打开项目并追加"), iconBranch, true, !ok || !m.canSwitchRepo() || strings.TrimSpace(r.task.text) == "", m.transferDraft)
 		})
 	})
 }
@@ -452,7 +453,7 @@ func matchesNotebook(n *notebook, query string) bool {
 		return true
 	}
 	contains := func(text string) bool { return strings.Contains(strings.ToLower(text), q) }
-	if contains(notebookTitle(n)) || contains(n.draft) {
+	if contains(notebookTitle(n, "")) || contains(n.draft) {
 		return true
 	}
 	for _, t := range n.turns {

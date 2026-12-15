@@ -1,5 +1,6 @@
 package app
 
+import "woody/internal/locale"
 import "github.com/egoist/mygo/ui"
 
 // iconText is a mono icon followed by a label, both in the current text
@@ -98,5 +99,5 @@ func statusColors(p paint, s string) (ui.Color, ui.Color) {
 
 func statusPill(c *ui.Context, p paint, s string) {
 	fg, bg := statusColors(p, s)
-	pill(c, taskStatusLabel(s), fg, bg, bg)
+	pill(c, locale.T(c, taskStatusLabel(s)), fg, bg, bg)
 }

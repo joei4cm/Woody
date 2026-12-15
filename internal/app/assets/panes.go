@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/locale"
 )
 
 // Pane stores the requested size. Clamping for a small window must not
@@ -27,7 +29,10 @@ func (p Pane) Extent(auto, low, high float32) float32 {
 // direction is for the top or left edge of a bottom or right pane.
 func (p *Pane) Grip(c *ui.Context, name string, vertical bool, direction, current, low, high float32, save func()) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Absolute().Label("调整" + name).Tooltip("拖动调整" + name).Center()
+	b := ui.ButtonBase(c).Absolute().Label(locale.T(c, "调整") + name).Tooltip(locale.T(c, "拖动调整") + name).Center()
+	if vertical && c.Direction() == ui.RightToLeft {
+		direction = -direction
+	}
 	if vertical {
 		b.Top(0).Bottom(0).Width(7).Cursor(ui.CursorResizeEW)
 		if direction > 0 {
@@ -64,34 +69,46 @@ func (p *Pane) Grip(c *ui.Context, name string, vertical bool, direction, curren
 	})
 }
 
+var showPane, hidePane = Icon("show"), Icon("hide")
+
 // Controls give keyboard and touch users an alternative to precision dragging.
 func (p *Pane) Controls(c *ui.Context, name string, auto, low, high, step float32, save func()) {
 	t := c.Theme()
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 		current := p.Extent(auto, low, high)
-		label := "隐藏"
+		label := locale.T(c, "隐藏")
 		if p.Hidden {
-			label = "显示"
+			label = locale.T(c, "显示")
 		}
-		ui.Text(c, name).FontSize(13).Grow(1)
+		ui.Text(c, name).FontSize(13).Basis(0).Grow(1)
 		adjust := func(symbol, desc string, disabled bool, action func()) {
-			b := ui.ButtonBase(c).Label(desc+name).Disabled(disabled).Size(44, 42).Radius(7).Center().Background(t.SurfaceHover)
-			b.Children(func() { ui.Text(c, symbol).FontSize(13).TextColor(t.Text) })
+			b := ui.ButtonBase(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(44, 42).Radius(7).Center().Background(t.SurfaceHover)
+			b.Children(func() {
+				if symbol != "" {
+					ui.Text(c, symbol).FontSize(16).TextColor(t.Text)
+					return
+				}
+				icon := hidePane
+				if p.Hidden {
+					icon = showPane
+				}
+				ui.Icon(c, icon).FontSize(17).TextColor(t.Text)
+			})
 			if b.Clicked() && !disabled {
 				action()
 				save()
 				c.After(0)
 			}
 		}
-		adjust("−", "缩小", current <= low, func() { p.Size = max(low, current-step) })
+		adjust("−", locale.T(c, "缩小"), current <= low, func() { p.Size = max(low, current-step) })
 		value := fmt.Sprintf("%.0f", current)
 		if p.Hidden {
 			value = "—"
 		} else if p.Size == 0 {
-			value = "自动"
+			value = locale.T(c, "自动")
 		}
-		ui.Text(c, value).Width(36).TextAlign(ui.Center).FontSize(12).TextColor(t.TextMuted)
-		adjust("+", "增大", p.Hidden || current >= high, func() { p.Size = min(high, current+step) })
-		adjust(label, label, false, func() { p.Hidden = !p.Hidden })
+		ui.Text(c, value).Width(45).SingleLine().Tooltip(value).TextAlign(ui.Center).FontSize(12).TextColor(t.TextMuted)
+		adjust("+", locale.T(c, "增大"), p.Hidden || current >= high, func() { p.Size = min(high, current+step) })
+		adjust("", label, false, func() { p.Hidden = !p.Hidden })
 	})
 }

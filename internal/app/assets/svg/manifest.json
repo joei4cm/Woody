@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "target": "mygo v0.11.1 (package ui)",
   "viewBox": "0 0 24 24",
   "appIcon": {
@@ -357,6 +357,382 @@
         "board"
       ],
       "usage": "Two-agent handoff connector icon"
+    },
+    {
+      "name": "archive",
+      "file": "svg/mono/archive.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "archive"
+      ],
+      "usage": "Archive"
+    },
+    {
+      "name": "aside",
+      "file": "svg/mono/aside.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "aside"
+      ],
+      "usage": "Aside"
+    },
+    {
+      "name": "attach",
+      "file": "svg/mono/attach.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "attach"
+      ],
+      "usage": "Attach"
+    },
+    {
+      "name": "back",
+      "file": "svg/mono/back.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "back"
+      ],
+      "usage": "Back"
+    },
+    {
+      "name": "close",
+      "file": "svg/mono/close.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "close"
+      ],
+      "usage": "Close"
+    },
+    {
+      "name": "collapse",
+      "file": "svg/mono/collapse.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "collapse"
+      ],
+      "usage": "Collapse"
+    },
+    {
+      "name": "compose-note",
+      "file": "svg/mono/compose-note.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "compose",
+        "note"
+      ],
+      "usage": "Compose note"
+    },
+    {
+      "name": "devices",
+      "file": "svg/mono/devices.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "devices"
+      ],
+      "usage": "Devices"
+    },
+    {
+      "name": "down",
+      "file": "svg/mono/down.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "down"
+      ],
+      "usage": "Down"
+    },
+    {
+      "name": "duplicate",
+      "file": "svg/mono/duplicate.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "duplicate"
+      ],
+      "usage": "Duplicate"
+    },
+    {
+      "name": "expand",
+      "file": "svg/mono/expand.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "expand"
+      ],
+      "usage": "Expand"
+    },
+    {
+      "name": "extensions",
+      "file": "svg/mono/extensions.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "extensions"
+      ],
+      "usage": "Extensions"
+    },
+    {
+      "name": "flow",
+      "file": "svg/mono/flow.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "flow"
+      ],
+      "usage": "Flow"
+    },
+    {
+      "name": "forward",
+      "file": "svg/mono/forward.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "forward"
+      ],
+      "usage": "Forward"
+    },
+    {
+      "name": "group",
+      "file": "svg/mono/group.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "group"
+      ],
+      "usage": "Group"
+    },
+    {
+      "name": "history",
+      "file": "svg/mono/history.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "history"
+      ],
+      "usage": "History"
+    },
+    {
+      "name": "language",
+      "file": "svg/mono/language.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "language"
+      ],
+      "usage": "Language"
+    },
+    {
+      "name": "layout",
+      "file": "svg/mono/layout.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "layout"
+      ],
+      "usage": "Layout"
+    },
+    {
+      "name": "monitor",
+      "file": "svg/mono/monitor.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "monitor"
+      ],
+      "usage": "Monitor"
+    },
+    {
+      "name": "more",
+      "file": "svg/mono/more.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "more"
+      ],
+      "usage": "More"
+    },
+    {
+      "name": "move-earlier",
+      "file": "svg/mono/move-earlier.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "move",
+        "earlier"
+      ],
+      "usage": "Move earlier"
+    },
+    {
+      "name": "move-later",
+      "file": "svg/mono/move-later.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "move",
+        "later"
+      ],
+      "usage": "Move later"
+    },
+    {
+      "name": "palette",
+      "file": "svg/mono/palette.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "palette"
+      ],
+      "usage": "Palette"
+    },
+    {
+      "name": "panels",
+      "file": "svg/mono/panels.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "panels"
+      ],
+      "usage": "Panels"
+    },
+    {
+      "name": "plus",
+      "file": "svg/mono/plus.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "plus"
+      ],
+      "usage": "Plus"
+    },
+    {
+      "name": "quote",
+      "file": "svg/mono/quote.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "quote"
+      ],
+      "usage": "Quote"
+    },
+    {
+      "name": "relay",
+      "file": "svg/mono/relay.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "relay"
+      ],
+      "usage": "Relay"
+    },
+    {
+      "name": "reply",
+      "file": "svg/mono/reply.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "reply"
+      ],
+      "usage": "Reply"
+    },
+    {
+      "name": "reveal-nav",
+      "file": "svg/mono/reveal-nav.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "reveal",
+        "nav"
+      ],
+      "usage": "Reveal nav"
+    },
+    {
+      "name": "save",
+      "file": "svg/mono/save.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "save"
+      ],
+      "usage": "Save"
+    },
+    {
+      "name": "search",
+      "file": "svg/mono/search.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "search"
+      ],
+      "usage": "Search"
+    },
+    {
+      "name": "source",
+      "file": "svg/mono/source.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "source"
+      ],
+      "usage": "Source"
+    },
+    {
+      "name": "trash",
+      "file": "svg/mono/trash.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "trash"
+      ],
+      "usage": "Trash"
+    },
+    {
+      "name": "tune",
+      "file": "svg/mono/tune.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "tune"
+      ],
+      "usage": "Tune"
+    },
+    {
+      "name": "show",
+      "file": "svg/mono/show.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "show",
+        "pane"
+      ],
+      "usage": "Show pane"
+    },
+    {
+      "name": "hide",
+      "file": "svg/mono/hide.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "hide",
+        "pane"
+      ],
+      "usage": "Hide pane"
+    },
+    {
+      "name": "send-up",
+      "file": "svg/mono/send-up.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "send"
+      ],
+      "usage": "Send message"
     }
   ]
 }

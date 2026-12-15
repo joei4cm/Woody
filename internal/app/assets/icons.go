@@ -22,6 +22,8 @@ var (
 //go:embed svg/mono/*.svg
 var symbols embed.FS
 
+var Language = Icon("language")
+
 func Icon(name string) *ui.SVG {
 	data, err := symbols.ReadFile("svg/mono/" + name + ".svg")
 	if err != nil {

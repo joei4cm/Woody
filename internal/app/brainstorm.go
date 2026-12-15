@@ -111,6 +111,18 @@ func (m *Model) brainstorm(ctx context.Context, r *room, queue []speaker, histor
 	m.mu.Unlock()
 }
 
+// Accept the English spelling only for a structured assignment. Never
+// translate proposed work, resolve arbitrary mentions or execute the text.
+func taskLine(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	if strings.HasPrefix(line, "Task · @") {
+		return strings.TrimPrefix(line, "Task · "), true
+	}
+	return strings.CutPrefix(line, "任务 · ")
+}
+
+func noDependency(s string) bool { return s == "无" || strings.EqualFold(s, "none") }
+
 // Suggestions have no authority to set permissions, file scopes or fallback
 // recipients. Resolve unique names only. Every assignment goes through review.
 func (m *Model) suggestedFlow(body string) bool {
@@ -119,7 +131,7 @@ func (m *Model) suggestedFlow(body string) bool {
 	wg, _ := m.activeWorkgroup()
 	warn := ""
 	for _, line := range strings.Split(body, "\n") {
-		text, ok := strings.CutPrefix(strings.TrimSpace(line), "任务 · ")
+		text, ok := taskLine(line)
 		if !ok {
 			continue
 		}
@@ -145,7 +157,7 @@ func (m *Model) suggestedFlow(body string) bool {
 			n.Member = ""
 			warn = "部分建议成员不可用或重名，请为待分配模块选择负责人"
 		}
-		if fields[2] != "无" {
+		if !noDependency(fields[2]) {
 			for _, raw := range strings.Split(strings.ReplaceAll(fields[2], "，", ","), ",") {
 				d, e := strconv.Atoi(strings.TrimSpace(raw))
 				if e != nil || d <= 0 || d > len(nodes) || slices.Contains(n.After, d-1) {

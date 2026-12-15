@@ -1,10 +1,10 @@
 # Woody 工作台 UX 变更
 
-[Pal、消息操作与自动接力](pals-and-relay.md) · [V0.8 与 V0.9 · 成员接入与群聊](gateways-and-rooms.md) · [工作组协作与提示词](teams.md) · [V0.6 与 V0.7 工作流](workflow.md) · [观看早期界面导览 · 64 秒](woody-tour.mp4) · [回到项目首页](../../README.md)
+[18 种界面语言、图标与项目流转复审](i18n.md) · [Pal、消息操作与自动接力](pals-and-relay.md) · [V0.8 与 V0.9 · 成员接入与群聊](gateways-and-rooms.md) · [工作组协作与提示词](teams.md) · [V0.6 与 V0.7 工作流](workflow.md) · [观看早期界面导览 · 64 秒](woody-tour.mp4) · [回到项目首页](../../README.md)
 
 ## 聊天、代码与变更
 
-桌面、手机和平板都用 Geist 排英文，中文使用基于 IBM Plex Sans SC 裁出的 Woody Sans SC。代码、命令与测试输出改用等宽的 Geist Mono。应用已内置这三套字体，缺少的字形由系统补全。[字体来源、授权和重建步骤](../../internal/app/assets/fonts/README.md)
+桌面、手机和平板都用 Geist 排英文，中文使用基于 IBM Plex Sans SC 裁出的 Woody Sans SC。代码、命令与测试输出改用等宽的 Geist Mono。应用已内置这些字体及多语言补充字形，缺少的字形由系统补全。[字体来源、授权和重建步骤](../../internal/app/assets/fonts/README.md)
 
 ![提问中的 Go 代码与回答中的差异块](code-review.png)
 

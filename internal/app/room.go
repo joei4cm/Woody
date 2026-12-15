@@ -31,12 +31,36 @@ type room struct {
 	focus, search                                     bool
 	scroll                                            ui.ScrollState
 	posts                                             []post
+	pendingBrief                                      string
 	draft, query, host, mode, quote                   string
 	targets                                           map[string]bool
 	active, stream, notice, storageErr                string
 	saved, confirmPause, confirmClear, reveal, follow bool
 	path                                              string
 }
+
+func (r *room) startIdeas(brief string) {
+	r.mode, r.pendingBrief = "ideas", ""
+	clear(r.targets)
+	brief = strings.TrimSpace(brief)
+	if strings.TrimSpace(r.draft) == "" {
+		r.draft = brief
+	} else if !strings.Contains(r.draft, brief) {
+		r.pendingBrief = brief
+	}
+}
+
+func (r *room) appendBrief() {
+	if !strings.Contains(r.draft, r.pendingBrief) {
+		if r.draft != "" {
+			r.draft += "\n\n"
+		}
+		r.draft += r.pendingBrief
+	}
+	r.pendingBrief = ""
+	r.focus = true
+}
+
 type speaker struct {
 	id, name, cli, bin, phase string
 	cfg                       provider.ConfiguredAgent
@@ -88,6 +112,7 @@ func (r *room) pause() {
 	r.storageErr = ""
 }
 func (r *room) clear() {
+	r.pendingBrief = ""
 	if e := os.Remove(r.path); e != nil && !os.IsNotExist(e) {
 		r.storageErr = "无法移除本机记录"
 		return
@@ -264,6 +289,7 @@ func (m *Model) sendRoom() {
 	history := slices.Clone(r.posts)
 	r.add(q)
 	r.reveal = true
+	r.pendingBrief = ""
 	r.draft, r.query, r.quote, r.notice = "", "", "", ""
 	r.confirmClear = false
 	r.confirmPause = false
@@ -318,26 +344,27 @@ func (m *Model) roomTask(body string) {
 		return
 	}
 	var lines []string
+	structured := false
 	for _, line := range strings.Split(body, "\n") {
-		if task, ok := strings.CutPrefix(strings.TrimSpace(line), "任务 · "); ok {
+		if task, ok := taskLine(line); ok {
+			structured = structured || strings.HasPrefix(task, "@")
 			lines = append(lines, task)
 		}
 	}
 	if len(lines) == 0 {
 		lines = []string{body}
 	}
-	m.openTeam()
+	m.openTeamFor("", true)
 	if !m.teamOpen {
 		return
 	}
-	m.roomTeam = true
 	if m.suggestedFlow(body) {
 		return
 	}
 	m.goal = strings.Join(lines, "\n")
 	m.teamError = ""
 	m.splitGoal()
-	if strings.Contains(body, "任务 · @") {
+	if structured {
 		for i := range m.jobs {
 			m.jobs[i].Member = ""
 		}

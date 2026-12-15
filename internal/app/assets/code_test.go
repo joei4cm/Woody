@@ -33,7 +33,7 @@ func TestEmbeddedTypefaces(t *testing.T) {
 			registered[family.Name] = true
 		}
 	}
-	for _, face := range []string{"Geist", "Geist Mono", "Woody Sans SC"} {
+	for _, face := range []string{"Geist", "Geist Mono", "Geist Latin Ext", "Geist Vietnamese", "Geist Cyrillic", "Woody Sans SC", "Woody Sans TC", "Woody Sans JP", "Woody Sans KR", "Woody Sans Arabic"} {
 		if !registered[face] {
 			t.Errorf("missing app font %s", face)
 		}

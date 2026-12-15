@@ -20,6 +20,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app"
+	"woody/internal/locale"
 	"woody/internal/perf"
 )
 
@@ -63,6 +64,7 @@ func main() {
 	}
 
 	var win *mygo.Window
+	locale.Configure()
 	mygo.App.WhenReady(func() {
 		if *dark {
 			mygo.Theme.SetSource(mygo.ThemeDark)

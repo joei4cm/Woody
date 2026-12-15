@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/locale"
 )
 
 var landscapes = assets.Scenes
@@ -74,8 +75,8 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 		ui.Column(c).Gap(18).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Icon(c, iconPalette).FontSize(22).TextColor(p.brand)
-				ui.Text(c, "自然主题").Bold().FontSize(19).Grow(1)
-				close := ui.ButtonBase(c).Label("关闭主题").Center().Size(30, 30).Radius(8).Background(p.subtle)
+				ui.Text(c, locale.T(c, "自然主题")).Bold().FontSize(19).Grow(1)
+				close := ui.ButtonBase(c).Label(locale.T(c, "关闭主题")).Center().Size(30, 30).Radius(8).Background(p.subtle)
 				close.Children(func() { ui.Icon(c, iconClose).FontSize(16).TextColor(p.ink2) })
 				if close.Clicked() {
 					m.themeOpen = false
@@ -86,7 +87,7 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 					for _, s := range landscapes[row*2 : row*2+2] {
 						selected := m.appearance.landscape().ID == s.ID
 						pal := s.Tokens(c.Theme().Dark)
-						b := ui.ButtonBase(c).Basis(0).Grow(1).Padding(0).Radius(12).Clip().Border(2, p.line).Label(s.Name)
+						b := ui.ButtonBase(c).Basis(0).Grow(1).Padding(0).Radius(12).Clip().Border(2, p.line).Label(locale.T(c, s.Name))
 						if selected || b.Hovered() {
 							b.Border(2, ui.Hex(pal.Action.BrandBg))
 						}
@@ -97,7 +98,7 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 								})
 								ui.Row(c).Height(40).Padding(0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 									ui.Box(c).Size(12, 12).Radius(6).Background(ui.Hex(pal.Action.BrandBg))
-									ui.Text(c, s.Name).FontSize(13).Bold().Grow(1)
+									ui.Text(c, locale.T(c, s.Name)).FontSize(13).Bold().Grow(1)
 									if selected {
 										ui.Icon(c, iconReady).FontSize(18).TextColor(p.brand)
 									}
@@ -111,9 +112,9 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 				})
 			}
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "显示模式").Bold().FontSize(13)
+				ui.Text(c, locale.T(c, "显示模式")).Bold().FontSize(13)
 				ui.Row(c).Padding(3).Gap(2).Radius(10).Background(p.subtle).Children(func() {
-					for _, mode := range []struct{ id, label string }{{"", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}} {
+					for _, mode := range []struct{ id, label string }{{"", locale.T(c, "跟随系统")}, {"light", locale.T(c, "浅色")}, {"dark", locale.T(c, "深色")}} {
 						b := ui.ButtonBase(c).Center().Height(28).Padding(0, 13).Radius(8)
 						fg := p.ink2
 						if m.appearance.Mode == mode.id {
@@ -127,10 +128,11 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 					}
 				})
 				ui.Box(c).Grow(1)
-				m.actionButton(c, p, "完成", nil, true, false, func() { m.themeOpen = false })
+				m.actionButton(c, p, locale.T(c, "完成"), nil, true, false, func() { m.themeOpen = false })
 			})
+			locale.Picker(c, assets.Language)
 			if m.appearanceErr != "" {
-				ui.Text(c, m.appearanceErr).FontSize(12).TextColor(p.red)
+				ui.Text(c, locale.T(c, m.appearanceErr)).FontSize(12).TextColor(p.red)
 			}
 		})
 	})

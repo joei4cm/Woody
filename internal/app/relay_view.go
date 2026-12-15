@@ -6,23 +6,26 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/locale"
 	"woody/internal/team"
 )
 
-var moveEarlier = strokeIcon(`<path d="M12 20V4m-6 6 6-6 6 6"/>`)
-var moveLater = strokeIcon(`<path d="M12 4v16m-6-6 6 6 6-6"/>`)
+var moveEarlier = assets.Icon("move-earlier")
+var moveLater = assets.Icon("move-later")
 
 func (m *Model) relayForm(c *ui.Context, p paint, ids []string) {
 	readers := m.readerIDs()
 	_, h := c.Size()
 	planning, review := !m.skipPlan, !m.skipReview
 	ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-		ui.Checkbox(c, &planning, "只读规划")
-		ui.Checkbox(c, &review, "只读复核")
+		ui.Checkbox(c, &planning, locale.T(c, "只读规划"))
+		ui.Checkbox(c, &review, locale.T(c, "只读复核"))
 		m.skipPlan, m.skipReview = !planning, !review
 		ui.Box(c).Grow(1)
-		ui.Checkbox(c, &m.failover, "自动切换")
-		if glyph(c, p, iconPlus, "添加实现步骤", "添加实现步骤", false, len(m.steps) >= team.MaxJobs-2 || len(ids) == 0, true) {
+		ui.Checkbox(c, &m.failover, locale.T(c, "自动切换"))
+		if glyph(c, p, iconPlus, locale.T(c, "添加实现步骤"), locale.T(c, "添加实现步骤"), false, len(m.steps) >= team.MaxJobs-2 || len(ids) == 0, true) {
 			m.steps = append(m.steps, relayStep{Job: team.Job{Member: ids[0]}})
 			m.expanded = len(m.steps) + 1
 			m.customized = true
@@ -43,14 +46,14 @@ func (m *Model) relayForm(c *ui.Context, p paint, ids []string) {
 				}
 			}
 			if planning {
-				stage(1, "规划", iconPlan, &m.planner, &m.planBackup, readers, nil)
+				stage(1, locale.T(c, "规划"), iconPlan, &m.planner, &m.planBackup, readers, nil)
 			}
 			for i := range m.steps {
 				j := &m.steps[i]
-				stage(i+2, fmt.Sprintf("实现 %02d", i+1), iconAgentLocal, &j.Member, &j.backup, ids, j)
+				stage(i+2, fmt.Sprintf(locale.T(c, "实现 %02d"), i+1), iconAgentLocal, &j.Member, &j.backup, ids, j)
 			}
 			if review {
-				stage(team.MaxJobs, "复核", iconDiff, &m.reviewer, &m.reviewBackup, readers, nil)
+				stage(team.MaxJobs, locale.T(c, "复核"), iconDiff, &m.reviewer, &m.reviewBackup, readers, nil)
 			}
 		})
 	})
@@ -59,37 +62,37 @@ func (m *Model) relayForm(c *ui.Context, p paint, ids []string) {
 		m.customized = true
 		m.teamError = ""
 	}
-	note := "展开阶段可调整分工和顺序。调用失败时停止，已完成的阶段不会写入当前仓库。"
+	note := locale.T(c, "展开阶段可调整分工和顺序。调用失败时停止，已完成的阶段不会写入当前仓库。")
 	if m.failover {
-		note = fmt.Sprintf("%d / %d 个阶段有候补 · 额度耗尽、限流或调用失败时，按顺序从上一步成果继续。", covered, total)
+		note = fmt.Sprintf(locale.T(c, "%d / %d 个阶段有候补 · 额度耗尽、限流或调用失败时，按顺序从上一步成果继续。"), covered, total)
 	}
 	if m.teamError != "" {
-		ui.Text(c, m.teamError).TextColor(p.red).FontSize(12)
+		ui.Text(c, locale.T(c, m.teamError)).TextColor(p.red).FontSize(12)
 	} else {
 		ui.Text(c, note).FontSize(12).TextColor(p.ink2)
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf("%d 个阶段 · 每次调用可能单独计费", total)).Grow(1).TextColor(p.ink2).FontSize(12)
-		m.actionButton(c, p, "取消", nil, false, false, func() { m.teamOpen = false })
-		m.actionButton(c, p, "核对接力", iconRelay, true, (planning || review) && len(readers) == 0 || len(ids) == 0 || strings.TrimSpace(m.goal) == "", m.planTeam)
+		ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个阶段 · 每次调用可能单独计费"), total)).Grow(1).TextColor(p.ink2).FontSize(12)
+		m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.teamOpen = false })
+		m.actionButton(c, p, locale.T(c, "核对接力"), iconRelay, true, (planning || review) && len(readers) == 0 || len(ids) == 0 || strings.TrimSpace(m.goal) == "", m.planTeam)
 	})
 }
 
 func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *ui.SVG, id, backup *string, choices []string, step *relayStep) (covered bool, action func()) {
-	scope, detail := "", "梳理约束与验收条件"
+	scope, detail := "", locale.T(c, "梳理约束与验收条件")
 	if key == team.MaxJobs {
-		detail = "复核本轮差异与风险"
+		detail = locale.T(c, "复核本轮差异与风险")
 	}
 	if step != nil {
 		scope = strings.TrimSpace(step.Scope)
 		detail = step.Goal
 		if detail == "" {
-			detail = "填写任务内容"
+			detail = locale.T(c, "填写任务内容")
 		}
 		if scope != "" {
 			detail = limited(detail, 16) + "  ·  " + filepath.Base(scope)
 		} else if _, cli := m.binding(*id); cli == "" {
-			detail += "  ·  待指定文件"
+			detail += locale.T(c, "  ·  待指定文件")
 		}
 	}
 	options := m.alternatives(*id, scope, choices, step != nil)
@@ -103,7 +106,7 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 		bg = p.active
 	}
 	ui.Column(c).Gap(8).Radius(12).Background(bg).Padding(6, 10).Children(func() {
-		b := ui.ButtonBase(c).Label("编辑"+title).Height(48).AlignItems(ui.Center).Padding(0, 5).Gap(10).Radius(8)
+		b := ui.ButtonBase(c).Label(locale.T(c, "编辑")+title).Height(48).AlignItems(ui.Center).Padding(0, 5).Gap(10).Radius(8)
 		if b.Hovered() {
 			b.Background(p.hover)
 		}
@@ -111,7 +114,7 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 			ui.Icon(c, icon).FontSize(18).TextColor(p.brand)
 			ui.Text(c, title).Width(62).FontSize(13).Bold()
 			ui.Column(c).Grow(1).Gap(3).Children(func() {
-				name := "待分配"
+				name := locale.T(c, "待分配")
 				if *id != "" {
 					name = m.relayName(*id)
 				}
@@ -124,9 +127,9 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 					names = append(names, m.agentDisplayName(k))
 					full = append(full, m.relayName(k))
 				}
-				hint := "无可用候补"
+				hint := locale.T(c, "无可用候补")
 				if *backup == noBackup {
-					hint = "本步不切换"
+					hint = locale.T(c, "本步不切换")
 				} else if len(names) > 0 {
 					hint = "→  " + strings.Join(names, "  →  ")
 				}
@@ -134,7 +137,7 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 				if len(full) > 0 {
 					help = strings.Join(full, " → ")
 				} else if step != nil && scope == "" && *backup != noBackup {
-					help = "指定单个现有文件后，可由启用文件工具的 API 接手"
+					help = locale.T(c, "指定单个现有文件后，可由启用文件工具的 API 接手")
 				}
 				ui.Text(c, limited(hint, 21)).SingleLine().TextColor(p.brand).FontSize(12).Tooltip(help)
 			}
@@ -155,7 +158,7 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 		}
 		ui.Column(c).Padding(0, 4, 6, 4).Gap(8).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "主选").FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "主选")).FontSize(12).TextColor(p.ink2)
 				if len(choices) > 0 {
 					old := *id
 					m.memberSelect(c, id, choices)
@@ -164,11 +167,11 @@ func (m *Model) relayStage(c *ui.Context, p paint, key int, title string, icon *
 						m.customized = true
 					}
 				} else {
-					ui.Text(c, "组内无可用成员").TextColor(p.amber)
+					ui.Text(c, locale.T(c, "组内无可用成员")).TextColor(p.amber)
 				}
 				if m.failover {
-					ui.Text(c, "候补").FontSize(12).TextColor(p.ink2)
-					opts := []option{{"", "自动推荐"}, {noBackup, "不切换"}}
+					ui.Text(c, locale.T(c, "候补")).FontSize(12).TextColor(p.ink2)
+					opts := []option{{"", locale.T(c, "自动推荐")}, {noBackup, locale.T(c, "不切换")}}
 					for i, v := range options {
 						opts = append(opts, option{v, fmt.Sprintf("%d  %s", i+1, m.relayName(v))})
 					}
@@ -187,10 +190,10 @@ func (m *Model) relayEdit(c *ui.Context, p paint, key int, step *relayStep) (act
 	idx := key - 2
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		oldGoal, oldScope := step.Goal, step.Scope
-		singleInput(c, &step.Goal, m.currentDensity(), p).Grow(1).Placeholder("任务与验收条件")
-		hint := "文件或目录 · 可选"
+		singleInput(c, &step.Goal, m.currentDensity(), p).Grow(1).Placeholder(locale.T(c, "任务与验收条件"))
+		hint := locale.T(c, "文件或目录 · 可选")
 		if _, cli := m.binding(step.Member); cli == "" {
-			hint = "必填 · 单个现有文件"
+			hint = locale.T(c, "必填 · 单个现有文件")
 		}
 		singleInput(c, &step.Scope, m.currentDensity(), p).Width(194).Placeholder(hint)
 		if step.Goal != oldGoal || step.Scope != oldScope {
@@ -199,13 +202,13 @@ func (m *Model) relayEdit(c *ui.Context, p paint, key int, step *relayStep) (act
 		move := func(to int) {
 			action = func() { m.steps[idx], m.steps[to] = m.steps[to], m.steps[idx]; m.expanded = to + 2 }
 		}
-		if glyph(c, p, moveEarlier, "上移步骤", "提前执行", false, idx == 0, true) {
+		if glyph(c, p, moveEarlier, locale.T(c, "上移步骤"), locale.T(c, "提前执行"), false, idx == 0, true) {
 			move(idx - 1)
 		}
-		if glyph(c, p, moveLater, "下移步骤", "稍后执行", false, idx+1 == len(m.steps), true) {
+		if glyph(c, p, moveLater, locale.T(c, "下移步骤"), locale.T(c, "稍后执行"), false, idx+1 == len(m.steps), true) {
 			move(idx + 1)
 		}
-		if glyph(c, p, iconClose, "移除步骤", "移除这个实现步骤", false, len(m.steps) == 1, true) {
+		if glyph(c, p, iconClose, locale.T(c, "移除步骤"), locale.T(c, "移除这个实现步骤"), false, len(m.steps) == 1, true) {
 			action = func() { m.steps = append(m.steps[:idx], m.steps[idx+1:]...); m.expanded = 0 }
 		}
 	})

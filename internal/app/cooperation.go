@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/core"
+	"woody/internal/locale"
 	"woody/internal/team"
 	"woody/internal/workspace"
 )
@@ -40,17 +42,22 @@ func (m *Model) teamMembers() []string {
 }
 
 func (m *Model) openTeam() {
+	m.openTeamFor(m.draft, false)
+}
+
+func (m *Model) openTeamFor(goal string, group bool) {
 	wg, ok := m.activeWorkgroup()
 	if !ok || !m.canSwitchRepo() || m.repoPath == "" {
 		return
 	}
 	m.flow = flowDraft{}
-	m.roomTeam = false
+	wasGroup := m.roomTeam
+	m.roomTeam = group
 	m.relayPlan = relayPlan{}
 	key := threadKey(m.repoPath, m.selectedID) + "\x00" + wg.ID
 	m.teamError = ""
-	if key != m.teamKey || m.goal != m.draft {
-		m.teamKey, m.goal = key, m.draft
+	if group || wasGroup || key != m.teamKey || m.goal != goal {
+		m.teamKey, m.goal = key, goal
 		m.jobs = nil
 		m.splitGoal()
 	}
@@ -209,16 +216,16 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		ids := m.teamMembers()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconBoard).FontSize(18).TextColor(p.brand)
-			ui.Text(c, "拆分协作 · "+wg.Name).Bold().FontSize(18).Grow(1).SingleLine()
-			if tab(c, p, iconFlow, "协作画布", false) {
+			ui.Text(c, locale.T(c, "拆分协作 · ")+wg.Name).Bold().FontSize(18).Grow(1).SingleLine()
+			if tab(c, p, iconFlow, locale.T(c, "协作画布"), false) {
 				m.openFlow()
 			}
-			if tab(c, p, iconBoard, "手动分工", !m.relay) && m.relay {
+			if tab(c, p, iconBoard, locale.T(c, "手动分工"), !m.relay) && m.relay {
 				m.relay = false
 				m.teamError = ""
 				m.splitGoal()
 			}
-			if tab(c, p, iconRelay, "自动接力", m.relay) && !m.relay {
+			if tab(c, p, iconRelay, locale.T(c, "自动接力"), m.relay) && !m.relay {
 				m.autoRoute()
 			}
 		})
@@ -226,7 +233,7 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 			priorGoal := strings.TrimSpace(m.goal)
 			area := ui.TextArea(c, &m.goal).Height(64).Grow(1)
 			if m.relay {
-				area.Placeholder("输入工程目标，每行一个实现步骤")
+				area.Placeholder(locale.T(c, "输入工程目标，每行一个实现步骤"))
 				if area.Changed() {
 					if !m.customized {
 						m.autoRoute()
@@ -234,13 +241,13 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 						m.steps[0].Goal = strings.TrimSpace(m.goal)
 					}
 				}
-				if glyph(c, p, iconRetry, "重新推荐", "根据目标重新拆分，重置手动分工", false, false, true) {
+				if glyph(c, p, iconRetry, locale.T(c, "重新推荐"), locale.T(c, "根据目标重新拆分，重置手动分工"), false, false, true) {
 					m.autoRoute()
 				}
 				return
 			}
-			area.Placeholder("填写总目标，每行一个子任务")
-			m.actionButton(c, p, "按行拆分", iconPlan, false, false, func() { m.teamError = ""; m.splitGoal() })
+			area.Placeholder(locale.T(c, "填写总目标，每行一个子任务"))
+			m.actionButton(c, p, locale.T(c, "按行拆分"), iconPlan, false, false, func() { m.teamError = ""; m.splitGoal() })
 		})
 		if m.relay {
 			m.relayForm(c, p, ids)
@@ -254,24 +261,24 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 					ui.Column(c).Gap(9).Padding(12).Radius(12).Background(p.subtle).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, fmt.Sprintf("#%d", i+1)).Bold().TextColor(p.brand)
-							singleInput(c, &j.Goal, m.currentDensity(), p).Placeholder("工作内容与验收条件").Grow(1)
-							scopeHint := "限定文件或目录，可选"
+							singleInput(c, &j.Goal, m.currentDensity(), p).Placeholder(locale.T(c, "工作内容与验收条件")).Grow(1)
+							scopeHint := locale.T(c, "限定文件或目录，可选")
 							if cfg, _ := m.binding(j.Member); cfg.Route.Edit {
-								scopeHint = "必填 · 单个现有文本文件"
+								scopeHint = locale.T(c, "必填 · 单个现有文本文件")
 							}
 							singleInput(c, &j.Scope, m.currentDensity(), p).Placeholder(scopeHint).Width(200)
 						})
 						ui.Row(c).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
-							ui.Text(c, "执行").FontSize(12).TextColor(p.ink2)
+							ui.Text(c, locale.T(c, "执行")).FontSize(12).TextColor(p.ink2)
 							if len(ids) > 0 {
 								ui.Row(c).Width(195).Children(func() { m.memberSelect(c, &j.Member, ids) })
 							}
 							if i > 0 {
-								ui.Text(c, "  前置").FontSize(12).TextColor(p.ink2)
-								m.dispatchChip(c, p, "无", len(j.After) == 0, func() { j.After = nil })
+								ui.Text(c, locale.T(c, "  前置")).FontSize(12).TextColor(p.ink2)
+								m.dispatchChip(c, p, locale.T(c, "无"), len(j.After) == 0, func() { j.After = nil })
 								for d := 0; d < i; d++ {
 									k := slices.Index(j.After, d)
-									m.dispatchChip(c, p, fmt.Sprintf("依赖 #%d", d+1), k >= 0, func() {
+									m.dispatchChip(c, p, fmt.Sprintf(locale.T(c, "依赖 #%d"), d+1), k >= 0, func() {
 										if k < 0 {
 											j.After = append(j.After, d)
 											slices.Sort(j.After)
@@ -286,29 +293,29 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 				}
 			})
 		})
-		hint := "成员从 HEAD 开始，收到总目标、方案及依赖交接，不共享私聊与附件。合并后统一测试。"
+		hint := locale.T(c, "成员从 HEAD 开始，收到总目标、方案及依赖交接，不共享私聊与附件。合并后统一测试。")
 		if m.roomTeam {
-			hint = "仅发送上方目标和分工。第一项的执行成员负责返修。核对后还需确认才会执行。"
+			hint = locale.T(c, "仅发送上方目标和分工。第一项的执行成员负责返修。核对后还需确认才会执行。")
 		}
 		if len(ids) == 0 {
-			hint = "组内暂无可执行成员。请新建包含本机 CLI 或已启用文件工具的成员的工作组。"
+			hint = locale.T(c, "组内暂无可执行成员。请新建包含本机 CLI 或已启用文件工具的成员的工作组。")
 		}
 		ui.Text(c, hint).FontSize(12).TextColor(p.ink2)
 		if m.teamError != "" {
-			ui.Text(c, m.teamError).FontSize(13).TextColor(p.red)
+			ui.Text(c, locale.T(c, m.teamError)).FontSize(13).TextColor(p.red)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			m.actionButton(c, p, "添加子任务", iconPlus, false, len(m.jobs) >= team.MaxJobs, func() {
+			m.actionButton(c, p, locale.T(c, "添加子任务"), iconPlus, false, len(m.jobs) >= team.MaxJobs, func() {
 				j := team.Job{}
 				if len(ids) > 0 {
 					j.Member = ids[len(m.jobs)%len(ids)]
 				}
 				m.jobs = append(m.jobs, j)
 			})
-			m.actionButton(c, p, "移除末项", nil, false, len(m.jobs) <= 2, func() { m.jobs = m.jobs[:len(m.jobs)-1] })
+			m.actionButton(c, p, locale.T(c, "移除末项"), nil, false, len(m.jobs) <= 2, func() { m.jobs = m.jobs[:len(m.jobs)-1] })
 			ui.Box(c).Grow(1)
-			m.actionButton(c, p, "取消", nil, false, false, func() { m.teamOpen = false })
-			m.actionButton(c, p, "核对分工", iconPlan, true, len(ids) == 0, m.planTeam)
+			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.teamOpen = false })
+			m.actionButton(c, p, locale.T(c, "核对分工"), iconPlan, true, len(ids) == 0, m.planTeam)
 		})
 	})
 }

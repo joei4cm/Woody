@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/core"
+	"woody/internal/locale"
 	"woody/internal/workspace"
 )
 
@@ -28,22 +30,22 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	tasks := boardRows(m.projectTasks())
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
-		ui.Text(c, m.currentProjectName()+" / 协作板").Bold().SingleLine().Grow(1)
+		ui.Text(c, m.currentProjectName()+locale.T(c, " / 协作板")).Bold().SingleLine().Grow(1)
 		if _, ok := m.activeWorkgroup(); ok && m.canSwitchRepo() {
-			if glyph(c, p, iconFlow, "协作画布", "在画布上规划协作", false, false, true) {
+			if glyph(c, p, iconFlow, locale.T(c, "协作画布"), locale.T(c, "在画布上规划协作"), false, false, true) {
 				m.openTeam()
 				if m.teamOpen {
 					m.openFlow()
 				}
 			}
-			m.actionButton(c, p, "拆分任务", iconPlus, false, false, m.openTeam)
+			m.actionButton(c, p, locale.T(c, "拆分任务"), iconPlus, false, false, m.openTeam)
 		}
 		if len(tasks) == 0 {
 			return
 		}
-		singleInput(c, &m.boardQuery, m.currentDensity(), p).Width(216).Placeholder("搜索任务、成员或工作组")
-		m.dispatchChip(c, p, "全部", !m.boardOpenOnly, func() { m.boardOpenOnly = false })
-		m.dispatchChip(c, p, "未完成", m.boardOpenOnly, func() { m.boardOpenOnly = true })
+		singleInput(c, &m.boardQuery, m.currentDensity(), p).Width(216).Placeholder(locale.T(c, "搜索任务、成员或工作组"))
+		m.dispatchChip(c, p, locale.T(c, "全部"), !m.boardOpenOnly, func() { m.boardOpenOnly = false })
+		m.dispatchChip(c, p, locale.T(c, "未完成"), m.boardOpenOnly, func() { m.boardOpenOnly = true })
 	})
 	cols := make([][]workspace.TaskRecord, len(boardColumns))
 	query := strings.ToLower(strings.TrimSpace(m.boardQuery))
@@ -70,11 +72,11 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 			ui.Icon(c, iconBoard).FontSize(32).TextColor(p.brand)
 			if len(tasks) == 0 {
-				ui.Text(c, "当前项目还没有任务").FontSize(18).Bold()
-				ui.Text(c, "在对话中派发第一个任务，回到这里查看进度。").TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "当前项目还没有任务")).FontSize(18).Bold()
+				ui.Text(c, locale.T(c, "在对话中派发第一个任务，回到这里查看进度。")).TextColor(p.ink2)
 			} else {
-				ui.Text(c, "没有匹配的任务").FontSize(18).Bold()
-				m.actionButton(c, p, "清除筛选", iconRetry, false, false, func() { m.boardQuery = ""; m.boardOpenOnly = false })
+				ui.Text(c, locale.T(c, "没有匹配的任务")).FontSize(18).Bold()
+				m.actionButton(c, p, locale.T(c, "清除筛选"), iconRetry, false, false, func() { m.boardQuery = ""; m.boardOpenOnly = false })
 			}
 		})
 	} else {
@@ -96,7 +98,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 								m.taskCard(c, p, t)
 							}
 							if len(cols[i]) == 0 {
-								ui.Text(c, "暂无任务").TextAlign(ui.Center).Padding(16, 0).FontSize(12).TextColor(p.ink3)
+								ui.Text(c, locale.T(c, "暂无任务")).TextAlign(ui.Center).Padding(16, 0).FontSize(12).TextColor(p.ink3)
 							}
 						})
 					})
@@ -108,8 +110,8 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 		m.taskDetail(c, p, *detail)
 	}
 	m.footer(c, p, func() {
-		ui.Text(c, fmt.Sprintf("显示 %d / %d  ·  协作子任务可并行", count, len(tasks))).FontSize(12).TextColor(p.ink2).Grow(1)
-		m.actionButton(c, p, "返回对话", iconDM, false, false, func() { m.page = pageDM })
+		ui.Text(c, fmt.Sprintf(locale.T(c, "显示 %d / %d  ·  协作子任务可并行"), count, len(tasks))).FontSize(12).TextColor(p.ink2).Grow(1)
+		m.actionButton(c, p, locale.T(c, "返回对话"), iconDM, false, false, func() { m.page = pageDM })
 	})
 }
 
@@ -157,10 +159,10 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 	}
 	size := bar.Extent(146, 100, h*.4)
 	ui.Column(c).Height(size).Padding(12, 20).Gap(8).Background(p.subtle).Children(func() {
-		bar.Grip(c, "任务详情", false, -1, size, 100, h*.4, m.saveLayout)
+		bar.Grip(c, locale.T(c, "任务详情"), false, -1, size, 100, h*.4, m.saveLayout)
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "任务详情").Bold()
-			if len(t.Parts) > 0 && glyph(c, p, iconFlow, "查看画布", "查看模块与执行状态", false, false, true) {
+			ui.Text(c, locale.T(c, "任务详情")).Bold()
+			if len(t.Parts) > 0 && glyph(c, p, iconFlow, locale.T(c, "查看画布"), locale.T(c, "查看模块与执行状态"), false, false, true) {
 				m.flowPreview = t.ID
 			}
 			statusPill(c, p, t.Status)
@@ -168,22 +170,22 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 			ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(12).TextColor(p.ink3)
 
 			if live := m.session.Task(); live != nil && (live.ID == t.ID || live.ID == t.ParentID) && !canCompose(m.sessionState()) {
-				m.actionButton(c, p, "回到当前任务", iconDM, true, false, func() { m.page = pageDM })
+				m.actionButton(c, p, locale.T(c, "回到当前任务"), iconDM, true, false, func() { m.page = pageDM })
 			} else if canCompose(m.sessionState()) && !m.session.ConflictGate() && m.repoPath != "" {
-				m.actionButton(c, p, "追加到草稿", iconPrompt, true, false, func() { m.appendDraft(t.Description); m.page = pageDM })
+				m.actionButton(c, p, locale.T(c, "追加到草稿"), iconPrompt, true, false, func() { m.appendDraft(t.Description); m.page = pageDM })
 			}
-			m.actionButton(c, p, "关闭", nil, false, false, func() { m.boardDetail = "" })
+			m.actionButton(c, p, locale.T(c, "关闭"), nil, false, false, func() { m.boardDetail = "" })
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Gap(6).Children(func() {
 				ui.Text(c, t.Description).FontSize(15)
 				if t.Note != "" {
-					ui.Text(c, "交接 · "+t.Note).TextColor(p.ink2).FontSize(13)
+					ui.Text(c, locale.T(c, "交接 · ")+t.Note).TextColor(p.ink2).FontSize(13)
 				}
 				if t.ParentID != "" {
 					for _, r := range m.taskRecords {
 						if r.ID == t.ParentID {
-							ui.Text(c, "总目标 · "+r.Description).FontSize(12).TextColor(p.ink3)
+							ui.Text(c, locale.T(c, "总目标 · ")+r.Description).FontSize(12).TextColor(p.ink3)
 							break
 						}
 					}

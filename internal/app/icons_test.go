@@ -1,8 +1,13 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
 	"image"
 	"image/color"
+	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -74,4 +79,47 @@ func sameColorSet(a, b map[color.RGBA]int) bool {
 		}
 	}
 	return true
+}
+
+func TestIconInventory(t *testing.T) {
+	var m struct {
+		Icons []struct{ Name, File, Mode string }
+	}
+	if err := json.Unmarshal(manifestJSON, &m); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob("assets/svg/*/*.svg")
+	if len(files) != len(m.Icons) || len(files) == 0 {
+		t.Fatalf("%d files, %d entries", len(files), len(m.Icons))
+	}
+	seen := map[string]bool{}
+	for _, icon := range m.Icons {
+		if seen[icon.Name] || seen[icon.File] {
+			t.Errorf("Duplicate icon %s", icon.Name)
+		}
+		seen[icon.Name], seen[icon.File] = true, true
+		raw, err := os.ReadFile("assets/" + icon.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(raw, []byte("href=")) || icon.Mode == "mono" && !bytes.Contains(raw, []byte("currentColor")) {
+			t.Errorf("Check embedded icon %s", icon.Name)
+		}
+		svg := ui.MustParseSVG(raw)
+		for _, dark := range []bool{false, true} {
+			img := svg.WithDark(dark).Image(24, 24, nil)
+			var ink image.Rectangle
+			for y := 0; y < 24; y++ {
+				for x := 0; x < 24; x++ {
+					if img.RGBAAt(x, y).A > 32 {
+						ink = ink.Union(image.Rect(x, y, x+1, y+1))
+					}
+				}
+			}
+			// Allow 1.5 dp of optical offset for asymmetric strokes.
+			if ink.Empty() || math.Abs(float64(ink.Min.X+ink.Max.X-24)) > 3 || math.Abs(float64(ink.Min.Y+ink.Max.Y-24)) > 3 {
+				t.Errorf("%s dark=%t ink=%v", icon.Name, dark, ink)
+			}
+		}
+	}
 }

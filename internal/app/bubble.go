@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/locale"
 )
 
 // Editing always restores the original prompt, including Markdown fences.
@@ -19,7 +20,7 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 		if r != nil {
 			m.messageActions(c, p, r, msg, latest || show)
 			ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
-		} else if glyph(c, p, iconRetry, "重新编辑", "将问题放回输入框", false, m.waiting != nil || strings.TrimSpace(m.draft) != "", show) {
+		} else if glyph(c, p, iconRetry, locale.T(c, "重新编辑"), locale.T(c, "将问题放回输入框"), false, m.waiting != nil || strings.TrimSpace(m.draft) != "", show) {
 			m.draft = msg.Text
 			m.thread().mode = askMode
 			if msg.Phase == "plan" {
@@ -41,11 +42,11 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 		cfg, cli := m.binding(msg.ID)
 		m.avatarBadge(c, p, cfg.AvatarID, msg.ID, 23, avatarInitial(msg.Name), p.brand)
 		tools := func(visible bool) {
-			if glyph(c, p, iconDuplicate, "复制回答", "复制全文", false, false, visible) {
+			if glyph(c, p, iconDuplicate, locale.T(c, "复制回答"), locale.T(c, "复制全文"), false, false, visible) {
 				c.WriteClipboard(msg.Text)
 			}
 			m.messageActions(c, p, r, msg, visible)
-			if r == nil && (cli != "" || cfg.Route.Edit) && glyph(c, p, iconPlay, "转为执行", "转为可编辑的执行方案", false, m.waiting != nil, visible) {
+			if r == nil && (cli != "" || cfg.Route.Edit) && glyph(c, p, iconPlay, locale.T(c, "转为执行"), locale.T(c, "转为可编辑的执行方案"), false, m.waiting != nil, visible) {
 				m.useTurn(turn{Question: question, Answer: msg.Text, Plan: msg.Phase == "plan"})
 			}
 		}
@@ -54,11 +55,11 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				ui.Text(c, msg.Name).FontWeight(600).FontSize(14).TextColor(p.ink).SingleLine().Shrink(1).Tooltip(msg.Name)
 				switch msg.Phase {
 				case "idea":
-					pill(c, "提案", p.brand, p.active, p.active)
+					pill(c, locale.T(c, "提案"), p.brand, p.active, p.active)
 				case "synthesis":
-					pill(c, "汇总", p.green, p.greenBg, p.greenBg)
+					pill(c, locale.T(c, "汇总"), p.green, p.greenBg, p.greenBg)
 				case "plan":
-					pill(c, "方案", p.brand, p.active, p.active)
+					pill(c, locale.T(c, "方案"), p.brand, p.active, p.active)
 				}
 				if !msg.At.IsZero() {
 					ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
@@ -77,7 +78,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 					ui.Text(c, msg.Text).FontSize(14).TextColor(p.red).Selectable()
 					return
 				}
-				if msg.Phase == "synthesis" && strings.Contains(msg.Text, "任务 · ") {
+				if msg.Phase == "synthesis" && (strings.Contains(msg.Text, "任务 · ") || strings.Contains(msg.Text, "Task · @")) {
 					m.synthesisBody(c, p, msg.Text)
 				} else {
 					assets.Answer(c, msg.Text, false)
@@ -104,7 +105,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 	lines := strings.Split(body, "\n")
 	start, number := 0, 0
 	for i, line := range lines {
-		task, ok := strings.CutPrefix(strings.TrimSpace(line), "任务 · ")
+		task, ok := taskLine(line)
 		if !ok {
 			continue
 		}
@@ -119,8 +120,8 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 			if len(fields) == 3 && strings.HasPrefix(fields[0], "@") {
 				ui.Text(c, fields[0]).FontSize(13).Bold().TextColor(p.brand).MaxWidth(112).Tooltip(fields[0]).SingleLine()
 				ui.Text(c, fields[1]).Shrink(1).FontSize(14).Selectable()
-				if fields[2] != "无" {
-					ui.Text(c, "依赖 "+fields[2]).MaxWidth(88).SingleLine().Tooltip(fields[2]).FontSize(12).TextColor(p.ink2)
+				if !noDependency(fields[2]) {
+					ui.Text(c, locale.T(c, "依赖 ")+fields[2]).MaxWidth(88).SingleLine().Tooltip(fields[2]).FontSize(12).TextColor(p.ink2)
 				}
 			} else {
 				ui.Text(c, task).FontSize(14).Selectable().Shrink(1)
@@ -131,7 +132,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 		assets.Answer(c, tail, false)
 	}
 	ui.Row(c).Children(func() {
-		m.actionButton(c, p, "核对分工", iconFlow, false, !m.canSwitchRepo(), func() { m.roomTask(body) })
+		m.actionButton(c, p, locale.T(c, "核对分工"), iconFlow, false, !m.canSwitchRepo(), func() { m.roomTask(body) })
 	})
 }
 

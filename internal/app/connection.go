@@ -10,6 +10,7 @@ import (
 
 	"woody/internal/agent"
 	"woody/internal/discover"
+	"woody/internal/locale"
 	"woody/internal/provider"
 )
 
@@ -54,13 +55,13 @@ func (m *Model) connectionKey() string {
 	return fmt.Sprint(m.editProvider, "/", m.editModel, m.routeEdit, m.outputLimit, "/", m.contextLimit)
 }
 func (m *Model) connectionPanel(c *ui.Context, p paint) {
-	label := "检查连接"
-	hint := "向 所选端点发送一条简短请求，可能计费。不会发送仓库内容。"
+	label := locale.T(c, "检查连接")
+	hint := locale.T(c, "向 所选端点发送一条简短请求，可能计费。不会发送仓库内容。")
 	if m.editExecKind == "cli" {
-		hint = "仅检查本机命令与登录状态，不发起模型调用。"
+		hint = locale.T(c, "仅检查本机命令与登录状态，不发起模型调用。")
 	}
 	if m.checking {
-		label = "检查中…"
+		label = locale.T(c, "检查中…")
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		m.actionButton(c, p, label, iconScan, false, m.checking, m.checkConnection)
