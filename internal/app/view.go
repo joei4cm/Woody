@@ -38,9 +38,11 @@ func (m *Model) View(c *ui.Context) {
 	scene := m.appearance.landscape()
 	src := scene.Tokens(dark)
 	prefs := c.Preferences()
-	if m.cachedScene != scene.ID || m.cachedTheme == nil || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
+	family := m.typePicker.Active.Sans()
+	if m.cachedScene != scene.ID || m.cachedTheme == nil || m.cachedTheme.Font != family || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
 		m.cachedScene = scene.ID
 		m.cachedTheme = themeFor(src, dark, prefs, d)
+		m.cachedTheme.Font = family
 		m.themePrefs, m.themeDensity, m.themeDark = prefs, d, dark
 	}
 	c.SetTheme(m.cachedTheme)
@@ -50,6 +52,11 @@ func (m *Model) View(c *ui.Context) {
 	}
 	m.EndClick("ui.click_response")
 	p := paints(c, d, src)
+	p.fonts = m.typePicker.Active
+	m.typePicker.Poll(c)
+	if !m.themeOpen {
+		m.typePicker.Open = false
+	}
 
 	ui.Column(c).Fill().Background(p.chrome).Children(func() {
 		m.header(c, p)
@@ -278,7 +285,7 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 			for _, f := range rev.Files {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, iconDiff).FontSize(12)
-					ui.Text(c, f).Font(fontMono).FontSize(13).SingleLine().Grow(1)
+					p.fonts.Monospace(ui.Text(c, f)).FontSize(13).SingleLine().Grow(1)
 					section := sections[f]
 					if section == nil {
 						return
@@ -375,7 +382,7 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 			m.setAppearance(appearance{Scene: m.appearance.landscape().ID, Mode: mode})
 		})
 		m.commandItem(c, p, locale.T(c, "自然主题"), "", func() { m.themeOpen = true })
-		ui.Text(c, locale.T(c, "Esc 关闭")).Font(fontMono).FontSize(11).TextColor(p.ink3)
+		p.fonts.Monospace(ui.Text(c, locale.T(c, "Esc 关闭"))).FontSize(11).TextColor(p.ink3)
 	})
 }
 
@@ -611,7 +618,7 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 	}
 	btn.Children(func() {
 		ui.Text(c, label).Grow(1).SingleLine()
-		ui.Text(c, shortcut).Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
+		p.fonts.Monospace(ui.Text(c, shortcut)).FontSize(11).TextColor(p.ink3).SingleLine()
 	})
 	if btn.Clicked() {
 		fn()
@@ -630,14 +637,14 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 		btn.Children(func() {
 			ui.Icon(c, iconSettings).FontSize(14)
 			available := btn.Bounds().W - 36
-			width, _ := c.MeasureText(640, ui.Span{Font: assets.FontUI, Size: 12, Text: label})
+			width, _ := c.MeasureText(640, ui.Span{Font: c.Theme().Font, Size: 12, Text: label})
 			caption := label
 			if width > available {
 				caption = locale.T(c, "设置")
 			}
 			ui.Text(c, caption).FontSize(12).SingleLine().Basis(0).Grow(1)
 			if width+49 <= available {
-				ui.Text(c, "Ctrl ,").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
+				p.fonts.Monospace(ui.Text(c, "Ctrl ,")).FontSize(11).TextColor(p.ink3).SingleLine()
 			}
 		})
 		if btn.Clicked() {
@@ -1165,10 +1172,14 @@ func (m *Model) dispatchChip(c *ui.Context, p paint, label string, active bool, 
 	btn.Height(24).Center().Padding(0, 8).Radius(6)
 	if active {
 		btn.Background(p.active)
-		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.brand).SingleLine() })
+		btn.Children(func() {
+			ui.Text(c, label).LetterSpacing(p.fonts.Spacing(label)).FontSize(11).TextColor(p.brand).SingleLine()
+		})
 	} else {
 		btn.Border(1, p.lineStrong)
-		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.ink2).SingleLine() })
+		btn.Children(func() {
+			ui.Text(c, label).LetterSpacing(p.fonts.Spacing(label)).FontSize(11).TextColor(p.ink2).SingleLine()
+		})
 	}
 	if btn.Clicked() {
 		fn()
@@ -1323,7 +1334,7 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 			mark := m.stepState[id]
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
 				glyph, col := stepGlyph(p, mark.Status, i)
-				ui.Text(c, glyph).Font(fontMono).FontFeatures("tnum").TextColor(col)
+				ui.Text(c, glyph).Font(p.fonts.Mono()).FontFeatures("tnum").TextColor(col)
 				label := locale.T(c, stepLabel(id))
 				if m.batch != nil && i < len(m.parts) && i < len(m.batch.Jobs) && m.parts[i].Member != m.batch.Jobs[i].Member {
 					label = fmt.Sprintf("#%d %s · %s", i+1, m.relayName(m.parts[i].Member), m.parts[i].Goal)
@@ -1336,7 +1347,7 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 				}
 				ui.Text(c, label).Grow(1)
 				if mark.Status != "" && mark.Status != "pending" {
-					ui.Text(c, locale.T(c, stepLabel(mark.Status))).Font(fontMono).FontSize(11).TextColor(p.ink3)
+					p.fonts.Monospace(ui.Text(c, locale.T(c, stepLabel(mark.Status)))).FontSize(11).TextColor(p.ink3)
 				}
 			})
 		}
@@ -1666,8 +1677,8 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 						ui.Text(c, f).FontSize(12).SingleLine()
 						if section != nil && (section.added > 0 || section.removed > 0) {
 							added, removed := section.added, section.removed
-							ui.Text(c, fmt.Sprintf("+%d", added)).Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.green)
-							ui.Text(c, fmt.Sprintf("-%d", removed)).Font(fontMono).FontFeatures("tnum").FontSize(11).TextColor(p.red)
+							ui.Text(c, fmt.Sprintf("+%d", added)).Font(p.fonts.Mono()).FontFeatures("tnum").FontSize(11).TextColor(p.green)
+							ui.Text(c, fmt.Sprintf("-%d", removed)).Font(p.fonts.Mono()).FontFeatures("tnum").FontSize(11).TextColor(p.red)
 						}
 					})
 					if button.Clicked() {
@@ -1719,10 +1730,10 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 				if num > 0 {
 					label = fmt.Sprint(num)
 				}
-				ui.Text(row.Context, label).Width(diffLineNumWidth).TextAlign(ui.End).Font(fontMono).FontSize(12).LineHeight(1.6).TextColor(p.ink3)
+				p.fonts.Monospace(ui.Text(row.Context, label).Width(diffLineNumWidth).TextAlign(ui.End)).FontSize(12).LineHeight(1.6).TextColor(p.ink3)
 			}
-			ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center).Font(fontMono).FontSize(12).TextColor(fg)
-			ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad).Font(fontMono).FontSize(13).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
+			p.fonts.Monospace(ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center)).FontSize(12).TextColor(fg)
+			p.fonts.Monospace(ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad)).FontSize(13).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
 		})
 	})
 }
@@ -1762,13 +1773,13 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 			ui.Text(c, locale.T(c, "测试")).Bold()
 			ui.Box(c).Grow(1)
 			if rev.TestCommand != "" {
-				ui.Text(c, rev.TestCommand).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine()
+				p.fonts.Monospace(ui.Text(c, rev.TestCommand)).FontSize(12).TextColor(p.ink2).SingleLine()
 			}
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
 			banner(c, p, tone, title, "")
 			if rev.OutputTail != "" {
-				ui.Text(c, scrub(rev.OutputTail)).Padding(6, 0).Font(fontMono).FontSize(12).TabSize(4).Selectable()
+				p.fonts.Monospace(ui.Text(c, scrub(rev.OutputTail)).Padding(6, 0)).FontSize(12).TabSize(4).Selectable()
 			}
 		})
 		bar.Grip(c, locale.T(c, "测试输出"), false, -1, size, 80, h*.4, m.saveLayout)
@@ -1855,7 +1866,7 @@ func (m *Model) conflictFiles(c *ui.Context, p paint, files []string) {
 	ui.Column(c).Gap(4).Children(func() {
 		for _, f := range files {
 			ui.Row(c).Padding(8, 10).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, f).Font(fontMono).SingleLine().Grow(1)
+				p.fonts.Monospace(ui.Text(c, f)).SingleLine().Grow(1)
 				ui.Text(c, locale.T(c, "已保留用户内容")).FontSize(12).TextColor(p.ink2).SingleLine()
 			})
 		}
@@ -1868,7 +1879,7 @@ func (m *Model) technicalDetail(c *ui.Context, p paint, detail string) {
 		return
 	}
 	ui.Text(c, locale.T(c, "技术详情")).FontSize(12).Bold().TextColor(p.ink3)
-	ui.Text(c, detail).Font(fontMono).FontSize(12)
+	p.fonts.Monospace(ui.Text(c, detail)).FontSize(12)
 }
 
 func (m *Model) recoveryFooter(c *ui.Context, p paint) {
@@ -1927,7 +1938,7 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 		if icon != nil {
 			ui.Icon(c, icon).FontSize(15).TextColor(fg)
 		}
-		ui.Text(c, label).Shrink(1).FontWeight(500).FontSize(13).TextColor(fg).SingleLine()
+		ui.Text(c, label).Shrink(1).LetterSpacing(p.fonts.Spacing(label)).FontWeight(500).FontSize(13.5).TextColor(fg).SingleLine()
 	})
 	if btn.Clicked() && !disabled && fn != nil {
 		fn()
@@ -1939,7 +1950,7 @@ func (m *Model) brandButton(c *ui.Context, p paint, label string, disabled bool,
 	btn := ui.ButtonBase(c)
 	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Center().Radius(p.radius).
 		Background(p.brand).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14))
-	btn.Children(func() { ui.Text(c, label).TextColor(p.onBrand).SingleLine() })
+	btn.Children(func() { ui.Text(c, label).LetterSpacing(p.fonts.Spacing(label)).TextColor(p.onBrand).SingleLine() })
 	if disabled {
 		btn.Disabled(true)
 	}

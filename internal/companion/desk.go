@@ -356,7 +356,7 @@ func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 	}
 	strip.Children(func() {
 		for i := range n {
-			if assets.SectionTab(c, tabIcons[i], locale.T(c, tabs[i]), h.tab == i, !wide && height >= 490, width, bar) {
+			if m.typePicker.Active.SectionTab(c, tabIcons[i], locale.T(c, tabs[i]), h.tab == i, !wide && height >= 490, width, bar) {
 				h.goTo(i)
 			}
 		}
@@ -500,13 +500,13 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					section(c, "answer", func() {
 						title(c, locale.T(c, "独立旁问"))
 						muted(c, w.AsideQuestion)
-						assets.Answer(c, w.Aside, w.Asking)
+						m.typePicker.Active.Answer(c, w.Aside, w.Asking)
 						if w.Asking {
-							if button(c, locale.T(c, "停止旁问"), false, h.busy) {
+							if m.button(c, locale.T(c, "停止旁问"), false, h.busy) {
 								m.issue(h, link.Operation{Kind: "stop", Target: "aside"})
 							}
 						}
-						if button(c, locale.T(c, "回到对话"), true, false) {
+						if m.button(c, locale.T(c, "回到对话"), true, false) {
 							h.panel = ""
 						}
 					})
@@ -573,10 +573,10 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			ui.Text(c, o.Text).MaxLines(3).FontSize(13).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Gap(10).Children(func() {
-			if button(c, locale.T(c, "取消"), false, false) {
+			if m.button(c, locale.T(c, "取消"), false, false) {
 				open = false
 			}
-			if button(c, locale.Confirm(c, link.Actions[o.Kind]), true, h.busy) {
+			if m.button(c, locale.Confirm(c, link.Actions[o.Kind]), true, h.busy) {
 				m.issue(h, *o)
 				open = false
 			}

@@ -154,7 +154,7 @@ func (m *Model) flowInspector(c *ui.Context, p paint, ids []string) {
 		remove := -1
 		for k, d := range n.After {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, fmt.Sprintf("%02d", d+1)).Font(fontMono).FontSize(12).TextColor(p.brand)
+				p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", d+1))).FontSize(12).TextColor(p.brand)
 				ui.Text(c, f.nodes[d].Goal).Grow(1).SingleLine().FontSize(13)
 				if glyph(c, p, iconClose, fmt.Sprintf(locale.T(c, "断开上游 %d"), d+1), locale.T(c, "移除这条依赖"), false, false, true) {
 					remove = k

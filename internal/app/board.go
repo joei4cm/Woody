@@ -136,7 +136,7 @@ func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
 				ui.Text(c, name).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			})
 			if t.UpdatedAt != "" {
-				ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(11).TextColor(p.ink3)
+				p.fonts.Monospace(ui.Text(c, shortDate(t.UpdatedAt))).FontSize(11).TextColor(p.ink3)
 			}
 		})
 	})
@@ -167,7 +167,7 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 			}
 			statusPill(c, p, t.Status)
 			ui.Text(c, m.owner(t)).TextColor(p.ink2).SingleLine().Grow(1)
-			ui.Text(c, shortDate(t.UpdatedAt)).Font(fontMono).FontSize(12).TextColor(p.ink3)
+			p.fonts.Monospace(ui.Text(c, shortDate(t.UpdatedAt))).FontSize(12).TextColor(p.ink3)
 
 			if live := m.session.Task(); live != nil && (live.ID == t.ID || live.ID == t.ParentID) && !canCompose(m.sessionState()) {
 				m.actionButton(c, p, locale.T(c, "回到当前任务"), iconDM, true, false, func() { m.page = pageDM })

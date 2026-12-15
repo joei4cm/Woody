@@ -93,3 +93,20 @@ func TestToolbarGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestTypographySelection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "providers.json")
+	m := NewModel(path)
+	tt := ui.NewTester(m.View, 1024, 720)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickSave(t, tt, "Theme", "Typography", "Lato", "Inter", "IBM Plex Mono", "JetBrains Mono", "Standard", "Relaxed")
+	got := m.typePicker.Active
+	if got.Latin != "Inter" || got.Code != "JetBrains Mono" || got.Tracking != 2 || NewModel(path).typePicker.Active != got {
+		t.Fatalf("typography not restored: %+v", got)
+	}
+	clickSave(t, tt, "Reset", "Back", "Done")
+	if m.themeOpen || m.typePicker.Active.Latin != "" || m.typePicker.Active.Code != "" || m.typePicker.Active.Tracking != 0 || NewModel(path).typePicker.Active != m.typePicker.Active {
+		t.Fatal("typography not reset")
+	}
+}

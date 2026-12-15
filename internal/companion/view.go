@@ -24,7 +24,7 @@ func label(s string) string {
 	}
 	return s
 }
-func button(c *ui.Context, text string, primary, disabled bool) bool {
+func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(text).Radius(8).Center().MinHeight(42).Shrink(1).Padding(6, 9).Disabled(disabled)
 	fg := t.Text
@@ -40,7 +40,9 @@ func button(c *ui.Context, text string, primary, disabled bool) bool {
 			b.Background(t.SurfaceHover)
 		}
 	}
-	b.Children(func() { ui.Text(c, text).Bold().FontSize(13).TextAlign(ui.Center).Shrink(1).TextColor(fg) })
+	b.Children(func() {
+		ui.Text(c, text).LetterSpacing(m.typePicker.Active.Spacing(text)).FontWeight(500).FontSize(13.5).TextAlign(ui.Center).Shrink(1).TextColor(fg)
+	})
 	return b.Clicked() && !disabled
 }
 func muted(c *ui.Context, text string) {
@@ -54,6 +56,10 @@ func (m *Model) View(c *ui.Context) {
 	defer m.mu.Unlock()
 	w, _ := c.Size()
 	wide := sidebarWidth(w) > 0
+	m.typePicker.Poll(c)
+	if !m.open {
+		m.typePicker.Open = false
+	}
 	t := m.applyStyle(c)
 	defer m.themeDialog(c)
 	for _, h := range m.hosts {
@@ -74,7 +80,7 @@ func (m *Model) View(c *ui.Context) {
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		ui.Row(c).Height(50).Padding(0, 16).AlignItems(ui.Center).Gap(10).Children(func() {
 			if !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0) {
-				if button(c, locale.T(c, "返回"), false, m.waiting) {
+				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
 					m.selectHost(nil)
 				}
 			} else {
@@ -89,7 +95,7 @@ func (m *Model) View(c *ui.Context) {
 			if glyph(c, palette, locale.T(c, "主题"), false, false) {
 				m.open = true
 			}
-			if !m.pairing && (!wide || m.selected != nil) && button(c, locale.T(c, "＋ 主机"), false, false) {
+			if !m.pairing && (!wide || m.selected != nil) && m.button(c, locale.T(c, "＋ 主机"), false, false) {
 				m.selectHost(nil)
 				m.pairing = true
 				m.problem = ""
@@ -140,7 +146,7 @@ func (m *Model) form(c *ui.Context) {
 	if m.waiting {
 		title = locale.T(c, "正在连接…")
 	}
-	if button(c, title, true, m.waiting || strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.name) == "" || m.endpoint == "") {
+	if m.button(c, title, true, m.waiting || strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.name) == "" || m.endpoint == "") {
 		m.pair()
 	}
 	muted(c, locale.T(c, "仅连接你信任的主机。凭据只留在内存中，8 小时后过期。退出应用后需要重新配对。"))
@@ -203,10 +209,10 @@ func (m *Model) detail(c *ui.Context, h *host) {
 		ui.Text(c, locale.T(c, h.problem)).TextColor(t.Danger)
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if button(c, locale.T(c, "刷新"), false, h.busy || h.expired) {
+		if m.button(c, locale.T(c, "刷新"), false, h.busy || h.expired) {
 			m.poll(h, "")
 		}
-		if button(c, locale.T(c, "断开连接"), false, h.busy) {
+		if m.button(c, locale.T(c, "断开连接"), false, h.busy) {
 			m.remove(h)
 		}
 	})
@@ -253,7 +259,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 	if v.CanPlan {
 		ui.Text(c, locale.T(c, "新建个人任务")).Bold()
 		ui.TextArea(c, &h.draft).Height(118).Placeholder(locale.T(c, "描述目标和验收条件…"))
-		if button(c, locale.T(c, "提交给主机规划"), true, h.busy || strings.TrimSpace(h.draft) == "") {
+		if m.button(c, locale.T(c, "提交给主机规划"), true, h.busy || strings.TrimSpace(h.draft) == "") {
 			m.poll(h, link.Plan)
 		}
 	}
@@ -269,18 +275,18 @@ func (m *Model) runControls(c *ui.Context, h *host) {
 		if h.armed == action {
 			ui.Text(c, hint).TextColor(c.Theme().Text)
 			ui.Row(c).Gap(10).Children(func() {
-				if button(c, locale.T(c, "取消"), false, false) {
+				if m.button(c, locale.T(c, "取消"), false, false) {
 					h.armed = ""
 				}
 				submit := locale.T(c, "开始执行")
 				if action == link.Cancel {
 					submit = locale.T(c, "确认停止")
 				}
-				if button(c, submit, true, h.busy) {
+				if m.button(c, submit, true, h.busy) {
 					m.poll(h, action)
 				}
 			})
-		} else if button(c, title, true, h.busy) {
+		} else if m.button(c, title, true, h.busy) {
 			h.armed = action
 		}
 	}

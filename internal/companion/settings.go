@@ -84,7 +84,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			if w.SkipTests {
 				label, mode = locale.T(c, "恢复自动测试"), "run"
 			}
-			if button(c, label, false, h.busy || !w.Ready) {
+			if m.button(c, label, false, h.busy || !w.Ready) {
 				h.confirm(link.Operation{Kind: "tests", Mode: mode, Text: label})
 			}
 		})
@@ -107,7 +107,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 				ui.Text(c, locale.T(c, "设备连接")).FontSize(14).Bold()
 				muted(c, h.client.Endpoint)
 			})
-			if button(c, locale.T(c, "断开连接"), false, h.busy) {
+			if m.button(c, locale.T(c, "断开连接"), false, h.busy) {
 				m.remove(h)
 			}
 		})
@@ -186,11 +186,11 @@ func (m *Model) edit(c *ui.Context, h *host) {
 	if stale {
 		muted(c, locale.T(c, "配置或任务已更新，请返回设置重新打开。"))
 	}
-	if button(c, locale.T(c, "保存成员"), true, p.Locked || h.busy || stale || h.source == "" || strings.TrimSpace(p.Name) == "") {
+	if m.button(c, locale.T(c, "保存成员"), true, p.Locked || h.busy || stale || h.source == "" || strings.TrimSpace(p.Name) == "") {
 		copy := *p
 		h.confirm(link.Operation{Kind: "member", Revision: h.editVersion, Profile: &copy, Target: p.ID, Mode: h.source})
 	}
-	if p.ID != "" && button(c, locale.T(c, "删除成员"), false, h.busy || stale) {
+	if p.ID != "" && m.button(c, locale.T(c, "删除成员"), false, h.busy || stale) {
 		h.confirm(link.Operation{Kind: "delete", Target: p.ID, Revision: h.editVersion})
 	}
 }
@@ -221,7 +221,7 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 		card(c, func() {
 			if e.Address == "" {
 				ui.Text(c, e.Content).Selectable().FontSize(14)
-				if button(c, locale.T(c, "附加至个人会话"), true, !w.Ready || w.InRoom) {
+				if m.button(c, locale.T(c, "附加至个人会话"), true, !w.Ready || w.InRoom) {
 					f := h.formFor()
 					f.attachment = e.ID
 					f.mode = "ask"
@@ -230,13 +230,13 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 				return
 			}
 			muted(c, e.Address)
-			if button(c, locale.T(c, "列出工具"), false, !w.Ready || h.busy || w.Calling) {
+			if m.button(c, locale.T(c, "列出工具"), false, !w.Ready || h.busy || w.Calling) {
 				h.confirm(link.Operation{Kind: "list", Target: e.ID})
 			}
 			if w.Service != e.ID {
 				return
 			}
-			if w.Calling && button(c, locale.T(c, "停止工具"), false, h.busy) {
+			if w.Calling && m.button(c, locale.T(c, "停止工具"), false, h.busy) {
 				m.issue(h, link.Operation{Kind: "cancelTool"})
 			}
 			if len(w.Tools) > 0 {
@@ -250,7 +250,7 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 						muted(c, tool.Description)
 						muted(c, tool.Schema)
 						ui.TextArea(c, &h.args).Height(92).Placeholder(locale.T(c, "JSON 参数"))
-						if button(c, locale.T(c, "调用工具"), true, !w.Ready || h.busy || w.Calling) {
+						if m.button(c, locale.T(c, "调用工具"), true, !w.Ready || h.busy || w.Calling) {
 							h.confirm(link.Operation{Kind: "call", Target: e.ID, Mode: h.tool, Text: h.args})
 						}
 					}

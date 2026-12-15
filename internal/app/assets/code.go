@@ -95,10 +95,10 @@ func (r PatchLine) Colors(t *ui.Theme) (bg, fg ui.Color) {
 
 // Group consecutive rows by tone. Very large patches use bounded rich text
 // chunks to keep all lines visible and colored without a widget per line.
-func Patch(c *ui.Context, src string) {
+func (fonts Typefaces) Patch(c *ui.Context, src string) {
 	t := c.Theme()
 	rows := PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n"))
-	ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Children(func() {
+	fonts.Monospace(ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch)).FontSize(13).LineHeight(1.55).TabSize(4).Children(func() {
 		if len(rows) > 256 {
 			var spans []ui.Span
 			for i, r := range rows {
@@ -139,37 +139,37 @@ func isPatch(text string) bool {
 		strings.HasPrefix(text, "--- ") && strings.Contains(text, "\n+++ ") && strings.Contains(text, "\n@@ ")
 }
 
-func codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
+func (fonts Typefaces) codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
 	lang := strings.ToLower(b.Language)
 	if lang != "diff" && lang != "patch" && lang != "udiff" && !(lang == "" && isPatch(b.Code())) {
 		if c.Direction() == ui.RightToLeft {
-			ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Children(func() { markdown.DefaultCodeBlock(c, b) })
+			ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Children(func() { markdown.DefaultCodeBlock(c, b).FontFeatures(codeFeatures) })
 		} else {
-			markdown.DefaultCodeBlock(c, b)
+			markdown.DefaultCodeBlock(c, b).FontFeatures(codeFeatures)
 		}
 		return
 	}
 	t := c.Theme()
 	ui.Column(c).Role(ui.RoleGroup).Label("Code, diff").AlignSelf(ui.Stretch).Background(t.Background).Border(1, t.Border).Radius(9).Clip().PaddingBottom(6).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Padding(4, 6, 4, 12).Children(func() {
-			ui.Text(c, "diff").Font(FontMono).FontSize(12).TextColor(t.TextMuted)
+			fonts.Monospace(ui.Text(c, "diff")).FontSize(12).TextColor(t.TextMuted)
 			ui.Spacer(c)
 			b.CopyButton(c)
 		})
-		Patch(c, b.Code())
+		fonts.Patch(c, b.Code())
 	})
 }
 
 // Preview never parses a file as Markdown. In particular, code fences in
 // the file must not escape the preview or turn paths into clickable links.
-func Preview(c *ui.Context, path, src string) {
+func (fonts Typefaces) Preview(c *ui.Context, path, src string) {
 	lang := editor.LanguageForText(path, src)
 	if strings.HasSuffix(path, ".patch") || strings.HasSuffix(path, ".diff") || isPatch(src) {
-		Patch(c, src)
+		fonts.Patch(c, src)
 		return
 	}
 	if lang == nil || lang.Tokenizer == nil {
-		ui.Text(c, src).Direction(ui.LeftToRight).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+		fonts.Monospace(ui.Text(c, src).Direction(ui.LeftToRight)).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
 		return
 	}
 	theme := editor.DefaultTheme(c.Theme())
@@ -193,5 +193,5 @@ func Preview(c *ui.Context, path, src string) {
 			spans = append(spans, ui.Span{Text: line[start:]})
 		}
 	}
-	ui.RichText(c, spans...).Direction(ui.LeftToRight).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+	fonts.Monospace(ui.RichText(c, spans...).Direction(ui.LeftToRight)).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
 }

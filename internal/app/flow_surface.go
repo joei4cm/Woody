@@ -184,7 +184,7 @@ func (m *Model) moduleCard(c *ui.Context, p paint, number int, n module, active 
 			if active {
 				col = p.brand
 			}
-			ui.Text(c, fmt.Sprintf("%02d", number)).Font(fontMono).FontSize(12).Bold().TextColor(col)
+			p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", number))).FontSize(12).Bold().TextColor(col)
 			ui.Box(c).Grow(1)
 			state := locale.T(c, taskStatusLabel(n.status))
 			tone := flowTone(p, n.status)

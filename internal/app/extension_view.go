@@ -213,7 +213,9 @@ func (m *Model) serverView(c *ui.Context, p paint, d *extensionPanel, s extensio
 		note = locale.T(c, "将以当前用户权限在仓库中启动程序，可能读写文件或访问网络。")
 	}
 	ui.Text(c, note).FontSize(12).TextColor(p.amber)
-	ui.Column(c).Background(p.subtle).Padding(12).Radius(10).Children(func() { ui.Text(c, s.Address()).Font(fontMono).FontSize(12).Selectable() })
+	ui.Column(c).Background(p.subtle).Padding(12).Radius(10).Children(func() {
+		p.fonts.Monospace(ui.Text(c, s.Address())).FontSize(12).Selectable()
+	})
 	if d.cancel != nil {
 		m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, d.cancel)
 		return

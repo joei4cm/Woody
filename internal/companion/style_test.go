@@ -197,3 +197,23 @@ func TestCompanionPanels(t *testing.T) {
 		t.Fatal("rotation lost draft or desktop width")
 	}
 }
+
+func TestCompanionTypography(t *testing.T) {
+	dir := t.TempDir()
+	m := New()
+	m.LoadAppearance(dir)
+	tt := ui.NewTester(m.View, 320, 640)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	for _, name := range []string{"主题", "字体与间距", "IBM Plex Mono", "JetBrains Mono", "标准", "宽松", "完成"} {
+		if err := tt.Click(name); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		tt.Frame()
+	}
+	restored := New()
+	restored.LoadAppearance(dir)
+	if m.open || restored.typePicker.Active != (assets.Typefaces{Code: "JetBrains Mono", Tracking: 2}) {
+		t.Fatalf("phone preferences: %+v", restored.typePicker.Active)
+	}
+}

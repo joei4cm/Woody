@@ -32,7 +32,7 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 		if r != nil {
 			width = 68
 		}
-		assets.Prompt(c, msg.Text, msg.Quote, width)
+		p.fonts.Prompt(c, msg.Text, msg.Quote, width)
 	})
 }
 
@@ -81,7 +81,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				if msg.Phase == "synthesis" && (strings.Contains(msg.Text, "任务 · ") || strings.Contains(msg.Text, "Task · @")) {
 					m.synthesisBody(c, p, msg.Text)
 				} else {
-					assets.Answer(c, msg.Text, false)
+					p.fonts.Answer(c, msg.Text, false)
 				}
 			})
 			if (latest && !msg.Failed) || msg.Usage != "" {
@@ -110,7 +110,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 			continue
 		}
 		if prose := strings.TrimSpace(strings.Join(lines[start:i], "\n")); prose != "" {
-			assets.Answer(c, prose, false)
+			p.fonts.Answer(c, prose, false)
 		}
 		start = i + 1
 		number++
@@ -129,7 +129,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 		})
 	}
 	if tail := strings.TrimSpace(strings.Join(lines[start:], "\n")); tail != "" {
-		assets.Answer(c, tail, false)
+		p.fonts.Answer(c, tail, false)
 	}
 	ui.Row(c).Children(func() {
 		m.actionButton(c, p, locale.T(c, "核对分工"), iconFlow, false, !m.canSwitchRepo(), func() { m.roomTask(body) })
@@ -144,7 +144,7 @@ func responding(c *ui.Context, p paint, name, text string) {
 
 		})
 		if text != "" {
-			ui.Column(c).PaddingLeft(32).Children(func() { assets.Answer(c, text, true) })
+			ui.Column(c).PaddingLeft(32).Children(func() { p.fonts.Answer(c, text, true) })
 		}
 	})
 }

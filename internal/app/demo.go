@@ -188,12 +188,12 @@ func (m *Model) demoConflictView(c *ui.Context, p paint) {
 				"代理中途停下，有文件无法安全恢复。工作区仍有本轮 Woody 残留。")
 			ui.Text(c, "冲突文件").FontSize(12).Bold().TextColor(p.ink2)
 			ui.Row(c).Padding(8, 10).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "src/auth/login.go").Font(fontMono).SingleLine().Grow(1)
+				p.fonts.Monospace(ui.Text(c, "src/auth/login.go")).SingleLine().Grow(1)
 				ui.Text(c, "已保留用户内容").FontSize(12).TextColor(p.ink2).SingleLine()
 			})
 			ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
 			ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
-			ui.Text(c, "agent exited 2: context canceled while writing src/auth/login.go").Font(fontMono).FontSize(12)
+			p.fonts.Monospace(ui.Text(c, "agent exited 2: context canceled while writing src/auth/login.go")).FontSize(12)
 		})
 	})
 	m.recoveryFooter(c, p)
@@ -229,7 +229,7 @@ func (m *Model) demoIcons(c *ui.Context, p paint) {
 				ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Center).Children(func() {
 					colorIcon(c, r.svg, 28)
 					ui.Column(c).Gap(2).Children(func() {
-						ui.Text(c, r.name).Font(fontMono).FontSize(13)
+						p.fonts.Monospace(ui.Text(c, r.name)).FontSize(13)
 						ui.Text(c, r.use).FontSize(12).TextColor(p.ink2)
 					})
 				})

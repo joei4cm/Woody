@@ -204,8 +204,8 @@
     }
   },
   "typography": {
-    "sans": "Inter, Woody Noto SC, Woody Sans KR, Woody Sans Arabic, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, system-ui",
-    "mono": "JetBrains Mono, Woody Noto SC, Woody Sans KR, Woody Sans Arabic, monospace",
+    "sans": "Lato, Inter, Woody Noto SC, Woody Sans KR, Woody Sans Arabic, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, system-ui",
+    "mono": "IBM Plex Mono, JetBrains Mono, Woody Noto SC, Woody Sans KR, Woody Sans Arabic, monospace",
     "scale": {
       "title": {
         "size": 15,

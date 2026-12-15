@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 	"woody/internal/perf"
@@ -61,7 +60,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 			}
 			if branch != "" && w >= 1120 {
 				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink3)
-				ui.Text(c, branch).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
+				p.fonts.Monospace(ui.Text(c, branch)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
 		})
 		ui.Row(c).Gap(4).Center().Children(func() {
@@ -74,7 +73,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				icon  *ui.SVG
 				page  page
 			}{{locale.T(c, "对话"), iconDM, pageDM}, {locale.T(c, "协作板"), iconBoard, pageBoard}, {locale.T(c, "交付物"), iconCanvas, pageDelivery}} {
-				if assets.SectionTab(c, item.icon, item.label, m.page == item.page, false, min(114, max(74, (w-570)/4)), m.currentDensity().headerHeight()-1) {
+				if p.fonts.SectionTab(c, item.icon, item.label, m.page == item.page, false, min(114, max(74, (w-570)/4)), m.currentDensity().headerHeight()-1) {
 					m.page = item.page
 					m.commandOpen = false
 					m.projectMenuOpen = false
@@ -234,7 +233,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 					ui.Text(c, locale.T(c, "选定执行成员，确认计划后再改代码。审查差异和测试结果后，由你决定保留或撤销。")).TextColor(p.ink2)
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, true, m.opening, m.pickRepo)
-						ui.Text(c, "Ctrl O").Font(fontMono).FontSize(12).TextColor(p.ink3)
+						p.fonts.Monospace(ui.Text(c, "Ctrl O")).FontSize(12).TextColor(p.ink3)
 						ui.Box(c).Grow(1)
 						m.actionButton(c, p, locale.T(c, "成员与设置"), iconSettings, false, false, func() { m.page = pageProvider })
 					})

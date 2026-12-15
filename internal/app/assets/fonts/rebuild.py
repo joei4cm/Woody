@@ -15,6 +15,11 @@ OUT = Path(__file__).resolve().parent
 ROOT = OUT.parents[3]
 SOURCE = Path(sys.argv[1])
 DIGESTS = {
+    "lato-400.ttf": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251",
+    "lato-500.ttf": "d3ac182a6833e005745dd75679fbad081c0b12535df4e93ad8ed57817a31a338",
+    "lato-600.ttf": "71b8b7decbe75a881ed267be539d402bd1e9420b799658aada4e0d1bd5af803c",
+    "lato.txt": "19e7e97ffc31e58fa0e54919b8189b2ddcc6fd75539f387e2822b107b6a51423",
+    "ibm-plex-mono.ttf": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46",
     "inter.ttf": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
     "inter.txt": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57",
     "jetbrains-mono.ttf": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda",
@@ -71,6 +76,11 @@ def rename(font, family, style):
 latin = variable_face("inter")
 for weight in [400, 500, 600]:
     save(static_face(latin, weight), f"inter-{weight}.ttf")
+for weight in [400, 500, 600]:
+    file = f"lato-{weight}.ttf"
+    (OUT / file).write_bytes(verified(file))
+license_file(verified("lato.txt"), "OFL-lato.txt")
+(OUT / "ibm-plex-mono-400.ttf").write_bytes(verified("ibm-plex-mono.ttf"))
 mono = variable_face("jetbrains-mono")
 save(static_face(mono, 400), "jetbrains-mono-400.ttf")
 
