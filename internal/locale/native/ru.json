@@ -1,0 +1,16 @@
+{
+  "mygo.cancel": "Отмена",
+  "mygo.copied": "Скопировано",
+  "mygo.copy": "Копировать",
+  "mygo.copyCode": "Копировать код",
+  "mygo.cut": "Вырезать",
+  "mygo.menuCopy": "Копировать",
+  "mygo.menuCut": "Вырезать",
+  "mygo.menuPaste": "Вставить",
+  "mygo.menuRedo": "Повторить",
+  "mygo.menuSelectAll": "Выбрать всё",
+  "mygo.menuUndo": "Отменить",
+  "mygo.paste": "Вставить",
+  "mygo.selectAll": "Выбрать всё",
+  "mygo.undo": "Отменить"
+}

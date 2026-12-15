@@ -14,8 +14,8 @@ var tokensJSON []byte
 // Resolve both scripts before the platform default. Code retains a distinct
 // monospace face, including in Markdown and the diff viewer.
 const (
-	FontUI   = "Geist, Geist Latin Ext, Geist Vietnamese, Geist Cyrillic, Woody Sans SC, Woody Sans TC, Woody Sans JP, Woody Sans KR, Woody Sans Arabic, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, system-ui"
-	FontMono = "Geist Mono, Geist Latin Ext, Geist Vietnamese, Geist Cyrillic, Woody Sans SC, Woody Sans TC, Woody Sans JP, Woody Sans KR, Woody Sans Arabic, JetBrains Mono, monospace"
+	FontUI   = "Inter, Woody Noto SC, Woody Sans KR, Woody Sans Arabic, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, system-ui"
+	FontMono = "JetBrains Mono, Woody Noto SC, Woody Sans KR, Woody Sans Arabic, monospace"
 )
 
 // Base tokens come from tokens-v5.json. Scene.Tokens applies the palette.

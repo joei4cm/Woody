@@ -622,15 +622,23 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 func (m *Model) railFooter(c *ui.Context, p paint) {
 	label := locale.T(c, "成员与设置")
 	m.footer(c, p, func() {
-		btn := ui.ButtonBase(c)
+		btn := ui.ButtonBase(c).Label(label).Tooltip(label + " · Ctrl ,")
 		btn.Grow(1).Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center)
 		if m.page == pageProvider {
 			btn.Background(p.active)
 		}
 		btn.Children(func() {
 			ui.Icon(c, iconSettings).FontSize(14)
-			ui.Text(c, label).FontSize(12).SingleLine().Grow(1)
-			ui.Text(c, "Ctrl ,").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
+			available := btn.Bounds().W - 36
+			width, _ := c.MeasureText(640, ui.Span{Font: assets.FontUI, Size: 12, Text: label})
+			caption := label
+			if width > available {
+				caption = locale.T(c, "设置")
+			}
+			ui.Text(c, caption).FontSize(12).SingleLine().Basis(0).Grow(1)
+			if width+49 <= available {
+				ui.Text(c, "Ctrl ,").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
+			}
 		})
 		if btn.Clicked() {
 			m.page = pageProvider

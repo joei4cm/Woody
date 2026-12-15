@@ -1,0 +1,16 @@
+{
+  "mygo.cancel": "Anuluj",
+  "mygo.copied": "Skopiowano",
+  "mygo.copy": "Kopiuj",
+  "mygo.copyCode": "Kopiuj kod",
+  "mygo.cut": "Wytnij",
+  "mygo.menuCopy": "Kopiuj",
+  "mygo.menuCut": "Wytnij",
+  "mygo.menuPaste": "Wklej",
+  "mygo.menuRedo": "Ponów",
+  "mygo.menuSelectAll": "Zaznacz wszystko",
+  "mygo.menuUndo": "Cofnij",
+  "mygo.paste": "Wklej",
+  "mygo.selectAll": "Zaznacz wszystko",
+  "mygo.undo": "Cofnij"
+}
