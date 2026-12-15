@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/link"
 )
 
@@ -131,6 +132,9 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		title(c, fmt.Sprintf("第 %d 轮审查", max(1, r.Round)))
 		ui.Box(c).Grow(1)
 		col := t.Accent
+		if h.view.Tests == "passed" {
+			col = t.Success
+		}
 		if h.view.Tests == "failed" {
 			col = t.Danger
 		}
@@ -143,7 +147,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		ui.Text(c, r.Answer).Selectable()
 	}
 	if r.Output != "" {
-		card(c, func() { ui.Text(c, r.Output).FontSize(12).Font("monospace").Selectable() })
+		card(c, func() { ui.Text(c, r.Output).FontSize(12).Font(assets.FontMono).Selectable() })
 	}
 	ui.Row(c).Gap(8).Children(func() {
 		if r.CanRetest && button(c, "重新验证", false, busy) {
@@ -176,9 +180,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	if len(r.Files) > 0 {
 		muted(c, strings.Join(r.Files, "\n"))
 		if diff != "" {
-			card(c, func() {
-				ui.Text(c, diff).Font("monospace").FontSize(12).LineHeight(1.35).Selectable()
-			})
+			m.diff(c, diff)
 		}
 		if !r.Partial && !h.round {
 			if button(c, "按文件或差异块处理", false, busy) {
@@ -234,4 +236,30 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		}
 		h.confirm(op)
 	}
+}
+
+// Bound the number of layout nodes for large patches. The complete text
+// remains selectable even when line highlighting is skipped.
+func (m *Model) diff(c *ui.Context, diff string) {
+	t, colors := c.Theme(), m.colors.Semantic
+	ui.Column(c).Radius(12).Clip().Border(1, t.Border).Padding(6, 0).Children(func() {
+		if strings.Count(diff, "\n") >= 150 {
+			ui.Text(c, diff).Padding(4, 10).Font(assets.FontMono).FontSize(12).LineHeight(1.35).Selectable()
+			return
+		}
+		for line := range strings.SplitSeq(strings.TrimSuffix(diff, "\n"), "\n") {
+			bg, fg := t.Surface, t.Text
+			switch {
+			case strings.HasPrefix(line, "@@"), strings.HasPrefix(line, "diff --git "):
+				bg, fg = t.SurfaceHover, t.Accent
+			case strings.HasPrefix(line, "+++ "), strings.HasPrefix(line, "--- "):
+				fg = t.TextMuted
+			case strings.HasPrefix(line, "+"):
+				bg, fg = ui.Hex(colors.DiffAddBg), t.Success
+			case strings.HasPrefix(line, "-"):
+				bg, fg = ui.Hex(colors.DiffDelBg), t.Danger
+			}
+			ui.Text(c, line).Padding(3, 10).Font(assets.FontMono).FontSize(12).TextColor(fg).Background(bg).Selectable()
+		}
+	})
 }

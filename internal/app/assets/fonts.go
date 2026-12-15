@@ -1,4 +1,4 @@
-package app
+package assets
 
 import (
 	_ "embed"
@@ -13,7 +13,7 @@ import (
 // before them. The subset is the SC face of Noto Sans CJK, kept to the
 // codepoints the views use; the full face is about nineteen megabytes.
 //
-//go:embed assets/fonts/noto-sans-sc.otf
+//go:embed fonts/noto-sans-sc.otf
 var notoSansSC []byte
 
 func init() {

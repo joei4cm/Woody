@@ -36,7 +36,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		return nil
 	}
 	t := m.thread()
-	w := &link.Workbench{SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
+	w := &link.Workbench{Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
 	// Keep the response bounded even with a large chat or a long task history.
 	red := redact.Environment()
 	remaining := 360000
@@ -106,6 +106,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			p.Model = clean(a.CLIModel, 128)
 		}
 		if p.Managed {
+			if _, ok := AvatarMeta(a.AvatarID); ok {
+				p.AvatarID = a.AvatarID
+			}
 			p.Role = clean(a.Role, 150)
 			p.Specialty = clean(a.Specialty, 300)
 			p.Personality = clean(a.Personality, 300)
@@ -145,7 +148,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Problem = clean(r.notice, 300)
 		}
 		for _, p := range r.posts[max(0, len(r.posts)-40):] {
-			w.Messages = append(w.Messages, link.Message{Name: clean(p.Name, 96), Text: clean(p.Text, 6000), Quote: clean(p.Quote, 600), Mine: p.ID == "" && p.Name == "我", Member: p.ID})
+			w.Messages = append(w.Messages, link.Message{Phase: p.Phase, Failed: p.Failed, Name: clean(p.Name, 96), Text: clean(p.Text, 6000), Quote: clean(p.Quote, 600), Mine: p.ID == "" && p.Name == "我", Member: p.ID})
 		}
 		if r.active != "" {
 			w.Messages = append(w.Messages, link.Message{Name: clean(r.active, 100), Text: clean(r.stream, 6000), Pending: true})
@@ -157,7 +160,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(p.Question, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(p.Answer, 10000), Proposal: p.Plan})
 		}
 		if t.pending != "" {
-			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(t.pending, 6000), Mine: true}, link.Message{Name: v.Agent, Text: clean(t.stream, 8000), Pending: true})
+			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(t.pending, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(t.stream, 8000), Pending: true})
 		}
 	}
 	if a := m.sharing.aside; a != nil {

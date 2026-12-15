@@ -34,10 +34,10 @@ func (m *Model) View(c *ui.Context) {
 		d = *m.densityShot
 	}
 	scene := m.appearance.landscape()
-	src := scene.tokens(dark)
+	src := scene.Tokens(dark)
 	prefs := c.Preferences()
-	if m.cachedScene != scene.id || m.cachedTheme == nil || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
-		m.cachedScene = scene.id
+	if m.cachedScene != scene.ID || m.cachedTheme == nil || m.themePrefs != prefs || m.themeDensity != d || m.themeDark != dark {
+		m.cachedScene = scene.ID
 		m.cachedTheme = themeFor(src, dark, prefs, d)
 		m.themePrefs, m.themeDensity, m.themeDark = prefs, d, dark
 	}
@@ -347,7 +347,7 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 			if c.Theme().Dark {
 				mode = "light"
 			}
-			m.setAppearance(appearance{Scene: m.appearance.landscape().id, Mode: mode})
+			m.setAppearance(appearance{Scene: m.appearance.landscape().ID, Mode: mode})
 		})
 		m.commandItem(c, p, "自然主题", "", func() { m.themeOpen = true })
 		ui.Text(c, "Esc 关闭").Font(fontMono).FontSize(11).TextColor(p.ink3)

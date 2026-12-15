@@ -6,13 +6,16 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/link"
 )
 
 type compose struct {
+	expanded                                                   int
+	width, height                                              float32
 	saved                                                      *compose
 	text, mode, quote, target, path, model, attachment, search string
-	options                                                    bool
+	options                                                    string
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
@@ -134,7 +137,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 			f.quote = ""
 			f.attachment = ""
 			f.path = ""
-			f.options = false
+			f.options = ""
 			f.target = ""
 		}
 		f.scroll.Y = math.MaxFloat32
@@ -194,17 +197,31 @@ func icon(path string) *ui.SVG {
 }
 
 var (
-	dm        = icon("M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M8 9h8M8 13h5")
-	nodes     = icon("M3 3h7v6H3zM14 15h7v6h-7zM7 9v7a2 2 0 0 0 2 2h5M17 15V8a2 2 0 0 0-2-2h-5")
-	checks    = icon("M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M8 9l2 2 5-5M8 16h8")
-	tune      = icon("M4 7h6m4 0h6M4 17h2m4 0h10M10 5h4v4h-4zM6 15h4v4H6z")
-	reload    = icon("M21 10a9 9 0 1 0-2 8M21 4v6h-6")
-	add       = icon("M5 12h14M12 5v14")
-	xmark     = icon("M6 6l12 12M6 18 18 6")
-	send      = icon("M12 20V4m-7 7 7-7 7 7")
-	back      = icon("M15 5l-7 7 7 7")
-	people    = icon("M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 20c0-8 14-8 14 0M17 5q6 3 0 6m1 3q4 1 4 6")
-	branch    = icon("M6 4v12m0 0a3 3 0 1 0 .1 0M6 15q12 0 12-6m0-6a3 3 0 1 0 .1 0")
+	play        = assets.Icon("play")
+	localIcon   = assets.Icon("agent-local")
+	historyIcon = icon("M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l4 2")
+	gear        = assets.Icon("settings-providers")
+	repo        = assets.Icon("repo")
+	ready       = assets.Icon("status-ready")
+	down        = icon("M6 9l6 6 6-6")
+	more        = icon("M5 12h.3M12 12h.3M19 12h.3")
+	attach      = icon("M21 10l-9 9a6 6 0 0 1-8-9l7-7a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l8-8")
+	palette     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 0 0 18c3 0 1-3 1-4 0-3 8 1 8-6 0-4-4-8-9-8z"/><path d="M7 12h.6M9 8h.6M14 7h.6M17 10h.6" stroke-width="2.7"/></svg>`))
+
+	dm     = assets.Icon("dm")
+	nodes  = assets.Icon("board")
+	checks = assets.Icon("canvas")
+	tune   = icon("M4 7h6m4 0h6M4 17h2m4 0h10M10 5h4v4h-4zM6 15h4v4H6z")
+
+	reload = assets.Icon("scan")
+	add    = icon("M5 12h14M12 5v14")
+	xmark  = icon("M6 6l12 12M6 18 18 6")
+
+	send   = assets.Icon("send-up")
+	back   = icon("M15 5l-7 7 7 7")
+	people = icon("M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 20c0-8 14-8 14 0M17 5q6 3 0 6m1 3q4 1 4 6")
+
+	branch    = assets.Icon("branch")
 	reply     = icon("M10 5l-7 7 7 7v-5c6 0 9 1 11 5 0-7-3-11-11-11z")
 	quote     = icon("M4 6h6v6l-4 6H3l3-6H4zM14 6h6v6l-4 6h-3l3-6h-2z")
 	asideIcon = icon("M3 4h18v13h-9l-5 4v-4H3zM10 9a2 2 0 1 1 3 1.5l-1 1M12 14h.1")
@@ -213,7 +230,7 @@ var (
 
 func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(name).Tooltip(name).Size(42, 42).Radius(13).Center().Disabled(disabled)
+	b := ui.ButtonBase(c).Label(name).Tooltip(name).Size(42, 42).Radius(10).Center().Disabled(disabled)
 	fg := t.TextMuted
 	if on {
 		fg = t.AccentText
@@ -222,7 +239,7 @@ func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
 		b.Background(t.SurfaceHover)
 		fg = t.Accent
 	}
-	b.Children(func() { ui.Icon(c, ico).FontSize(20).TextColor(fg) })
+	b.Children(func() { ui.Icon(c, ico).FontSize(18).TextColor(fg) })
 	return b.Clicked() && !disabled
 }
 
@@ -231,7 +248,7 @@ func title(c *ui.Context, s string) { ui.Text(c, s).Bold().FontSize(19) }
 func line(c *ui.Context) { ui.Box(c).Height(1).Background(c.Theme().Border) }
 
 func card(c *ui.Context, body func()) {
-	ui.Column(c).Radius(16).Background(c.Theme().Surface).Padding(14).Gap(10).Children(body)
+	ui.Column(c).Radius(14).Background(c.Theme().Surface).Border(1, c.Theme().Border).Padding(14).Gap(10).Children(body)
 }
 
 func section(c *ui.Context, key string, body func()) {
@@ -279,22 +296,55 @@ func pick(c *ui.Context, id *string, ids, labels []string, placeholder string) {
 }
 
 var tabs = []string{"对话", "协作", "任务", "设置"}
+var tabIcons = []*ui.SVG{dm, nodes, checks, gear}
 
-func (m *Model) nav(c *ui.Context, h *host) {
+// In phone landscape, move the four tabs into the header to make room for chat.
+func landscapeTabs(c *ui.Context) bool {
+	width, height := c.Size()
+	return width >= 620 && width < 760 && height < 490
+}
+
+func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 	t := c.Theme()
-	ui.Row(c).Padding(5, 8).Gap(4).Children(func() {
-		for i, ic := range []*ui.SVG{dm, nodes, checks, tune} {
-			b := ui.ButtonBase(c).Label(tabs[i]).Height(54).Grow(1).Basis(0).Center().Radius(14)
+	strip := ui.Row(c).Padding(4).Gap(3).Radius(13).Background(t.SurfaceHover)
+	_, height := c.Size()
+	compact := height < 490
+	n := len(tabs)
+	if wide {
+		n--
+	} else if !landscapeTabs(c) {
+		strip.Grow(1)
+	}
+	strip.Children(func() {
+		for i := range n {
+			b := ui.ButtonBase(c).Label(tabs[i]).Radius(10).Center().Gap(6).Height(42)
+			if wide {
+				b.Width(84)
+			} else if landscapeTabs(c) {
+				b.Width(66)
+			} else {
+				b.Grow(1).Basis(0)
+				if !compact {
+					b.Height(52)
+				}
+			}
 			col := t.TextMuted
 			if h.tab == i {
-				col = t.Accent
-				b.Background(t.Accent.Alpha(.11))
+				b.Background(t.Accent)
+				col = t.AccentText
+			} else if b.Hovered() {
+				b.Background(t.SurfacePressed)
 			}
 			b.Children(func() {
-				ui.Column(c).Gap(3).Center().Children(func() {
-					ui.Icon(c, ic).TextColor(col).FontSize(21)
-					ui.Text(c, tabs[i]).TextColor(col).Bold().FontSize(12)
-				})
+				contents := func() {
+					ui.Icon(c, tabIcons[i]).FontSize(18).TextColor(col)
+					ui.Text(c, tabs[i]).FontSize(13).Bold().TextColor(col).SingleLine()
+				}
+				if wide || compact {
+					contents()
+				} else {
+					ui.Column(c).Gap(2).Center().Children(contents)
+				}
 			})
 			if b.Clicked() {
 				h.goTo(i)
@@ -303,37 +353,112 @@ func (m *Model) nav(c *ui.Context, h *host) {
 	})
 }
 
-func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
-	t := c.Theme()
-	v, w := h.view, h.view.Work
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Height(60).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-			if glyph(c, monitor, "我的主机", false, false) {
+func (m *Model) header(c *ui.Context, h *host, wide bool) {
+	v, t := h.view, c.Theme()
+	width, height := c.Size()
+	barHeight := float32(58)
+	if height < 490 {
+		barHeight = 50
+	}
+	ui.Row(c).Height(barHeight).Background(t.Surface).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
+		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
+		left.Children(func() {
+			b := ui.ButtonBase(c).Label("我的主机").Tooltip("切换主机").Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
+			b.Children(func() {
+				assets.BrandMark(c, 30)
+				if width >= 970 {
+					ui.Text(c, "Woody").FontSize(18).Bold()
+					ui.Box(c).Size(1, 20).Background(t.Border)
+				}
+				if wide {
+					ui.Icon(c, repo).FontSize(16).TextColor(t.TextMuted)
+				}
+				ui.Column(c).Shrink(1).Gap(1).Children(func() {
+					ui.Text(c, v.Project).FontSize(15).Bold().SingleLine()
+					server := strings.TrimPrefix(h.client.Endpoint, "https://")
+					if v.Branch != "" {
+						server = v.Branch + "  ·  " + server
+					}
+					ui.Text(c, server).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				})
+				ui.Icon(c, down).FontSize(14).TextColor(t.TextMuted)
+			})
+			if b.Clicked() {
 				m.selectHost(nil)
 			}
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				ui.Text(c, v.Project).FontSize(17).Bold().SingleLine()
-				ui.Text(c, v.Branch+"   /   "+strings.TrimPrefix(h.client.Endpoint, "https://")).SingleLine().FontSize(11).TextColor(t.TextMuted)
+		})
+		if wide || landscapeTabs(c) {
+			m.nav(c, h, wide)
+		}
+		right := ui.Row(c).AlignItems(ui.Center)
+		if wide {
+			right.Basis(0).Grow(1)
+		}
+		right.Children(func() {
+			if wide {
+				ui.Box(c).Grow(1)
+			}
+			status := ui.ButtonBase(c).Label("任务状态").Center().Gap(6).Height(44).Padding(0, 5)
+			if width < 360 || landscapeTabs(c) {
+				status.Width(40).Tooltip(label(v.State))
+			}
+			status.Children(func() {
+				col := t.Success
+				switch v.State {
+				case "failed":
+					col = t.Danger
+				case "planned", "reviewing":
+					col = t.Warning
+				case "running", "planning":
+					col = t.Accent
+				}
+				ui.Box(c).Size(7, 7).Radius(4).Background(col)
+				if width >= 360 && !landscapeTabs(c) {
+					ui.Text(c, label(v.State)).TextColor(t.TextMuted).FontSize(12).SingleLine()
+				}
 			})
-			b := ui.ButtonBase(c).Label("当前任务").Center().Height(44)
-			b.Children(func() { tag(c, label(v.State), t.Accent) })
-			if b.Clicked() {
+			if status.Clicked() {
 				h.goTo(task)
+			}
+			if (h.tab != settings || h.panel != "") && glyph(c, palette, "主题", false, false) {
+				m.open = true
 			}
 			if glyph(c, reload, "刷新", false, h.busy) {
 				m.poll(h, "")
 			}
 		})
-		line(c)
-		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
+	})
+	line(c)
+}
+
+func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
+	t, w := c.Theme(), h.view.Work
+	width, _ := c.Size()
+	if wide && h.panel == "roster" {
+		h.panel = ""
+	}
+	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		m.header(c, h, wide)
+		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
 			if wide {
-				ui.Column(c).Width(251).Background(t.Surface).Children(func() {
-					m.nav(c, h)
-					section(c, "roster", func() { m.roster(c, h) })
+				ui.Column(c).Width(min(270, width*.265)).Children(func() {
+					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(10).Gap(6).Children(func() { m.roster(c, h) }) })
+					line(c)
+					b := ui.ButtonBase(c).Height(56).Padding(0, 18).Gap(10).AlignItems(ui.Center).Label("设置")
+					if h.tab == settings {
+						b.Background(t.SurfacePressed)
+					}
+					b.Children(func() {
+						ui.Icon(c, gear).FontSize(18).TextColor(t.Accent)
+						ui.Text(c, "成员与设置").FontSize(14).Bold()
+					})
+					if b.Clicked() {
+						h.goTo(settings)
+					}
 				})
 				ui.Box(c).Width(1).Background(t.Border)
 			}
-			ui.Column(c).Grow(1).Basis(0).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).Background(t.Surface).Children(func() {
 				if h.notice != "" || w.Problem != "" {
 					msg := h.notice
 					if msg == "" {
@@ -348,7 +473,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					section(c, "answer", func() {
 						title(c, "独立旁问")
 						muted(c, w.AsideQuestion)
-						ui.Text(c, w.Aside).Selectable()
+						assets.Answer(c, w.Aside, w.Asking)
 						if w.Asking {
 							if button(c, "停止旁问", false, h.busy) {
 								m.issue(h, link.Operation{Kind: "stop", Target: "aside"})
@@ -363,15 +488,15 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				case h.tab == task:
 					m.taskPage(c, h)
 				case h.tab == collab:
-					m.teamPage(c, h)
+					m.teamPage(c, h, wide)
 				case h.tab == settings:
 					m.settingsPage(c, h)
 				}
 			})
 		})
-		if !wide {
+		if !wide && !landscapeTabs(c) {
 			line(c)
-			m.nav(c, h)
+			ui.Row(c).Background(t.Surface).Padding(4, 10, 6, 10).Children(func() { m.nav(c, h, false) })
 		}
 	})
 	if o := h.pending; o != nil {

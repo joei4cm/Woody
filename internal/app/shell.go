@@ -201,7 +201,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Width(680).Radius(22).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
 				ui.Column(c).Height(174).Padding(0, 32).Justify(ui.Center).Gap(3).Background(p.active).Children(func() {
-					ui.Image(c, m.appearance.landscape().art).Size(420, 144).Absolute().Bottom(0).Right(0)
+					ui.Image(c, m.appearance.landscape().Art).Size(420, 144).Absolute().Bottom(0).Right(0)
 					brandMark(c, 40)
 					ui.Text(c, "Woody").Bold().FontSize(32)
 					ui.Text(c, "Agent 开发工作台").FontSize(14).TextColor(p.ink2)

@@ -1,12 +1,12 @@
 package app
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+
+	"woody/internal/app/assets"
 )
 
 // Keep user text literal, including code and the exact line breaks of a prompt.
@@ -36,46 +36,10 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 			bubble.MaxWidthPercent(68).Shrink(1)
 		}
 		bubble.Children(func() {
-			quoteStrip(c, msg.Quote, p.onPrimary)
+			assets.QuoteStrip(c, msg.Quote, p.onPrimary)
 			ui.Text(c, msg.Text).FontSize(15).LineHeight(1.35).TextColor(p.onPrimary).Selectable()
 		})
 	})
-}
-
-func quoteStrip(c *ui.Context, text string, color ui.Color) {
-	if text == "" {
-		return
-	}
-	ui.Row(c).Gap(9).AlignItems(ui.Stretch).Children(func() {
-		ui.Box(c).Width(3).Radius(2).Background(color.Alpha(.55))
-		ui.Text(c, text).FontSize(13).LineHeight(1.35).TextColor(color).Tooltip(text).SingleLine().Shrink(1)
-	})
-}
-
-// Literal multi-line output (logs, paths, prose) must retain its newlines.
-var markdownMarks = regexp.MustCompile(`(?m)\x60|\*|__|~~|\]\(|^ {0,3}(#{1,6} |[-+>] |[0-9]+[.)] |---|\|)`)
-
-// Short prose hugs its contents. Markdown blocks get a bounded reading
-// column. Leave image loading unset so model output cannot fetch resources.
-func answerBody(c *ui.Context, p paint, text string, stream bool) {
-	if !markdownMarks.MatchString(text) {
-		ui.Text(c, text).FontSize(15).LineHeight(1.4).TextColor(p.ink).Selectable()
-		return
-	}
-	theme := markdown.Theme{
-		Font: fontUI, CodeFont: fontMono, FontSize: 15, LineHeight: 1.4, BlockSpacing: .55,
-		Text: p.ink, Strong: p.ink, Muted: p.ink2, Link: p.brand, QuoteBar: p.brand, QuoteText: p.ink2,
-		Code: p.brand, CodeBackground: p.active, CodeBlockBackground: p.canvas, CodeBlockBorder: p.line, CodeBlockRadius: 10,
-	}
-	for i := range theme.Headings {
-		theme.Headings[i] = markdown.HeadingStyle{Size: max(1.0, 1.24-float32(i)*.08), Weight: 650, Top: .6, Bottom: .35}
-	}
-	opts := markdown.Options{Theme: &theme, WrapCode: true}
-	if stream {
-		markdown.Stream(c, text, &opts)
-	} else {
-		markdown.View(c, text, &opts)
-	}
 }
 
 func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, question string) {
@@ -119,7 +83,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				bubble.Background(p.redBg).Border(1, p.redEdge)
 			}
 			bubble.Children(func() {
-				quoteStrip(c, msg.Quote, p.ink2)
+				assets.QuoteStrip(c, msg.Quote, p.ink2)
 				if msg.Failed {
 					ui.Text(c, msg.Text).FontSize(14).TextColor(p.red).Selectable()
 					return
@@ -127,7 +91,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				if msg.Phase == "synthesis" && strings.Contains(msg.Text, "任务 · ") {
 					m.synthesisBody(c, p, msg.Text)
 				} else {
-					answerBody(c, p, msg.Text, false)
+					assets.Answer(c, msg.Text, false)
 				}
 			})
 			if (latest && !msg.Failed) || msg.Usage != "" {
@@ -156,7 +120,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 			continue
 		}
 		if prose := strings.TrimSpace(strings.Join(lines[start:i], "\n")); prose != "" {
-			answerBody(c, p, prose, false)
+			assets.Answer(c, prose, false)
 		}
 		start = i + 1
 		number++
@@ -175,7 +139,7 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 		})
 	}
 	if tail := strings.TrimSpace(strings.Join(lines[start:], "\n")); tail != "" {
-		answerBody(c, p, tail, false)
+		assets.Answer(c, tail, false)
 	}
 	ui.Row(c).Children(func() {
 		m.actionButton(c, p, "核对分工", iconFlow, false, !m.canSwitchRepo(), func() { m.roomTask(body) })
@@ -190,7 +154,7 @@ func responding(c *ui.Context, p paint, name, text string) {
 
 		})
 		if text != "" {
-			ui.Column(c).Padding(12, 16).Radius(5, 17, 17, 17).Background(p.canvas.Mix(p.subtle, .55)).Children(func() { answerBody(c, p, text, true) })
+			ui.Column(c).Padding(12, 16).Radius(5, 17, 17, 17).Background(p.canvas.Mix(p.subtle, .55)).Children(func() { assets.Answer(c, text, true) })
 		}
 	})
 }

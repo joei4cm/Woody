@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
 	"woody/internal/link"
 )
 
@@ -23,7 +25,7 @@ func label(s string) string {
 }
 func button(c *ui.Context, text string, primary, disabled bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(text).Radius(12).Center().Height(44).Padding(0, 15).Disabled(disabled)
+	b := ui.ButtonBase(c).Label(text).Radius(10).Center().Height(44).Padding(0, 15).Disabled(disabled)
 	fg := t.Text
 	if primary {
 		b.Background(t.Accent)
@@ -51,12 +53,8 @@ func (m *Model) View(c *ui.Context) {
 	defer m.mu.Unlock()
 	w, _ := c.Size()
 	wide := w >= 760
-	accent := ui.Hex([]string{"#11755e", "#1765b5", "#ae4f28", "#6852bb"}[m.landscape])
-	if c.Theme().Dark {
-		accent = ui.Hex([]string{"#65ddbc", "#7fc5ff", "#ffac78", "#b9a8ff"}[m.landscape])
-	}
-	t := c.Theme().WithAccent(accent)
-	c.SetTheme(t)
+	t := m.applyStyle(c)
+	defer m.themeDialog(c)
 	for _, h := range m.hosts {
 		if time.Now().After(h.next) {
 			m.poll(h, "")
@@ -79,10 +77,17 @@ func (m *Model) View(c *ui.Context) {
 					m.selectHost(nil)
 				}
 			} else {
-				ui.Icon(c, monitor).TextColor(accent).FontSize(26)
+				assets.BrandMark(c, 30)
 			}
-			ui.Text(c, "Woody").FontSize(20).Bold()
-			ui.Text(c, "Companion").FontSize(14).TextColor(t.TextMuted).Grow(1).SingleLine()
+			ui.Text(c, "Woody").FontSize(19).Bold()
+			if w >= 395 || (m.pairing && len(m.hosts) == 0) {
+				ui.Text(c, "Companion").FontSize(14).TextColor(t.TextMuted).Grow(1).SingleLine()
+			} else {
+				ui.Box(c).Grow(1)
+			}
+			if glyph(c, palette, "主题", false, false) {
+				m.open = true
+			}
 			if !m.pairing && (!wide || m.selected != nil) && button(c, "＋ 主机", false, false) {
 				m.selectHost(nil)
 				m.pairing = true
@@ -105,7 +110,7 @@ func (m *Model) View(c *ui.Context) {
 			}
 			if m.pairing || m.selected != nil || wide {
 				pad := max(float32(16), (w-268-660)/2)
-				ui.Scroll(c).Grow(1).Key(m.selected).Children(func() {
+				ui.Scroll(c).Grow(1).Background(t.Surface).Key(m.selected).Children(func() {
 					ui.Column(c).Padding(22, pad, 32, pad).Gap(15).Children(func() {
 						if m.pairing || m.selected == nil {
 							m.form(c)
@@ -119,7 +124,7 @@ func (m *Model) View(c *ui.Context) {
 	})
 }
 func (m *Model) form(c *ui.Context) {
-	ui.Text(c, "连接一台主机").Bold().FontSize(22)
+	m.landscapeBanner(c, "连接一台主机")
 	muted(c, "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。")
 	ui.Text(c, "主机地址").Bold()
 	ui.TextInput(c, &m.endpoint).Height(46).Placeholder("https://studio.example.ts.net").Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
@@ -239,9 +244,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 		muted(c, strings.Join(v.Files, "\n"))
 	}
 	if v.Diff != "" {
-		ui.Column(c).Padding(12).Radius(12).Background(t.Surface).Children(func() {
-			ui.Text(c, v.Diff).Font("monospace").FontSize(12).Selectable()
-		})
+		m.diff(c, v.Diff)
 	}
 	if !v.Control {
 		return
