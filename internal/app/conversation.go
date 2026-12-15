@@ -104,7 +104,7 @@ func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
 			ui.Text(c, t.Description).FontSize(13).SingleLine().Grow(1)
 			if task == nil {
 				ui.Text(c, m.owner(t)).Width(128).SingleLine().FontSize(12).TextColor(p.ink2)
-				ui.Text(c, shortDate(t.UpdatedAt)).Width(106).Font(fontMono).FontSize(11).TextColor(p.ink3)
+				p.fonts.Monospace(ui.Text(c, shortDate(t.UpdatedAt)).Width(106)).FontSize(11).TextColor(p.ink3)
 			}
 			statusPill(c, p, t.Status)
 		})
@@ -365,7 +365,9 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 						ui.Box(c).Height(1).Background(p.line)
 					}
 					ui.Row(c).AlignItems(ui.Center).Padding(16, 0).Gap(14).Children(func() {
-						ui.Box(c).Size(32, 32).Radius(10).Center().Background(p.subtle).Children(func() { ui.Text(c, fmt.Sprintf("%02d", i+1)).Font(fontMono).FontSize(13).TextColor(p.brand).Bold() })
+						ui.Box(c).Size(32, 32).Radius(10).Center().Background(p.subtle).Children(func() {
+							p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", i+1))).FontSize(13).TextColor(p.brand).Bold()
+						})
 						label := locale.T(c, stepLabel(s))
 						if s == "go-test" && m.demo == demoNone {
 							label = locale.T(c, testLabel(m.verify))
@@ -381,7 +383,7 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 		})
 	})
 	m.footer(c, p, func() {
-		ui.Text(c, "Ctrl Enter").Font(fontMono).FontSize(12).TextColor(p.ink3).Grow(1)
+		p.fonts.Monospace(ui.Text(c, "Ctrl Enter")).FontSize(12).TextColor(p.ink3).Grow(1)
 		m.actionButton(c, p, locale.T(c, "返回修改描述"), iconRetry, false, false, m.BackToDraft)
 		m.actionButton(c, p, locale.T(c, "确认并执行"), iconPlay, true, false, m.ConfirmPlan)
 		if !m.overlayOpen() && c.Shortcut(ui.Cmd, ui.KeyEnter) {

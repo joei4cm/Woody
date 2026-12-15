@@ -117,7 +117,7 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 								_, info := m.session.Repo()
 								if info.Branch != "" {
 									ui.Icon(c, iconBranch).FontSize(14)
-									ui.Text(c, info.Branch).Font(fontMono).MaxWidth(150).SingleLine()
+									p.fonts.Monospace(ui.Text(c, info.Branch)).MaxWidth(150).SingleLine()
 									ui.Text(c, "  ·  ")
 								}
 								ui.Icon(c, iconGroup).FontSize(14)
@@ -137,7 +137,7 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 							name string
 							icon *ui.SVG
 						}{{locale.T(c, "需求定义"), iconPrompt}, {locale.T(c, "团队协作"), iconGroup}, {locale.T(c, "开发与验收"), iconTest}, {locale.T(c, "封装与发布"), iconCanvas}} {
-							if assets.SectionTab(c, x.icon, x.name, b.tab == i, false, 0, 34) {
+							if p.fonts.SectionTab(c, x.icon, x.name, b.tab == i, false, 0, 34) {
 								b.tab = i
 							}
 						}

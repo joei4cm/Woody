@@ -4,7 +4,15 @@
 
 ## 聊天、代码与变更
 
-桌面、手机和平板的界面与聊天正文使用 **Inter** 和 **Noto Sans SC**。标签和标题分别使用中等和半粗字重。代码、diff 和命令使用 **JetBrains Mono**，中文注释沿用 Noto Sans SC。应用内置字体，当前语言包以外的字形由系统补全。
+桌面、手机和平板默认使用 **Lato** 和 **Noto Sans SC**。主要英文操作按钮采用 13.5 号中等字重，标准字距额外增加 0.42 个逻辑像素，宽松档增加 0.8，紧凑档不加字距。中文、阿拉伯文、对话正文和代码不受按钮字距影响。
+
+在右上角打开 **主题 → Aa 字体与间距**，可用 `Brainstorm`、中文和一行代码实时预览。选择会自动保存在当前设备，重置可恢复内置字体和标准字距。[桌面设置](typography.png) · [手机设置](device-typography.png) · [英文项目工作组](i18n/en-stages.png)
+
+- **界面和聊天**　内置 Lato、Inter，可选本机字体或下载 Atkinson Hyperlegible。中文选项取决于系统安装的字体，缺字时由内置字体和系统补全。
+- **代码、diff 和命令**　默认使用 IBM Plex Mono，另内置 JetBrains Mono。可下载 Fira Mono 或 DM Mono。代码块和差异视图关闭编程连字，使 `!=` 和 `=>` 保持原样。
+- **下载**　点击下载后，从 Google Fonts 仓库获取指定字体，校验通过后在上方列表选择。只缓存在当前设备的应用目录。重置不会删除缓存。
+
+![同一组原生按钮与代码的字体对照](type-comparison.png)
 
 [中文对话与代码](studio.png) · [英文对话与代码](i18n/en-studio.png) · [手机聊天](device-phone.png) · [字体来源、授权和重建步骤](../../internal/app/assets/fonts/README.md)
 

@@ -142,7 +142,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 					ui.Text(row.Context, r.ModelName).FontSize(13).Bold().SingleLine().Shrink(1)
 					ui.Text(row.Context, r.ProviderName).FontSize(12).TextColor(p.ink3).SingleLine()
 				})
-				ui.Text(row.Context, r.ModelID).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()
+				p.fonts.Monospace(ui.Text(row.Context, r.ModelID)).FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 			if chosen {
 				ui.Icon(row.Context, iconReady).FontSize(16).TextColor(p.brand)
@@ -510,7 +510,7 @@ func (m *Model) routeSlots(c *ui.Context, p paint) {
 				modeCopy, valueCopy := mode, value
 				ui.Column(c).Grow(1).Padding(8, 10).Gap(2).Radius(8).Background(p.subtle).Border(1, p.line).Children(func() {
 					ui.Text(c, locale.T(c, modeCopy)).FontSize(11).Bold().TextColor(p.ink2).SingleLine()
-					ui.Text(c, valueCopy).Font(fontMono).FontFeatures("tnum").FontSize(11).SingleLine()
+					ui.Text(c, valueCopy).Font(p.fonts.Mono()).FontFeatures("tnum").FontSize(11).SingleLine()
 				})
 			}
 			if i+1 >= len(modalities) {

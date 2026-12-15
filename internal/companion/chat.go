@@ -44,7 +44,7 @@ func rowItem(c *ui.Context, name, detail string, active, disabled bool, member .
 func (m *Model) roster(c *ui.Context, h *host) {
 	w := h.view.Work
 	if h.panel == "roster" {
-		if button(c, locale.T(c, "返回会话"), false, false) {
+		if m.button(c, locale.T(c, "返回会话"), false, false) {
 			h.panel = ""
 		}
 	}
@@ -237,17 +237,17 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					ui.TextArea(c, &f.path).Height(90).Placeholder("internal/app/model.go")
 				}
 				if all {
-					if button(c, locale.T(c, "保存会话"), false, h.busy || !w.Ready) {
+					if m.button(c, locale.T(c, "保存会话"), false, h.busy || !w.Ready) {
 						h.confirm(link.Operation{Kind: "save"})
 					}
-					if w.SavedChat && button(c, locale.T(c, "恢复会话"), false, h.busy || !w.Ready) {
+					if w.SavedChat && m.button(c, locale.T(c, "恢复会话"), false, h.busy || !w.Ready) {
 						h.confirm(link.Operation{Kind: "restore"})
 					}
 				}
 			} else if all {
 				muted(c, locale.T(c, "在消息中输入 @名字 可指定发言成员。主持模式会先开场再汇总。"))
 			}
-			if button(c, locale.T(c, "完成"), true, false) {
+			if m.button(c, locale.T(c, "完成"), true, false) {
 				f.options = ""
 			}
 		})
@@ -315,13 +315,13 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		muted(c, locale.T(c, "主机保留了未发送草稿，请先在主机处理。"))
 	}
 	if w.Waiting {
-		if button(c, locale.T(c, "停止回复"), false, h.busy) {
+		if m.button(c, locale.T(c, "停止回复"), false, h.busy) {
 			m.issue(h, link.Operation{Kind: "stop"})
 		}
 		return
 	}
 	if !w.Ready {
-		if button(c, locale.T(c, "查看当前任务"), true, false) {
+		if m.button(c, locale.T(c, "查看当前任务"), true, false) {
 			h.goTo(task)
 		}
 		return
@@ -466,7 +466,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 	if msg.Mine {
 		ui.Row(c).Children(func() {
 			ui.Box(c).Grow(1)
-			assets.Prompt(c, msg.Text, msg.Quote, 84)
+			m.typePicker.Active.Prompt(c, msg.Text, msg.Quote, 84)
 		})
 		return
 	}
@@ -507,7 +507,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 			bubble.Children(func() {
 				assets.QuoteStrip(c, msg.Quote, t.TextMuted)
 				if msg.Text != "" {
-					assets.Answer(c, msg.Text, msg.Pending)
+					m.typePicker.Active.Answer(c, msg.Text, msg.Pending)
 				} else {
 					muted(c, "…")
 				}

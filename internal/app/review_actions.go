@@ -84,13 +84,15 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 		styleToolPanel(back, panel, p, 550)
 		ui.Text(c, locale.T(c, "继续修改")).Bold().FontSize(19)
 		if m.quote != "" {
-			ui.Text(c, m.quote).MaxLines(3).Font(fontMono).FontSize(12).TextColor(p.ink2)
+			p.fonts.Monospace(ui.Text(c, m.quote).MaxLines(3)).FontSize(12).TextColor(p.ink2)
 		}
 		ui.TextArea(c, &m.feedback).Height(116).Placeholder(locale.T(c, "告诉 Agent 要保留什么、如何修改…"))
 		if r.OutputTail != "" {
 			m.dispatchChip(c, p, locale.T(c, "附上测试输出"), m.includeLog, func() { m.includeLog = !m.includeLog })
 			if m.includeLog {
-				ui.Scroll(c).MaxHeight(78).Children(func() { ui.Text(c, scrub(r.OutputTail)).Font(fontMono).TabSize(4).FontSize(12) })
+				ui.Scroll(c).MaxHeight(78).Children(func() {
+					p.fonts.Monospace(ui.Text(c, scrub(r.OutputTail))).TabSize(4).FontSize(12)
+				})
 			}
 		}
 		ui.Text(c, locale.T(c, "反馈会写入任务历史。核对计划后继续，上一轮可以恢复。")).FontSize(12).TextColor(p.ink2)

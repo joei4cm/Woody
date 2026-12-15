@@ -22,25 +22,25 @@ var markdownMarks = regexp.MustCompile(`(?m)\x60|\*|__|~~|\]\(|^ {0,3}(#{1,6} |[
 
 // Short prose hugs its contents. Markdown blocks get a bounded reading
 // column. Leave image loading unset so model output cannot fetch resources.
-func Answer(c *ui.Context, text string, stream bool) {
+func (fonts Typefaces) Answer(c *ui.Context, text string, stream bool) {
 	t := c.Theme()
 	if isPatch(text) {
-		Patch(c, text)
+		fonts.Patch(c, text)
 		return
 	}
 	if !markdownMarks.MatchString(text) {
-		ui.Text(c, text).Font(FontUI).FontSize(15).LineHeight(1.58).TextColor(t.Text).Selectable()
+		ui.Text(c, text).Font(c.Theme().Font).FontSize(15).LineHeight(1.58).TextColor(t.Text).Selectable()
 		return
 	}
 	theme := markdown.Theme{
-		Font: FontUI, CodeFont: FontMono, FontSize: 15, LineHeight: 1.58, CodeSize: .87, InlineCodeSize: .9, CodeLineHeight: 1.55, BlockSpacing: .55,
+		Font: c.Theme().Font, CodeFont: fonts.Mono(), FontSize: 15, LineHeight: 1.58, CodeSize: .87, InlineCodeSize: .9, CodeLineHeight: 1.55, BlockSpacing: .55,
 		Text: t.Text, Strong: t.Text, Muted: t.TextMuted, Link: t.Accent, QuoteBar: t.Accent, QuoteText: t.TextMuted,
 		Code: t.Accent, CodeBackground: t.SurfacePressed, CodeBlockBackground: t.Background, CodeBlockBorder: t.Border, CodeBlockRadius: 9,
 	}
 	for i := range theme.Headings {
 		theme.Headings[i] = markdown.HeadingStyle{Size: max(1.0, 1.24-float32(i)*.08), Weight: 650, Top: .6, Bottom: .35}
 	}
-	opts := markdown.Options{Theme: &theme, WrapCode: true, CodeBlock: codeBlock}
+	opts := markdown.Options{Theme: &theme, WrapCode: true, CodeBlock: fonts.codeBlock}
 	if stream {
 		markdown.Stream(c, text, &opts)
 	} else {

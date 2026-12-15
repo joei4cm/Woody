@@ -162,7 +162,7 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 			}
 			for i, t := range n.turns {
 				ui.Column(c).Gap(6).Children(func() {
-					ui.Row(c).Children(func() { ui.Box(c).Grow(1); assets.Prompt(c, t.question, "", 86) })
+					ui.Row(c).Children(func() { ui.Box(c).Grow(1); p.fonts.Prompt(c, t.question, "", 86) })
 					if t.sources != "" {
 						ui.Row(c).Gap(4).AlignItems(ui.Center).Tooltip(t.sources).Children(func() {
 							ui.Spacer(c)
@@ -180,7 +180,7 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 							responding(c, p, locale.T(c, "正在分析…"), n.stream)
 							return
 						}
-						assets.Answer(c, t.answer, false)
+						p.fonts.Answer(c, t.answer, false)
 						if i == len(n.turns)-1 {
 							ui.Row(c).Gap(3).Children(func() {
 								if glyph(c, p, iconDuplicate, locale.T(c, "复制回答"), locale.T(c, "复制回答"), false, false, true) {
@@ -403,7 +403,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 						}
 					})
 				} else {
-					assets.Preview(c, x.path, x.body)
+					p.fonts.Preview(c, x.path, x.body)
 				}
 			}
 		})
@@ -435,7 +435,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 		ui.Row(c).Children(func() { choose(c, key, opts, func(id string) { r.task.id = id }) })
 		pr, ok := m.researchProject(r.task.id)
 		if ok {
-			ui.Text(c, pr.RootPath).Font(fontMono).FontSize(12).TextColor(p.ink2).Selectable()
+			p.fonts.Monospace(ui.Text(c, pr.RootPath)).FontSize(12).TextColor(p.ink2).Selectable()
 		}
 		ui.TextArea(c, &r.task.text).Label(locale.T(c, "任务草稿")).Height(h * .29)
 		ui.Text(c, locale.T(c, "只将上方文字追加到目标项目的个人草稿。原有草稿和项目内引用会保留。切换仓库会断开当前设备共享。请核对后再发送。")).FontSize(13).TextColor(p.ink2)

@@ -31,10 +31,10 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				}
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if button(c, locale.T(c, "取消"), false, false) {
+				if m.button(c, locale.T(c, "取消"), false, false) {
 					h.panel = ""
 				}
-				if button(c, locale.T(c, "创建并进入群聊"), true, h.busy || !w.Ready || len(h.groupMembers) == 0 || strings.TrimSpace(h.groupName) == "") {
+				if m.button(c, locale.T(c, "创建并进入群聊"), true, h.busy || !w.Ready || len(h.groupMembers) == 0 || strings.TrimSpace(h.groupName) == "") {
 					m.issue(h, link.Operation{Kind: "group", Text: h.groupName, Members: slices.Clone(h.groupMembers)})
 				}
 			})
@@ -70,7 +70,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 		ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
 		if len(h.parts) == 0 {
 			muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))
-			if button(c, locale.T(c, "自动接力 · 生成计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			if m.button(c, locale.T(c, "自动接力 · 生成计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
 				m.issue(h, link.Operation{Kind: "team", Mode: "auto", Text: h.goal, Failover: h.failover})
 			}
 		}
@@ -112,7 +112,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				if h.failover {
 					muted(c, locale.T(c, "候补 · 留空自动选择"))
 					memberPick(c, &p.Backup, w, func(a link.Member) bool { return eligible(a) && a.ID != p.Member })
-					if p.Backup != "" && button(c, locale.T(c, "恢复自动选择"), false, false) {
+					if p.Backup != "" && m.button(c, locale.T(c, "恢复自动选择"), false, false) {
 						p.Backup = ""
 					}
 				}
@@ -149,11 +149,11 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			if wide {
 				ui.Box(c).Grow(1)
 			}
-			if len(h.parts) < 6 && button(c, locale.T(c, "＋ 添加模块"), false, false) {
+			if len(h.parts) < 6 && m.button(c, locale.T(c, "＋ 添加模块"), false, false) {
 				h.node = len(h.parts)
 				h.parts = append(h.parts, link.Part{Kind: "实现"})
 			}
-			if len(h.parts) > 0 && button(c, locale.T(c, "核对协作计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
 				parts := slices.Clone(h.parts)
 				for i := range parts {
 					parts[i].After = slices.Clone(parts[i].After)

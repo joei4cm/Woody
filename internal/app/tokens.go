@@ -6,8 +6,6 @@ import (
 	"woody/internal/app/assets"
 )
 
-const fontMono = assets.FontMono
-
 var design = assets.Design
 
 type themeTokens = assets.Tokens
@@ -105,6 +103,7 @@ func frameFor(width float32) (left, dm, providerRatio float32) {
 
 // paint is the slice of the token set the layout paints itself with.
 type paint struct {
+	fonts                                           assets.Typefaces
 	chrome, canvas, elevated, subtle, hover, active ui.Color
 	track, thumb                                    ui.Color
 	ink, inkDesc, ink2, ink3, placeholder, inverse  ui.Color

@@ -29,6 +29,7 @@ func (a appearance) landscape() assets.Scene {
 
 func (m *Model) loadAppearance(path string) {
 	m.appearancePath = path
+	m.typePicker.Load(path)
 	var a appearance
 	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &a) == nil {
 		m.appearance.Scene = a.landscape().ID
@@ -71,11 +72,18 @@ func (m *Model) setAppearance(a appearance) {
 func (m *Model) themeDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &m.themeOpen, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(10, 20, 36, .34))
+		_, height := c.Size()
 		panel.Width(584).Padding(24).Radius(18).Background(p.elevated).Border(1, p.line).Shadow(0, 12, 42, 0, ui.RGBA(8, 12, 26, .18))
-		ui.Column(c).Gap(18).Children(func() {
+		if m.typePicker.Open {
+			panel.Height(min(height-24, 632))
+			ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(0, 8).Gap(12).Children(func() { m.typePicker.View(c) }) })
+			return
+		}
+		ui.Column(c).Gap(14).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 				ui.Icon(c, iconPalette).FontSize(22).TextColor(p.brand)
 				ui.Text(c, locale.T(c, "自然主题")).Bold().FontSize(19).Grow(1)
+				m.typePicker.Entry(c)
 				close := ui.ButtonBase(c).Label(locale.T(c, "关闭主题")).Center().Size(30, 30).Radius(8).Background(p.subtle)
 				close.Children(func() { ui.Icon(c, iconClose).FontSize(16).TextColor(p.ink2) })
 				if close.Clicked() {

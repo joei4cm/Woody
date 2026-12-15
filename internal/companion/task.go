@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
 )
@@ -46,7 +45,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 					for i, p := range r.Parts {
 						muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
 					}
-					if button(c, locale.T(c, "复用任务"), false, !w.Ready) {
+					if m.button(c, locale.T(c, "复用任务"), false, !w.Ready) {
 						if w.InRoom {
 							h.goal = r.Goal
 							h.goTo(collab)
@@ -69,7 +68,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		if w.Conflict {
 			ui.Text(c, locale.T(c, "工作区存在冲突，请先核对并处理文件。")).TextColor(t.Danger)
 			muted(c, strings.Join(w.Conflicts, "\n"))
-			if button(c, locale.T(c, "标记冲突已处理"), false, h.busy) {
+			if m.button(c, locale.T(c, "标记冲突已处理"), false, h.busy) {
 				h.confirm(link.Operation{Kind: "resolve"})
 			}
 			return
@@ -77,10 +76,10 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		if v.Goal == "" && w.Review == nil {
 			title(c, locale.T(c, "准备开始"))
 			muted(c, locale.T(c, "从对话提交个人任务，或在协作中安排模块与依赖。"))
-			if button(c, locale.T(c, "前往对话"), true, false) {
+			if m.button(c, locale.T(c, "前往对话"), true, false) {
 				h.goTo(chat)
 			}
-			if w.SavedReview && button(c, locale.T(c, "恢复审查"), false, h.busy) {
+			if w.SavedReview && m.button(c, locale.T(c, "恢复审查"), false, h.busy) {
 				h.confirm(link.Operation{Kind: "restore", Mode: "review"})
 			}
 			return
@@ -114,7 +113,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		}
 		m.runControls(c, h)
 		if v.State == "planned" || v.State == "failed" || v.State == "cancelled" {
-			if button(c, locale.T(c, "返回修改"), false, h.busy) {
+			if m.button(c, locale.T(c, "返回修改"), false, h.busy) {
 				f := h.formFor()
 				if f.text == "" {
 					f.text = v.Goal
@@ -148,13 +147,15 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		ui.Text(c, r.Answer).Selectable()
 	}
 	if r.Output != "" {
-		card(c, func() { ui.Text(c, r.Output).FontSize(12).Font(assets.FontMono).Selectable() })
+		card(c, func() {
+			m.typePicker.Active.Monospace(ui.Text(c, r.Output).FontSize(12)).Selectable()
+		})
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if r.CanRetest && button(c, locale.T(c, "重新验证"), false, busy) {
+		if r.CanRetest && m.button(c, locale.T(c, "重新验证"), false, busy) {
 			h.confirm(link.Operation{Kind: "retest"})
 		}
-		if button(c, locale.T(c, "保存审查"), false, busy) {
+		if m.button(c, locale.T(c, "保存审查"), false, busy) {
 			h.confirm(link.Operation{Kind: "save"})
 		}
 	})
@@ -167,7 +168,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 				h.round = true
 			}
 		})
-		if button(c, locale.T(c, "回到上一轮"), false, busy) {
+		if m.button(c, locale.T(c, "回到上一轮"), false, busy) {
 			h.confirm(link.Operation{Kind: "previous"})
 		}
 	}
@@ -184,7 +185,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			m.diff(c, diff)
 		}
 		if !r.Partial && !h.round {
-			if button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
+			if m.button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
 				if h.file == "" {
 					h.file = r.Files[0]
 					h.hunk = "-1"
@@ -207,22 +208,22 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 				i, _ := strconv.Atoi(h.hunk)
 				ui.Row(c).Gap(8).Children(func() {
 					for _, pair := range [][2]string{{"keep", locale.T(c, "保留所选")}, {"revert", locale.T(c, "撤销所选")}} {
-						if button(c, pair[1], false, busy) {
+						if m.button(c, pair[1], false, busy) {
 							h.confirm(link.Operation{Kind: "partial", Mode: pair[0], Target: h.file, Hunk: i})
 						}
 					}
 				})
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if button(c, locale.T(c, "回退变更"), false, busy) {
+				if m.button(c, locale.T(c, "回退变更"), false, busy) {
 					h.confirm(link.Operation{Kind: "revert"})
 				}
-				if button(c, locale.T(c, "保留变更"), true, busy) {
+				if m.button(c, locale.T(c, "保留变更"), true, busy) {
 					h.confirm(link.Operation{Kind: "keep"})
 				}
 			})
 		}
-	} else if button(c, locale.T(c, "返回草稿"), false, busy) {
+	} else if m.button(c, locale.T(c, "返回草稿"), false, busy) {
 		h.confirm(link.Operation{Kind: "redraft"})
 	}
 	line(c)
@@ -230,7 +231,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	if r.Output != "" {
 		ui.Checkbox(c, &h.withLog, locale.T(c, "附上测试输出"))
 	}
-	if button(c, locale.T(c, "继续修改"), false, busy || strings.TrimSpace(h.feedback) == "") {
+	if m.button(c, locale.T(c, "继续修改"), false, busy || strings.TrimSpace(h.feedback) == "") {
 		op := link.Operation{Kind: "revise", Text: h.feedback}
 		if h.withLog {
 			op.Mode = "log"
@@ -240,5 +241,5 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 }
 
 func (m *Model) diff(c *ui.Context, diff string) {
-	ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { assets.Patch(c, diff) })
+	ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { m.typePicker.Active.Patch(c, diff) })
 }

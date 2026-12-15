@@ -57,6 +57,29 @@ func TestLocalizedControls(t *testing.T) {
 				t.Fatal("cancel changed host state")
 			}
 			h.goTo(0)
+			m.open = true
+			tt.Frame()
+			if err := tt.Click(locale.Text(tag, "字体与间距")); err != nil {
+				t.Fatalf("%s %d: %v", tag, width, err)
+			}
+			tt.Frame()
+			for _, key := range []string{"界面字体", "中文字体", "等宽字体", "按钮字距"} {
+				info, ok := tt.AccessByRole(ui.RolePopUpButton, locale.Text(tag, key))
+				r := info.Bounds
+				if !ok || r.W < 44 || r.H < 38 || r.X < 0 || r.X+r.W > float32(width+1) || r.Y < 0 || r.Y+r.H > 701 {
+					t.Fatalf("%s %d %s unreachable %+v", tag, width, key, info)
+				}
+			}
+			done, ok := tt.AccessByRole(ui.RoleButton, locale.Text(tag, "完成"))
+			r := done.Bounds
+			if !ok || r.H < 38 || r.W < 44 || r.Y+r.H > 701 {
+				t.Fatalf("%s %d done button unreachable %+v", tag, width, r)
+			}
+			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.Frame()
+			if m.open || m.typePicker.Open {
+				t.Fatal("typography dialog still open")
+			}
 		}
 	}
 }

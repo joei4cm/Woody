@@ -17,6 +17,7 @@ type appearance struct{ Scene, Mode string }
 
 type panelSizes struct{ Side, Input, Nav assets.Pane }
 type style struct {
+	typePicker      assets.TypePicker
 	panels          panelSizes
 	preference      appearance
 	path, saveError string
@@ -34,6 +35,7 @@ func (m *Model) LoadAppearance(dir string) {
 		return
 	}
 	m.path = filepath.Join(dir, "companion-appearance.json")
+	m.typePicker.Load(m.path)
 	m.panels = panelSizes{}
 	if data, err := os.ReadFile(m.path + ".panels"); err == nil {
 		_ = json.Unmarshal(data, &m.panels)
@@ -86,9 +88,11 @@ func (m *Model) applyStyle(c *ui.Context) *ui.Theme {
 		dark = true
 	}
 	prefs := c.Preferences()
-	if m.theme == nil || index != m.landscape || m.dark != dark || prefs != m.prefs {
+	family := m.typePicker.Active.Sans()
+	if m.theme == nil || m.theme.Font != family || index != m.landscape || m.dark != dark || prefs != m.prefs {
 		m.colors = assets.Scenes[index].Tokens(dark)
 		m.theme = assets.Theme(m.colors, dark, prefs, 4)
+		m.theme.Font = family
 		m.prefs, m.dark, m.landscape = prefs, dark, index
 	}
 	c.SetTheme(m.theme)
@@ -168,9 +172,22 @@ func (m *Model) themeDialog(c *ui.Context) {
 		if m.selected != nil && m.selected.view.Work != nil {
 			target = 646
 		}
+		if m.typePicker.Open {
+			target = 680
+		}
 		panel.Width(min(518, width-24)).Height(min(height-24, target)).Radius(18).Padding(16).Gap(10).Background(c.Theme().Surface)
-		ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Gap(12).Children(func() { m.appearancePanel(c); m.layoutControls(c) }) })
-		if button(c, locale.T(c, "完成"), true, false) {
+		ui.Scroll(c).Grow(1).Children(func() {
+			ui.Column(c).Gap(12).Children(func() {
+				if m.typePicker.Open {
+					ui.Column(c).Gap(12).Padding(0, 7).Children(func() { m.typePicker.View(c) })
+				} else {
+					m.typePicker.Entry(c)
+					m.appearancePanel(c)
+					m.layoutControls(c)
+				}
+			})
+		})
+		if m.button(c, locale.T(c, "完成"), true, false) {
 			m.open = false
 		}
 	})
@@ -240,7 +257,7 @@ func (m *Model) layoutControls(c *ui.Context) {
 		m.panels.Nav.Controls(c, locale.T(c, "导航栏"), 48, 44, 84, 8, m.savePanels)
 	}
 	m.panels.Input.Controls(c, locale.T(c, "输入区"), 36, 32, min(h*.24, 230), 20, m.savePanels)
-	if button(c, locale.T(c, "恢复默认布局"), false, false) {
+	if m.button(c, locale.T(c, "恢复默认布局"), false, false) {
 		m.panels = panelSizes{}
 		m.savePanels()
 	}

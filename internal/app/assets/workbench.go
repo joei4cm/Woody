@@ -7,7 +7,7 @@ import (
 )
 
 // SectionTab keeps the visual selection inside the full hit target.
-func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool, width, height float32) bool {
+func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool, width, height float32) bool {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Center().Gap(5).Height(height).Label(label).Tooltip(label)
 	if width == 0 {
@@ -33,7 +33,7 @@ func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool,
 		}
 		compact := false
 		if width > 0 {
-			tw, _ := c.MeasureText(600, ui.Span{Font: FontUI, Size: 13, Text: label})
+			tw, _ := c.MeasureText(600, ui.Span{Font: c.Theme().Font, Size: 13, Weight: 500, Text: label, LetterSpacing: fonts.Spacing(label)})
 			compact = tw+34 > width
 		}
 		item := ui.Row(c).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
@@ -47,7 +47,7 @@ func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool,
 			if compact {
 				return
 			}
-			text := ui.Text(c, label).Shrink(1).FontSize(13).TextColor(fg).SingleLine()
+			text := ui.Text(c, label).LetterSpacing(fonts.Spacing(label)).Shrink(1).FontSize(13).TextColor(fg).SingleLine()
 			if active {
 				text.FontWeight(500)
 			}
@@ -57,17 +57,17 @@ func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool,
 }
 
 // Prompt is the only filled message in a normal exchange.
-func Prompt(c *ui.Context, body, quote string, width float32) {
+func (fonts Typefaces) Prompt(c *ui.Context, body, quote string, width float32) {
 	t := c.Theme()
 	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(9, 15).Radius(13).Background(t.SurfaceHover).Children(func() {
 		QuoteStrip(c, quote, t.TextMuted)
 		switch {
 		case isPatch(body):
-			Patch(c, body)
+			fonts.Patch(c, body)
 		case strings.Contains(body, "```") || strings.Contains(body, "~~~") || strings.Count(body, "`") >= 2:
-			Answer(c, body, false)
+			fonts.Answer(c, body, false)
 		default:
-			ui.Text(c, body).Font(FontUI).FontSize(15).LineHeight(1.58).TextColor(t.Text).Selectable()
+			ui.Text(c, body).Font(c.Theme().Font).FontSize(15).LineHeight(1.58).TextColor(t.Text).Selectable()
 		}
 	})
 }
@@ -114,6 +114,6 @@ func DraftHeight(c *ui.Context, text string, width, font, limit float32) float32
 	if text == "" {
 		return min(limit, 32)
 	}
-	_, height := c.MeasureText(max(80, width), ui.Span{Font: FontUI, Size: font, Text: text + " "})
+	_, height := c.MeasureText(max(80, width), ui.Span{Font: c.Theme().Font, Size: font, Text: text + " "})
 	return min(limit, max(32, height+9))
 }

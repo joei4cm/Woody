@@ -33,7 +33,7 @@ func TestEmbeddedTypefaces(t *testing.T) {
 			registered[family.Name] = true
 		}
 	}
-	for _, face := range []string{"Inter", "JetBrains Mono", "Woody Noto SC", "Woody Sans KR", "Woody Sans Arabic"} {
+	for _, face := range []string{"Lato", "Inter", "IBM Plex Mono", "JetBrains Mono", "Woody Noto SC", "Woody Sans KR", "Woody Sans Arabic"} {
 		if !registered[face] {
 			t.Errorf("missing app font %s", face)
 		}
@@ -65,9 +65,9 @@ func TestMessageCodeCopy(t *testing.T) {
 				c.SetTheme(Theme(Scenes[1].Tokens(false), false, c.Preferences(), 4))
 				ui.Column(c).Fill().Children(func() {
 					if test.mine {
-						Prompt(c, text, "", 84)
+						Typefaces{}.Prompt(c, text, "", 84)
 					} else {
-						Answer(c, text, false)
+						Typefaces{}.Answer(c, text, false)
 					}
 				})
 			}, 360, 560)
@@ -88,7 +88,7 @@ func TestLocalizedCodeCopy(t *testing.T) {
 	for tag, label := range map[string]string{"zh-Hans": "复制代码", "zh-Hant": "複製程式碼", "ja": "コードをコピー", "de": "Code kopieren", "ar": "نسخ الكود"} {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(Theme(Scenes[1].Tokens(false), false, c.Preferences(), 4))
-			Answer(c, "```go\nvar key = \"中文\"\n```", false)
+			Typefaces{}.Answer(c, "```go\nvar key = \"中文\"\n```", false)
 		}, 320, 260)
 		tt.SetLocale(tag)
 		if tag == "ar" {

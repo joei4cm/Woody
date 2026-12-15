@@ -208,7 +208,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					ui.Text(c, locale.T(c, "1   在主机终端运行，保持终端开启")).FontSize(13).Bold()
 					cmd := "tailscale serve " + host.Address
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, cmd).Font(fontMono).FontSize(13).Grow(1).Selectable()
+						p.fonts.Monospace(ui.Text(c, cmd)).FontSize(13).Grow(1).Selectable()
 						if glyph(c, p, iconDuplicate, locale.T(c, "复制连接命令"), locale.T(c, "复制命令"), false, false, true) {
 							c.WriteClipboard(cmd)
 						}
@@ -242,7 +242,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 						if d.reveal {
 							code = host.Code
 						}
-						ui.Text(c, code).Font(fontMono).FontSize(14).Grow(1).Selectable()
+						p.fonts.Monospace(ui.Text(c, code)).FontSize(14).Grow(1).Selectable()
 						if glyph(c, p, iconDuplicate, locale.T(c, "复制配对码"), locale.T(c, "复制配对码"), false, false, true) {
 							c.WriteClipboard(host.Code)
 						}

@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/discover"
 	"woody/internal/fakeagent"
@@ -88,10 +89,11 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
-	sharing  hostPanel
-	layout   workLayout
-	research researchSpace
-	briefs   map[string]*projectBrief
+	typePicker assets.TypePicker
+	sharing    hostPanel
+	layout     workLayout
+	research   researchSpace
+	briefs     map[string]*projectBrief
 	roomsState
 	messageTools
 	gatewayEditor
