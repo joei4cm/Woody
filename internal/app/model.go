@@ -21,6 +21,7 @@ import (
 	"woody/internal/core"
 	"woody/internal/discover"
 	"woody/internal/fakeagent"
+	"woody/internal/locale"
 	"woody/internal/perf"
 	"woody/internal/provider"
 	"woody/internal/runner"
@@ -181,15 +182,13 @@ type Model struct {
 	saveNotice       string
 
 	// Catalog.
-	catalog         provider.Catalog
-	catalogNote     string
-	modelQuery      string
-	providerPick    string
-	models          []modelRow
-	filtered        []modelRow
-	modelCountLabel string
-	modelCountValue int
-	modelState      ui.ListState
+	catalog      provider.Catalog
+	catalogNote  string
+	modelQuery   string
+	providerPick string
+	models       []modelRow
+	filtered     []modelRow
+	modelState   ui.ListState
 
 	// Prompt comparison.
 	compareTask string
@@ -591,15 +590,15 @@ func (m *Model) selectWorkgroup(id string) {
 	m.dispatchWorkgroup = id != ""
 }
 
-func (m *Model) workgroupMembersLabel(w workspace.Workgroup) string {
+func (m *Model) workgroupMembersLabel(c *ui.Context, w workspace.Workgroup) string {
 	if len(w.MemberAgentIDs) == 0 {
-		return "成员：尚未选择"
+		return locale.T(c, "成员：尚未选择")
 	}
 	names := make([]string, 0, len(w.MemberAgentIDs))
 	for _, id := range w.MemberAgentIDs {
 		names = append(names, m.agentDisplayName(id))
 	}
-	return "成员：" + strings.Join(names, " · ")
+	return locale.T(c, "成员：") + strings.Join(names, " · ")
 }
 
 func (m *Model) agentDisplayName(id string) string {
@@ -651,11 +650,11 @@ func (m *Model) selectedAgentSource() string {
 	return "本机 CLI"
 }
 
-func (m *Model) dispatchTargetLabel() string {
+func (m *Model) dispatchTargetLabel(c *ui.Context) string {
 	if w, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
-		return fmt.Sprintf("整个工作组：%s (%d人)", w.Name, len(w.MemberAgentIDs))
+		return fmt.Sprintf(locale.T(c, "整个工作组：%s (%d人)"), w.Name, len(w.MemberAgentIDs))
 	}
-	return "成员：" + m.selectedTitle()
+	return locale.T(c, "成员：") + m.selectedTitle()
 }
 
 func (m *Model) assignmentForSubmit() (string, string, core.Assignee) {

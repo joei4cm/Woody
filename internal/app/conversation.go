@@ -8,6 +8,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/core"
+	"woody/internal/locale"
 )
 
 func canCompose(st core.State) bool {
@@ -39,27 +40,27 @@ func (m *Model) composer(c *ui.Context, p paint) {
 		ui.Column(c).Padding(18, 16).Gap(12).Children(func() {
 			if task != nil && st != core.StateTaskDraft {
 				ui.Column(c).Padding(14).Radius(12).Background(p.subtle).Gap(7).Children(func() {
-					sectionLabel(c, p, "我的请求")
+					sectionLabel(c, p, locale.T(c, "我的请求"))
 					ui.Text(c, task.Description)
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, iconAgentLocal).FontSize(16).TextColor(p.brand)
 					ui.Text(c, task.AgentRef.Name).FontSize(13).Bold().SingleLine().Grow(1)
-					ui.Text(c, "执行成员").FontSize(11).TextColor(p.ink3)
+					ui.Text(c, locale.T(c, "执行成员")).FontSize(11).TextColor(p.ink3)
 				})
 				phase := map[core.State]string{
-					core.StatePlanning: "正在整理执行步骤。", core.StatePlanned: "计划已就绪。请核对步骤，确认后开始执行。", core.StateRunning: "正在执行计划，可以随时取消。", core.StateReviewing: "执行结束。请检查文件差异和测试结果。", core.StateCancelled: "任务已停止。", core.StateFailed: "任务未完成，请查看恢复说明。",
+					core.StatePlanning: locale.T(c, "正在整理执行步骤。"), core.StatePlanned: locale.T(c, "计划已就绪。请核对步骤，确认后开始执行。"), core.StateRunning: locale.T(c, "正在执行计划，可以随时取消。"), core.StateReviewing: locale.T(c, "执行结束。请检查文件差异和测试结果。"), core.StateCancelled: locale.T(c, "任务已停止。"), core.StateFailed: locale.T(c, "任务未完成，请查看恢复说明。"),
 				}[st]
 				if phase != "" {
 					ui.Text(c, phase).TextColor(p.ink2).FontSize(13)
 				}
 			} else {
-				ui.Text(c, "准备派发任务").FontSize(18).Bold()
-				ui.Text(c, "描述目标、涉及的文件和验收条件。").FontSize(13).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "准备派发任务")).FontSize(18).Bold()
+				ui.Text(c, locale.T(c, "描述目标、涉及的文件和验收条件。")).FontSize(13).TextColor(p.ink2)
 			}
 			m.composerNotices(c, p, st)
 			if m.selectedBlocked() && editable {
-				ui.Text(c, "请先选择可用的执行成员。").TextColor(p.amber).FontSize(12)
+				ui.Text(c, locale.T(c, "请先选择可用的执行成员。")).TextColor(p.amber).FontSize(12)
 			}
 			m.recentTasks(c, p, task)
 		})
@@ -69,7 +70,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	} else {
 		m.footer(c, p, func() {
 			ui.Icon(c, iconAgentLocal).FontSize(16).TextColor(p.brand)
-			ui.Text(c, m.dispatchTargetLabel()).FontSize(12).SingleLine().TextColor(p.ink2).Grow(1)
+			ui.Text(c, m.dispatchTargetLabel(c)).FontSize(12).SingleLine().TextColor(p.ink2).Grow(1)
 		})
 	}
 }
@@ -83,10 +84,10 @@ func (m *Model) recentTasks(c *ui.Context, p paint, task *core.Task) {
 		if shown == 0 {
 			ui.Box(c).Height(1).Background(p.line)
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "最近任务").FontSize(14).Bold()
+				ui.Text(c, locale.T(c, "最近任务")).FontSize(14).Bold()
 				ui.Box(c).Grow(1)
 				b := ui.ButtonBase(c).Padding(2, 4)
-				b.Children(func() { ui.Text(c, "查看全部 →").TextColor(p.brand).FontSize(12) })
+				b.Children(func() { ui.Text(c, locale.T(c, "查看全部 →")).TextColor(p.brand).FontSize(12) })
 				if b.Clicked() {
 					m.showRecord("")
 				}
@@ -125,18 +126,18 @@ func (m *Model) showRecord(id string) {
 func (m *Model) dispatchRow(c *ui.Context, p paint) {
 	ui.Row(c).Height(28).Gap(6).AlignItems(ui.Center).Children(func() {
 		if m.thread().mode != executeMode {
-			ui.Text(c, "私聊 · "+m.selectedTitle()).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			ui.Text(c, locale.T(c, "私聊 · ")+m.selectedTitle()).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			return
 		}
 		if wg, ok := m.activeWorkgroup(); ok {
-			m.dispatchChip(c, p, "整组", m.dispatchWorkgroup, func() { m.dispatchWorkgroup = true })
-			m.dispatchChip(c, p, "个人", !m.dispatchWorkgroup, func() { m.dispatchWorkgroup = false })
+			m.dispatchChip(c, p, locale.T(c, "整组"), m.dispatchWorkgroup, func() { m.dispatchWorkgroup = true })
+			m.dispatchChip(c, p, locale.T(c, "个人"), !m.dispatchWorkgroup, func() { m.dispatchWorkgroup = false })
 			if m.dispatchWorkgroup {
 				ui.Text(c, wg.Name+"  /  "+m.selectedTitle()).FontSize(13).TextColor(p.ink2).SingleLine().Grow(1)
 				return
 			}
 		}
-		ui.Text(c, "执行 · "+m.selectedTitle()).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+		ui.Text(c, locale.T(c, "执行 · ")+m.selectedTitle()).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 	})
 }
 
@@ -152,17 +153,17 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		m.currentModelButton(c, p)
 		ui.Box(c).Grow(1)
 		if _, ok := m.activeWorkgroup(); ok {
-			if glyph(c, p, iconRelay, "自动接力", "工作组自动接力", false, !m.canSwitchRepo(), true) {
+			if glyph(c, p, iconRelay, locale.T(c, "自动接力"), locale.T(c, "工作组自动接力"), false, !m.canSwitchRepo(), true) {
 				m.openTeam()
 				m.autoRoute()
 			}
-			if glyph(c, p, iconDM, "进入群聊", "进入群聊", false, !m.canSwitchRepo(), true) {
+			if glyph(c, p, iconDM, locale.T(c, "进入群聊"), locale.T(c, "进入群聊"), false, !m.canSwitchRepo(), true) {
 				m.inRoom = true
 				m.groupRoom().reveal = true
 			}
 		}
 		statusDot(c, p.greenDot)
-		ui.Text(c, "仓库已就绪").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "仓库已就绪")).FontSize(12).TextColor(p.ink2)
 	})
 	if len(m.thread().turns) > 0 || m.waiting != nil || m.thread().pending != "" {
 		m.dialogue(c, p, st, pad, h)
@@ -170,19 +171,19 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(18, pad, 20, pad).Gap(10).Children(func() {
-			title := "开始新任务"
+			title := locale.T(c, "开始新任务")
 			if st == core.StateTaskDraft {
-				title = "修改任务描述"
+				title = locale.T(c, "修改任务描述")
 			}
 			t := m.thread()
 			if cfg, cli := m.selection(); cli == "" && !cfg.Route.Edit && t.mode == executeMode {
 				t.mode = askMode
 			}
-			caption := "先核对范围，确认后修改文件。"
+			caption := locale.T(c, "先核对范围，确认后修改文件。")
 			if t.mode == askMode {
-				title, caption = "询问成员", "只发送对话与引用资料，不修改仓库。"
+				title, caption = locale.T(c, "询问成员"), locale.T(c, "只发送对话与引用资料，不修改仓库。")
 			} else if t.mode == planMode {
-				title, caption = "规划任务", "只读生成方案，可以修改后再执行。"
+				title, caption = locale.T(c, "规划任务"), locale.T(c, "只读生成方案，可以修改后再执行。")
 			}
 			if len(t.turns) == 0 {
 				m.hero(c, p, title, caption)
@@ -194,23 +195,23 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			if m.selectedBlocked() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, iconUnverified).FontSize(16).TextColor(p.amber)
-					ui.Text(c, "可以先写草稿。发送前请选择可用成员。").FontSize(13).Grow(1).TextColor(p.ink2)
-					m.actionButton(c, p, "配置成员", iconSettings, false, false, func() { m.page = pageProvider })
+					ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).Grow(1).TextColor(p.ink2)
+					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
 				})
 			}
 			m.editor(c, p, min(132, max(98, h*.15)), true)
 			if len(t.turns) == 0 {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "快速起草").FontSize(12).Bold().TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "快速起草")).FontSize(12).Bold().TextColor(p.ink2)
 					for _, t := range []struct {
 						title, body string
 						icon        *ui.SVG
 					}{
-						{"补充测试", "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。", iconTest},
-						{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
-						{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
+						{locale.T(c, "补充测试"), locale.T(c, "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。"), iconTest},
+						{locale.T(c, "修复问题"), locale.T(c, "定位问题的根因，做最小修复，并添加对应的回归测试。"), iconDiff},
+						{locale.T(c, "重构代码"), locale.T(c, "简化重复逻辑，保留公开接口和现有行为，运行测试验证。"), iconBranch},
 					} {
-						b := ui.ButtonBase(c).Height(28).Padding(0, 8).Gap(5).Center().Radius(6).Tooltip("追加到草稿 · " + t.body)
+						b := ui.ButtonBase(c).Height(28).Padding(0, 8).Gap(5).Center().Radius(6).Tooltip(locale.T(c, "追加到草稿 · ") + t.body)
 						if b.Hovered() {
 							b.Background(p.subtle)
 						}
@@ -246,17 +247,17 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 	}
 	box := assets.Composer(c).Height(height)
 	box.Children(func() {
-		hint := "描述工程目标、涉及的文件和验收条件…"
+		hint := locale.T(c, "描述工程目标、涉及的文件和验收条件…")
 		switch m.thread().mode {
 		case askMode:
-			hint = "向成员提问，或引用文件…"
+			hint = locale.T(c, "向成员提问，或引用文件…")
 		case planMode:
-			hint = "说明需求与约束，生成可编辑的方案…"
+			hint = locale.T(c, "说明需求与约束，生成可编辑的方案…")
 		}
 		if m.waiting != nil {
-			hint = "可以先写下一条消息…"
+			hint = locale.T(c, "可以先写下一条消息…")
 		}
-		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(3, 4).FontSize(14).Placeholder(hint).Label("任务描述")
+		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(3, 4).FontSize(14).Placeholder(hint).Label(locale.T(c, "任务描述"))
 		if m.focusDraft {
 			area.Focus()
 			m.focusDraft = false
@@ -268,15 +269,15 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				m.editorTools(c, p)
 			}
 			if m.waiting != nil {
-				m.actionButton(c, p, "停止请求", iconStop, false, false, m.waiting)
+				m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, m.waiting)
 				return
 			}
 			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
-			hint := "发送 · Ctrl Enter"
+			hint := locale.T(c, "发送 · Ctrl Enter")
 			if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
-				hint = "拆分协作 · Ctrl Enter"
+				hint = locale.T(c, "拆分协作 · Ctrl Enter")
 			}
-			clicked := assets.Send(c, iconSend, "发送任务", hint, !send, 30)
+			clicked := assets.Send(c, iconSend, locale.T(c, "发送任务"), hint, !send, 30)
 			if send && (clicked || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
 				m.submitMessage()
 			}
@@ -306,8 +307,8 @@ func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
 func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconPlan).FontSize(16).TextColor(p.brand)
-		ui.Text(c, "执行计划").Bold().Grow(1)
-		pill(c, "等待确认", p.amber, p.amberBg, p.amberBg)
+		ui.Text(c, locale.T(c, "执行计划")).Bold().Grow(1)
+		pill(c, locale.T(c, "等待确认"), p.amber, p.amberBg, p.amberBg)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		w, _ := c.Size()
@@ -316,32 +317,32 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 			pad = max(24, (w-840)/2)
 		}
 		ui.Column(c).Padding(24, pad).Gap(20).Children(func() {
-			m.hero(c, p, fmt.Sprintf("核对 %d 个步骤", len(steps)), "确认前不会修改文件")
+			m.hero(c, p, fmt.Sprintf(locale.T(c, "核对 %d 个步骤"), len(steps)), locale.T(c, "确认前不会修改文件"))
 			if m.demo == demoNone {
-				ui.Text(c, "执行成员 · "+m.selectedTitle()+"   /   "+testLabel(m.verify)).Bold().FontSize(13)
-				ui.Text(c, "工作目录 · "+m.repoPath).TextColor(p.ink2).FontSize(12)
+				ui.Text(c, locale.T(c, "执行成员 · ")+m.selectedTitle()+"   /   "+locale.T(c, testLabel(m.verify))).Bold().FontSize(13)
+				ui.Text(c, locale.T(c, "工作目录 · ")+m.repoPath).TextColor(p.ink2).FontSize(12)
 				if task := m.session.Task(); task != nil && len(task.Source.ContextRefs) > 0 {
 					var labels []string
 					for _, ref := range task.Source.ContextRefs {
 						labels = append(labels, ref.Label)
 					}
-					ui.Text(c, "引用 · "+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "引用 · ")+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
 				}
 				if m.batch != nil && m.batch.Relay {
-					policy := "调用失败时停止。"
+					policy := locale.T(c, "调用失败时停止。")
 					if m.failover {
-						policy = "箭头列出候补顺序。额度耗尽、限流或调用失败时，候补会收到本阶段资料，可能另计费。"
+						policy = locale.T(c, "箭头列出候补顺序。额度耗尽、限流或调用失败时，候补会收到本阶段资料，可能另计费。")
 					}
-					ui.Text(c, policy+"实现阶段可接收授权文件，复核可接收差异摘录。返修由 "+m.selectedTitle()+" 接手。").FontSize(13).TextColor(p.amber)
+					ui.Text(c, policy+locale.T(c, "实现阶段可接收授权文件，复核可接收差异摘录。返修由 ")+m.selectedTitle()+locale.T(c, " 接手。")).FontSize(13).TextColor(p.amber)
 				} else if m.batch != nil && len(steps) > 2 {
-					ui.Text(c, "子任务将在独立 Worktree 中执行，合并后统一测试并写入本地审查。后续返修由 "+m.selectedTitle()+" 接手。").TextColor(p.ink2).FontSize(13)
+					ui.Text(c, locale.T(c, "子任务将在独立 Worktree 中执行，合并后统一测试并写入本地审查。后续返修由 ")+m.selectedTitle()+locale.T(c, " 接手。")).TextColor(p.ink2).FontSize(13)
 				}
 				if t := m.thread(); !m.independentRun && t.proposal != "" {
 					ui.Text(c, t.proposal)
 				} else if m.selectedID != "fake" && m.batch == nil {
-					hint := "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。"
+					hint := locale.T(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。")
 					if cfg, _ := m.selection(); cfg.Route.Edit {
-						hint = "确认后向 " + cfg.ProviderID + " 发送引用文件的最新内容，仅可在授权文件内精确替换。"
+						hint = locale.T(c, "确认后向 ") + cfg.ProviderID + locale.T(c, " 发送引用文件的最新内容，仅可在授权文件内精确替换。")
 					}
 					ui.Text(c, hint).TextColor(p.ink2).FontSize(13)
 				}
@@ -365,9 +366,9 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					}
 					ui.Row(c).AlignItems(ui.Center).Padding(16, 0).Gap(14).Children(func() {
 						ui.Box(c).Size(32, 32).Radius(10).Center().Background(p.subtle).Children(func() { ui.Text(c, fmt.Sprintf("%02d", i+1)).Font(fontMono).FontSize(13).TextColor(p.brand).Bold() })
-						label := stepLabel(s)
+						label := locale.T(c, stepLabel(s))
 						if s == "go-test" && m.demo == demoNone {
-							label = testLabel(m.verify)
+							label = locale.T(c, testLabel(m.verify))
 						}
 						ui.Text(c, label).Grow(1)
 					})
@@ -375,14 +376,14 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				colorIcon(c, protectedColor, 20)
-				ui.Text(c, "执行前会保存工作区快照。遇到同文件冲突时，Woody 会保留你的编辑并暂停重试。").Grow(1).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "执行前会保存工作区快照。遇到同文件冲突时，Woody 会保留你的编辑并暂停重试。")).Grow(1).FontSize(12).TextColor(p.ink2)
 			})
 		})
 	})
 	m.footer(c, p, func() {
 		ui.Text(c, "Ctrl Enter").Font(fontMono).FontSize(12).TextColor(p.ink3).Grow(1)
-		m.actionButton(c, p, "返回修改描述", iconRetry, false, false, m.BackToDraft)
-		m.actionButton(c, p, "确认并执行", iconPlay, true, false, m.ConfirmPlan)
+		m.actionButton(c, p, locale.T(c, "返回修改描述"), iconRetry, false, false, m.BackToDraft)
+		m.actionButton(c, p, locale.T(c, "确认并执行"), iconPlay, true, false, m.ConfirmPlan)
 		if !m.overlayOpen() && c.Shortcut(ui.Cmd, ui.KeyEnter) {
 			m.ConfirmPlan()
 		}

@@ -9,13 +9,14 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 func (m *Model) taskPage(c *ui.Context, h *host) {
 	v, w, t := h.view, h.view.Work, c.Theme()
 	ui.Row(c).Gap(5).Padding(10, 14).Children(func() {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
-			if choice(c, s, h.history == s || s == "当前任务" && h.history == "") {
+			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
 				h.history = s
 				h.armed = ""
 			}
@@ -23,7 +24,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 	})
 	if h.history != "" && h.history != "当前任务" {
 		section(c, h.history, func() {
-			ui.TextInput(c, &h.filter).Height(44).Placeholder("搜索任务或负责人")
+			ui.TextInput(c, &h.filter).Height(44).Placeholder(locale.T(c, "搜索任务或负责人"))
 			count := 0
 			for _, r := range w.Tasks {
 				if h.history == "交付物" && r.State != "kept" && r.State != "reviewing" && r.State != "reverted" {
@@ -36,16 +37,16 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				card(c, func() {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, r.Owner).Bold().Grow(1).SingleLine()
-						tag(c, label(r.State), t.Accent)
+						tag(c, locale.T(c, label(r.State)), t.Accent)
 					})
 					ui.Text(c, r.Goal).Selectable()
 					if len(r.Parts) > 0 {
 						flow(c, r.Parts, w, nil)
 					}
 					for i, p := range r.Parts {
-						muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, label(p.Status), p.Goal))
+						muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
 					}
-					if button(c, "复用任务", false, !w.Ready) {
+					if button(c, locale.T(c, "复用任务"), false, !w.Ready) {
 						if w.InRoom {
 							h.goal = r.Goal
 							h.goTo(collab)
@@ -59,27 +60,27 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				})
 			}
 			if count == 0 {
-				muted(c, "没有匹配的任务")
+				muted(c, locale.T(c, "没有匹配的任务"))
 			}
 		})
 		return
 	}
 	section(c, "run/"+v.State, func() {
 		if w.Conflict {
-			ui.Text(c, "工作区存在冲突，请先核对并处理文件。").TextColor(t.Danger)
+			ui.Text(c, locale.T(c, "工作区存在冲突，请先核对并处理文件。")).TextColor(t.Danger)
 			muted(c, strings.Join(w.Conflicts, "\n"))
-			if button(c, "标记冲突已处理", false, h.busy) {
+			if button(c, locale.T(c, "标记冲突已处理"), false, h.busy) {
 				h.confirm(link.Operation{Kind: "resolve"})
 			}
 			return
 		}
 		if v.Goal == "" && w.Review == nil {
-			title(c, "准备开始")
-			muted(c, "从对话提交个人任务，或在协作中安排模块与依赖。")
-			if button(c, "前往对话", true, false) {
+			title(c, locale.T(c, "准备开始"))
+			muted(c, locale.T(c, "从对话提交个人任务，或在协作中安排模块与依赖。"))
+			if button(c, locale.T(c, "前往对话"), true, false) {
 				h.goTo(chat)
 			}
-			if w.SavedReview && button(c, "恢复审查", false, h.busy) {
+			if w.SavedReview && button(c, locale.T(c, "恢复审查"), false, h.busy) {
 				h.confirm(link.Operation{Kind: "restore", Mode: "review"})
 			}
 			return
@@ -87,12 +88,12 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		card(c, func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, v.Agent).SingleLine().Grow(1).Bold()
-				tag(c, label(v.State), t.Accent)
+				tag(c, locale.T(c, label(v.State)), t.Accent)
 			})
 			ui.Text(c, v.Goal).LineHeight(1.4).Selectable()
-			muted(c, "验证 · "+v.Verification)
+			muted(c, locale.T(c, "验证 · ")+v.Verification)
 			if len(v.Scope) > 0 {
-				muted(c, "引用 · "+strings.Join(v.Scope, "，"))
+				muted(c, locale.T(c, "引用 · ")+strings.Join(v.Scope, "，"))
 			}
 		})
 		if w.Review != nil {
@@ -104,7 +105,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				tag(c, fmt.Sprintf("%02d", i+1), t.Accent)
 				ui.Text(c, s.Title).Grow(1).FontSize(14)
 				if s.Status != "" {
-					muted(c, label(s.Status))
+					muted(c, locale.T(c, label(s.Status)))
 				}
 			})
 		}
@@ -113,7 +114,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		}
 		m.runControls(c, h)
 		if v.State == "planned" || v.State == "failed" || v.State == "cancelled" {
-			if button(c, "返回修改", false, h.busy) {
+			if button(c, locale.T(c, "返回修改"), false, h.busy) {
 				f := h.formFor()
 				if f.text == "" {
 					f.text = v.Goal
@@ -129,7 +130,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	busy := h.busy || h.view.Tests == "running"
 	t := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		title(c, fmt.Sprintf("第 %d 轮审查", max(1, r.Round)))
+		title(c, fmt.Sprintf(locale.T(c, "第 %d 轮审查"), max(1, r.Round)))
 		ui.Box(c).Grow(1)
 		col := t.Accent
 		if h.view.Tests == "passed" {
@@ -138,7 +139,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		if h.view.Tests == "failed" {
 			col = t.Danger
 		}
-		tag(c, "测试 · "+label(h.view.Tests), col)
+		tag(c, locale.T(c, "测试 · ")+locale.T(c, label(h.view.Tests)), col)
 	})
 	if r.Notice != "" {
 		muted(c, r.Notice)
@@ -150,23 +151,23 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		card(c, func() { ui.Text(c, r.Output).FontSize(12).Font(assets.FontMono).Selectable() })
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if r.CanRetest && button(c, "重新验证", false, busy) {
+		if r.CanRetest && button(c, locale.T(c, "重新验证"), false, busy) {
 			h.confirm(link.Operation{Kind: "retest"})
 		}
-		if button(c, "保存审查", false, busy) {
+		if button(c, locale.T(c, "保存审查"), false, busy) {
 			h.confirm(link.Operation{Kind: "save"})
 		}
 	})
 	if r.Round > 1 {
 		ui.Row(c).Gap(5).Children(func() {
-			if choice(c, "累计差异", !h.round) {
+			if choice(c, locale.T(c, "累计差异"), !h.round) {
 				h.round = false
 			}
-			if choice(c, "本轮差异", h.round) {
+			if choice(c, locale.T(c, "本轮差异"), h.round) {
 				h.round = true
 			}
 		})
-		if button(c, "回到上一轮", false, busy) {
+		if button(c, locale.T(c, "回到上一轮"), false, busy) {
 			h.confirm(link.Operation{Kind: "previous"})
 		}
 	}
@@ -175,7 +176,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		diff = r.RoundDiff
 	}
 	if r.Partial {
-		ui.Text(c, "差异未完整显示，请在主机核对并验收。").TextColor(t.Danger)
+		ui.Text(c, locale.T(c, "差异未完整显示，请在主机核对并验收。")).TextColor(t.Danger)
 	}
 	if len(r.Files) > 0 {
 		muted(c, strings.Join(r.Files, "\n"))
@@ -183,7 +184,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			m.diff(c, diff)
 		}
 		if !r.Partial && !h.round {
-			if button(c, "按文件或差异块处理", false, busy) {
+			if button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
 				if h.file == "" {
 					h.file = r.Files[0]
 					h.hunk = "-1"
@@ -193,19 +194,19 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			}
 			if h.file != "" {
 				old := h.file
-				pick(c, &h.file, r.Files, r.Files, "选择文件")
+				pick(c, &h.file, r.Files, r.Files, locale.T(c, "选择文件"))
 				if old != h.file {
 					h.hunk = "-1"
 				}
-				ids, names := []string{"-1"}, []string{"整个文件"}
+				ids, names := []string{"-1"}, []string{locale.T(c, "整个文件")}
 				for i, name := range r.Hunks[h.file] {
 					ids = append(ids, strconv.Itoa(i))
 					names = append(names, fmt.Sprintf("%d  %s", i+1, name))
 				}
-				pick(c, &h.hunk, ids, names, "选择范围")
+				pick(c, &h.hunk, ids, names, locale.T(c, "选择范围"))
 				i, _ := strconv.Atoi(h.hunk)
 				ui.Row(c).Gap(8).Children(func() {
-					for _, pair := range [][2]string{{"keep", "保留所选"}, {"revert", "撤销所选"}} {
+					for _, pair := range [][2]string{{"keep", locale.T(c, "保留所选")}, {"revert", locale.T(c, "撤销所选")}} {
 						if button(c, pair[1], false, busy) {
 							h.confirm(link.Operation{Kind: "partial", Mode: pair[0], Target: h.file, Hunk: i})
 						}
@@ -213,23 +214,23 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 				})
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if button(c, "回退变更", false, busy) {
+				if button(c, locale.T(c, "回退变更"), false, busy) {
 					h.confirm(link.Operation{Kind: "revert"})
 				}
-				if button(c, "保留变更", true, busy) {
+				if button(c, locale.T(c, "保留变更"), true, busy) {
 					h.confirm(link.Operation{Kind: "keep"})
 				}
 			})
 		}
-	} else if button(c, "返回草稿", false, busy) {
+	} else if button(c, locale.T(c, "返回草稿"), false, busy) {
 		h.confirm(link.Operation{Kind: "redraft"})
 	}
 	line(c)
-	ui.TextArea(c, &h.feedback).Height(88).Placeholder("写下修改意见，让成员继续处理…")
+	ui.TextArea(c, &h.feedback).Height(88).Placeholder(locale.T(c, "写下修改意见，让成员继续处理…"))
 	if r.Output != "" {
-		ui.Checkbox(c, &h.withLog, "附上测试输出")
+		ui.Checkbox(c, &h.withLog, locale.T(c, "附上测试输出"))
 	}
-	if button(c, "继续修改", false, busy || strings.TrimSpace(h.feedback) == "") {
+	if button(c, locale.T(c, "继续修改"), false, busy || strings.TrimSpace(h.feedback) == "") {
 		op := link.Operation{Kind: "revise", Text: h.feedback}
 		if h.withLog {
 			op.Mode = "log"

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
+	"woody/internal/locale"
 )
 
 // providerPage is the models.dev catalog beside the prompt editor.
@@ -18,25 +19,25 @@ func (m *Model) providerPage(c *ui.Context, p paint) {
 		width := bar.Extent(w*ratio, 300, w-418)
 		if width > 0 {
 			ui.Column(c).Width(width).Background(p.canvas).
-				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() { m.catalogPane(c, p); bar.Grip(c, "成员与目录", true, 1, width, 300, w-418, m.saveLayout) })
+				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() {
+				m.catalogPane(c, p)
+				bar.Grip(c, locale.T(c, "成员与目录"), true, 1, width, 300, w-418, m.saveLayout)
+			})
 		}
 		ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.promptPane(c, p) })
 	})
 }
 
 func (m *Model) catalogPane(c *ui.Context, p paint) {
-	if m.modelCountLabel == "" || m.modelCountValue != len(m.filtered) {
-		m.modelCountValue = len(m.filtered)
-		m.modelCountLabel = fmt.Sprintf("共 %d 个模型", m.modelCountValue)
-	}
+	modelCount := fmt.Sprintf(locale.T(c, "共 %d 个模型"), len(m.filtered))
 	m.subHeader(c, p, false, func() {
-		if glyph(c, p, iconRevert, "返回工作区", "返回工作区 · Esc", false, false, true) {
+		if glyph(c, p, iconBack, locale.T(c, "返回工作区"), locale.T(c, "返回工作区 · Esc"), false, false, true) {
 			m.page = pageDM
 		}
-		if tab(c, p, iconRepo, "模型目录", !m.palPane) {
+		if tab(c, p, iconRepo, locale.T(c, "模型目录"), !m.palPane) {
 			m.palPane = false
 		}
-		if tab(c, p, iconGroup, "我的 Pal", m.palPane) {
+		if tab(c, p, iconGroup, locale.T(c, "我的 Pal"), m.palPane) {
 			m.palPane = true
 		}
 	})
@@ -45,13 +46,13 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 		return
 	}
 	ui.Column(c).Padding(16, columnPadX, 0, columnPadX).Gap(p.spacing * 1.5).Children(func() {
-		formField(c, p, "搜索模型", "", func() {
-			if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder("例如 claude / gemini").Changed() {
+		formField(c, p, locale.T(c, "搜索模型"), "", func() {
+			if singleInput(c, &m.modelQuery, m.currentDensity(), p).Placeholder(locale.T(c, "例如 claude / gemini")).Changed() {
 				m.refilter()
 			}
 		})
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			opts := []option{{"", "全部供应商"}}
+			opts := []option{{"", locale.T(c, "全部供应商")}}
 			for _, id := range m.ProviderIDs() {
 				opts = append(opts, option{id, id})
 			}
@@ -63,13 +64,13 @@ func (m *Model) catalogPane(c *ui.Context, p paint) {
 			}
 		})
 		if len(m.filtered) == 0 {
-			ui.Text(c, "没有匹配项，可在接入页手填模型 ID。").FontSize(12).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "没有匹配项，可在接入页手填模型 ID。")).FontSize(12).TextColor(p.ink2)
 		}
 	})
 	m.modelList(c, p)
 	m.footer(c, p, func() {
-		ui.Text(c, m.catalogNote).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
-		ui.Text(c, m.modelCountLabel).FontSize(12).TextColor(p.ink3).SingleLine()
+		ui.Text(c, locale.T(c, m.catalogNote)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+		ui.Text(c, modelCount).FontSize(12).TextColor(p.ink3).SingleLine()
 	})
 }
 
@@ -78,10 +79,10 @@ func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
 	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	if m.editMods[mode] {
 		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, mode).FontSize(12).TextColor(p.onPrimary).SingleLine() })
+		btn.Children(func() { ui.Text(c, locale.T(c, mode)).FontSize(12).TextColor(p.onPrimary).SingleLine() })
 	} else {
 		btn.Border(1, p.lineStrong)
-		btn.Children(func() { ui.Text(c, mode).FontSize(12).SingleLine() })
+		btn.Children(func() { ui.Text(c, locale.T(c, mode)).FontSize(12).SingleLine() })
 	}
 	if btn.Clicked() {
 		if m.editMods == nil {
@@ -94,9 +95,9 @@ func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
 func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
 	btn := ui.ButtonBase(c)
 	btn.Height(26).Padding(0, 8).Center().Radius(7)
-	label := mode
+	label := locale.T(c, mode)
 	if m.route[mode] != "" {
-		label = mode + " 已设"
+		label = locale.T(c, mode) + locale.T(c, " 已设")
 	}
 	if m.routeFocus == mode {
 		btn.Background(p.primaryBg)
@@ -144,7 +145,7 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 				ui.Text(row.Context, r.ModelID).Font(fontMono).FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 			if chosen {
-				ui.Icon(row.Context, iconKeep).FontSize(16).TextColor(p.brand)
+				ui.Icon(row.Context, iconReady).FontSize(16).TextColor(p.brand)
 			}
 		})
 		if line.Clicked() {
@@ -158,13 +159,13 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		for i, item := range []struct {
 			title string
 			ic    *ui.SVG
-		}{{"成员资料", iconGroup}, {"接入", iconKey}, {"提示词", iconPrompt}, {"外观", iconPalette}} {
+		}{{locale.T(c, "成员资料"), iconGroup}, {locale.T(c, "接入"), iconKey}, {locale.T(c, "提示词"), iconPrompt}, {locale.T(c, "外观"), iconPalette}} {
 			if tab(c, p, item.ic, item.title, m.settingsTab == i) {
 				m.settingsTab = i
 			}
 		}
 		ui.Box(c).Grow(1)
-		if glyph(c, p, iconPlus, "新建成员", "新建 Pal", false, false, true) {
+		if glyph(c, p, iconPlus, locale.T(c, "新建成员"), locale.T(c, "新建 Pal"), false, false, true) {
 			m.NewProvider()
 		}
 	})
@@ -181,7 +182,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					name := m.editName
 					if name == "" {
-						name = "新成员"
+						name = locale.T(c, "新成员")
 					}
 					m.avatarBadge(c, p, m.editAvatarID, m.editingID, 26, avatarInitial(name), p.brand)
 					ui.Text(c, name).Bold().Grow(1).SingleLine()
@@ -202,12 +203,12 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			case 0:
 				ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "成员名称").FontSize(12.5).Bold()
-						singleInput(c, &m.editName, m.currentDensity(), p).Placeholder("例如 reviewer")
+						ui.Text(c, locale.T(c, "成员名称")).FontSize(12.5).Bold()
+						singleInput(c, &m.editName, m.currentDensity(), p).Placeholder(locale.T(c, "例如 reviewer"))
 					})
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "角色 · 选填").FontSize(12.5).Bold()
-						singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder("例如 代码审查")
+						ui.Text(c, locale.T(c, "角色 · 选填")).FontSize(12.5).Bold()
+						singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder(locale.T(c, "例如 代码审查"))
 					})
 				})
 				m.palSource(c, p)
@@ -216,45 +217,45 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 					ui.Column(c).Grow(1).Gap(3).Children(func() {
 						name := m.editName
 						if name == "" {
-							name = "新 Pal"
+							name = locale.T(c, "新 Pal")
 						}
 						ui.Text(c, name).Bold().SingleLine()
 						role := m.editRole
 						if role == "" {
-							role = "通用工程成员"
+							role = locale.T(c, "通用工程成员")
 						}
 						ui.Text(c, role).FontSize(12).TextColor(p.ink2).SingleLine()
 					})
-					choose(c, "", templateOptions("快速设置角色…"), m.quickRole)
+					choose(c, "", templateOptions(c, locale.T(c, "快速设置角色…")), func(role string) { m.quickRole(c, role) })
 				})
 				if m.editPrompt != "" {
 					ui.Column(c).Padding(14).Radius(12).Border(1, p.line).Gap(6).Children(func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-							ui.Text(c, "工作方式").Bold().FontSize(12).TextColor(p.ink2).Grow(1)
-							if glyph(c, p, iconPrompt, "编辑提示词", "编辑提示词", false, false, true) {
+							ui.Text(c, locale.T(c, "工作方式")).Bold().FontSize(12).TextColor(p.ink2).Grow(1)
+							if glyph(c, p, iconPrompt, locale.T(c, "编辑提示词"), locale.T(c, "编辑提示词"), false, false, true) {
 								m.settingsTab = 2
 							}
 						})
 						ui.Text(c, limited(m.editPrompt, 126)).FontSize(13).TextColor(p.ink)
 					})
 				}
-				disclosure(c, p, iconTune, "个性、技能与头像", &m.details)
+				disclosure(c, p, iconTune, locale.T(c, "个性、技能与头像"), &m.details)
 				if !m.details {
 					return
 				}
 				ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "人格 / 行为说明").FontSize(12.5).Bold()
-						singleInput(c, &m.editPersonality, m.currentDensity(), p).Placeholder("例如 严谨、直接、先验证再下结论")
+						ui.Text(c, locale.T(c, "人格 / 行为说明")).FontSize(12.5).Bold()
+						singleInput(c, &m.editPersonality, m.currentDensity(), p).Placeholder(locale.T(c, "例如 严谨、直接、先验证再下结论"))
 					})
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "技能标签（逗号分隔）").FontSize(12.5).Bold()
-						singleInput(c, &m.editSkills, m.currentDensity(), p).Placeholder("例如 go, review, tests")
+						ui.Text(c, locale.T(c, "技能标签（逗号分隔）")).FontSize(12.5).Bold()
+						singleInput(c, &m.editSkills, m.currentDensity(), p).Placeholder(locale.T(c, "例如 go, review, tests"))
 					})
 				})
 				ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 					ui.Column(c).Grow(1).Gap(6).Children(func() {
-						ui.Text(c, "头像").FontSize(12.5).Bold()
+						ui.Text(c, locale.T(c, "头像")).FontSize(12.5).Bold()
 						// Collapsed by default: one 48dp preview strip. The
 						// always-open 30-piece grid pushed 绑定模型 and the
 						// system prompt off the first screen at 1280 (Peter's
@@ -262,16 +263,16 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 						ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 							m.avatarBadge(c, p, m.editAvatarID, m.editingID, 44, avatarInitial(m.editName), p.brand)
 							ui.Column(c).Gap(2).Children(func() {
-								label := m.avatarPickLabel()
+								label := locale.T(c, m.avatarPickLabel())
 								ui.Text(c, label).FontSize(12).TextColor(p.ink).SingleLine()
 								if id := m.editAvatarID; id != "" {
 									if meta, ok := AvatarMeta(id); ok {
 										ui.Text(c, meta.Pack+" / "+meta.Slug).FontSize(11).TextColor(p.ink3).SingleLine()
 									} else {
-										ui.Text(c, "未知 ID").FontSize(11).TextColor(p.ink3).SingleLine()
+										ui.Text(c, locale.T(c, "未知 ID")).FontSize(11).TextColor(p.ink3).SingleLine()
 									}
 								} else {
-									ui.Text(c, "各设备显示相同图标").FontSize(11).TextColor(p.ink3).SingleLine()
+									ui.Text(c, locale.T(c, "各设备显示相同图标")).FontSize(11).TextColor(p.ink3).SingleLine()
 								}
 							})
 							ui.Box(c).Grow(1)
@@ -281,7 +282,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 								pick.Background(p.subtle)
 							}
 							pick.Children(func() {
-								ui.Text(c, "更换头像").FontSize(12).SingleLine()
+								ui.Text(c, locale.T(c, "更换头像")).FontSize(12).SingleLine()
 								ui.Text(c, "▾").FontSize(11).TextColor(p.ink3)
 							})
 							if pick.Clicked() {
@@ -290,7 +291,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 							if m.editAvatarID != "" {
 								reset := ui.ButtonBase(c)
 								reset.Height(30).Padding(0, 10).Radius(p.radius).Border(1, p.lineStrong).AlignItems(ui.Center)
-								reset.Children(func() { ui.Text(c, "恢复自动").FontSize(12).SingleLine() })
+								reset.Children(func() { ui.Text(c, locale.T(c, "恢复自动")).FontSize(12).SingleLine() })
 								if reset.Clicked() {
 									m.editAvatarID = ""
 								}
@@ -299,7 +300,7 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 						if m.avatarPickerOpen {
 							ui.Column(c).Gap(8).Padding(8).Radius(8).Background(p.subtle).Children(func() {
 								ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-									m.avatarPackChip(c, p, "", "全部")
+									m.avatarPackChip(c, p, "", locale.T(c, "全部"))
 									packs := avatarPacks()
 									for _, pack := range packs {
 										m.avatarPackChip(c, p, pack, pack)
@@ -330,11 +331,11 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 								}
 							})
 						}
-						ui.Text(c, "30 款离线头像（Winkfold，MIT，随项目附带 LICENSE/NOTICE）。未知 ID 显示通用首字母头像。").FontSize(11).TextColor(p.ink3)
+						ui.Text(c, locale.T(c, "30 款离线头像（Winkfold，MIT，随项目附带 LICENSE/NOTICE）。未知 ID 显示通用首字母头像。")).FontSize(11).TextColor(p.ink3)
 					})
 				})
 				if m.editExecKind != "cli" {
-					m.dispatchChip(c, p, "更多模态设置", m.expandedSlots, func() { m.expandedSlots = !m.expandedSlots; m.routeFocus = "LLM" })
+					m.dispatchChip(c, p, locale.T(c, "更多模态设置"), m.expandedSlots, func() { m.expandedSlots = !m.expandedSlots; m.routeFocus = "LLM" })
 					if m.expandedSlots {
 						ui.Row(c).Gap(p.spacing).Wrap().Children(func() {
 							for _, mode := range modalities {
@@ -347,22 +348,22 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 				return
 			}
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				sectionLabel(c, p, "系统提示词")
+				sectionLabel(c, p, locale.T(c, "系统提示词"))
 				ui.Box(c).Grow(1)
-				m.actionButton(c, p, "预览提示词", iconPrompt, false, false, func() { m.previewMode = 0; m.promptPreview = true })
+				m.actionButton(c, p, locale.T(c, "预览提示词"), iconPrompt, false, false, func() { m.previewMode = 0; m.promptPreview = true })
 			})
-			ui.Text(c, "保存后应用于询问、规划、群聊与执行。Woody 会根据阶段附加权限与交付要求。").FontSize(12).TextColor(p.ink3)
+			ui.Text(c, locale.T(c, "保存后应用于询问、规划、群聊与执行。Woody 会根据阶段附加权限与交付要求。")).FontSize(12).TextColor(p.ink3)
 			ui.Row(c).Children(func() {
-				choose(c, "", templateOptions("追加职责模板…"), func(label string) {
-					body := templateBody(label)
+				choose(c, "", templateOptions(c, locale.T(c, "追加职责模板…")), func(label string) {
+					body := locale.T(c, templateBody(label))
 					if !strings.Contains(m.editPrompt, body) {
 						m.editPrompt = strings.TrimSpace(m.editPrompt + "\n" + body)
 					}
 				})
 			})
-			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder("点击上方职责追加到现有内容，或写下你的项目约定与验收标准")
+			ui.TextArea(c, &m.editPrompt).MinHeight(140).Placeholder(locale.T(c, "点击上方职责追加到现有内容，或写下你的项目约定与验收标准"))
 			if m.editExecKind != "cli" {
-				disclosure(c, p, iconTest, "对比提示词效果", &m.showCompare)
+				disclosure(c, p, iconTest, locale.T(c, "对比提示词效果"), &m.showCompare)
 				if m.showCompare {
 					m.comparison(c, p)
 				}
@@ -370,13 +371,13 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 		})
 	})
 	m.footer(c, p, func() {
-		if glyph(c, p, iconTrash, "删除", "删除 Pal", false, m.editingID == "", true) {
+		if glyph(c, p, iconTrash, locale.T(c, "删除"), locale.T(c, "删除 Pal"), false, m.editingID == "", true) {
 			m.AskDelete()
 		}
 		if m.editingID != "" {
-			label := "停用"
+			label := locale.T(c, "停用")
 			if m.editDisabled {
-				label = "启用"
+				label = locale.T(c, "启用")
 			}
 			enable := label
 			if glyph(c, p, iconStop, enable, enable+" Pal", m.editDisabled, false, true) {
@@ -384,8 +385,8 @@ func (m *Model) promptPane(c *ui.Context, p paint) {
 			}
 		}
 		ui.Box(c).Grow(1)
-		m.actionButton(c, p, "仅保存", iconKeep, false, false, m.SaveProvider)
-		m.brandButton(c, p, "保存并开启对话", !m.canSwitchRepo(), func() {
+		m.actionButton(c, p, locale.T(c, "仅保存"), iconSave, false, false, m.SaveProvider)
+		m.brandButton(c, p, locale.T(c, "保存并开启对话"), !m.canSwitchRepo(), func() {
 			m.SaveProvider()
 			if m.editingID != "" && !m.saveFailed {
 				m.SelectAgent("provider:" + m.editingID)
@@ -422,8 +423,10 @@ func (m *Model) avatarPackChip(c *ui.Context, p paint, pack, label string) {
 }
 
 func (m *Model) appearanceSection(c *ui.Context, p paint) {
-	sectionLabel(c, p, "外观与密度")
-	ui.Row(c).Children(func() { m.actionButton(c, p, "自然主题", iconPalette, false, false, func() { m.themeOpen = true }) })
+	sectionLabel(c, p, locale.T(c, "外观与密度"))
+	ui.Row(c).Children(func() {
+		m.actionButton(c, p, locale.T(c, "自然主题"), iconPalette, false, false, func() { m.themeOpen = true })
+	})
 	ui.Row(c).Gap(8).Children(func() {
 		for _, d := range []density{densityCompact, densityStandard, densityComfortable} {
 			d := d
@@ -431,10 +434,10 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 			btn.Height(30).Padding(0, 12).Center().Radius(8)
 			if m.density == d {
 				btn.Background(p.primaryBg)
-				btn.Children(func() { ui.Text(c, d.label()).FontSize(12).TextColor(p.onPrimary) })
+				btn.Children(func() { ui.Text(c, locale.T(c, d.label())).FontSize(12).TextColor(p.onPrimary) })
 			} else {
 				btn.Border(1, p.lineStrong)
-				btn.Children(func() { ui.Text(c, d.label()).FontSize(12) })
+				btn.Children(func() { ui.Text(c, locale.T(c, d.label())).FontSize(12) })
 			}
 			if btn.Clicked() {
 				m.density = d
@@ -450,18 +453,18 @@ func (m *Model) comparison(c *ui.Context, p paint) {
 		Background(p.subtle).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconPrompt).FontSize(14)
-			ui.Text(c, "提示词对照").Bold()
+			ui.Text(c, locale.T(c, "提示词对照")).Bold()
 		})
-		ui.Text(c, "使用相同的只读询问对比默认规则和成员偏好。将发起两次模型请求，可能计费。").
+		ui.Text(c, locale.T(c, "使用相同的只读询问对比默认规则和成员偏好。将发起两次模型请求，可能计费。")).
 			FontSize(12).TextColor(p.ink2)
 		running := m.compareOff.Running || m.compareOn.Running
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			singleInput(c, &m.compareTask, m.currentDensity(), p).Grow(1).Placeholder("例如，审查一个允许空密码的登录接口，说明风险与验证方法")
-			m.actionButton(c, p, "运行对照", nil, true, running, m.RunComparison)
+			singleInput(c, &m.compareTask, m.currentDensity(), p).Grow(1).Placeholder(locale.T(c, "例如，审查一个允许空密码的登录接口，说明风险与验证方法"))
+			m.actionButton(c, p, locale.T(c, "运行对照"), nil, true, running, m.RunComparison)
 		})
 		ui.Row(c).Gap(p.spacing * 2).AlignItems(ui.Stretch).Children(func() {
-			m.compareCard(c, p, "默认提示词", m.compareOff)
-			m.compareCard(c, p, "自定义提示词", m.compareOn)
+			m.compareCard(c, p, locale.T(c, "默认提示词"), m.compareOff)
+			m.compareCard(c, p, locale.T(c, "自定义提示词"), m.compareOn)
 		})
 	})
 }
@@ -472,17 +475,17 @@ func (m *Model) compareCard(c *ui.Context, p paint, title string, r promptRun) {
 		ui.Text(c, title).FontSize(12).Bold()
 		switch {
 		case r.Running:
-			ui.Text(c, "调用中…").FontSize(12).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "调用中…")).FontSize(12).TextColor(p.ink2)
 		case r.Error != "":
 			ui.Text(c, r.Error).FontSize(12).TextColor(p.red)
 		case r.Text == "" && r.Millis == 0:
-			ui.Text(c, "还没跑过").FontSize(12).TextColor(p.ink3)
+			ui.Text(c, locale.T(c, "还没跑过")).FontSize(12).TextColor(p.ink3)
 		default:
 			ui.Text(c, oneLine(r.Text)).FontSize(12)
 			ui.Row(c).Gap(6).Children(func() {
 				countText(c, fmt.Sprintf("%d ms", r.Millis), p.ink3)
 				if r.Marker {
-					pill(c, "标记出现", p.green, p.greenBg, p.greenEdge)
+					pill(c, locale.T(c, "标记出现"), p.green, p.greenBg, p.greenEdge)
 				}
 			})
 			if r.Endpoint != "" {
@@ -493,20 +496,20 @@ func (m *Model) compareCard(c *ui.Context, p paint, title string, r promptRun) {
 }
 
 func (m *Model) routeSlots(c *ui.Context, p paint) {
-	sectionLabel(c, p, "五模态默认路由")
-	ui.Text(c, "点左侧模态后再点模型即可写入。VLM、Omni、生图、生视频只保存槽位，真实调用尚未实现。").FontSize(11).TextColor(p.ink3)
+	sectionLabel(c, p, locale.T(c, "五模态默认路由"))
+	ui.Text(c, locale.T(c, "点左侧模态后再点模型即可写入。VLM、Omni、生图、生视频只保存槽位，真实调用尚未实现。")).FontSize(11).TextColor(p.ink3)
 	// 2-column compact grid to save vertical space (v5.1 audit fix).
 	for i := 0; i < len(modalities); i += 2 {
 		ui.Row(c).Gap(8).Children(func() {
 			for j := 0; j < 2 && i+j < len(modalities); j++ {
 				mode := modalities[i+j]
-				value := "未设置"
+				value := locale.T(c, "未设置")
 				if got := m.route[mode]; got != "" {
 					value = got
 				}
 				modeCopy, valueCopy := mode, value
 				ui.Column(c).Grow(1).Padding(8, 10).Gap(2).Radius(8).Background(p.subtle).Border(1, p.line).Children(func() {
-					ui.Text(c, modeCopy).FontSize(11).Bold().TextColor(p.ink2).SingleLine()
+					ui.Text(c, locale.T(c, modeCopy)).FontSize(11).Bold().TextColor(p.ink2).SingleLine()
 					ui.Text(c, valueCopy).Font(fontMono).FontFeatures("tnum").FontSize(11).SingleLine()
 				})
 			}
@@ -553,19 +556,19 @@ func (m *Model) promptDialog(c *ui.Context, p paint) {
 	}
 	ui.DialogBase(c, &m.promptPreview, func(back, panel ui.Element) {
 		styleToolPanel(back, panel, p, 656)
-		ui.Text(c, "提示词预览").Bold().FontSize(18)
+		ui.Text(c, locale.T(c, "提示词预览")).Bold().FontSize(18)
 		ui.Row(c).Gap(6).Wrap().Children(func() {
-			for i, label := range []string{"询问", "规划", "执行", "审查返修", "协作交接", "群聊", "主持总结", "接力规划", "接力复核"} {
+			for i, label := range []string{locale.T(c, "询问"), locale.T(c, "规划"), locale.T(c, "执行"), locale.T(c, "审查返修"), locale.T(c, "协作交接"), locale.T(c, "群聊"), locale.T(c, "主持总结"), locale.T(c, "接力规划"), locale.T(c, "接力复核")} {
 				m.dispatchChip(c, p, label, m.previewMode == i, func() { m.previewMode = i })
 			}
 		})
-		ui.Text(c, "本地预览使用当前编辑内容。任务与引用以占位文字显示，不会调用模型。").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "本地预览使用当前编辑内容。任务与引用以占位文字显示，不会调用模型。")).FontSize(12).TextColor(p.ink2)
 		_, h := c.Size()
 		ui.Scroll(c).MaxHeight(min(380, h-280)).Children(func() {
 			ui.Column(c).Padding(14).Radius(10).Background(p.subtle).Children(func() {
 				ui.Text(c, m.promptSample()).FontSize(14)
 			})
 		})
-		m.actionButton(c, p, "关闭", nil, true, false, func() { m.promptPreview = false })
+		m.actionButton(c, p, locale.T(c, "关闭"), nil, true, false, func() { m.promptPreview = false })
 	})
 }

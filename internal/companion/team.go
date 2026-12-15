@@ -8,14 +8,15 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	w := h.view.Work
 	section(c, "groups"+h.panel, func() {
 		if h.panel == "group" {
-			title(c, "新建工作组")
-			field(c, "组名", &h.groupName)
+			title(c, locale.T(c, "新建工作组"))
+			field(c, locale.T(c, "组名"), &h.groupName)
 			for _, p := range w.Members {
 				if p.Disabled {
 					continue
@@ -30,10 +31,10 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				}
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if button(c, "取消", false, false) {
+				if button(c, locale.T(c, "取消"), false, false) {
 					h.panel = ""
 				}
-				if button(c, "创建并进入群聊", true, h.busy || !w.Ready || len(h.groupMembers) == 0 || strings.TrimSpace(h.groupName) == "") {
+				if button(c, locale.T(c, "创建并进入群聊"), true, h.busy || !w.Ready || len(h.groupMembers) == 0 || strings.TrimSpace(h.groupName) == "") {
 					m.issue(h, link.Operation{Kind: "group", Text: h.groupName, Members: slices.Clone(h.groupMembers)})
 				}
 			})
@@ -41,9 +42,9 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 		}
 		if !wide {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				title(c, "协作空间")
+				title(c, locale.T(c, "协作空间"))
 				ui.Box(c).Grow(1)
-				if glyph(c, add, "新建工作组", false, false) {
+				if glyph(c, add, locale.T(c, "新建工作组"), false, false) {
 					h.panel = "group"
 				}
 			})
@@ -53,23 +54,23 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			if g.ID == w.Group {
 				active = &g
 			}
-			if !wide && rowItem(c, g.Name, fmt.Sprintf("%d 位成员 · 进入讨论", len(g.Members)), w.Group == g.ID, !w.Ready || h.busy) {
+			if !wide && rowItem(c, g.Name, fmt.Sprintf(locale.T(c, "%d 位成员 · 进入讨论"), len(g.Members)), w.Group == g.ID, !w.Ready || h.busy) {
 				m.issue(h, link.Operation{Kind: "room", Target: g.ID})
 			}
 		}
 		if active == nil {
-			muted(c, "选择或新建工作组。进入群聊可以讨论、主持和头脑风暴。")
+			muted(c, locale.T(c, "选择或新建工作组。进入群聊可以讨论、主持和头脑风暴。"))
 			return
 		}
 		if !wide {
 			line(c)
 		}
-		title(c, active.Name+" · 模块分工")
-		ui.TextArea(c, &h.goal).Height(64).Placeholder("项目目标，每行一个实施步骤…")
-		ui.Checkbox(c, &h.failover, "限流、额度不足或失败时切换组内候补")
+		title(c, active.Name+locale.T(c, " · 模块分工"))
+		ui.TextArea(c, &h.goal).Height(64).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
+		ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
 		if len(h.parts) == 0 {
-			muted(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。")
-			if button(c, "自动接力 · 生成计划", true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))
+			if button(c, locale.T(c, "自动接力 · 生成计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
 				m.issue(h, link.Operation{Kind: "team", Mode: "auto", Text: h.goal, Failover: h.failover})
 			}
 		}
@@ -85,15 +86,15 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			p := &h.parts[i]
 			card(c, func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					tag(c, fmt.Sprintf("模块 %02d", i+1), c.Theme().Accent)
+					tag(c, fmt.Sprintf(locale.T(c, "模块 %02d"), i+1), c.Theme().Accent)
 					ui.Box(c).Grow(1)
-					if glyph(c, xmark, "移除模块", false, false) {
+					if glyph(c, xmark, locale.T(c, "移除模块"), false, false) {
 						remove = i
 					}
 				})
 				ui.Row(c).Gap(3).Children(func() {
 					for _, role := range []string{"规划", "实现", "复核"} {
-						if choice(c, role, p.Kind == role) && role != p.Kind {
+						if choice(c, locale.T(c, role), p.Kind == role) && role != p.Kind {
 							p.Kind = role
 							p.Member = ""
 							p.Backup = ""
@@ -104,19 +105,19 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 					return slices.Contains(active.Members, a.ID) && !a.Disabled && (p.Kind == "实现" && a.Writer || p.Kind != "实现" && a.Reader)
 				}
 				memberPick(c, &p.Member, w, eligible)
-				ui.TextArea(c, &p.Goal).Height(54).Placeholder("模块目标")
+				ui.TextArea(c, &p.Goal).Height(54).Placeholder(locale.T(c, "模块目标"))
 				if p.Kind == "实现" {
-					field(c, "修改范围 · 仓库相对路径", &p.Scope)
+					field(c, locale.T(c, "修改范围 · 仓库相对路径"), &p.Scope)
 				}
 				if h.failover {
-					muted(c, "候补 · 留空自动选择")
+					muted(c, locale.T(c, "候补 · 留空自动选择"))
 					memberPick(c, &p.Backup, w, func(a link.Member) bool { return eligible(a) && a.ID != p.Member })
-					if p.Backup != "" && button(c, "恢复自动选择", false, false) {
+					if p.Backup != "" && button(c, locale.T(c, "恢复自动选择"), false, false) {
 						p.Backup = ""
 					}
 				}
 				if i > 0 {
-					muted(c, "等待以下模块完成 · 不选即并行")
+					muted(c, locale.T(c, "等待以下模块完成 · 不选即并行"))
 					ui.Row(c).Gap(4).Children(func() {
 						for k := range i {
 							on := slices.Contains(p.After, k)
@@ -148,11 +149,11 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			if wide {
 				ui.Box(c).Grow(1)
 			}
-			if len(h.parts) < 6 && button(c, "＋ 添加模块", false, false) {
+			if len(h.parts) < 6 && button(c, locale.T(c, "＋ 添加模块"), false, false) {
 				h.node = len(h.parts)
 				h.parts = append(h.parts, link.Part{Kind: "实现"})
 			}
-			if len(h.parts) > 0 && button(c, "核对协作计划", true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			if len(h.parts) > 0 && button(c, locale.T(c, "核对协作计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
 				parts := slices.Clone(h.parts)
 				for i := range parts {
 					parts[i].After = slices.Clone(parts[i].After)

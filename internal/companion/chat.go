@@ -10,6 +10,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 func initial(c *ui.Context, s string) {
@@ -43,30 +44,30 @@ func rowItem(c *ui.Context, name, detail string, active, disabled bool, member .
 func (m *Model) roster(c *ui.Context, h *host) {
 	w := h.view.Work
 	if h.panel == "roster" {
-		if button(c, "返回会话", false, false) {
+		if button(c, locale.T(c, "返回会话"), false, false) {
 			h.panel = ""
 		}
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 6).Children(func() {
 		ui.Icon(c, people).FontSize(17).TextColor(c.Theme().Accent)
-		ui.Text(c, "工作组").FontSize(12).Bold().Grow(1)
-		if glyph(c, add, "新建工作组", false, false) {
+		ui.Text(c, locale.T(c, "工作组")).FontSize(12).Bold().Grow(1)
+		if glyph(c, add, locale.T(c, "新建工作组"), false, false) {
 			h.goTo(collab)
 			h.panel = "group"
 		}
 	})
 	for _, g := range w.Groups {
-		if rowItem(c, g.Name, fmt.Sprintf("%d 名成员", len(g.Members)), w.InRoom && w.Group == g.ID, h.busy || !w.Ready) {
+		if rowItem(c, g.Name, fmt.Sprintf(locale.T(c, "%d 名成员"), len(g.Members)), w.InRoom && w.Group == g.ID, h.busy || !w.Ready) {
 			m.issue(h, link.Operation{Kind: "room", Target: g.ID})
 		}
 	}
 	if len(w.Groups) == 0 {
-		muted(c, "添加工作组以开启讨论")
+		muted(c, locale.T(c, "添加工作组以开启讨论"))
 	}
 	line(c)
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(8, 6).Children(func() {
 		ui.Icon(c, localIcon).FontSize(17).TextColor(c.Theme().Accent)
-		ui.Text(c, "执行成员").FontSize(12).Bold()
+		ui.Text(c, locale.T(c, "执行成员")).FontSize(12).Bold()
 	})
 	for _, p := range w.Members {
 		if p.Disabled {
@@ -81,7 +82,7 @@ func (m *Model) roster(c *ui.Context, h *host) {
 		}
 	}
 	if !w.Ready {
-		muted(c, "当前任务结束后可切换会话")
+		muted(c, locale.T(c, "当前任务结束后可切换会话"))
 	}
 }
 
@@ -94,7 +95,7 @@ func memberPick(c *ui.Context, key *string, w *link.Workbench, filter func(link.
 		ids = append(ids, p.ID)
 		labels = append(labels, fmt.Sprintf("%d  %s · %s", len(ids), p.Name, p.Source))
 	}
-	pick(c, key, ids, labels, "选择成员")
+	pick(c, key, ids, labels, locale.T(c, "选择成员"))
 }
 
 func (f *compose) toggleOptions(panel string) {
@@ -116,7 +117,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 	}
 	if name == "" {
-		name = "选择会话"
+		name = locale.T(c, "选择会话")
 	}
 	member := findMember(w, w.Member)
 	if !w.InRoom && member.Name != "" {
@@ -127,7 +128,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	showPalette := width >= 360 && w.AsideQuestion == ""
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(44).Background(t.Background).Children(func() {
 		if compact {
-			host := ui.ButtonBase(c).Label("我的主机").Tooltip("切换主机").Size(42, 42).Center()
+			host := ui.ButtonBase(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Size(42, 42).Center()
 			host.Children(func() { assets.BrandMark(c, 22) })
 			if host.Clicked() {
 				m.selectHost(nil)
@@ -141,7 +142,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			ui.Icon(c, ic).FontSize(16).TextColor(t.Accent).Margin(0, 7)
 			ui.Text(c, name).FontSize(13).Bold().SingleLine().Shrink(1)
 		} else {
-			switcher := ui.ButtonBase(c).Label("切换会话").Height(44).Basis(0).Grow(1).AlignItems(ui.Center)
+			switcher := ui.ButtonBase(c).Label(locale.T(c, "切换会话")).Height(44).Basis(0).Grow(1).AlignItems(ui.Center)
 			switcher.Children(func() {
 				ui.Column(c).Grow(1).Basis(0).Gap(1).Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -154,7 +155,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 							subtitle += " · " + h.view.Branch
 						}
 						if h.view.State != "repo-open" && h.view.State != "" {
-							subtitle += " · " + label(h.view.State)
+							subtitle += " · " + locale.T(c, label(h.view.State))
 						}
 						ui.Text(c, subtitle).FontSize(11).TextColor(t.TextMuted).SingleLine()
 					}
@@ -173,7 +174,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				model = member.Source
 			}
 			if model != "" {
-				b := ui.ButtonBase(c).Label("当前模型").Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
+				b := ui.ButtonBase(c).Label(locale.T(c, "当前模型")).Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
 				b.Children(func() {
 					maxWidth := min(float32(165), width*.26)
 					ui.Text(c, model).SingleLine().MaxWidth(maxWidth).FontSize(12).TextColor(t.TextMuted)
@@ -187,18 +188,18 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		if wide {
 			ui.Box(c).Grow(1)
 		}
-		if w.AsideQuestion != "" && glyph(c, asideIcon, "旁问结果", false, false) {
+		if w.AsideQuestion != "" && glyph(c, asideIcon, locale.T(c, "旁问结果"), false, false) {
 			h.panel = "aside"
 		}
 		if compact && m.panels.Nav.Hidden {
-			if glyph(c, revealNav, "展开导航栏", false, false) {
+			if glyph(c, revealNav, locale.T(c, "展开导航栏"), false, false) {
 				m.panels.Nav.Hidden = false
 				m.savePanels()
 			}
-		} else if compact && showPalette && glyph(c, palette, "主题", false, false) {
+		} else if compact && showPalette && glyph(c, palette, locale.T(c, "主题"), false, false) {
 			m.open = true
 		}
-		if glyph(c, tune, "对话选项", f.options == "all", false) {
+		if glyph(c, tune, locale.T(c, "对话选项"), f.options == "all", false) {
 			f.toggleOptions("all")
 		}
 	})
@@ -208,12 +209,12 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			all := f.options == "all"
 			if all {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					title(c, "对话选项")
+					title(c, locale.T(c, "对话选项"))
 					ui.Box(c).Grow(1)
-					if compact && (!showPalette || m.panels.Nav.Hidden) && glyph(c, palette, "主题", false, false) {
+					if compact && (!showPalette || m.panels.Nav.Hidden) && glyph(c, palette, locale.T(c, "主题"), false, false) {
 						m.open = true
 					}
-					if compact && glyph(c, reload, "刷新", false, h.busy) {
+					if compact && glyph(c, reload, locale.T(c, "刷新"), false, h.busy) {
 						m.poll(h, "")
 					}
 				})
@@ -222,31 +223,31 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 			}
 			if all || f.options == "search" {
-				field(c, "查找消息", &f.search)
+				field(c, locale.T(c, "查找消息"), &f.search)
 			}
 			if !w.InRoom {
 				if w.CanChat && (all || f.options == "model") {
-					field(c, "临时模型 · 仅用于询问和规划", &f.model)
+					field(c, locale.T(c, "临时模型 · 仅用于询问和规划"), &f.model)
 					if !all {
-						muted(c, "留空使用成员默认模型。执行任务时始终使用主机配置。")
+						muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
 					}
 				}
 				if all || f.options == "files" {
-					muted(c, "文件引用 · 仓库相对路径，每行一个")
+					muted(c, locale.T(c, "文件引用 · 仓库相对路径，每行一个"))
 					ui.TextArea(c, &f.path).Height(90).Placeholder("internal/app/model.go")
 				}
 				if all {
-					if button(c, "保存会话", false, h.busy || !w.Ready) {
+					if button(c, locale.T(c, "保存会话"), false, h.busy || !w.Ready) {
 						h.confirm(link.Operation{Kind: "save"})
 					}
-					if w.SavedChat && button(c, "恢复会话", false, h.busy || !w.Ready) {
+					if w.SavedChat && button(c, locale.T(c, "恢复会话"), false, h.busy || !w.Ready) {
 						h.confirm(link.Operation{Kind: "restore"})
 					}
 				}
 			} else if all {
-				muted(c, "在消息中输入 @名字 可指定发言成员。主持模式会先开场再汇总。")
+				muted(c, locale.T(c, "在消息中输入 @名字 可指定发言成员。主持模式会先开场再汇总。"))
 			}
-			if button(c, "完成", true, false) {
+			if button(c, locale.T(c, "完成"), true, false) {
 				f.options = ""
 			}
 		})
@@ -265,7 +266,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		ui.Row(c).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(t.SurfaceHover).Children(func() {
 			ui.Icon(c, historyIcon).TextColor(t.Accent).FontSize(16)
 			ui.Text(c, f.search).FontSize(13).Grow(1).SingleLine()
-			if glyph(c, xmark, "清除搜索", false, false) {
+			if glyph(c, xmark, locale.T(c, "清除搜索"), false, false) {
 				f.search = ""
 			}
 		})
@@ -273,17 +274,17 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	ui.Scroll(c).Key(f).TrackScroll(&f.scroll).Grow(1).Children(func() {
 		ui.Column(c).Gap(12).Padding(14, pad).Children(func() {
 			if w.Truncated {
-				muted(c, "内容较多，仅显示部分记录")
+				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
 			}
 			if len(w.Messages) == 0 {
-				m.landscapeBanner(c, "开始对话")
+				m.landscapeBanner(c, locale.T(c, "开始对话"))
 				card(c, func() {
 					if w.InRoom {
-						muted(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。")
+						muted(c, locale.T(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。"))
 					} else if !w.CanChat && !w.CanWrite {
-						muted(c, "从会话列表选择可用成员，或在设置中配置成员。")
+						muted(c, locale.T(c, "从会话列表选择可用成员，或在设置中配置成员。"))
 					} else {
-						muted(c, "先讨论方案，或直接提出任务。写入文件前需要你确认执行计划。")
+						muted(c, locale.T(c, "先讨论方案，或直接提出任务。写入文件前需要你确认执行计划。"))
 					}
 				})
 			}
@@ -300,7 +301,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 			}
 			if len(visible) == 0 && query != "" {
-				muted(c, "没有找到匹配的消息")
+				muted(c, locale.T(c, "没有找到匹配的消息"))
 			}
 			for _, i := range visible {
 				m.message(c, h, f, w.Messages[i], i+1, i == latest && height >= 490)
@@ -311,26 +312,26 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		})
 	})
 	if w.HasDraft {
-		muted(c, "主机保留了未发送草稿，请先在主机处理。")
+		muted(c, locale.T(c, "主机保留了未发送草稿，请先在主机处理。"))
 	}
 	if w.Waiting {
-		if button(c, "停止回复", false, h.busy) {
+		if button(c, locale.T(c, "停止回复"), false, h.busy) {
 			m.issue(h, link.Operation{Kind: "stop"})
 		}
 		return
 	}
 	if !w.Ready {
-		if button(c, "查看当前任务", true, false) {
+		if button(c, locale.T(c, "查看当前任务"), true, false) {
 			h.goTo(task)
 		}
 		return
 	}
 	if m.panels.Input.Hidden {
 		ui.Row(c).Center().Children(func() {
-			b := ui.ButtonBase(c).Height(42).Label("展开输入区").Padding(0, 12).Gap(6).Center()
+			b := ui.ButtonBase(c).Height(42).Label(locale.T(c, "展开输入区")).Padding(0, 12).Gap(6).Center()
 			b.Children(func() {
 				ui.Icon(c, dm).FontSize(15).TextColor(t.Accent)
-				ui.Text(c, "展开输入区").FontSize(13).TextColor(t.Accent)
+				ui.Text(c, locale.T(c, "展开输入区")).FontSize(13).TextColor(t.Accent)
 			})
 			if b.Clicked() {
 				m.panels.Input.Hidden = false
@@ -343,7 +344,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		special := f.mode == "aside" || f.mode == "branch"
 		if special {
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				muted(c, map[bool]string{true: "旁问", false: "分支任务"}[f.mode == "aside"])
+				muted(c, map[bool]string{true: locale.T(c, "旁问"), false: locale.T(c, "分支任务")}[f.mode == "aside"])
 				ui.Column(c).Grow(1).Basis(0).Children(func() {
 					memberPick(c, &f.target, w, func(p link.Member) bool {
 						if f.mode == "aside" {
@@ -352,7 +353,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						return p.Writer
 					})
 				})
-				if glyph(c, xmark, "退出独立模式", false, false) {
+				if glyph(c, xmark, locale.T(c, "退出独立模式"), false, false) {
 					f.resume()
 				}
 			})
@@ -360,11 +361,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		if f.quote != "" || f.attachment != "" || f.path != "" {
 			description := strings.TrimSpace(f.quote + " " + f.path)
 			if f.attachment != "" {
-				description = "扩展资料 · " + description
+				description = locale.T(c, "扩展资料 · ") + description
 			}
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, description).SingleLine().Grow(1).TextColor(t.Accent).FontSize(13)
-				if glyph(c, xmark, "移除引用", false, false) {
+				if glyph(c, xmark, locale.T(c, "移除引用"), false, false) {
 					f.quote = ""
 					f.path = ""
 					f.attachment = ""
@@ -374,15 +375,15 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 			})
 		}
-		placeholder := map[string]string{"ask": "向成员提问…", "execute": "描述目标和验收条件…", "plan": "想解决什么问题？", "aside": "仅围绕引用提问…", "branch": "编辑分支任务…"}[f.mode]
+		placeholder := map[string]string{"ask": locale.T(c, "向成员提问…"), "execute": locale.T(c, "描述目标和验收条件…"), "plan": locale.T(c, "想解决什么问题？"), "aside": locale.T(c, "仅围绕引用提问…"), "branch": locale.T(c, "编辑分支任务…")}[f.mode]
 		if placeholder == "" {
-			placeholder = "和团队讨论，@ 指定成员…"
+			placeholder = locale.T(c, "和团队讨论，@ 指定成员…")
 		}
 		box := assets.Composer(c).Padding(5, 6, 4, 6)
 		box.Children(func() {
 			available := width - m.sideWidth(width) - 2*pad - 28
 			size := m.panels.Input.Extent(assets.DraftHeight(c, f.text, available, 15, min(94, height*.14)), 32, min(height*.24, 230))
-			area := ui.TextAreaBase(c, &f.text).Label("输入消息").FontSize(15).Padding(3, 6).Placeholder(placeholder).Height(size)
+			area := ui.TextAreaBase(c, &f.text).Label(locale.T(c, "输入消息")).FontSize(15).Padding(3, 6).Placeholder(placeholder).Height(size)
 			inline := height < 490 && width-m.sideWidth(width) >= 520
 			if inline {
 				box.Row().AlignItems(ui.Center)
@@ -397,7 +398,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 				blocked := !w.InRoom && !special && ((f.mode == "execute" && !w.CanWrite) || (f.mode != "execute" && !w.CanChat))
 				disabled := h.busy || blocked || (w.HasDraft && !special) || strings.TrimSpace(f.text) == "" || special && f.target == ""
-				if assets.Send(c, send, "发送", "发送", disabled, 42) {
+				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 42) {
 					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Target: f.attachment}
 					if w.InRoom {
 						o.Kind = "discuss"
@@ -413,16 +414,16 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					m.issue(h, o)
 				}
 			})
-			m.panels.Input.Grip(c, "输入区", false, -1, size, 32, min(height*.24, 230), m.savePanels)
+			m.panels.Input.Grip(c, locale.T(c, "输入区"), false, -1, size, 32, min(height*.24, 230), m.savePanels)
 		})
 	})
 }
 
 func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, inline bool) {
 	t := c.Theme()
-	modes := [][2]string{{"execute", "执行"}, {"ask", "询问"}, {"plan", "规划"}}
+	modes := [][2]string{{"execute", locale.T(c, "执行")}, {"ask", locale.T(c, "询问")}, {"plan", locale.T(c, "规划")}}
 	if w.InRoom {
-		modes = [][2]string{{"all", "讨论"}, {"host", "主持"}, {"ideas", "头脑风暴"}}
+		modes = [][2]string{{"all", locale.T(c, "讨论")}, {"host", locale.T(c, "主持")}, {"ideas", locale.T(c, "头脑风暴")}}
 	}
 	for _, mode := range modes {
 		if !w.InRoom && ((mode[0] == "execute" && !w.CanWrite) || (mode[0] != "execute" && !w.CanChat)) {
@@ -452,10 +453,10 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 	if !inline {
 		ui.Box(c).Grow(1)
 	}
-	if !w.InRoom && glyph(c, attach, "引用文件", f.path != "", false) {
+	if !w.InRoom && glyph(c, attach, locale.T(c, "引用文件"), f.path != "", false) {
 		f.options = "files"
 	}
-	if glyph(c, historyIcon, "查找消息", f.search != "", false) {
+	if glyph(c, historyIcon, locale.T(c, "查找消息"), f.search != "", false) {
 		f.options = "search"
 	}
 }
@@ -480,18 +481,18 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 			ui.Row(c).AlignItems(ui.Center).Gap(6).Height(headingHeight).Children(func() {
 				ui.Text(c, msg.Name).FontSize(14).FontWeight(600).SingleLine().Shrink(1)
 				if msg.Proposal {
-					tag(c, "方案", t.Accent)
+					tag(c, locale.T(c, "方案"), t.Accent)
 				}
 				if msg.Phase == "idea" {
-					tag(c, "提案", t.Accent)
+					tag(c, locale.T(c, "提案"), t.Accent)
 				}
 				if msg.Phase == "synthesis" {
-					tag(c, "汇总", t.Success)
+					tag(c, locale.T(c, "汇总"), t.Success)
 				}
 				if msg.Pending {
-					muted(c, "正在回复…")
+					muted(c, locale.T(c, "正在回复…"))
 				}
-				if !showActions && !msg.Pending && glyph(c, more, "消息操作", false, false) {
+				if !showActions && !msg.Pending && glyph(c, more, locale.T(c, "消息操作"), false, false) {
 					if f.expanded == index {
 						f.expanded = 0
 					} else {
@@ -515,13 +516,13 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 				return
 			}
 			ui.Row(c).Gap(1).Children(func() {
-				if glyph(c, copyIcon, "复制", false, false) {
+				if glyph(c, copyIcon, locale.T(c, "复制"), false, false) {
 					c.WriteClipboard(msg.Text)
 				}
-				if glyph(c, quote, "引用", false, false) {
+				if glyph(c, quote, locale.T(c, "引用"), false, false) {
 					f.text += "「" + msg.Text + "」\n"
 				}
-				if glyph(c, reply, "回复", false, false) {
+				if glyph(c, reply, locale.T(c, "回复"), false, false) {
 					f.resume()
 					f.quote = msg.Name + " · " + msg.Text
 					f.mode = "ask"
@@ -530,7 +531,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 						f.mode = "all"
 					}
 				}
-				if glyph(c, branch, "转为任务", false, false) {
+				if glyph(c, branch, locale.T(c, "转为任务"), false, false) {
 					if h.view.Work.InRoom {
 						h.goal = msg.Text
 						h.goTo(collab)
@@ -538,7 +539,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 						f.separate("branch", msg.Member, msg.Text, "")
 					}
 				}
-				if glyph(c, asideIcon, "旁问", false, false) {
+				if glyph(c, asideIcon, locale.T(c, "旁问"), false, false) {
 					f.separate("aside", msg.Member, "", msg.Text)
 				}
 			})

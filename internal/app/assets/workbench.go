@@ -9,7 +9,7 @@ import (
 // SectionTab keeps the visual selection inside the full hit target.
 func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool, width, height float32) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Center().Gap(5).Height(height).Label(label)
+	b := ui.ButtonBase(c).Center().Gap(5).Height(height).Label(label).Tooltip(label)
 	if width == 0 {
 		b.Basis(0).Grow(1)
 	} else {
@@ -21,7 +21,7 @@ func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool,
 	}
 	b.Children(func() {
 		if stacked {
-			ui.Column(c).Center().Gap(2).Children(func() {
+			ui.Column(c).Shrink(1).Center().Gap(2).Children(func() {
 				dot := ui.Box(c).Size(40, 24).Radius(9).Center()
 				if active || b.Hovered() {
 					dot.Background(t.SurfacePressed)
@@ -31,7 +31,12 @@ func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool,
 			})
 			return
 		}
-		item := ui.Row(c).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
+		compact := false
+		if width > 0 {
+			tw, _ := c.MeasureText(600, ui.Span{Font: FontUI, Size: 13, Text: label})
+			compact = tw+34 > width
+		}
+		item := ui.Row(c).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
 		if active {
 			item.Background(t.SurfacePressed)
 		} else if b.Hovered() {
@@ -39,7 +44,10 @@ func SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool,
 		}
 		item.Children(func() {
 			ui.Icon(c, icon).FontSize(15).TextColor(fg)
-			text := ui.Text(c, label).FontSize(13).TextColor(fg).SingleLine()
+			if compact {
+				return
+			}
+			text := ui.Text(c, label).Shrink(1).FontSize(13).TextColor(fg).SingleLine()
 			if active {
 				text.FontWeight(500)
 			}

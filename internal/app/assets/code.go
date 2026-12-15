@@ -142,7 +142,11 @@ func isPatch(text string) bool {
 func codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
 	lang := strings.ToLower(b.Language)
 	if lang != "diff" && lang != "patch" && lang != "udiff" && !(lang == "" && isPatch(b.Code())) {
-		markdown.DefaultCodeBlock(c, b)
+		if c.Direction() == ui.RightToLeft {
+			ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Children(func() { markdown.DefaultCodeBlock(c, b) })
+		} else {
+			markdown.DefaultCodeBlock(c, b)
+		}
 		return
 	}
 	t := c.Theme()
@@ -165,7 +169,7 @@ func Preview(c *ui.Context, path, src string) {
 		return
 	}
 	if lang == nil || lang.Tokenizer == nil {
-		ui.Text(c, src).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+		ui.Text(c, src).Direction(ui.LeftToRight).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
 		return
 	}
 	theme := editor.DefaultTheme(c.Theme())
@@ -189,5 +193,5 @@ func Preview(c *ui.Context, path, src string) {
 			spans = append(spans, ui.Span{Text: line[start:]})
 		}
 	}
-	ui.RichText(c, spans...).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+	ui.RichText(c, spans...).Direction(ui.LeftToRight).Font(FontMono).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
 }

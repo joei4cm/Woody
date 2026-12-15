@@ -12,6 +12,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/discover"
+	"woody/internal/locale"
 	"woody/internal/perf"
 	"woody/internal/provider"
 	"woody/internal/redact"
@@ -229,25 +230,25 @@ func shortDate(rfc3339 string) string {
 // video delivery stay honest placeholders.
 func (m *Model) deliveryPage(c *ui.Context, p paint) {
 	m.subHeader(c, p, true, func() {
-		ui.Text(c, m.currentProjectName()+" / 交付物").Bold().Grow(1)
+		ui.Text(c, m.currentProjectName()+locale.T(c, " / 交付物")).Bold().Grow(1)
 		ui.Icon(c, iconBranch).TextColor(p.brand)
-		ui.Text(c, "本地工作区").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "本地工作区")).FontSize(12).TextColor(p.ink2)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(columnPadX, columnPadX, columnPadX, columnPadX).Gap(14).Children(func() {
-			ui.Text(c, "当前交付").FontSize(17).Bold()
+			ui.Text(c, locale.T(c, "当前交付")).FontSize(17).Bold()
 			m.deliveryCurrent(c, p)
-			ui.Text(c, "交付历史").FontSize(17).Bold()
+			ui.Text(c, locale.T(c, "交付历史")).FontSize(17).Bold()
 			m.deliveryHistory(c, p)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				pill(c, "占位 · 第二批", p.ink3, p.subtle, p.line)
-				ui.Text(c, "图像与视频交付暂未开放").FontSize(12).TextColor(p.ink3)
+				pill(c, locale.T(c, "占位 · 第二批"), p.ink3, p.subtle, p.line)
+				ui.Text(c, locale.T(c, "图像与视频交付暂未开放")).FontSize(12).TextColor(p.ink3)
 			})
 		})
 	})
 	m.footer(c, p, func() {
-		ui.Text(c, "保留改动后，仍需手动提交到 Git。").FontSize(12).TextColor(p.ink3).SingleLine().Grow(1)
-		if ui.Button(c, "返回对话 Ctrl 1").Clicked() {
+		ui.Text(c, locale.T(c, "保留改动后，仍需手动提交到 Git。")).FontSize(12).TextColor(p.ink3).SingleLine().Grow(1)
+		if ui.Button(c, locale.T(c, "返回对话 Ctrl 1")).Clicked() {
 			m.page = pageDM
 		}
 	})
@@ -263,7 +264,7 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 	}
 	ui.Column(c).Gap(12).Padding(18).Radius(12).Background(p.chrome).Border(1, p.line).Children(func() {
 		if task == nil || task.ID == "" || m.repoPath == "" && m.demo == demoNone || task.ProjectID != "" && task.ProjectID != m.currentProjectID || st == core.StateIdle || st == core.StateRepoOpen || boardColumnOf(string(st)) >= 3 {
-			ui.Text(c, "当前没有进行中的交付。在对话页派发任务后，可以在这里查看进度。").
+			ui.Text(c, locale.T(c, "当前没有进行中的交付。在对话页派发任务后，可以在这里查看进度。")).
 				FontSize(12.5).TextColor(p.ink2)
 			return
 		}
@@ -272,7 +273,7 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 			statusPill(c, p, string(st))
 		})
 		if st == core.StateReviewing && rev != nil && len(rev.Files) > 0 {
-			ui.Text(c, fmt.Sprintf("%d 个文件待验收", len(rev.Files))).FontSize(12).TextColor(p.ink2)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个文件待验收"), len(rev.Files))).FontSize(12).TextColor(p.ink2)
 			sections := splitDiff(rev.Diff)
 			for _, f := range rev.Files {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -292,18 +293,18 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 				case core.TestPassed:
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						statusDot(c, p.greenDot)
-						ui.Text(c, "测试通过").FontSize(12).TextColor(p.green)
+						ui.Text(c, locale.T(c, "测试通过")).FontSize(12).TextColor(p.green)
 					})
 				case core.TestFailed:
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						statusDot(c, p.redDot)
-						ui.Text(c, "测试失败 · 仍在审查，不自动撤销").FontSize(12).TextColor(p.red)
+						ui.Text(c, locale.T(c, "测试失败 · 仍在审查，不自动撤销")).FontSize(12).TextColor(p.red)
 					})
 				case core.TestRunning:
-					ui.Text(c, "测试运行中…").FontSize(12).TextColor(p.ink3)
+					ui.Text(c, locale.T(c, "测试运行中…")).FontSize(12).TextColor(p.ink3)
 				}
 				ui.Box(c).Grow(1)
-				m.actionButton(c, p, "查看当前代码审查", iconDiff, true, false, func() { m.page = pageDM })
+				m.actionButton(c, p, locale.T(c, "查看当前代码审查"), iconDiff, true, false, func() { m.page = pageDM })
 			})
 		}
 	})
@@ -318,7 +319,7 @@ func (m *Model) deliveryHistory(c *ui.Context, p paint) {
 		}
 	}
 	if closed == 0 {
-		ui.Text(c, "还没有已收尾的任务。保留或撤销一个任务后，历史会出现在这里。").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "还没有已收尾的任务。保留或撤销一个任务后，历史会出现在这里。")).FontSize(12).TextColor(p.ink2)
 		return
 	}
 	ui.Column(c).Gap(4).Children(func() {
@@ -354,17 +355,17 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 	}
 	ui.Column(c).Width(360).Padding(12, 12).Gap(8).Radius(14).Background(p.elevated).
 		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Right(16).Top(m.currentDensity().headerHeight() + 4).Children(func() {
-		ui.Text(c, "命令").Bold()
-		m.commandItem(c, p, "对话", "Ctrl 1", func() { m.page = pageDM })
-		m.commandItem(c, p, "协作板", "Ctrl 2", func() { m.page = pageBoard })
-		m.commandItem(c, p, "交付物", "Ctrl 3", func() { m.page = pageDelivery })
-		m.commandItem(c, p, "跨项目会话", "Ctrl 4", func() { m.page = pageResearch })
-		m.commandItem(c, p, "项目概览", "Ctrl 5", func() { m.page = pageOverview })
-		m.commandItem(c, p, "布局", "", func() { m.layout.open = true })
-		m.commandItem(c, p, "成员与设置", "Ctrl ,", func() { m.page = pageProvider })
-		toggleLabel := "切换到深色"
+		ui.Text(c, locale.T(c, "命令")).Bold()
+		m.commandItem(c, p, locale.T(c, "对话"), "Ctrl 1", func() { m.page = pageDM })
+		m.commandItem(c, p, locale.T(c, "协作板"), "Ctrl 2", func() { m.page = pageBoard })
+		m.commandItem(c, p, locale.T(c, "交付物"), "Ctrl 3", func() { m.page = pageDelivery })
+		m.commandItem(c, p, locale.T(c, "跨项目会话"), "Ctrl 4", func() { m.page = pageResearch })
+		m.commandItem(c, p, locale.T(c, "项目概览"), "Ctrl 5", func() { m.page = pageOverview })
+		m.commandItem(c, p, locale.T(c, "布局"), "", func() { m.layout.open = true })
+		m.commandItem(c, p, locale.T(c, "成员与设置"), "Ctrl ,", func() { m.page = pageProvider })
+		toggleLabel := locale.T(c, "切换到深色")
 		if c.Theme().Dark {
-			toggleLabel = "切换到浅色"
+			toggleLabel = locale.T(c, "切换到浅色")
 		}
 		m.commandItem(c, p, toggleLabel, "", func() {
 			mode := "dark"
@@ -373,8 +374,8 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 			}
 			m.setAppearance(appearance{Scene: m.appearance.landscape().ID, Mode: mode})
 		})
-		m.commandItem(c, p, "自然主题", "", func() { m.themeOpen = true })
-		ui.Text(c, "Esc 关闭").Font(fontMono).FontSize(11).TextColor(p.ink3)
+		m.commandItem(c, p, locale.T(c, "自然主题"), "", func() { m.themeOpen = true })
+		ui.Text(c, locale.T(c, "Esc 关闭")).Font(fontMono).FontSize(11).TextColor(p.ink3)
 	})
 }
 
@@ -384,11 +385,11 @@ func (m *Model) projectMenu(c *ui.Context, p paint) {
 	}
 	ui.Column(c).Width(320).Padding(10, 10).Gap(6).Radius(12).Background(p.elevated).
 		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Left(90).Top(m.currentDensity().headerHeight() + 4).Children(func() {
-		ui.Text(c, "项目").Bold()
+		ui.Text(c, locale.T(c, "项目")).Bold()
 		ui.Scroll(c).MaxHeight(320).Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
 				if len(m.projects) == 0 {
-					ui.Text(c, "还没有项目。打开一个代码仓库或新建素材项目。").FontSize(12).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "还没有项目。打开一个代码仓库或新建素材项目。")).FontSize(12).TextColor(p.ink2)
 				}
 				for _, proj := range m.projects {
 					proj := proj
@@ -401,7 +402,7 @@ func (m *Model) projectMenu(c *ui.Context, p paint) {
 						ui.Icon(c, iconRepo).FontSize(13)
 						ui.Column(c).Gap(1).Grow(1).Children(func() {
 							ui.Text(c, proj.Name).SingleLine()
-							ui.Text(c, workspaceKindLabel(proj.Kind)).FontSize(10).TextColor(p.ink3).SingleLine()
+							ui.Text(c, locale.T(c, workspaceKindLabel(proj.Kind))).FontSize(10).TextColor(p.ink3).SingleLine()
 						})
 					})
 					if btn.Clicked() {
@@ -411,8 +412,8 @@ func (m *Model) projectMenu(c *ui.Context, p paint) {
 			})
 		})
 		ui.Box(c).Height(1).Background(p.line)
-		m.menuAction(c, p, "+ 打开代码仓库", func() { m.projectMenuOpen = false; m.pickRepo() })
-		m.menuAction(c, p, "+ 新建素材项目", func() { m.projectMenuOpen = false; m.newProjectKind = "asset_folder"; m.OpenProjectDialog() })
+		m.menuAction(c, p, locale.T(c, "+ 打开代码仓库"), func() { m.projectMenuOpen = false; m.pickRepo() })
+		m.menuAction(c, p, locale.T(c, "+ 新建素材项目"), func() { m.projectMenuOpen = false; m.newProjectKind = "asset_folder"; m.OpenProjectDialog() })
 	})
 }
 
@@ -451,20 +452,20 @@ func (m *Model) newProjectDialog(c *ui.Context, p paint) {
 	ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).Center().Background(ui.RGBA(7, 35, 32, 0.38)).Children(func() {
 		ui.Column(c).Width(480).Padding(20, 20).Gap(14).Radius(14).Background(p.elevated).
 			Border(1, p.control).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.18)).Children(func() {
-			ui.Text(c, "新建项目").FontSize(16).Bold()
-			formField(c, p, "项目名称", "真实业务或目录名，不能是代理/提供方名称。", func() {
-				singleInput(c, &m.newProjectName, m.currentDensity(), p).Placeholder("例如 payments-api")
+			ui.Text(c, locale.T(c, "新建项目")).FontSize(16).Bold()
+			formField(c, p, locale.T(c, "项目名称"), locale.T(c, "真实业务或目录名，不能是代理/提供方名称。"), func() {
+				singleInput(c, &m.newProjectName, m.currentDensity(), p).Placeholder(locale.T(c, "例如 payments-api"))
 			})
-			ui.Text(c, "关联类型").FontSize(12.5).Bold()
+			ui.Text(c, locale.T(c, "关联类型")).FontSize(12.5).Bold()
 			ui.Row(c).Gap(8).Children(func() {
-				m.projectKindChip(c, p, "git_repo", "本地 Git 代码库")
-				m.projectKindChip(c, p, "asset_folder", "本地素材目录")
-				m.projectKindChip(c, p, "hybrid", "混合目录")
+				m.projectKindChip(c, p, "git_repo", locale.T(c, "本地 Git 代码库"))
+				m.projectKindChip(c, p, "asset_folder", locale.T(c, "本地素材目录"))
+				m.projectKindChip(c, p, "hybrid", locale.T(c, "混合目录"))
 			})
-			formField(c, p, "本地路径", "项目绑定的本地目录。", func() {
+			formField(c, p, locale.T(c, "本地路径"), locale.T(c, "项目绑定的本地目录。"), func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					singleInput(c, &m.newProjectRoot, m.currentDensity(), p).Grow(1).Placeholder("/path/to/project")
-					if ui.Button(c, "选择目录").Clicked() {
+					if ui.Button(c, locale.T(c, "选择目录")).Clicked() {
 						m.pickProjectRoot()
 					}
 				})
@@ -474,11 +475,11 @@ func (m *Model) newProjectDialog(c *ui.Context, p paint) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				if ui.Button(c, "取消").Clicked() {
+				if ui.Button(c, locale.T(c, "取消")).Clicked() {
 					m.newProjectOpen = false
 					m.newProjectError = ""
 				}
-				m.brandButton(c, p, "创建项目", false, m.CreateProject)
+				m.brandButton(c, p, locale.T(c, "创建项目"), false, m.CreateProject)
 			})
 		})
 	})
@@ -506,12 +507,12 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 	ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).Center().Background(ui.RGBA(7, 35, 32, 0.38)).Children(func() {
 		ui.Column(c).Width(520).Padding(20, 20).Gap(14).Radius(14).Background(p.elevated).
 			Border(1, p.control).Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.18)).Children(func() {
-			ui.Text(c, "新建工作组").FontSize(16).Bold()
-			formField(c, p, "工作组名称", "例如 登录与鉴权组。", func() {
-				singleInput(c, &m.newWorkgroupName, m.currentDensity(), p).Placeholder("例如 登录与鉴权组")
+			ui.Text(c, locale.T(c, "新建工作组")).FontSize(16).Bold()
+			formField(c, p, locale.T(c, "工作组名称"), locale.T(c, "例如 登录与鉴权组。"), func() {
+				singleInput(c, &m.newWorkgroupName, m.currentDensity(), p).Placeholder(locale.T(c, "例如 登录与鉴权组"))
 			})
-			ui.Text(c, "选择成员 Agent").FontSize(12.5).Bold()
-			ui.Text(c, "只显示真实成员；右侧标注模型来源。").FontSize(11).TextColor(p.ink3)
+			ui.Text(c, locale.T(c, "选择成员 Agent")).FontSize(12.5).Bold()
+			ui.Text(c, locale.T(c, "只显示真实成员；右侧标注模型来源。")).FontSize(11).TextColor(p.ink3)
 			// A fixed max height with real scrolling and a bottom pad, so
 			// the last row is never cut in half by the button bar (Peter's
 			// new-workgroup-dialog audit, P0-2).
@@ -527,18 +528,18 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 							continue
 						}
 						has = true
-						source := "未绑定模型"
+						source := locale.T(c, "未绑定模型")
 						if a.ProviderID != "" && a.ModelID != "" {
-							source = "来源：" + a.ProviderID + "/" + a.ModelID
+							source = locale.T(c, "来源：") + a.ProviderID + "/" + a.ModelID
 						}
 						m.memberPickRow(c, p, "provider:"+a.ID, a.Name(), source, a.AvatarID, a.ID, true)
 					}
 					if m.fixture {
 						has = true
-						m.memberPickRow(c, p, "fake", "[测试夹具] scripted fake", "测试夹具", "", "fake", true)
+						m.memberPickRow(c, p, "fake", locale.T(c, "[测试夹具] scripted fake"), locale.T(c, "测试夹具"), "", "fake", true)
 					}
 					if !has {
-						ui.Text(c, "还没有可选成员。先扫描本机 CLI 或新建自管成员。").FontSize(12).TextColor(p.ink2)
+						ui.Text(c, locale.T(c, "还没有可选成员。先扫描本机 CLI 或新建自管成员。")).FontSize(12).TextColor(p.ink2)
 					}
 				})
 			})
@@ -547,11 +548,11 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				if ui.Button(c, "取消").Clicked() {
+				if ui.Button(c, locale.T(c, "取消")).Clicked() {
 					m.newWorkgroupOpen = false
 					m.newWorkgroupError = ""
 				}
-				m.brandButton(c, p, "创建工作组", false, m.CreateWorkgroup)
+				m.brandButton(c, p, locale.T(c, "创建工作组"), false, m.CreateWorkgroup)
 			})
 		})
 	})
@@ -619,7 +620,7 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 }
 
 func (m *Model) railFooter(c *ui.Context, p paint) {
-	label := "成员与设置"
+	label := locale.T(c, "成员与设置")
 	m.footer(c, p, func() {
 		btn := ui.ButtonBase(c)
 		btn.Grow(1).Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center)
@@ -641,9 +642,9 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 func (m *Model) roster(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconGroup).TextColor(p.ink2).FontSize(15)
-		ui.Text(c, "工作组").Bold().FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "工作组")).Bold().FontSize(12).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
-		if len(m.workgroups) > 0 && glyph(c, p, iconPlus, "新建工作组", "新建工作组", false, false, true) {
+		if len(m.workgroups) > 0 && glyph(c, p, iconPlus, locale.T(c, "新建工作组"), locale.T(c, "新建工作组"), false, false, true) {
 			m.OpenWorkgroupDialog()
 		}
 	})
@@ -652,10 +653,10 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			// Group A: workgroups
 			if len(m.workgroups) == 0 {
 				ui.Column(c).Padding(10, columnPadX).Gap(6).Children(func() {
-					ui.Text(c, "当前项目还没有工作组").FontSize(12).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "当前项目还没有工作组")).FontSize(12).TextColor(p.ink2)
 					newWG := ui.ButtonBase(c)
 					newWG.Padding(4, 0).Radius(4)
-					newWG.Children(func() { ui.Text(c, "+ 新建工作组").FontSize(12).TextColor(p.brand) })
+					newWG.Children(func() { ui.Text(c, locale.T(c, "+ 新建工作组")).FontSize(12).TextColor(p.brand) })
 					if newWG.Clicked() {
 						m.OpenWorkgroupDialog()
 					}
@@ -670,7 +671,7 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			// Group B: member agents
 			ui.Row(c).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconAgentLocal).FontSize(15).TextColor(p.ink2)
-				ui.Text(c, "执行成员").Padding(0, 8).FontSize(12).Bold().TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "执行成员")).Padding(0, 8).FontSize(12).Bold().TextColor(p.ink2)
 				ui.Box(c).Grow(1)
 				scan := ui.ButtonBase(c)
 				scan.Size(28, 28).Center().Radius(p.radius)
@@ -680,7 +681,7 @@ func (m *Model) roster(c *ui.Context, p paint) {
 				if m.scanning {
 					scan.Disabled(true)
 				}
-				scan.Tooltip("重新扫描本机 CLI")
+				scan.Tooltip(locale.T(c, "重新扫描本机 CLI"))
 				scan.Children(func() {
 					if m.scanning {
 						ui.Text(c, "…").TextColor(p.ink2)
@@ -688,11 +689,11 @@ func (m *Model) roster(c *ui.Context, p paint) {
 						ui.Icon(c, iconScan).FontSize(14).TextColor(p.ink2)
 					}
 				})
-				scan.Label("重新扫描")
+				scan.Label(locale.T(c, "重新扫描"))
 				if scan.Clicked() {
 					m.ScanAgents()
 				}
-				if glyph(c, p, iconPlus, "新建成员", "新建成员", false, false, true) {
+				if glyph(c, p, iconPlus, locale.T(c, "新建成员"), locale.T(c, "新建成员"), false, false, true) {
 					m.NewProvider()
 					m.page = pageProvider
 				}
@@ -710,14 +711,14 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			// under their own subgroup label.
 			if len(m.agents) > 0 {
 				ui.Row(c).Height(22).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "本机 CLI").FontSize(10.5).TextColor(p.ink3).SingleLine()
+					ui.Text(c, locale.T(c, "本机 CLI")).FontSize(10.5).TextColor(p.ink3).SingleLine()
 				})
 			}
 			for _, a := range m.agents {
 				m.memberRowCLI(c, p, a)
 			}
 			if len(m.agents) == 0 && !m.scanning && !m.fixture && len(m.own) == 0 {
-				ui.Text(c, "还没扫描到本机 CLI。点「扫描」，或新建一个自管成员。").
+				ui.Text(c, locale.T(c, "还没扫描到本机 CLI。点「扫描」，或新建一个自管成员。")).
 					Padding(0, columnPadX).FontSize(12).TextColor(p.ink2)
 			}
 		})
@@ -733,7 +734,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 		}
 	}
 	active := m.inRoom && m.currentWorkgroupID == w.ID
-	row := ui.ButtonBase(c).MarginX(7).Padding(0, 8).Height(34).Radius(7).AlignItems(ui.Center).Gap(8).Tooltip(m.workgroupMembersLabel(w))
+	row := ui.ButtonBase(c).MarginX(7).Padding(0, 8).Height(34).Radius(7).AlignItems(ui.Center).Gap(8).Tooltip(m.workgroupMembersLabel(c, w))
 	if active {
 		row.Background(p.active)
 	} else if row.Hovered() {
@@ -743,9 +744,9 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 		ui.Icon(c, iconGroup).FontSize(16).TextColor(p.brand)
 		ui.Text(c, w.Name).FontSize(13).SingleLine().Grow(1)
 		if count > 0 {
-			ui.Text(c, fmt.Sprintf("%d 任务", count)).FontSize(11).TextColor(p.ink3)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 任务"), count)).FontSize(11).TextColor(p.ink3)
 		} else {
-			ui.Text(c, fmt.Sprintf("%d 人", len(w.MemberAgentIDs))).FontSize(11).TextColor(p.ink3)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 人"), len(w.MemberAgentIDs))).FontSize(11).TextColor(p.ink3)
 		}
 	})
 	if row.Clicked() && m.canSwitchRepo() {
@@ -767,9 +768,9 @@ func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 		m.avatar(c, p, "S", p.amber)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "[测试夹具] scripted fake").FontSize(11).Bold().SingleLine()
+				ui.Text(c, locale.T(c, "[测试夹具] scripted fake")).FontSize(11).Bold().SingleLine()
 			})
-			ui.Text(c, "离线脚本 · 无模型调用").FontSize(11).TextColor(p.ink2).SingleLine()
+			ui.Text(c, locale.T(c, "离线脚本 · 无模型调用")).FontSize(11).TextColor(p.ink2).SingleLine()
 		})
 
 	})
@@ -796,9 +797,9 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 		m.avatarBadge(c, p, "", a.ID, 24, avatarInitial(a.Name), p.ink2)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Text(c, a.Name).FontSize(13).TextColor(rowInk(p, a.Status)).SingleLine()
-			sub := "本机 CLI"
+			sub := locale.T(c, "本机 CLI")
 			if a.Version != "" {
-				sub = "本机 CLI · " + a.Version
+				sub = locale.T(c, "本机 CLI · ") + a.Version
 			}
 			ui.Text(c, sub).FontSize(11).TextColor(rowSub(p, a.Status)).SingleLine().Tooltip(sub)
 		})
@@ -831,41 +832,41 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 			if role == "" {
 				role = a.ModelID
 				if a.ExecKind == "cli" {
-					role = "本机 CLI · " + a.ExecCLI
+					role = locale.T(c, "本机 CLI · ") + a.ExecCLI
 				}
 				if role == "" {
-					role = "未绑定模型"
+					role = locale.T(c, "未绑定模型")
 				}
 			}
-			source := "未绑定模型"
+			source := locale.T(c, "未绑定模型")
 			if a.ExecKind == "cli" {
-				source = "本机 CLI · " + a.ExecCLI
+				source = locale.T(c, "本机 CLI · ") + a.ExecCLI
 			} else if a.ProviderID != "" && a.ModelID != "" {
-				source = "来源：" + a.ProviderID + "/" + a.ModelID
+				source = locale.T(c, "来源：") + a.ProviderID + "/" + a.ModelID
 			}
 			ui.Text(c, role).Tooltip(source).FontSize(11).TextColor(p.ink2).SingleLine()
 		})
 		if a.Disabled {
-			ui.Text(c, "已停用").FontSize(11).TextColor(p.ink3).SingleLine()
+			ui.Text(c, locale.T(c, "已停用")).FontSize(11).TextColor(p.ink3).SingleLine()
 		} else {
 			if a.ExecKind == "cli" {
 				if a.CLIPath != "" {
-					label := "指定路径"
+					label := locale.T(c, "指定路径")
 					if _, err := cliLocation(a, discover.Agent{}); err != nil {
-						label = "路径无效"
+						label = locale.T(c, "路径无效")
 					}
 					ui.Text(c, label).FontSize(11)
 				} else if local, ok := m.local(a.ExecCLI); ok {
 					statusBadge(c, p, local.Status)
 				} else {
-					ui.Text(c, "待绑定").FontSize(11)
+					ui.Text(c, locale.T(c, "待绑定")).FontSize(11)
 				}
 			} else if a.Ready() != nil {
-				ui.Text(c, "待配置").FontSize(11).TextColor(p.amber)
+				ui.Text(c, locale.T(c, "待配置")).FontSize(11).TextColor(p.amber)
 			} else {
-				label := "仅文本"
+				label := locale.T(c, "仅文本")
 				if a.Route.Edit {
-					label = "文件工具"
+					label = locale.T(c, "文件工具")
 				}
 				ui.Text(c, label).FontSize(11).TextColor(p.ink2)
 			}
@@ -879,7 +880,7 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 func (m *Model) ownStatus(c *ui.Context, p paint) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		statusDot(c, p.greenDot)
-		ui.Text(c, "已配置").FontSize(11).TextColor(p.ink2).SingleLine()
+		ui.Text(c, locale.T(c, "已配置")).FontSize(11).TextColor(p.ink2).SingleLine()
 	})
 }
 
@@ -983,7 +984,7 @@ func (m *Model) ownRow(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 			ui.Text(c, a.ID).Bold().SingleLine()
 			role := a.Role
 			if role == "" {
-				role = "未设角色"
+				role = locale.T(c, "未设角色")
 			}
 			ui.Text(c, role).FontSize(11).TextColor(p.ink2).SingleLine()
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -995,7 +996,7 @@ func (m *Model) ownRow(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 					modalityMark(c, p, mode)
 				}
 				statusDot(c, p.brand)
-				ui.Text(c, "自管").FontSize(11).TextColor(p.ink2).SingleLine()
+				ui.Text(c, locale.T(c, "自管")).FontSize(11).TextColor(p.ink2).SingleLine()
 			})
 		})
 	})
@@ -1018,7 +1019,7 @@ func modalityMark(c *ui.Context, p paint, mode string) {
 	case "LLM":
 		fg, bg = p.info, p.infoBg
 	}
-	ui.Text(c, mode).FontSize(10).TextColor(fg).Background(bg).Padding(0, 4).Radius(4).SingleLine()
+	ui.Text(c, locale.T(c, mode)).FontSize(10).TextColor(fg).Background(bg).Padding(0, 4).Radius(4).SingleLine()
 }
 
 func statusIcon(s discover.Status) *ui.SVG {
@@ -1071,7 +1072,7 @@ func rowSub(p paint, s discover.Status) ui.Color {
 func statusBadge(c *ui.Context, p paint, s discover.Status) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		statusDot(c, statusTone(p, s))
-		ui.Text(c, statusLabel(s)).FontSize(11).TextColor(p.ink2).SingleLine()
+		ui.Text(c, locale.T(c, statusLabel(s))).FontSize(11).TextColor(p.ink2).SingleLine()
 	})
 }
 
@@ -1172,40 +1173,40 @@ func (m *Model) composerNotices(c *ui.Context, p paint, st core.State) {
 		case discover.InstalledUnverified:
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				statusDot(c, p.amberDot)
-				ui.Text(c, "已安装 · 登录状态未验证").FontSize(12).TextColor(p.ink3)
+				ui.Text(c, locale.T(c, "已安装 · 登录状态未验证")).FontSize(12).TextColor(p.ink3)
 			})
 		case discover.NotLoggedIn:
-			banner(c, p, "warn", a.Name+" 未登录", "在终端执行："+a.LoginHint+"，然后点「重新扫描」。")
+			banner(c, p, "warn", a.Name+locale.T(c, " 未登录"), locale.T(c, "在终端执行：")+a.LoginHint+locale.T(c, "，然后点「重新扫描」。"))
 		case discover.Missing:
-			banner(c, p, "warn", a.Name+" 未安装", "PATH 上没有这个命令。安装后重新扫描，或换一个已就绪的 Agent。")
+			banner(c, p, "warn", a.Name+locale.T(c, " 未安装"), locale.T(c, "PATH 上没有这个命令。安装后重新扫描，或换一个已就绪的 Agent。"))
 		}
 	}
 	if m.authHint != "" {
-		banner(c, p, "bad", "鉴权失败", "在终端执行："+m.authHint+"，然后重新扫描再发。")
+		banner(c, p, "bad", locale.T(c, "鉴权失败"), locale.T(c, "在终端执行：")+m.authHint+locale.T(c, "，然后重新扫描再发。"))
 	}
 	if m.session.ConflictGate() {
-		banner(c, p, "bad", "冲突未解决，不能发起新任务",
-			"先在右侧处理冲突文件，再点「已解决，重新建立基准」。")
+		banner(c, p, "bad", locale.T(c, "冲突未解决，不能发起新任务"),
+			locale.T(c, "先在右侧处理冲突文件，再点「已解决，重新建立基准」。"))
 	}
 	if m.conflictNote != "" && !m.session.ConflictGate() {
-		banner(c, p, "bad", "这步做不了", m.conflictNote)
+		banner(c, p, "bad", locale.T(c, "这步做不了"), m.conflictNote)
 	}
 	switch st {
 	case core.StateKept:
-		banner(c, p, "good", "已保留本轮改动", "改动留在本地工作区，没有自动 git commit。提交由你自己完成。")
+		banner(c, p, "good", locale.T(c, "已保留本轮改动"), locale.T(c, "改动留在本地工作区，没有自动 git commit。提交由你自己完成。"))
 	case core.StateReverted:
 		// 面3 wording (Peter's final copy): the badge stays neutral/amber —
 		// never the red conflict state — when the revert preserved the
 		// user's concurrent edits.
 		if m.session.HasAccepted() {
-			banner(c, p, "info", "已撤销其余改动", "局部保留的内容和你的编辑仍在工作区。")
+			banner(c, p, "info", locale.T(c, "已撤销其余改动"), locale.T(c, "局部保留的内容和你的编辑仍在工作区。"))
 		} else if files := m.session.RevertPreservedFiles(); len(files) > 0 {
 			banner(c, p, "warn",
-				"已撤销代理改动 · 已保留你的修改",
-				fmt.Sprintf("工作区仍含你自行修改的文件（%d 个）：%s，与开工前基准不同。可继续在此基础上发起新任务（将重新建立基准），或自行在编辑器处理上述文件。",
+				locale.T(c, "已撤销代理改动 · 已保留你的修改"),
+				fmt.Sprintf(locale.T(c, "工作区仍含你自行修改的文件（%d 个）：%s，与开工前基准不同。可继续在此基础上发起新任务（将重新建立基准），或自行在编辑器处理上述文件。"),
 					len(files), strings.Join(files, ", ")))
 		} else {
-			banner(c, p, "info", "已撤销本轮改动", "工作区回到任务开始前的快照，原描述还在输入框里。")
+			banner(c, p, "info", locale.T(c, "已撤销本轮改动"), locale.T(c, "工作区回到任务开始前的快照，原描述还在输入框里。"))
 		}
 	}
 }
@@ -1295,12 +1296,12 @@ func (m *Model) planningView(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconPlan).FontSize(16)
-			ui.Text(c, "正在生成计划…").Bold()
+			ui.Text(c, locale.T(c, "正在生成计划…")).Bold()
 		})
-		ui.Text(c, "计划确认之前不会改文件。").TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "计划确认之前不会改文件。")).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
 		m.footer(c, p, func() {
-			m.actionButton(c, p, "取消", iconStop, false, false, m.CancelTask)
+			m.actionButton(c, p, locale.T(c, "取消"), iconStop, false, false, m.CancelTask)
 		})
 	})
 }
@@ -1315,7 +1316,7 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
 				glyph, col := stepGlyph(p, mark.Status, i)
 				ui.Text(c, glyph).Font(fontMono).FontFeatures("tnum").TextColor(col)
-				label := stepLabel(id)
+				label := locale.T(c, stepLabel(id))
 				if m.batch != nil && i < len(m.parts) && i < len(m.batch.Jobs) && m.parts[i].Member != m.batch.Jobs[i].Member {
 					label = fmt.Sprintf("#%d %s · %s", i+1, m.relayName(m.parts[i].Member), m.parts[i].Goal)
 					if m.parts[i].Status == "running" {
@@ -1323,11 +1324,11 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 					}
 				}
 				if id == "go-test" {
-					label = testLabel(m.verify)
+					label = locale.T(c, testLabel(m.verify))
 				}
 				ui.Text(c, label).Grow(1)
 				if mark.Status != "" && mark.Status != "pending" {
-					ui.Text(c, stepLabel(mark.Status)).Font(fontMono).FontSize(11).TextColor(p.ink3)
+					ui.Text(c, locale.T(c, stepLabel(mark.Status))).Font(fontMono).FontSize(11).TextColor(p.ink3)
 				}
 			})
 		}
@@ -1356,17 +1357,17 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 	}
 	m.subHeader(c, p, false, func() {
 		statusDot(c, p.amberDot)
-		ui.Text(c, "正在执行").Bold()
+		ui.Text(c, locale.T(c, "正在执行")).Bold()
 		if n := len(m.events); n > 0 {
 			seconds := max(0, int(time.Since(m.events[n-1].Timestamp).Seconds()))
-			ui.Text(c, fmt.Sprintf("最近活动 %d 秒前", seconds)).FontSize(11).TextColor(p.ink3)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "最近活动 %d 秒前"), seconds)).FontSize(11).TextColor(p.ink3)
 		}
 		ui.Box(c).Grow(1)
 		if m.batch != nil && len(m.parts) > 0 {
-			if tab(c, p, iconFlow, "画布", !m.showSteps) {
+			if tab(c, p, iconFlow, locale.T(c, "画布"), !m.showSteps) {
 				m.showSteps = false
 			}
-			if tab(c, p, iconPlan, "步骤", m.showSteps) {
+			if tab(c, p, iconPlan, locale.T(c, "步骤"), m.showSteps) {
 				m.showSteps = true
 			}
 		}
@@ -1380,17 +1381,17 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 	}
 	m.eventList(c, p)
 	m.footer(c, p, func() {
-		ui.Text(c, "取消会先安全停止，再恢复任务碰过的文件").FontSize(12).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "取消会先安全停止，再恢复任务碰过的文件")).FontSize(12).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
-		m.actionButton(c, p, "取消任务", iconStop, false, false, m.CancelTask)
+		m.actionButton(c, p, locale.T(c, "取消任务"), iconStop, false, false, m.CancelTask)
 	})
 }
 
 func (m *Model) cancellingView(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Center().Gap(p.spacing * 1.5).Children(func() {
 		ui.Icon(c, iconStop).FontSize(22).TextColor(p.amber)
-		ui.Text(c, "正在安全停止…").Bold()
-		ui.Text(c, "停下来之后才会恢复工作区。").TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "正在安全停止…")).Bold()
+		ui.Text(c, locale.T(c, "停下来之后才会恢复工作区。")).TextColor(p.ink2)
 	})
 }
 
@@ -1401,7 +1402,7 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Padding(0, p.spacing*3, p.spacing, p.spacing*3).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Cache().Children(func() {
 			ui.Icon(c, iconDiff).FontSize(13).TextColor(p.ink3)
-			ui.Text(c, "事件流").FontSize(12).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "事件流")).FontSize(12).TextColor(p.ink2)
 			countText(c, fmt.Sprintf("%d", len(rows)), p.ink3)
 		})
 		m.eventState.FollowEnd = true
@@ -1520,14 +1521,14 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 	}
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDiff).FontSize(16)
-		ui.Text(c, "差异审查与测试").Bold().Grow(1)
+		ui.Text(c, locale.T(c, "差异审查与测试")).Bold().Grow(1)
 		if rev != nil && rev.TestCommand != "" {
 			m.runTestsButton(c, p, rev.TestCommand)
 		}
 	})
 	if rev == nil {
 		ui.Column(c).Grow(1).Center().Children(func() {
-			ui.Text(c, "没有差异").TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "没有差异")).TextColor(p.ink2)
 		})
 	} else {
 		if m.demo == demoNone {
@@ -1546,13 +1547,13 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 	}
 	m.footer(c, p, func() {
 		busy := rev != nil && rev.TestStatus == core.TestRunning
-		hint := "保留到工作区"
+		hint := locale.T(c, "保留到工作区")
 		if rev != nil && rev.TestStatus == core.TestFailed {
-			hint = "测试失败，保留需确认"
+			hint = locale.T(c, "测试失败，保留需确认")
 		}
 		ui.Text(c, hint).FontSize(12).TextColor(p.ink2).Grow(1)
-		m.actionButton(c, p, "撤销改动", iconRevert, false, busy, m.AskRevert)
-		m.actionButton(c, p, "保留改动", iconKeep, true, busy, func() {
+		m.actionButton(c, p, locale.T(c, "撤销改动"), iconRevert, false, busy, m.AskRevert)
+		m.actionButton(c, p, locale.T(c, "保留改动"), iconKeep, true, busy, func() {
 			m.MarkClick("ui.click_response")
 			perf.MarkStart("ui.diff_open")
 			m.AskKeep()
@@ -1575,7 +1576,7 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDiff).FontSize(16)
-		ui.Text(c, "Agent 已完成，但工作区没有文件改动").Bold().Grow(1)
+		ui.Text(c, locale.T(c, "Agent 已完成，但工作区没有文件改动")).Bold().Grow(1)
 		if rev.TestCommand != "" {
 			m.runTestsButton(c, p, rev.TestCommand)
 		}
@@ -1585,23 +1586,23 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 		reason = strings.TrimSpace((&redact.Redactor{}).String(rev.OutputTail))
 	}
 	if reason == "" {
-		reason = "Agent 未提供原因"
+		reason = locale.T(c, "Agent 未提供原因")
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
-			banner(c, p, "info", "Agent 已完成，但工作区没有文件改动", reason)
+			banner(c, p, "info", locale.T(c, "Agent 已完成，但工作区没有文件改动"), reason)
 			if rev.TestCommand != "" {
 				m.testDrawer(c, p, rev)
 			}
-			ui.Text(c, "没有可保留的代码改动。返回修改描述后可以重新发送，草稿会原样留着。").TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "没有可保留的代码改动。返回修改描述后可以重新发送，草稿会原样留着。")).TextColor(p.ink2)
 		})
 	})
 	m.footer(c, p, func() {
-		ui.Text(c, "没有文件变化，不能保留或撤销").FontSize(12).TextColor(p.ink2).Grow(1)
+		ui.Text(c, locale.T(c, "没有文件变化，不能保留或撤销")).FontSize(12).TextColor(p.ink2).Grow(1)
 		if rev.Round > 1 {
-			m.actionButton(c, p, "上一轮", nil, false, false, func() { m.openDecision("回到上一轮") })
+			m.actionButton(c, p, locale.T(c, "上一轮"), nil, false, false, func() { m.openDecision("回到上一轮") })
 		}
-		m.actionButton(c, p, "返回修改描述", iconRetry, true, false, m.BackToDraft)
+		m.actionButton(c, p, locale.T(c, "返回修改描述"), iconRetry, true, false, m.BackToDraft)
 	})
 }
 
@@ -1611,7 +1612,7 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 	btn := ui.Button(c, "")
 	btn.Shrink(0).Height(m.currentDensity().controlHeight()).Padding(0, 12).Center()
-	btn.Children(func() { iconText(c, iconTest, "运行测试", 16) })
+	btn.Children(func() { iconText(c, iconTest, locale.T(c, "运行测试"), 16) })
 	btn.Tooltip(command)
 	review := m.session.Review()
 	if m.demo == demoNone && (command == "" || review == nil || review.TestStatus == core.TestRunning) {
@@ -1667,18 +1668,18 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 				}
 			})
 			if len(rev.Files) == 0 {
-				ui.Text(c, "没有文件变化").FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "没有文件变化")).FontSize(12).TextColor(p.ink2)
 			}
 		})
 	})
 	if len(rev.Files) == 0 {
-		ui.Text(c, "本轮没有新增差异").Grow(1).Padding(12)
+		ui.Text(c, locale.T(c, "本轮没有新增差异")).Grow(1).Padding(12)
 		return
 	}
 
 	section := sections[selected]
 	if section == nil {
-		ui.Text(c, "此文件没有可显示的文本差异").Padding(16).TextColor(p.ink2).Grow(1)
+		ui.Text(c, locale.T(c, "此文件没有可显示的文本差异")).Padding(16).TextColor(p.ink2).Grow(1)
 		return
 	}
 	lines := assets.PatchLines(section.lines)
@@ -1696,13 +1697,13 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 			b.Background(p.active)
 		}
 		if b.Clicked() && m.demo == demoNone && rev.TestStatus != core.TestRunning {
-			location := fmt.Sprintf("补丁第 %d 行", row.Index+1)
+			location := fmt.Sprintf(locale.T(c, "补丁第 %d 行"), row.Index+1)
 			if r.New > 0 {
-				location = fmt.Sprintf("新文件第 %d 行", r.New)
+				location = fmt.Sprintf(locale.T(c, "新文件第 %d 行"), r.New)
 			} else if r.Old > 0 {
-				location = fmt.Sprintf("原文件第 %d 行", r.Old)
+				location = fmt.Sprintf(locale.T(c, "原文件第 %d 行"), r.Old)
 			}
-			m.openFeedback(fmt.Sprintf("%s · 差异行 · %s · %s", selected, location, line), false)
+			m.openFeedback(fmt.Sprintf(locale.T(c, "%s · 差异行 · %s · %s"), selected, location, line), false)
 		}
 		b.Children(func() {
 			for _, num := range []int{r.Old, r.New} {
@@ -1722,15 +1723,15 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 	var tone, title string
 	switch rev.TestStatus {
 	case core.TestPassed:
-		tone, title = "good", fmt.Sprintf("测试通过 · 退出码 %d", rev.ExitCode)
+		tone, title = "good", fmt.Sprintf(locale.T(c, "测试通过 · 退出码 %d"), rev.ExitCode)
 	case core.TestFailed:
-		tone, title = "bad", fmt.Sprintf("测试失败 · 退出码 %d", rev.ExitCode)
+		tone, title = "bad", fmt.Sprintf(locale.T(c, "测试失败 · 退出码 %d"), rev.ExitCode)
 	case core.TestIdle:
-		tone, title = "info", "未运行测试"
+		tone, title = "info", locale.T(c, "未运行测试")
 	case core.TestNone:
-		tone, title = "warn", "未找到测试"
+		tone, title = "warn", locale.T(c, "未找到测试")
 	case core.TestRunning:
-		tone, title = "info", "测试运行中"
+		tone, title = "info", locale.T(c, "测试运行中")
 	default:
 		return
 	}
@@ -1739,7 +1740,7 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 	if bar.Hidden {
 		ui.Row(c).Padding(2, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title).FontSize(12).TextColor(p.ink2)
-			if glyph(c, p, iconTest, "展开测试输出", "展开测试输出", false, false, true) {
+			if glyph(c, p, iconTest, locale.T(c, "展开测试输出"), locale.T(c, "展开测试输出"), false, false, true) {
 				bar.Hidden = false
 				m.saveLayout()
 			}
@@ -1750,7 +1751,7 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 	ui.Column(c).Height(size).Padding(10, columnPadX).Gap(p.spacing/2).
 		BorderWidth(1, 0, 0, 0).Border(1, p.line).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "测试").Bold()
+			ui.Text(c, locale.T(c, "测试")).Bold()
 			ui.Box(c).Grow(1)
 			if rev.TestCommand != "" {
 				ui.Text(c, rev.TestCommand).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine()
@@ -1762,16 +1763,16 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 				ui.Text(c, scrub(rev.OutputTail)).Padding(6, 0).Font(fontMono).FontSize(12).TabSize(4).Selectable()
 			}
 		})
-		bar.Grip(c, "测试输出", false, -1, size, 80, h*.4, m.saveLayout)
+		bar.Grip(c, locale.T(c, "测试输出"), false, -1, size, 80, h*.4, m.saveLayout)
 	})
 }
 
 func (m *Model) failedView(c *ui.Context, p paint) {
 	f := m.session.Failure()
 	conflict := f != nil && len(f.ConflictFiles) > 0
-	title := "代理执行失败"
+	title := locale.T(c, "代理执行失败")
 	if conflict {
-		title = "代理执行失败 · 同文件冲突"
+		title = locale.T(c, "代理执行失败 · 同文件冲突")
 	}
 	m.subHeader(c, p, false, func() {
 		if conflict {
@@ -1798,7 +1799,7 @@ func (m *Model) cancelledView(c *ui.Context, p paint) {
 	can := m.session.Cancellation()
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconStop).FontSize(16)
-		ui.Text(c, "任务已取消").Bold()
+		ui.Text(c, locale.T(c, "任务已取消")).Bold()
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
@@ -1806,11 +1807,11 @@ func (m *Model) cancelledView(c *ui.Context, p paint) {
 				return
 			}
 			if len(can.ConflictFiles) > 0 {
-				banner(c, p, "warn", "检测到同文件冲突，已停止自动撤销并保留你的内容", "工作区仍有本轮残留，请先解决冲突。")
+				banner(c, p, "warn", locale.T(c, "检测到同文件冲突，已停止自动撤销并保留你的内容"), locale.T(c, "工作区仍有本轮残留，请先解决冲突。"))
 			} else if can.WorkspaceDirty {
-				banner(c, p, "warn", "任务已取消，工作区仍有本轮残留", "")
+				banner(c, p, "warn", locale.T(c, "任务已取消，工作区仍有本轮残留"), "")
 			} else {
-				banner(c, p, "good", "任务已取消，工作区无 Woody 残留改动", "")
+				banner(c, p, "good", locale.T(c, "任务已取消，工作区无 Woody 残留改动"), "")
 			}
 			m.conflictFiles(c, p, can.ConflictFiles)
 		})
@@ -1822,16 +1823,16 @@ func (m *Model) cancelledView(c *ui.Context, p paint) {
 // whether this round left anything behind. One card carries both, so the page
 // does not stack a banner, a heading and a second banner.
 func (m *Model) recoveryNote(c *ui.Context, p paint, why string, dirty, conflict bool) {
-	note := "工作区相对任务基线没有本轮残留。"
+	note := locale.T(c, "工作区相对任务基线没有本轮残留。")
 	if dirty {
-		note = "工作区仍有本轮 Woody 残留。"
+		note = locale.T(c, "工作区仍有本轮 Woody 残留。")
 	}
 	if why != "" {
 		note = why + note
 	}
-	title := "代理执行失败"
+	title := locale.T(c, "代理执行失败")
 	if conflict {
-		title = "已停止自动撤销，保留你的内容"
+		title = locale.T(c, "已停止自动撤销，保留你的内容")
 	}
 	banner(c, p, "bad", title, note)
 }
@@ -1842,23 +1843,23 @@ func (m *Model) conflictFiles(c *ui.Context, p paint, files []string) {
 	if len(files) == 0 {
 		return
 	}
-	ui.Text(c, "冲突文件").FontSize(12).Bold().TextColor(p.ink2)
+	ui.Text(c, locale.T(c, "冲突文件")).FontSize(12).Bold().TextColor(p.ink2)
 	ui.Column(c).Gap(4).Children(func() {
 		for _, f := range files {
 			ui.Row(c).Padding(8, 10).Radius(7).Background(p.subtle).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, f).Font(fontMono).SingleLine().Grow(1)
-				ui.Text(c, "已保留用户内容").FontSize(12).TextColor(p.ink2).SingleLine()
+				ui.Text(c, locale.T(c, "已保留用户内容")).FontSize(12).TextColor(p.ink2).SingleLine()
 			})
 		}
 	})
-	ui.Text(c, "请手动解决后点「已解决」；在此之前不能重试。").FontSize(12).TextColor(p.ink2)
+	ui.Text(c, locale.T(c, "请手动解决后点「已解决」；在此之前不能重试。")).FontSize(12).TextColor(p.ink2)
 }
 
 func (m *Model) technicalDetail(c *ui.Context, p paint, detail string) {
 	if detail == "" {
 		return
 	}
-	ui.Text(c, "技术详情").FontSize(12).Bold().TextColor(p.ink3)
+	ui.Text(c, locale.T(c, "技术详情")).FontSize(12).Bold().TextColor(p.ink3)
 	ui.Text(c, detail).Font(fontMono).FontSize(12)
 }
 
@@ -1866,19 +1867,19 @@ func (m *Model) recoveryFooter(c *ui.Context, p paint) {
 	gated := m.session.ConflictGate() || m.demo == demoConflict
 	m.footer(c, p, func() {
 		if gated {
-			msg := "解决冲突前已锁定重试闸门"
+			msg := locale.T(c, "解决冲突前已锁定重试闸门")
 			w, _ := c.Size()
 			if w == 0 || w < 1120 {
-				msg = "冲突锁定重试"
+				msg = locale.T(c, "冲突锁定重试")
 			}
 			ui.Text(c, msg).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				m.actionButton(c, p, "修改描述后重试", iconRetry, false, true, nil)
-				m.actionButton(c, p, "已解决冲突，重新建立基准", iconReady, true, false, m.ResolveConflicts)
+				m.actionButton(c, p, locale.T(c, "修改描述后重试"), iconRetry, false, true, nil)
+				m.actionButton(c, p, locale.T(c, "已解决冲突，重新建立基准"), iconReady, true, false, m.ResolveConflicts)
 			})
 			return
 		}
-		m.actionButton(c, p, "修改描述后重试", iconRetry, true, false, m.Retry)
+		m.actionButton(c, p, locale.T(c, "修改描述后重试"), iconRetry, true, false, m.Retry)
 	})
 }
 
@@ -1894,13 +1895,13 @@ func (m *Model) footer(c *ui.Context, p paint, fn func()) {
 	ui.Column(c).Height(h).Background(p.chrome).Children(func() {
 		ui.Box(c).Height(1).Background(p.line)
 		ui.Row(c).Height(h-1).Padding(0, columnPadX).Gap(p.spacing * 1.5).AlignItems(ui.Center).Children(fn)
-		bar.Grip(c, "底部操作栏", false, -1, h, base, 92, m.saveLayout)
+		bar.Grip(c, locale.T(c, "底部操作栏"), false, -1, h, base, 92, m.saveLayout)
 	})
 }
 
 // actionButton pairs a label with an optional monochrome icon.
 func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG, primary, disabled bool, fn func()) {
-	btn := ui.ButtonBase(c).Label(label).Height(m.currentDensity().controlHeight()).Padding(0, 11).Gap(6).Radius(7).Center().Disabled(disabled)
+	btn := ui.ButtonBase(c).Label(label).Tooltip(label).Shrink(1).Height(m.currentDensity().controlHeight()).Padding(0, 11).Gap(6).Radius(7).Center().Disabled(disabled)
 	fg := p.ink
 	if primary {
 		fg = p.onBrand
@@ -1918,7 +1919,7 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 		if icon != nil {
 			ui.Icon(c, icon).FontSize(15).TextColor(fg)
 		}
-		ui.Text(c, label).FontWeight(500).FontSize(13).TextColor(fg).SingleLine()
+		ui.Text(c, label).Shrink(1).FontWeight(500).FontSize(13).TextColor(fg).SingleLine()
 	})
 	if btn.Clicked() && !disabled && fn != nil {
 		fn()
@@ -1946,20 +1947,20 @@ func (m *Model) confirmDialog(c *ui.Context) {
 	if !m.confirmKeep && !m.confirmRevert && !m.confirmDelete {
 		return
 	}
-	title := "仍有测试失败"
-	body := "确认保留这些改动？它们只留在本地工作区，不会自动提交。"
-	yes := "仍保留改动"
-	no := "返回修复"
+	title := locale.T(c, "仍有测试失败")
+	body := locale.T(c, "确认保留这些改动？它们只留在本地工作区，不会自动提交。")
+	yes := locale.T(c, "仍保留改动")
+	no := locale.T(c, "返回修复")
 	switch {
 	case m.confirmRevert:
-		title = "撤销全部待审查改动"
-		body = "撤销各轮尚未保留的改动，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。"
-		yes = "确认撤销"
+		title = locale.T(c, "撤销全部待审查改动")
+		body = locale.T(c, "撤销各轮尚未保留的改动，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。")
+		yes = locale.T(c, "确认撤销")
 	case m.confirmDelete:
-		title = "删除成员"
-		body = "从本地配置删除「" + m.editName + "」。不会动磁盘上的任何文件；工作组里对它的引用会显示为已删除成员。"
-		yes = "删除成员"
-		no = "取消"
+		title = locale.T(c, "删除成员")
+		body = locale.T(c, "从本地配置删除「") + m.editName + locale.T(c, "」。不会动磁盘上的任何文件；工作组里对它的引用会显示为已删除成员。")
+		yes = locale.T(c, "删除成员")
+		no = locale.T(c, "取消")
 	}
 	open := true
 	n := ui.AlertDialogWith(c, &open, title, body, ui.AlertButton{Label: no}, ui.AlertButton{Label: yes, Destructive: true})

@@ -8,6 +8,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 type compose struct {
@@ -193,42 +194,53 @@ func (h *host) confirm(o link.Operation) {
 	h.pending = &o
 }
 
-func icon(path string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="` + path + `"/></svg>`))
-}
-
 var (
-	revealNav   = icon("M3 4h18v16H3zM3 15h18M9 10l3-3 3 3")
-	nextIcon    = icon("M9 5l7 7-7 7")
-	play        = assets.Icon("play")
-	localIcon   = assets.Icon("agent-local")
-	historyIcon = icon("M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l4 2")
+	revealNav = assets.Icon("reveal-nav")
+
+	nextIcon  = assets.Icon("forward")
+	play      = assets.Icon("play")
+	localIcon = assets.Icon("agent-local")
+
+	historyIcon = assets.Icon("history")
 	gear        = assets.Icon("settings-providers")
 	repo        = assets.Icon("repo")
 	ready       = assets.Icon("status-ready")
-	down        = icon("M6 9l6 6 6-6")
-	more        = icon("M5 12h.3M12 12h.3M19 12h.3")
-	attach      = icon("M21 10l-9 9a6 6 0 0 1-8-9l7-7a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l8-8")
-	palette     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 0 0 18c3 0 1-3 1-4 0-3 8 1 8-6 0-4-4-8-9-8z"/><path d="M7 12h.6M9 8h.6M14 7h.6M17 10h.6" stroke-width="2.7"/></svg>`))
+
+	down = assets.Icon("down")
+
+	more = assets.Icon("more")
+
+	attach = assets.Icon("attach")
+
+	palette = assets.Icon("palette")
 
 	dm     = assets.Icon("dm")
-	nodes  = assets.Icon("board")
-	checks = assets.Icon("canvas")
-	tune   = icon("M4 7h6m4 0h6M4 17h2m4 0h10M10 5h4v4h-4zM6 15h4v4H6z")
+	nodes  = assets.Icon("flow")
+	checks = assets.Icon("plan")
+
+	tune = assets.Icon("tune")
 
 	reload = assets.Icon("scan")
-	add    = icon("M5 12h14M12 5v14")
-	xmark  = icon("M6 6l12 12M6 18 18 6")
 
-	send   = assets.Icon("send-up")
-	back   = icon("M15 5l-7 7 7 7")
-	people = icon("M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 20c0-8 14-8 14 0M17 5q6 3 0 6m1 3q4 1 4 6")
+	add = assets.Icon("plus")
 
-	branch    = assets.Icon("branch")
-	reply     = icon("M10 5l-7 7 7 7v-5c6 0 9 1 11 5 0-7-3-11-11-11z")
-	quote     = icon("M4 6h6v6l-4 6H3l3-6H4zM14 6h6v6l-4 6h-3l3-6h-2z")
-	asideIcon = icon("M3 4h18v13h-9l-5 4v-4H3zM10 9a2 2 0 1 1 3 1.5l-1 1M12 14h.1")
-	copyIcon  = icon("M8 8h12v13H8zM15 5V3H3v13h2")
+	xmark = assets.Icon("close")
+
+	send = assets.Icon("send-up")
+
+	back = assets.Icon("back")
+
+	people = assets.Icon("group")
+
+	branch = assets.Icon("branch")
+
+	reply = assets.Icon("reply")
+
+	quote = assets.Icon("quote")
+
+	asideIcon = assets.Icon("aside")
+
+	copyIcon = assets.Icon("duplicate")
 )
 
 func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
@@ -260,7 +272,7 @@ func section(c *ui.Context, key string, body func()) {
 
 func choice(c *ui.Context, label string, active bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Grow(1).Basis(0).Height(42).Radius(7).Center()
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).Grow(1).Basis(0).MinHeight(42).Radius(7).Center()
 	col := t.TextMuted
 	if active {
 		b.Background(t.Accent.Alpha(.12))
@@ -268,7 +280,7 @@ func choice(c *ui.Context, label string, active bool) bool {
 	} else if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
-	b.Children(func() { ui.Text(c, label).FontSize(13).SingleLine().TextColor(col) })
+	b.Children(func() { ui.Text(c, label).FontSize(13).Shrink(1).TextAlign(ui.Center).TextColor(col) })
 	return b.Clicked()
 }
 
@@ -344,7 +356,7 @@ func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 	}
 	strip.Children(func() {
 		for i := range n {
-			if assets.SectionTab(c, tabIcons[i], tabs[i], h.tab == i, !wide && height >= 490, width, bar) {
+			if assets.SectionTab(c, tabIcons[i], locale.T(c, tabs[i]), h.tab == i, !wide && height >= 490, width, bar) {
 				h.goTo(i)
 			}
 		}
@@ -361,7 +373,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 	ui.Row(c).Height(barHeight).Background(t.Background).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
 		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
 		left.Children(func() {
-			b := ui.ButtonBase(c).Label("我的主机").Tooltip("切换主机").Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
+			b := ui.ButtonBase(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
 			b.Children(func() {
 				assets.BrandMark(c, 24)
 				if width >= 970 {
@@ -396,9 +408,9 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if wide {
 				ui.Box(c).Grow(1)
 			}
-			status := ui.ButtonBase(c).Label("任务状态").Center().Gap(6).Height(44).Padding(0, 5)
+			status := ui.ButtonBase(c).Label(locale.T(c, "任务状态")).Center().Gap(6).Height(44).Padding(0, 5)
 			if width < 360 || landscapeTabs(c) {
-				status.Width(40).Tooltip(label(v.State))
+				status.Width(40).Tooltip(locale.T(c, label(v.State)))
 			}
 			status.Children(func() {
 				col := t.Success
@@ -412,21 +424,21 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 				}
 				ui.Box(c).Size(7, 7).Radius(4).Background(col)
 				if width >= 360 && !landscapeTabs(c) {
-					ui.Text(c, label(v.State)).TextColor(t.TextMuted).FontSize(12).SingleLine()
+					ui.Text(c, locale.T(c, label(v.State))).TextColor(t.TextMuted).FontSize(12).SingleLine()
 				}
 			})
 			if status.Clicked() {
 				h.goTo(task)
 			}
-			if (h.tab != settings || h.panel != "") && glyph(c, palette, "主题", false, false) {
+			if (h.tab != settings || h.panel != "") && glyph(c, palette, locale.T(c, "主题"), false, false) {
 				m.open = true
 			}
 			if !wide && !landscapeTabs(c) && m.panels.Nav.Hidden {
-				if glyph(c, revealNav, "展开导航栏", false, false) {
+				if glyph(c, revealNav, locale.T(c, "展开导航栏"), false, false) {
 					m.panels.Nav.Hidden = false
 					m.savePanels()
 				}
-			} else if glyph(c, reload, "刷新", false, h.busy) {
+			} else if glyph(c, reload, locale.T(c, "刷新"), false, h.busy) {
 				m.poll(h, "")
 			}
 		})
@@ -451,18 +463,18 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				ui.Column(c).Width(size).Children(func() {
 					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(4, 6).Gap(2).Children(func() { m.roster(c, h) }) })
 					line(c)
-					b := ui.ButtonBase(c).Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).Label("设置")
+					b := ui.ButtonBase(c).Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).Label(locale.T(c, "设置"))
 					if h.tab == settings {
 						b.Background(t.SurfacePressed)
 					}
 					b.Children(func() {
 						ui.Icon(c, gear).FontSize(18).TextColor(t.Accent)
-						ui.Text(c, "成员与设置").FontSize(13).Bold()
+						ui.Text(c, locale.T(c, "成员与设置")).FontSize(13).Bold()
 					})
 					if b.Clicked() {
 						h.goTo(settings)
 					}
-					m.panels.Side.Grip(c, "会话栏", true, 1, size, 168, min(400, width-508), m.savePanels)
+					m.panels.Side.Grip(c, locale.T(c, "会话栏"), true, 1, size, 168, min(400, width-508), m.savePanels)
 				})
 			}
 			panel := ui.Column(c).Grow(1).Basis(0).Background(t.Surface)
@@ -479,22 +491,22 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					if msg == "" {
 						msg = w.Problem
 					}
-					ui.Text(c, msg).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
+					ui.Text(c, locale.T(c, msg)).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
 				}
 				switch {
 				case h.panel == "roster":
 					section(c, "people", func() { m.roster(c, h) })
 				case h.panel == "aside":
 					section(c, "answer", func() {
-						title(c, "独立旁问")
+						title(c, locale.T(c, "独立旁问"))
 						muted(c, w.AsideQuestion)
 						assets.Answer(c, w.Aside, w.Asking)
 						if w.Asking {
-							if button(c, "停止旁问", false, h.busy) {
+							if button(c, locale.T(c, "停止旁问"), false, h.busy) {
 								m.issue(h, link.Operation{Kind: "stop", Target: "aside"})
 							}
 						}
-						if button(c, "回到对话", true, false) {
+						if button(c, locale.T(c, "回到对话"), true, false) {
 							h.panel = ""
 						}
 					})
@@ -518,7 +530,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				if height < 490 {
 					auto = 44
 				}
-				m.panels.Nav.Grip(c, "导航栏", false, -1, m.panels.Nav.Extent(auto, 44, 84), 44, 84, m.savePanels)
+				m.panels.Nav.Grip(c, locale.T(c, "导航栏"), false, -1, m.panels.Nav.Extent(auto, 44, 84), 44, 84, m.savePanels)
 			})
 		}
 	})
@@ -534,37 +546,37 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 		width, height := c.Size()
 		bg.Background(ui.RGBA(8, 20, 24, .36))
 		panel.Width(min(430, width-28)).MaxHeight(height - 20).Gap(14).Padding(20).Radius(20).Background(t.Background)
-		title(c, link.Actions[o.Kind])
+		title(c, locale.T(c, link.Actions[o.Kind]))
 		muted(c, h.view.Project+"  /  "+h.view.Branch)
 		warning := map[string]string{
-			"resolve": "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。",
-			"tests":   "更改将用于该主机项目后续任务。",
-			"keep":    "将接受本轮全部待审查变更，不会提交 Git。",
-			"revert":  "将撤销尚未保留的变更，恢复主机工作区。",
-			"partial": "确认" + map[string]string{"keep": "保留",
-				"revert": "撤销"}[o.Mode] + "所选变更 · " + o.Target, "previous": "当前轮次的修改将被撤销。",
-			"list":    "只信任已知服务。列出工具可能在主机启动本地程序。",
-			"call":    "将调用外部工具 " + o.Mode + "，可能修改主机或发送数据。",
-			"delete":  "该成员将从主机移除。",
-			"member":  "成员设置将更新到主机，并影响使用该成员的其他项目。",
-			"save":    "在主机保存当前进度，将覆盖之前的存档。",
-			"restore": "将从主机载入已有进度并替换当前会话。",
-			"retest":  "将运行主机的项目测试。",
-			"redraft": "将返回草稿或上一轮审查。",
-			"revise":  "将把反馈写入任务历史，待核对后再执行。",
+			"resolve":  locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
+			"tests":    locale.T(c, "更改将用于该主机项目后续任务。"),
+			"keep":     locale.T(c, "将接受本轮全部待审查变更，不会提交 Git。"),
+			"revert":   locale.T(c, "将撤销尚未保留的变更，恢复主机工作区。"),
+			"partial":  locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
+			"previous": locale.T(c, "当前轮次的修改将被撤销。"),
+			"list":     locale.T(c, "只信任已知服务。列出工具可能在主机启动本地程序。"),
+			"call":     locale.T(c, "将调用外部工具 ") + o.Mode + locale.T(c, "，可能修改主机或发送数据。"),
+			"delete":   locale.T(c, "该成员将从主机移除。"),
+			"member":   locale.T(c, "成员设置将更新到主机，并影响使用该成员的其他项目。"),
+			"save":     locale.T(c, "在主机保存当前进度，将覆盖之前的存档。"),
+			"restore":  locale.T(c, "将从主机载入已有进度并替换当前会话。"),
+			"retest":   locale.T(c, "将运行主机的项目测试。"),
+			"redraft":  locale.T(c, "将返回草稿或上一轮审查。"),
+			"revise":   locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
 		}[o.Kind]
-		ui.Text(c, warning).FontSize(15)
+		ui.Scroll(c).MaxHeight(max(48, height-285)).Children(func() { ui.Text(c, warning).FontSize(15) })
 		if h.view.Tests == "failed" {
-			ui.Text(c, "注意 · 当前测试失败").TextColor(t.Danger)
+			ui.Text(c, locale.T(c, "注意 · 当前测试失败")).TextColor(t.Danger)
 		}
 		if o.Text != "" {
 			ui.Text(c, o.Text).MaxLines(3).FontSize(13).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Gap(10).Children(func() {
-			if button(c, "取消", false, false) {
+			if button(c, locale.T(c, "取消"), false, false) {
 				open = false
 			}
-			if button(c, "确认"+link.Actions[o.Kind], true, h.busy) {
+			if button(c, locale.Confirm(c, link.Actions[o.Kind]), true, h.busy) {
 				m.issue(h, *o)
 				open = false
 			}

@@ -28,3 +28,15 @@ func TestPromptsMatchPermissionsAndPhase(t *testing.T) {
 	req.Assignment = "修改 client/"
 	check(WorkPrompt(req), "协作子任务", "修改 client/", "接口约定", "统一验证")
 }
+
+func TestLanguageAndHandoffContracts(t *testing.T) {
+	prompt := DiscussionPrompt("", "Alice", "synthesis")
+	for _, part := range []string{"用户提问的语言", "不翻译", "任务 · @发言人全名 · 工作内容与验收条件 · 无", "不执行任务"} {
+		if !strings.Contains(prompt, part) {
+			t.Errorf("missing %q", part)
+		}
+	}
+	if p := WorkPrompt(Request{Assignment: "api", Revision: true}); !strings.Contains(p, "审查返修") || !strings.Contains(p, "协作子任务") || !strings.Contains(p, "测试通过不代表用户已验收") {
+		t.Fatal("lost revision or approval boundary")
+	}
+}

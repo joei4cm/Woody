@@ -6,10 +6,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
 	"woody/internal/core"
+	"woody/internal/locale"
 )
 
-var iconDuplicate = strokeIcon(`<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2"/>`)
+var iconDuplicate = assets.Icon("duplicate")
 
 func (m *Model) currentModelButton(c *ui.Context, p paint) {
 	cfg, cli := m.chatModel()
@@ -24,16 +27,16 @@ func (m *Model) currentModelButton(c *ui.Context, p paint) {
 		}
 	}
 	if id == "" {
-		id = "配置接入"
+		id = locale.T(c, "配置接入")
 	}
 	read := m.thread().mode != executeMode
 	if !read && cfg.ID == "" {
 		ui.Text(c, id).TextColor(p.ink2).FontSize(12)
 		return
 	}
-	hint := "编辑成员接入"
+	hint := locale.T(c, "编辑成员接入")
 	if read {
-		hint = "切换私聊模型"
+		hint = locale.T(c, "切换私聊模型")
 	}
 	b := ui.ButtonBase(c).Label(hint).Tooltip(hint+" · "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
 	if b.Hovered() {
@@ -70,7 +73,7 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 			start := max(0, len(t.turns)-6-t.older)
 			if start > 0 {
 				ui.Row(c).Center().Children(func() {
-					m.actionButton(c, p, fmt.Sprintf("更早的对话 · %d", start), iconHistory, false, false, func() { t.older += 6 })
+					m.actionButton(c, p, fmt.Sprintf(locale.T(c, "更早的对话 · %d"), start), iconHistory, false, false, func() { t.older += 6 })
 				})
 			}
 			for i := start; i < len(t.turns); i++ {
@@ -93,7 +96,7 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 				m.question(c, p, nil, post{Text: t.pending}, false)
 			}
 			if m.waiting != nil {
-				responding(c, p, m.selectedTitle()+" 正在回答…", t.stream)
+				responding(c, p, m.selectedTitle()+locale.T(c, " 正在回答…"), t.stream)
 			}
 			m.composerNotices(c, p, st)
 		})

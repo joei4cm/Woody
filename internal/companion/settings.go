@@ -8,6 +8,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 func (m *Model) settingsPage(c *ui.Context, h *host) {
@@ -22,15 +23,15 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			return
 		}
 		scene := assets.Scenes[m.landscape]
-		theme := ui.ButtonBase(c).Label("主题").Height(46).AlignItems(ui.Center).Gap(9)
+		theme := ui.ButtonBase(c).Label(locale.T(c, "主题")).Height(46).AlignItems(ui.Center).Gap(9)
 		theme.Children(func() {
 			ui.Box(c).Size(62, 32).Radius(6).Clip().Background(c.Theme().SurfaceHover).Children(func() {
 				ui.Image(c, scene.Art).Size(94, 32).Absolute().Right(0).Bottom(0)
 			})
-			ui.Text(c, "外观与布局").FontSize(14).Bold().Grow(1)
-			desc := scene.Name
+			ui.Text(c, locale.T(c, "外观与布局")).FontSize(14).Bold().Grow(1)
+			desc := locale.T(c, scene.Name)
 			if m.preference.Scene == "" {
-				desc += " · 跟随主机"
+				desc += locale.T(c, " · 跟随主机")
 			}
 			muted(c, desc)
 			ui.Icon(c, nextIcon).FontSize(14).TextColor(c.Theme().TextMuted)
@@ -40,9 +41,9 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		}
 		line(c)
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			title(c, "成员与模型")
+			title(c, locale.T(c, "成员与模型"))
 			ui.Box(c).Grow(1)
-			if glyph(c, add, "添加成员", false, !w.Ready || h.busy) {
+			if glyph(c, add, locale.T(c, "添加成员"), false, !w.Ready || h.busy) {
 				h.editor = &link.Member{}
 				h.source = ""
 				h.editVersion = w.Revision
@@ -50,7 +51,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 				h.details = false
 			}
 		})
-		muted(c, "成员设置会同步到主机，多个项目可共用。")
+		muted(c, locale.T(c, "成员设置会同步到主机，多个项目可共用。"))
 		ui.Column(c).Gap(1).Children(func() {
 			for _, p := range w.Members {
 				desc := p.Source
@@ -58,7 +59,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 					desc += " · " + p.Model
 				}
 				if p.Disabled {
-					desc += " · 已停用"
+					desc += locale.T(c, " · 已停用")
 				}
 				if rowItem(c, p.Name, desc, false, !w.Ready || h.busy || p.ID == "fake", p) {
 					h.details = false
@@ -66,7 +67,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 					h.source = p.ID
 					if !p.Managed {
 						h.editor.ID = ""
-						h.editor.Name += " 副本"
+						h.editor.Name += locale.T(c, " 副本")
 					}
 					h.editVersion = w.Revision
 					h.panel = "edit"
@@ -76,22 +77,22 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		line(c)
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
-				ui.Text(c, "项目测试").Bold().FontSize(14)
+				ui.Text(c, locale.T(c, "项目测试")).Bold().FontSize(14)
 				muted(c, h.view.Verification)
 			})
-			label, mode := "跳过自动测试", "skip"
+			label, mode := locale.T(c, "跳过自动测试"), "skip"
 			if w.SkipTests {
-				label, mode = "恢复自动测试", "run"
+				label, mode = locale.T(c, "恢复自动测试"), "run"
 			}
 			if button(c, label, false, h.busy || !w.Ready) {
 				h.confirm(link.Operation{Kind: "tests", Mode: mode, Text: label})
 			}
 		})
 		line(c)
-		ext := ui.ButtonBase(c).Label("插件、Skill 与 MCP").Height(42).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
+		ext := ui.ButtonBase(c).Label(locale.T(c, "插件、Skill 与 MCP")).Height(42).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
 		ext.Children(func() {
 			ui.Icon(c, localIcon).TextColor(c.Theme().TextMuted).FontSize(17)
-			ui.Text(c, "插件、Skill 与 MCP").Grow(1).Bold().FontSize(14)
+			ui.Text(c, locale.T(c, "插件、Skill 与 MCP")).Grow(1).Bold().FontSize(14)
 			ui.Icon(c, nextIcon).TextColor(c.Theme().TextMuted).FontSize(15)
 		})
 		if ext.Clicked() && !h.busy {
@@ -103,27 +104,27 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		line(c)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
-				ui.Text(c, "设备连接").FontSize(14).Bold()
+				ui.Text(c, locale.T(c, "设备连接")).FontSize(14).Bold()
 				muted(c, h.client.Endpoint)
 			})
-			if button(c, "断开连接", false, h.busy) {
+			if button(c, locale.T(c, "断开连接"), false, h.busy) {
 				m.remove(h)
 			}
 		})
-		muted(c, "完整工作台 · 共享主机的当前项目和会话。断开后需重新配对。")
+		muted(c, locale.T(c, "完整工作台 · 共享主机的当前项目和会话。断开后需重新配对。"))
 	})
 }
 
 func (m *Model) edit(c *ui.Context, h *host) {
 	w, p := h.view.Work, h.editor
 	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-		if glyph(c, back, "返回设置", false, false) {
+		if glyph(c, back, locale.T(c, "返回设置"), false, false) {
 			h.panel = ""
 		}
-		title(c, "配置成员")
+		title(c, locale.T(c, "配置成员"))
 	})
-	field(c, "显示名称", &p.Name)
-	muted(c, "主机已有连接或内置供应商")
+	field(c, locale.T(c, "显示名称"), &p.Name)
+	muted(c, locale.T(c, "主机已有连接或内置供应商"))
 	old := h.source
 	var ids, names []string
 	for _, a := range w.Members {
@@ -134,9 +135,9 @@ func (m *Model) edit(c *ui.Context, h *host) {
 	}
 	for _, a := range w.Presets {
 		ids = append(ids, "preset:"+a.ID)
-		names = append(names, "内置 · "+a.Name)
+		names = append(names, locale.T(c, "内置 · ")+a.Name)
 	}
-	pick(c, &h.source, ids, names, "选择供应商或成员连接")
+	pick(c, &h.source, ids, names, locale.T(c, "选择供应商或成员连接"))
 	if old != h.source {
 		p.Model = ""
 		p.CLI = false
@@ -150,21 +151,21 @@ func (m *Model) edit(c *ui.Context, h *host) {
 			}
 		}
 	}
-	field(c, "模型 ID", &p.Model)
+	field(c, locale.T(c, "模型 ID"), &p.Model)
 	if p.Locked {
-		muted(c, "部分配置已脱敏或较长，请在主机编辑。")
+		muted(c, locale.T(c, "部分配置已脱敏或较长，请在主机编辑。"))
 	}
 	if !p.CLI {
-		muted(c, "密钥由主机环境提供。开启编辑后仅可修改明确引用的文件。")
-		ui.Checkbox(c, &p.Edit, "允许模型编辑引用文件")
-		ui.Checkbox(c, &p.NoStream, "关闭流式回复")
+		muted(c, locale.T(c, "密钥由主机环境提供。开启编辑后仅可修改明确引用的文件。"))
+		ui.Checkbox(c, &p.Edit, locale.T(c, "允许模型编辑引用文件"))
+		ui.Checkbox(c, &p.NoStream, locale.T(c, "关闭流式回复"))
 	}
 	line(c)
-	b := ui.ButtonBase(c).Label("角色与提示词").Height(42).AlignItems(ui.Center).Gap(8)
+	b := ui.ButtonBase(c).Label(locale.T(c, "角色与提示词")).Height(42).AlignItems(ui.Center).Gap(8)
 	b.Children(func() {
-		ui.Text(c, "角色与提示词").FontSize(14).Bold().Grow(1)
+		ui.Text(c, locale.T(c, "角色与提示词")).FontSize(14).Bold().Grow(1)
 		if h.details {
-			muted(c, "收起")
+			muted(c, locale.T(c, "收起"))
 		} else {
 			ui.Icon(c, down).FontSize(16).TextColor(c.Theme().TextMuted)
 		}
@@ -173,23 +174,23 @@ func (m *Model) edit(c *ui.Context, h *host) {
 		h.details = !h.details
 	}
 	if h.details {
-		field(c, "角色", &p.Role)
-		field(c, "专长", &p.Specialty)
-		field(c, "沟通风格", &p.Personality)
-		field(c, "技能 · 逗号分隔", &p.Skills)
-		muted(c, "系统提示词")
-		ui.TextArea(c, &p.Prompt).Height(110).Placeholder("任务边界、交付格式和工作偏好…")
+		field(c, locale.T(c, "角色"), &p.Role)
+		field(c, locale.T(c, "专长"), &p.Specialty)
+		field(c, locale.T(c, "沟通风格"), &p.Personality)
+		field(c, locale.T(c, "技能 · 逗号分隔"), &p.Skills)
+		muted(c, locale.T(c, "系统提示词"))
+		ui.TextArea(c, &p.Prompt).Height(110).Placeholder(locale.T(c, "任务边界、交付格式和工作偏好…"))
 	}
-	ui.Checkbox(c, &p.Disabled, "暂停使用此成员")
+	ui.Checkbox(c, &p.Disabled, locale.T(c, "暂停使用此成员"))
 	stale := h.editVersion != w.Revision
 	if stale {
-		muted(c, "配置或任务已更新，请返回设置重新打开。")
+		muted(c, locale.T(c, "配置或任务已更新，请返回设置重新打开。"))
 	}
-	if button(c, "保存成员", true, p.Locked || h.busy || stale || h.source == "" || strings.TrimSpace(p.Name) == "") {
+	if button(c, locale.T(c, "保存成员"), true, p.Locked || h.busy || stale || h.source == "" || strings.TrimSpace(p.Name) == "") {
 		copy := *p
 		h.confirm(link.Operation{Kind: "member", Revision: h.editVersion, Profile: &copy, Target: p.ID, Mode: h.source})
 	}
-	if p.ID != "" && button(c, "删除成员", false, h.busy || stale) {
+	if p.ID != "" && button(c, locale.T(c, "删除成员"), false, h.busy || stale) {
 		h.confirm(link.Operation{Kind: "delete", Target: p.ID, Revision: h.editVersion})
 	}
 }
@@ -197,16 +198,16 @@ func (m *Model) edit(c *ui.Context, h *host) {
 func (m *Model) extensions(c *ui.Context, h *host) {
 	w := h.view.Work
 	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-		if glyph(c, back, "返回设置", false, false) {
+		if glyph(c, back, locale.T(c, "返回设置"), false, false) {
 			h.panel = ""
 		}
 		ui.Box(c).Grow(1)
-		if glyph(c, reload, "扫描项目扩展", false, h.busy || w.Calling) {
+		if glyph(c, reload, locale.T(c, "扫描项目扩展"), false, h.busy || w.Calling) {
 			m.issue(h, link.Operation{Kind: "scan"})
 		}
 	})
 	if len(w.Extensions) == 0 {
-		muted(c, "暂无可用的项目扩展。可在主机配置后重新扫描。")
+		muted(c, locale.T(c, "暂无可用的项目扩展。可在主机配置后重新扫描。"))
 	}
 	for _, e := range w.Extensions {
 		if rowItem(c, e.Name, e.Kind, h.ext == e.ID, w.Calling) {
@@ -220,7 +221,7 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 		card(c, func() {
 			if e.Address == "" {
 				ui.Text(c, e.Content).Selectable().FontSize(14)
-				if button(c, "附加至个人会话", true, !w.Ready || w.InRoom) {
+				if button(c, locale.T(c, "附加至个人会话"), true, !w.Ready || w.InRoom) {
 					f := h.formFor()
 					f.attachment = e.ID
 					f.mode = "ask"
@@ -229,13 +230,13 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 				return
 			}
 			muted(c, e.Address)
-			if button(c, "列出工具", false, !w.Ready || h.busy || w.Calling) {
+			if button(c, locale.T(c, "列出工具"), false, !w.Ready || h.busy || w.Calling) {
 				h.confirm(link.Operation{Kind: "list", Target: e.ID})
 			}
 			if w.Service != e.ID {
 				return
 			}
-			if w.Calling && button(c, "停止工具", false, h.busy) {
+			if w.Calling && button(c, locale.T(c, "停止工具"), false, h.busy) {
 				m.issue(h, link.Operation{Kind: "cancelTool"})
 			}
 			if len(w.Tools) > 0 {
@@ -243,13 +244,13 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 				for _, tool := range w.Tools {
 					ids = append(ids, tool.Name)
 				}
-				pick(c, &h.tool, ids, ids, "选择工具")
+				pick(c, &h.tool, ids, ids, locale.T(c, "选择工具"))
 				for _, tool := range w.Tools {
 					if tool.Name == h.tool {
 						muted(c, tool.Description)
 						muted(c, tool.Schema)
-						ui.TextArea(c, &h.args).Height(92).Placeholder("JSON 参数")
-						if button(c, "调用工具", true, !w.Ready || h.busy || w.Calling) {
+						ui.TextArea(c, &h.args).Height(92).Placeholder(locale.T(c, "JSON 参数"))
+						if button(c, locale.T(c, "调用工具"), true, !w.Ready || h.busy || w.Calling) {
 							h.confirm(link.Operation{Kind: "call", Target: e.ID, Mode: h.tool, Text: h.args})
 						}
 					}

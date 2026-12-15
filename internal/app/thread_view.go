@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/core"
+	"woody/internal/locale"
 )
 
 func (m *Model) editorTools(c *ui.Context, p paint) {
@@ -15,7 +16,7 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 	textOnly := cli == "" && !cfg.Route.Edit
 	ui.Row(c).Grow(1).Gap(2).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Gap(2).Children(func() {
-			for i, label := range []string{"执行", "询问", "规划"} {
+			for i, label := range []string{locale.T(c, "执行"), locale.T(c, "询问"), locale.T(c, "规划")} {
 				mode := composeMode(i)
 				if mode == executeMode && textOnly {
 					continue
@@ -41,28 +42,28 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 			}
 		})
 		ui.Box(c).Grow(1)
-		if glyph(c, p, iconExtensions, "项目扩展", "引用 Skill、提示词或 MCP 工具结果", t.extraText != "", m.waiting != nil, true) {
+		if glyph(c, p, iconExtensions, locale.T(c, "项目扩展"), locale.T(c, "引用 Skill、提示词或 MCP 工具结果"), t.extraText != "", m.waiting != nil, true) {
 			m.openExtensions()
 		}
-		label := "@ 引用"
+		label := locale.T(c, "@ 引用")
 		if len(t.attachments) > 0 {
-			label = fmt.Sprintf("@ 引用 %d", len(t.attachments))
+			label = fmt.Sprintf(locale.T(c, "@ 引用 %d"), len(t.attachments))
 		}
-		if glyph(c, p, iconAttach, label, "引用文件、任务或成员", false, m.waiting != nil, true) {
+		if glyph(c, p, iconAttach, label, locale.T(c, "引用文件、任务或成员"), false, m.waiting != nil, true) {
 			m.pathInput = ""
 			m.contextError = ""
 			m.contextOpen = true
 		}
-		label = "对话记录"
+		label = locale.T(c, "对话记录")
 		if len(t.turns) > 0 {
-			label = fmt.Sprintf("对话记录 %d", len(t.turns))
+			label = fmt.Sprintf(locale.T(c, "对话记录 %d"), len(t.turns))
 		} else if t.savedChat {
-			label = "已存会话"
+			label = locale.T(c, "已存会话")
 		}
 		if glyph(c, p, iconHistory, label, label, false, false, true) {
 			m.openSaves(false)
 		}
-		if !textOnly && glyph(c, p, iconTest, "项目测试", "项目测试", false, false, true) {
+		if !textOnly && glyph(c, p, iconTest, locale.T(c, "项目测试"), locale.T(c, "项目测试"), false, false, true) {
 			m.editVerify = m.verify
 			m.verifyError = ""
 			m.testsOpen = true
@@ -82,12 +83,12 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 	if t.extraText != "" {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconExtensions).FontSize(16).TextColor(p.brand)
-			note := "下次私聊 · "
+			note := locale.T(c, "下次私聊 · ")
 			if t.mode == executeMode {
-				note = "已暂存 · 执行时不发送 · "
+				note = locale.T(c, "已暂存 · 执行时不发送 · ")
 			}
 			ui.Text(c, note+t.extraName).SingleLine().Grow(1).TextColor(p.ink2).Tooltip(limited(t.extraText, 450))
-			if glyph(c, p, iconClose, "移除扩展资料", "移除扩展资料", false, m.waiting != nil, true) {
+			if glyph(c, p, iconClose, locale.T(c, "移除扩展资料"), locale.T(c, "移除扩展资料"), false, m.waiting != nil, true) {
 				t.extraName, t.extraText = "", ""
 			}
 		})
@@ -96,22 +97,22 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconReply).FontSize(16).TextColor(p.brand)
 			ui.Text(c, t.reply).SingleLine().Grow(1).TextColor(p.ink2)
-			if glyph(c, p, iconClose, "取消回复", "取消回复", false, false, true) {
+			if glyph(c, p, iconClose, locale.T(c, "取消回复"), locale.T(c, "取消回复"), false, false, true) {
 				t.reply = ""
 			}
 		})
 	}
 	if t.savedReview && m.sessionState() == core.StateRepoOpen {
 		ui.Row(c).Padding(8, 12).Radius(10).AlignItems(ui.Center).Background(p.subtle).Children(func() {
-			ui.Text(c, "本机有此成员的审查存档").FontSize(13).Grow(1)
-			m.actionButton(c, p, "查看存档", iconDiff, false, m.waiting != nil, func() { m.openSaves(true) })
+			ui.Text(c, locale.T(c, "本机有此成员的审查存档")).FontSize(13).Grow(1)
+			m.actionButton(c, p, locale.T(c, "查看存档"), iconDiff, false, m.waiting != nil, func() { m.openSaves(true) })
 		})
 	}
 	if _, ok := m.activeWorkgroup(); cfg.Route.Edit && t.mode == executeMode && (!ok || !m.dispatchWorkgroup) {
-		ui.Text(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。").FontSize(12).TextColor(p.amber)
+		ui.Text(c, locale.T(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。")).FontSize(12).TextColor(p.amber)
 	}
 	if m.toolError != "" {
-		ui.Text(c, m.toolError).TextColor(p.red).FontSize(13)
+		ui.Text(c, locale.T(c, m.toolError)).TextColor(p.red).FontSize(13)
 	}
 	if len(t.attachments) > 0 {
 		ui.Row(c).Gap(6).Wrap().Children(func() {
@@ -122,8 +123,8 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 	}
 	if t.proposal != "" && t.mode == executeMode {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "执行方案 · 可编辑").Grow(1).Bold()
-			m.actionButton(c, p, "移除方案", iconClose, false, false, func() { t.proposal = "" })
+			ui.Text(c, locale.T(c, "执行方案 · 可编辑")).Grow(1).Bold()
+			m.actionButton(c, p, locale.T(c, "移除方案"), iconClose, false, false, func() { t.proposal = "" })
 		})
 		ui.TextArea(c, &t.proposal).Height(120)
 	}
@@ -144,11 +145,11 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 	m.saveDialog(c, p, true)
 	ui.DialogBase(c, &m.contextOpen, func(back, panel ui.Element) {
 		styleToolPanel(back, panel, p, 590)
-		ui.Text(c, "引用上下文").Bold().FontSize(18)
-		ui.Text(c, "引用内容会随请求发送。文件上限 16 KiB，目录仅发送名称列表。请勿添加敏感信息。").FontSize(13).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "引用上下文")).Bold().FontSize(18)
+		ui.Text(c, locale.T(c, "引用内容会随请求发送。文件上限 16 KiB，目录仅发送名称列表。请勿添加敏感信息。")).FontSize(13).TextColor(p.ink2)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			singleInput(c, &m.pathInput, m.currentDensity(), p).Placeholder("相对路径，如 internal/app/view.go").Grow(1)
-			m.actionButton(c, p, "添加路径", iconPlus, true, false, func() {
+			singleInput(c, &m.pathInput, m.currentDensity(), p).Placeholder(locale.T(c, "相对路径，如 internal/app/view.go")).Grow(1)
+			m.actionButton(c, p, locale.T(c, "添加路径"), iconPlus, true, false, func() {
 				name := strings.TrimSpace(m.pathInput)
 				if _, err := fileContext(m.repoPath, name); err != nil {
 					m.contextError = err.Error()
@@ -159,11 +160,11 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 			})
 		})
 		if m.contextError != "" {
-			ui.Text(c, m.contextError).FontSize(12).TextColor(p.red)
+			ui.Text(c, locale.T(c, m.contextError)).FontSize(12).TextColor(p.red)
 		}
 		ui.Scroll(c).MaxHeight(284).Children(func() {
 			ui.Column(c).Gap(8).Children(func() {
-				sectionLabel(c, p, "成员资料")
+				sectionLabel(c, p, locale.T(c, "成员资料"))
 				ui.Row(c).Gap(6).Wrap().Children(func() {
 					add := func(id, name string) {
 						m.dispatchChip(c, p, "@"+name, false, func() { t.attach(core.ContextRef{Kind: "member", ID: id, Label: "@" + name}); m.contextOpen = false })
@@ -175,18 +176,18 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 						add(a.ID, a.Name)
 					}
 				})
-				sectionLabel(c, p, "本项目历史任务")
+				sectionLabel(c, p, locale.T(c, "本项目历史任务"))
 				for _, r := range m.projectTasks() {
 					b := ui.ButtonBase(c).Height(32).Padding(0, 10).Radius(8).Background(p.subtle).AlignItems(ui.Center)
 					b.Children(func() { ui.Text(c, r.Description).SingleLine().Grow(1); statusPill(c, p, r.Status) })
 					if b.Clicked() {
-						t.attach(core.ContextRef{Kind: "task", ID: r.ID, Label: "@任务 " + string([]rune(r.Description)[:min(14, len([]rune(r.Description)))])})
+						t.attach(core.ContextRef{Kind: "task", ID: r.ID, Label: locale.T(c, "@任务 ") + string([]rune(r.Description)[:min(14, len([]rune(r.Description)))])})
 						m.contextOpen = false
 					}
 				}
 			})
 		})
-		m.actionButton(c, p, "关闭", nil, false, false, func() { m.contextOpen = false })
+		m.actionButton(c, p, locale.T(c, "关闭"), nil, false, false, func() { m.contextOpen = false })
 	})
 }
 

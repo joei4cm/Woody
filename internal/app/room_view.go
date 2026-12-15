@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/locale"
 )
 
 func (m *Model) roomView(c *ui.Context, p paint) {
@@ -18,15 +19,15 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
 		ui.Icon(c, iconDM).FontSize(18).TextColor(p.brand)
 		ui.Text(c, wg.Name).Bold().Grow(1).SingleLine()
-		pill(c, fmt.Sprintf("%d/%d 可发言", len(people), len(wg.MemberAgentIDs)), p.brand, p.active, p.active)
-		if glyph(c, p, iconSearch, "搜索群聊", "搜索群聊", r.search, false, true) {
+		pill(c, fmt.Sprintf(locale.T(c, "%d/%d 可发言"), len(people), len(wg.MemberAgentIDs)), p.brand, p.active, p.active)
+		if glyph(c, p, iconSearch, locale.T(c, "搜索群聊"), locale.T(c, "搜索群聊"), r.search, false, true) {
 			r.search = !r.search
 			r.query = ""
 			r.reveal = true
 		}
-		label := "开启本机保存"
+		label := locale.T(c, "开启本机保存")
 		if r.saved {
-			label = "本机保存中"
+			label = locale.T(c, "本机保存中")
 		}
 		if glyph(c, p, iconArchive, label, label, r.saved, busy || !r.saved && r.storageErr != "", true) {
 			if r.saved {
@@ -36,17 +37,17 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				r.persist()
 			}
 		}
-		if glyph(c, p, iconTrash, "清空", "清空群聊", false, busy, true) {
+		if glyph(c, p, iconTrash, locale.T(c, "清空"), locale.T(c, "清空群聊"), false, busy, true) {
 			r.confirmClear = true
 		}
 		ui.Box(c).Width(1).Height(16).Background(p.line)
-		if glyph(c, p, iconRelay, "自动接力", "用群聊草稿创建自动接力", false, busy, true) {
+		if glyph(c, p, iconRelay, locale.T(c, "自动接力"), locale.T(c, "用群聊草稿创建自动接力"), false, busy, true) {
 			m.roomTask(r.draft)
 			if !m.flow.editing && m.teamError == "" {
 				m.autoRoute()
 			}
 		}
-		if glyph(c, p, iconPlan, "任务工作台", "返回任务工作台", false, busy, true) {
+		if glyph(c, p, iconPlan, locale.T(c, "任务工作台"), locale.T(c, "返回任务工作台"), false, busy, true) {
 			m.inRoom = false
 		}
 	})
@@ -56,19 +57,19 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	if r.confirmPause || r.confirmClear || r.search || r.query != "" {
 		ui.Row(c).Padding(10, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 			if r.confirmPause {
-				ui.Text(c, "停止保存并移除本机副本？窗口内保留。").Grow(1).FontSize(12)
-				m.actionButton(c, p, "取消", nil, false, false, func() { r.confirmPause = false })
-				m.actionButton(c, p, "停止保存", nil, false, busy, r.pause)
+				ui.Text(c, locale.T(c, "停止保存并移除本机副本？窗口内保留。")).Grow(1).FontSize(12)
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { r.confirmPause = false })
+				m.actionButton(c, p, locale.T(c, "停止保存"), nil, false, busy, r.pause)
 				return
 			}
 			if r.confirmClear {
-				ui.Text(c, "清空群聊及本机记录？").Grow(1).TextColor(p.red)
-				m.actionButton(c, p, "取消", nil, false, false, func() { r.confirmClear = false })
-				m.actionButton(c, p, "确认清空", nil, false, busy, r.clear)
+				ui.Text(c, locale.T(c, "清空群聊及本机记录？")).Grow(1).TextColor(p.red)
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { r.confirmClear = false })
+				m.actionButton(c, p, locale.T(c, "确认清空"), nil, false, busy, r.clear)
 				return
 			}
-			singleInput(c, &r.query, m.currentDensity(), p).Grow(1).Placeholder("搜索群消息或成员")
-			if glyph(c, p, iconClose, "清除搜索", "收起搜索", false, false, true) {
+			singleInput(c, &r.query, m.currentDensity(), p).Grow(1).Placeholder(locale.T(c, "搜索群消息或成员"))
+			if glyph(c, p, iconClose, locale.T(c, "清除搜索"), locale.T(c, "收起搜索"), false, false, true) {
 				r.query = ""
 				r.search = false
 				r.reveal = true
@@ -98,19 +99,19 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			}
 			if shown == 0 {
 				if r.query != "" {
-					ui.Text(c, "没有匹配的消息").TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "没有匹配的消息")).TextColor(p.ink2)
 				} else {
 					ui.Column(c).Gap(10).Padding(20).Radius(14).Background(p.subtle).Children(func() {
-						ui.Text(c, "把问题交给工作组").Bold().FontSize(19)
-						ui.Text(c, "自由讨论依次发言，头脑风暴先独立提案再汇总。输入 @名字 可以点名。").FontSize(14).TextColor(p.ink2)
-						m.actionButton(c, p, "起草一次方案评审", iconPrompt, false, busy || r.draft != "", func() {
-							r.draft = "请从实现成本和回归风险两方面评审这个方案。列出分歧、验证办法和可独立验收的任务。\n方案内容："
+						ui.Text(c, locale.T(c, "把问题交给工作组")).Bold().FontSize(19)
+						ui.Text(c, locale.T(c, "自由讨论依次发言，头脑风暴先独立提案再汇总。输入 @名字 可以点名。")).FontSize(14).TextColor(p.ink2)
+						m.actionButton(c, p, locale.T(c, "起草一次方案评审"), iconPrompt, false, busy || r.draft != "", func() {
+							r.draft = locale.T(c, "请从实现成本和回归风险两方面评审这个方案。列出分歧、验证办法和可独立验收的任务。\n方案内容：")
 						})
 					})
 				}
 			}
 			if busy {
-				responding(c, p, r.active+"  正在发言…", r.stream)
+				responding(c, p, r.active+locale.T(c, "  正在发言…"), r.stream)
 			}
 
 		})
@@ -122,7 +123,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	ui.Column(c).Padding(4, pad, 9, pad).Gap(5).Children(func() {
 		for _, v := range []string{r.storageErr, r.notice} {
 			if v != "" {
-				ui.Text(c, v).FontSize(12).TextColor(p.amber)
+				ui.Text(c, locale.T(c, v)).FontSize(12).TextColor(p.amber)
 			}
 		}
 		if r.mode != "" {
@@ -143,7 +144,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 							m.avatarBadge(c, p, s.cfg.AvatarID, s.id, 20, avatarInitial(s.name), col)
 							ui.Text(c, limited(s.name, 14)).TextColor(col).FontSize(12).SingleLine()
 							if on {
-								ui.Icon(c, iconKeep).FontSize(12).TextColor(col)
+								ui.Icon(c, iconReady).FontSize(12).TextColor(col)
 							}
 						})
 						if b.Clicked() {
@@ -158,6 +159,15 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				})
 			})
 		}
+		if r.mode == "ideas" && r.pendingBrief != "" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locale.T(c, "已保留原草稿，发送前可追加本项目的目标和验收标准。")).FontSize(12).TextColor(p.ink2).Basis(0).Grow(1).Tooltip(r.pendingBrief)
+				m.actionButton(c, p, locale.T(c, "追加项目简报"), iconPlus, false, busy, r.appendBrief)
+				if glyph(c, p, iconClose, locale.T(c, "关闭"), locale.T(c, "关闭"), false, false, true) {
+					r.pendingBrief = ""
+				}
+			})
+		}
 		queue, err := r.schedule(people)
 		box := assets.Composer(c)
 		box.Children(func() {
@@ -165,13 +175,13 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Width(3).Radius(2).Height(18).Background(p.brand)
 					ui.Text(c, r.quote).SingleLine().Grow(1).TextColor(p.ink2).FontSize(12)
-					if glyph(c, p, iconClose, "取消引用", "取消引用", false, false, true) {
+					if glyph(c, p, iconClose, locale.T(c, "取消引用"), locale.T(c, "取消引用"), false, false, true) {
 						r.quote = ""
 					}
 				})
 			}
 			height := m.editorSize(c, 48+assets.DraftHeight(c, r.draft, w-left-2*pad-30, 14, 90))
-			area := ui.TextAreaBase(c, &r.draft).Height(height-48).Padding(3, 4).Label("群聊消息").FontSize(14).Placeholder("问问工作组，或用 @ 点名…")
+			area := ui.TextAreaBase(c, &r.draft).Height(height-48).Padding(3, 4).Label(locale.T(c, "群聊消息")).FontSize(14).Placeholder(locale.T(c, "问问工作组，或用 @ 点名…"))
 			if r.focus {
 				area.Focus()
 				r.focus = false
@@ -181,7 +191,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					for _, mode := range []struct {
 						id, label string
 						ic        *ui.SVG
-					}{{"", "自由讨论", iconGroup}, {"ideas", "头脑风暴", iconPrompt}, {"host", "主持人", iconAgentWoody}, {"target", "指定发言", iconDM}} {
+					}{{"", locale.T(c, "自由讨论"), iconGroup}, {"ideas", locale.T(c, "头脑风暴"), iconPrompt}, {"host", locale.T(c, "主持人"), iconAgentWoody}, {"target", locale.T(c, "指定发言"), iconDM}} {
 						b := ui.ButtonBase(c).Height(28).Radius(7).Padding(0, 8).Gap(5).Center().Label(mode.label).Tooltip(mode.label).Disabled(busy)
 						active := r.mode == mode.id
 						col := p.ink2
@@ -198,6 +208,9 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 							}
 						})
 						if b.Clicked() {
+							if mode.id != r.mode {
+								r.pendingBrief = ""
+							}
 							r.mode = mode.id
 							clear(r.targets)
 							r.notice = ""
@@ -206,13 +219,13 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				})
 				ui.Box(c).Grow(1)
 				if busy {
-					m.actionButton(c, p, "停止本轮", iconStop, false, false, m.waiting)
+					m.actionButton(c, p, locale.T(c, "停止本轮"), iconStop, false, false, m.waiting)
 				} else {
 					if err == nil {
-						ui.Text(c, fmt.Sprintf("%d 次请求", len(queue))).FontSize(12).TextColor(p.ink2)
+						ui.Text(c, fmt.Sprintf(locale.T(c, "%d 次请求"), len(queue))).FontSize(12).TextColor(p.ink2)
 					}
 					canSend := err == nil && strings.TrimSpace(r.draft) != "" && !m.overlayOpen()
-					clicked := assets.Send(c, iconSend, "发送", "发送 · Ctrl Enter", !canSend, 30)
+					clicked := assets.Send(c, iconSend, locale.T(c, "发送"), locale.T(c, "发送 · Ctrl Enter"), !canSend, 30)
 					if canSend && (clicked || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
 						m.sendRoom()
 					}
@@ -220,12 +233,12 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			})
 			m.editorGrip(c, height)
 		})
-		hint := "群聊只读，后续发言人可见群历史 · 调用可能计费"
+		hint := locale.T(c, "群聊只读，后续发言人可见群历史 · 调用可能计费")
 		if r.mode == "ideas" && err == nil {
-			hint = fmt.Sprintf("%d 人独立提案 · %s 汇总 · 只读，调用可能计费", len(queue)-1, limited(queue[0].name, 14))
+			hint = fmt.Sprintf(locale.T(c, "%d 人独立提案 · %s 汇总 · 只读，调用可能计费"), len(queue)-1, limited(queue[0].name, 14))
 		}
 		if err != nil {
-			hint = err.Error()
+			hint = locale.T(c, err.Error())
 		}
 		ui.Text(c, hint).TextColor(p.ink2).FontSize(11.5)
 	})

@@ -10,11 +10,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
-var iconDevices = strokeIcon(`<rect x="2" y="4" width="16" height="12" rx="2"/><path d="M6 20h5m-2-4v4"/><rect x="14" y="9" width="8" height="12" rx="2" fill="currentColor" fill-opacity="0.12"/><path d="M17 18h2"/>`)
+var iconDevices = assets.Icon("devices")
 
 type hostPanel struct {
 	open, readOnly, reveal, granted bool
@@ -179,47 +181,47 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 		panel.Height(min(h-36, 608))
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconDevices).FontSize(22).TextColor(p.brand)
-			ui.Text(c, "设备连接").FontSize(19).Bold().Grow(1)
-			if glyph(c, p, iconClose, "关闭设备面板", "关闭", false, false, true) {
+			ui.Text(c, locale.T(c, "设备连接")).FontSize(19).Bold().Grow(1)
+			if glyph(c, p, iconClose, locale.T(c, "关闭设备面板"), locale.T(c, "关闭"), false, false, true) {
 				d.open = false
 			}
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Gap(13).Children(func() {
 				ui.Text(c, m.currentProjectName()).Bold().FontSize(15).SingleLine()
-				ui.Text(c, "仅与可信设备配对。共享当前项目，切换项目或退出后断开。").FontSize(13).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "仅与可信设备配对。共享当前项目，切换项目或退出后断开。")).FontSize(13).TextColor(p.ink2)
 				if d.problem != "" {
-					ui.Text(c, d.problem).TextColor(p.red)
+					ui.Text(c, locale.T(c, d.problem)).TextColor(p.red)
 				}
 				host := d.host
 				if host == nil {
-					ui.Text(c, "只监听本机。跨设备访问请在两端登录同一 Tailscale 网络，通过 Tailscale Serve 转发。").FontSize(13).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "只监听本机。跨设备访问请在两端登录同一 Tailscale 网络，通过 Tailscale Serve 转发。")).FontSize(13).TextColor(p.ink2)
 					if m.repoPath == "" {
-						ui.Text(c, "请先打开一个项目").TextColor(p.amber)
+						ui.Text(c, locale.T(c, "请先打开一个项目")).TextColor(p.amber)
 					}
-					m.actionButton(c, p, "开启项目共享", iconDevices, true, m.repoPath == "" || m.opening, m.startSharing)
+					m.actionButton(c, p, locale.T(c, "开启项目共享"), iconDevices, true, m.repoPath == "" || m.opening, m.startSharing)
 					return
 				}
 				c.After(time.Second)
 				devices := host.Devices()
 				ui.Column(c).Padding(13).Gap(8).Radius(13).Background(p.subtle).Children(func() {
-					ui.Text(c, "1   在主机终端运行，保持终端开启").FontSize(13).Bold()
+					ui.Text(c, locale.T(c, "1   在主机终端运行，保持终端开启")).FontSize(13).Bold()
 					cmd := "tailscale serve " + host.Address
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, cmd).Font(fontMono).FontSize(13).Grow(1).Selectable()
-						if glyph(c, p, iconDuplicate, "复制连接命令", "复制命令", false, false, true) {
+						if glyph(c, p, iconDuplicate, locale.T(c, "复制连接命令"), locale.T(c, "复制命令"), false, false, true) {
 							c.WriteClipboard(cmd)
 						}
 					})
-					ui.Text(c, "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 "+host.Address).FontSize(12).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 ")+host.Address).FontSize(12).TextColor(p.ink2)
 				})
-				ui.Text(c, "2   配对新设备").Bold().FontSize(14)
+				ui.Text(c, locale.T(c, "2   配对新设备")).Bold().FontSize(14)
 				if host.Code == "" {
-					ui.Checkbox(c, &d.readOnly, "仅允许查看任务和变更")
+					ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
 					if !d.readOnly {
-						ui.Text(c, "完整工作台 · 可读会话、修改成员、调用工具、运行 Agent、验收及回退。可能产生费用并修改主机文件。").FontSize(12).TextColor(p.amber)
+						ui.Text(c, locale.T(c, "完整工作台 · 可读会话、修改成员、调用工具、运行 Agent、验收及回退。可能产生费用并修改主机文件。")).FontSize(12).TextColor(p.amber)
 					}
-					m.actionButton(c, p, "生成一次性配对码", iconPlus, true, len(devices) >= 16, func() {
+					m.actionButton(c, p, locale.T(c, "生成一次性配对码"), iconPlus, true, len(devices) >= 16, func() {
 						d.granted = !d.readOnly
 						if d.granted {
 							host.InviteFull()
@@ -230,9 +232,9 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 						d.reveal = false
 					})
 				} else {
-					role := "只读"
+					role := locale.T(c, "只读")
 					if d.granted {
-						role = "完整工作台"
+						role = locale.T(c, "完整工作台")
 					}
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						pill(c, role, p.brand, p.active, p.active)
@@ -241,36 +243,36 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 							code = host.Code
 						}
 						ui.Text(c, code).Font(fontMono).FontSize(14).Grow(1).Selectable()
-						if glyph(c, p, iconDuplicate, "复制配对码", "复制配对码", false, false, true) {
+						if glyph(c, p, iconDuplicate, locale.T(c, "复制配对码"), locale.T(c, "复制配对码"), false, false, true) {
 							c.WriteClipboard(host.Code)
 						}
-						m.actionButton(c, p, map[bool]string{false: "显示", true: "隐藏"}[d.reveal], nil, false, false, func() { d.reveal = !d.reveal })
-						if glyph(c, p, iconTrash, "作废配对码", "作废配对码", false, false, true) {
+						m.actionButton(c, p, map[bool]string{false: locale.T(c, "显示"), true: locale.T(c, "隐藏")}[d.reveal], nil, false, false, func() { d.reveal = !d.reveal })
+						if glyph(c, p, iconTrash, locale.T(c, "作废配对码"), locale.T(c, "作废配对码"), false, false, true) {
 							host.Code = ""
 						}
 					})
-					ui.Text(c, fmt.Sprintf("还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递", int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
+					ui.Text(c, fmt.Sprintf(locale.T(c, "还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递"), int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
 				}
-				ui.Text(c, fmt.Sprintf("已授权设备   %d / 16", len(devices))).Bold().FontSize(14)
+				ui.Text(c, fmt.Sprintf(locale.T(c, "已授权设备   %d / 16"), len(devices))).Bold().FontSize(14)
 				if host.LastAction != "" {
 					ui.Text(c, host.LastAction).TextColor(p.ink2).FontSize(12)
 				}
 				for _, dev := range slices.Clone(devices) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, dev.Name).SingleLine().Grow(1)
-						ui.Text(c, dev.LastSeen.Format("15:04")+" 活跃").FontSize(11).TextColor(p.ink2)
+						ui.Text(c, dev.LastSeen.Format("15:04")+locale.T(c, " 活跃")).FontSize(11).TextColor(p.ink2)
 						if dev.Control {
-							pill(c, "完整工作台", p.amber, p.amberBg, p.amberBg)
+							pill(c, locale.T(c, "完整工作台"), p.amber, p.amberBg, p.amberBg)
 						} else {
-							pill(c, "只读", p.brand, p.active, p.active)
+							pill(c, locale.T(c, "只读"), p.brand, p.active, p.active)
 						}
-						m.actionButton(c, p, "撤销", nil, false, false, func() { host.Revoke(dev) })
+						m.actionButton(c, p, locale.T(c, "撤销"), nil, false, false, func() { host.Revoke(dev) })
 					})
 				}
 			})
 		})
 		if d.host != nil {
-			m.actionButton(c, p, "停止共享并断开所有设备", iconStop, false, false, m.stopSharing)
+			m.actionButton(c, p, locale.T(c, "停止共享并断开所有设备"), iconStop, false, false, m.stopSharing)
 		}
 	})
 	if !d.open {

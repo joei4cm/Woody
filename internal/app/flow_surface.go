@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/flowui"
+	"woody/internal/locale"
 )
 
 const (
@@ -31,7 +33,7 @@ func flowTone(p paint, s string) ui.Color {
 func unit(v float32) float32 { return min(1, max(0, v)) }
 
 func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
-	scroll := ui.ScrollBoth(c).Basis(0).Grow(1).Radius(14).Clip().Border(1, p.line).Background(p.subtle)
+	scroll := ui.ScrollBoth(c).Direction(ui.LeftToRight).Basis(0).Grow(1).Radius(14).Clip().Border(1, p.line).Background(p.subtle)
 	viewport := scroll.Bounds()
 	// Leave space for an entire chain and for tall fan-outs even in a
 	// compact window. The graph can be scrolled on either axis.
@@ -88,7 +90,7 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 				if n.status == "failed" {
 					border = p.red
 				}
-				card := ui.ButtonBase(c).Key(i).Label(fmt.Sprintf("模块 %d", i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(cardWidth, cardHeight).Radius(13).Background(p.elevated).Shadow(0, 3, 8, 0, ui.RGBA(20, 42, 68, .07))
+				card := ui.ButtonBase(c).Key(i).Label(fmt.Sprintf(locale.T(c, "模块 %d"), i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(cardWidth, cardHeight).Radius(13).Background(p.elevated).Shadow(0, 3, 8, 0, ui.RGBA(20, 42, 68, .07))
 				hint := n.Goal
 				if n.Scope != "" {
 					hint += " · " + n.Scope
@@ -184,17 +186,17 @@ func (m *Model) moduleCard(c *ui.Context, p paint, number int, n module, active 
 			}
 			ui.Text(c, fmt.Sprintf("%02d", number)).Font(fontMono).FontSize(12).Bold().TextColor(col)
 			ui.Box(c).Grow(1)
-			state := taskStatusLabel(n.status)
+			state := locale.T(c, taskStatusLabel(n.status))
 			tone := flowTone(p, n.status)
 			if n.status == "" {
-				state = "可并行"
+				state = locale.T(c, "可并行")
 				if len(n.After) > 0 {
-					state = fmt.Sprintf("%d 个上游", len(n.After))
+					state = fmt.Sprintf(locale.T(c, "%d 个上游"), len(n.After))
 				}
 				if n.kind == planning {
-					state = "只读规划"
+					state = locale.T(c, "只读规划")
 				} else if n.kind == inspection {
-					state = "只读复核"
+					state = locale.T(c, "只读复核")
 				}
 			}
 			if n.status != "" {
@@ -204,11 +206,11 @@ func (m *Model) moduleCard(c *ui.Context, p paint, number int, n module, active 
 		})
 		title := n.Goal
 		if title == "" {
-			title = "填写模块任务"
+			title = locale.T(c, "填写模块任务")
 		}
 		ui.Text(c, title).Bold().FontSize(14).SingleLine()
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-			name := "待分配"
+			name := locale.T(c, "待分配")
 			if n.Member != "" {
 				name = m.agentDisplayName(n.Member)
 			}
@@ -229,9 +231,9 @@ func (m *Model) finishLink(to int) {
 
 func (m *Model) flowPort(c *ui.Context, p paint, boxes []ui.Rect, i int, out bool, x, y float32) {
 	f := &m.flow
-	label := "接入模块"
+	label := locale.T(c, "接入模块")
 	if out {
-		label = "连接模块"
+		label = locale.T(c, "连接模块")
 	}
 	port := ui.ButtonBase(c).Label(fmt.Sprintf("%s %d", label, i+1)).Absolute().Left(x-11).Top(y-11).Size(22, 22).Center().Radius(11)
 	tone, fill := p.lineStrong, p.elevated
@@ -243,7 +245,7 @@ func (m *Model) flowPort(c *ui.Context, p paint, boxes []ui.Rect, i int, out boo
 	}
 	port.Children(func() { ui.Box(c).Size(11, 11).Radius(6).Border(2, tone).Background(fill) })
 	if out {
-		port.Tooltip("拖到下游模块，或点击后选择下游")
+		port.Tooltip(locale.T(c, "拖到下游模块，或点击后选择下游"))
 		if dx, dy, dragged := port.Dragged(); dragged && (dx != 0 || dy != 0) {
 			f.linking = i + 1
 			f.dragging = true

@@ -8,10 +8,13 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/companion"
+	"woody/internal/locale"
 )
 
 func main() {
+	locale.Configure()
 	mygo.App.WhenReady(func() {
 		m := companion.New()
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {

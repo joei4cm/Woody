@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/discover"
+	"woody/internal/locale"
 	"woody/internal/provider"
 )
 
@@ -15,6 +17,13 @@ type option struct{ key, label string }
 var sources = []option{{"anthropic", "Anthropic"}, {"openai", "OpenAI"}, {"google", "Gemini"}, {"deepseek", "DeepSeek"}, {"openrouter", "OpenRouter"}, {"ollama", "Ollama"}, {"lmstudio", "LM Studio"}, {"custom", "自定义端点"}}
 var protocols = []option{{provider.Messages, "Messages"}, {provider.Responses, "Responses"}, {provider.Chat, "Chat Completions"}, {provider.Gemini, "Gemini 原生"}}
 
+func sourceOptions(c *ui.Context, list []option) []option {
+	opts := slices.Clone(list)
+	for i := range opts {
+		opts[i].label = locale.T(c, opts[i].label)
+	}
+	return opts
+}
 func choose(c *ui.Context, key string, options []option, change func(string)) {
 	labels := make([]string, len(options))
 	value := key
@@ -80,6 +89,13 @@ func sourceName(a provider.ConfiguredAgent) string {
 
 // A new Pal can reuse connection settings without inheriting another
 // member's identity, prompt, file permissions or execution arguments.
+func sourceLabel(c *ui.Context, a provider.ConfiguredAgent) string {
+	if a.ExecKind != "cli" && a.ModelID == "" {
+		return locale.T(c, "未选择模型")
+	}
+	return sourceName(a)
+}
+
 func (m *Model) reuseSource(a provider.ConfiguredAgent) {
 	routes := m.route
 	m.loadRoute(a)
@@ -117,26 +133,26 @@ func (m *Model) palSource(c *ui.Context, p paint) {
 			}
 			ui.Box(c).Size(38, 38).Center().Radius(11).Background(p.active).Children(func() { ui.Icon(c, ic).FontSize(20).TextColor(p.brand) })
 			ui.Column(c).Gap(3).Grow(1).Children(func() {
-				ui.Text(c, sourceName(a)).SingleLine().Bold().FontSize(14)
-				note, col := "配置就绪", p.green
+				ui.Text(c, sourceLabel(c, a)).SingleLine().Bold().FontSize(14)
+				note, col := locale.T(c, "配置就绪"), p.green
 				if err != nil {
 					note, col = err.Error(), p.amber
 				}
 				if a.ExecKind != "cli" && a.ModelID == "" {
-					note, col = "从左侧选择模型，或切换到本机 CLI", p.ink2
+					note, col = locale.T(c, "从左侧选择模型，或切换到本机 CLI"), p.ink2
 				}
 				ui.Text(c, note).SingleLine().Tooltip(note).TextColor(col).FontSize(12)
 			})
-			if glyph(c, p, iconTune, "更改接入", "更改接入", false, false, true) {
+			if glyph(c, p, iconTune, locale.T(c, "更改接入"), locale.T(c, "更改接入"), false, false, true) {
 				m.settingsTab = 1
 			}
 		})
-		opts := []option{{"", "复用其他 Pal 的接入…"}}
+		opts := []option{{"", locale.T(c, "复用其他 Pal 的接入…")}}
 		for i, a := range m.own {
 			if a.Disabled || a.ID == m.editingID || a.ExecKind != "cli" && a.ModelID == "" {
 				continue
 			}
-			opts = append(opts, option{a.ID, fmt.Sprintf("%d  %s  ·  %s", i+1, a.Name(), sourceName(a))})
+			opts = append(opts, option{a.ID, fmt.Sprintf("%d  %s  ·  %s", i+1, a.Name(), sourceLabel(c, a))})
 		}
 		if len(opts) > 1 {
 			ui.Row(c).Children(func() {
@@ -155,13 +171,13 @@ func (m *Model) palSource(c *ui.Context, p paint) {
 
 func (m *Model) palList(c *ui.Context, p paint) {
 	ui.Column(c).Padding(16).Gap(12).Children(func() {
-		singleInput(c, &m.palQuery, m.currentDensity(), p).Placeholder("搜索 Pal、角色或接入")
+		singleInput(c, &m.palQuery, m.currentDensity(), p).Placeholder(locale.T(c, "搜索 Pal、角色或接入"))
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Gap(4).Padding(0, 10).Children(func() {
 			n := 0
 			for _, a := range m.own {
-				if !strings.Contains(strings.ToLower(a.Name()+a.Role+sourceName(a)), strings.ToLower(m.palQuery)) {
+				if !strings.Contains(strings.ToLower(a.Name()+a.Role+sourceLabel(c, a)), strings.ToLower(m.palQuery)) {
 					continue
 				}
 				n++
@@ -175,12 +191,12 @@ func (m *Model) palList(c *ui.Context, p paint) {
 					m.avatarBadge(c, p, a.AvatarID, a.ID, 26, avatarInitial(a.Name()), p.brand)
 					ui.Column(c).Grow(1).Gap(4).Children(func() {
 						ui.Text(c, a.Name()).Bold().SingleLine().FontSize(14)
-						ui.Text(c, sourceName(a)).TextColor(p.ink2).SingleLine().FontSize(12)
+						ui.Text(c, sourceLabel(c, a)).TextColor(p.ink2).SingleLine().FontSize(12)
 					})
 					if a.Disabled {
-						ui.Text(c, "停用").FontSize(11).TextColor(p.ink3)
+						ui.Text(c, locale.T(c, "停用")).FontSize(11).TextColor(p.ink3)
 					} else if a.ID == m.editingID {
-						ui.Icon(c, iconKeep).FontSize(16).TextColor(p.brand)
+						ui.Icon(c, iconReady).FontSize(16).TextColor(p.brand)
 					}
 				})
 				if b.Clicked() {
@@ -189,24 +205,24 @@ func (m *Model) palList(c *ui.Context, p paint) {
 				}
 			}
 			if n == 0 {
-				ui.Text(c, "暂无匹配的 Pal").TextColor(p.ink2).FontSize(13)
+				ui.Text(c, locale.T(c, "暂无匹配的 Pal")).TextColor(p.ink2).FontSize(13)
 			}
 		})
 	})
 	m.footer(c, p, func() {
-		ui.Text(c, fmt.Sprintf("%d 位 Pal · 仅保存在本机", len(m.own))).TextColor(p.ink2).FontSize(12)
+		ui.Text(c, fmt.Sprintf(locale.T(c, "%d 位 Pal · 仅保存在本机"), len(m.own))).TextColor(p.ink2).FontSize(12)
 	})
 }
 
 func (m *Model) gateway(c *ui.Context, p paint) {
 	cli := m.editExecKind == "cli"
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		if tab(c, p, iconAgentWoody, "模型 API", !cli) {
+		if tab(c, p, iconAgentWoody, locale.T(c, "模型 API"), !cli) {
 			m.editExecKind = "provider"
 			m.editExecCLI = ""
 			m.checkResult = ""
 		}
-		if tab(c, p, iconAgentLocal, "本机 CLI", cli) {
+		if tab(c, p, iconAgentLocal, locale.T(c, "本机 CLI"), cli) {
 			m.editExecKind = "cli"
 			m.checkResult = ""
 			if m.editExecCLI == "" {
@@ -220,10 +236,10 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			}
 		}
 		ui.Box(c).Grow(1)
-		if tab(c, p, iconSearch, "选择模型", false) {
+		if tab(c, p, iconSearch, locale.T(c, "选择模型"), false) {
 			m.pickSource(true)
 		}
-		if cli && glyph(c, p, iconScan, "重新扫描", "重新扫描", false, m.scanning, true) {
+		if cli && glyph(c, p, iconScan, locale.T(c, "重新扫描"), locale.T(c, "重新扫描"), false, m.scanning, true) {
 			m.ScanAgents()
 		}
 	})
@@ -245,28 +261,28 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			known = append(known, option{a.ID, a.Name})
 		}
 		ui.Row(c).Gap(12).Children(func() {
-			pick("本机程序", m.editExecCLI, known, func(id string) { m.editExecCLI = id; m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", "" })
-			field("模型 · 选填", &m.cliModel, "跟随 CLI 默认值")
+			pick(locale.T(c, "本机程序"), m.editExecCLI, known, func(id string) { m.editExecCLI = id; m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", "" })
+			field(locale.T(c, "模型 · 选填"), &m.cliModel, locale.T(c, "跟随 CLI 默认值"))
 		})
 		local, _ := m.local(m.editExecCLI)
-		hint := "自动查找 PATH 中的程序"
+		hint := locale.T(c, "自动查找 PATH 中的程序")
 		if local.BinaryPath != "" {
 			hint = local.BinaryPath
 		}
 		ui.Text(c, hint).Tooltip(hint).SingleLine().FontSize(12).TextColor(p.ink2)
 		if m.cliPath != "" || m.cliArgs != "" {
-			ui.Text(c, "使用自定义路径或参数，请核对高级设置。").FontSize(12).TextColor(p.amber)
+			ui.Text(c, locale.T(c, "使用自定义路径或参数，请核对高级设置。")).FontSize(12).TextColor(p.amber)
 		}
-		disclosure(c, p, iconTune, "路径、推理强度与参数", &m.advanced)
+		disclosure(c, p, iconTune, locale.T(c, "路径、推理强度与参数"), &m.advanced)
 		if m.advanced {
-			ui.Row(c).Children(func() { field("程序绝对路径", &m.cliPath, hint) })
+			ui.Row(c).Children(func() { field(locale.T(c, "程序绝对路径"), &m.cliPath, hint) })
 			ui.Row(c).Gap(12).Children(func() {
 				if m.editExecCLI == "claude" || m.editExecCLI == "codex" {
-					pick("推理强度", m.effort, []option{{"", "跟随 CLI"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}}, func(v string) { m.effort = v })
+					pick(locale.T(c, "推理强度"), m.effort, []option{{"", locale.T(c, "跟随 CLI")}, {"low", locale.T(c, "低")}, {"medium", locale.T(c, "中")}, {"high", locale.T(c, "高")}}, func(v string) { m.effort = v })
 				}
-				field("执行附加参数", &m.cliArgs, "按空白分隔，不解析 Shell")
+				field(locale.T(c, "执行附加参数"), &m.cliArgs, locale.T(c, "按空白分隔，不解析 Shell"))
 			})
-			ui.Text(c, "请在终端登录。附加参数仅在确认执行后传递，可能改变权限。").FontSize(12).TextColor(p.amber)
+			ui.Text(c, locale.T(c, "请在终端登录。附加参数仅在确认执行后传递，可能改变权限。")).FontSize(12).TextColor(p.amber)
 		}
 	} else {
 		id := m.editProvider
@@ -274,7 +290,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			id = "anthropic"
 		}
 		ui.Row(c).Gap(12).Children(func() {
-			pick("供应商", id, sources, func(id string) {
+			pick(locale.T(c, "供应商"), id, sourceOptions(c, sources), func(id string) {
 				m.preset(id)
 				m.providerPick = id
 				m.modelQuery = ""
@@ -282,7 +298,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 				m.advanced = provider.Preset(id).Base == ""
 				m.palPane = false
 			})
-			field("模型 ID", &m.editModel, "从目录选择或直接填写")
+			field(locale.T(c, "模型 ID"), &m.editModel, locale.T(c, "从目录选择或直接填写"))
 		})
 		preset := provider.Preset(m.editProvider)
 		cfg, err := m.editorConfig()
@@ -294,7 +310,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		ui.Column(c).Gap(6).Padding(14).Background(p.subtle).Radius(12).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				col := p.green
-				label := "配置就绪"
+				label := locale.T(c, "配置就绪")
 				if err != nil {
 					col = p.amber
 					label = err.Error()
@@ -310,37 +326,37 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		if custom || preset.KeyEnv != "" || m.advanced {
 			key := preset.KeyEnv
 			if custom || key == "" {
-				key = "仅本机地址可留空"
+				key = locale.T(c, "仅本机地址可留空")
 			}
-			ui.Row(c).Children(func() { field("密钥环境变量名 · 请勿粘贴密钥", &m.routeEdit.KeyEnv, key) })
+			ui.Row(c).Children(func() { field(locale.T(c, "密钥环境变量名 · 请勿粘贴密钥"), &m.routeEdit.KeyEnv, key) })
 		}
 		if custom || m.advanced {
 			ui.Row(c).Gap(12).Children(func() {
-				pick("接口协议", conn.Protocol, protocols, func(id string) { m.routeEdit.Protocol = id })
-				field("端点 · 包含版本路径", &m.routeEdit.Base, preset.Base)
+				pick(locale.T(c, "接口协议"), conn.Protocol, sourceOptions(c, protocols), func(id string) { m.routeEdit.Protocol = id })
+				field(locale.T(c, "端点 · 包含版本路径"), &m.routeEdit.Base, preset.Base)
 			})
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Checkbox(c, &m.routeEdit.Edit, "允许文件工具")
-			ui.Text(c, "仅在核对执行计划后写入").FontSize(12).TextColor(p.ink2)
+			ui.Checkbox(c, &m.routeEdit.Edit, locale.T(c, "允许文件工具"))
+			ui.Text(c, locale.T(c, "仅在核对执行计划后写入")).FontSize(12).TextColor(p.ink2)
 		})
-		disclosure(c, p, iconTune, "高级设置 · 协议、用量与工具", &m.advanced)
+		disclosure(c, p, iconTune, locale.T(c, "高级设置 · 协议、用量与工具"), &m.advanced)
 		if m.advanced {
 			ui.Row(c).Gap(10).Children(func() {
-				field("上下文预算", &m.contextLimit, "32768")
-				field("输出上限", &m.outputLimit, "4096")
-				field("输入单价", &m.priceIn, "选填")
-				field("输出单价", &m.priceOut, "选填")
+				field(locale.T(c, "上下文预算"), &m.contextLimit, "32768")
+				field(locale.T(c, "输出上限"), &m.outputLimit, "4096")
+				field(locale.T(c, "输入单价"), &m.priceIn, locale.T(c, "选填"))
+				field(locale.T(c, "输出单价"), &m.priceOut, locale.T(c, "选填"))
 			})
-			ui.Text(c, "按输入字符预检，单价为每百万 tokens 的美元数。").FontSize(12).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "按输入字符预检，单价为每百万 tokens 的美元数。")).FontSize(12).TextColor(p.ink2)
 			ui.Row(c).Gap(8).Children(func() {
 				stream := !m.routeEdit.NoStream
-				ui.Checkbox(c, &stream, "流式回复")
+				ui.Checkbox(c, &stream, locale.T(c, "流式回复"))
 				m.routeEdit.NoStream = !stream
 			})
 		}
 		if m.routeEdit.Edit {
-			ui.Text(c, "已启用文件工具 · 确认后只可修改指定文件，聊天始终只读。").FontSize(12).TextColor(p.amber)
+			ui.Text(c, locale.T(c, "已启用文件工具 · 确认后只可修改指定文件，聊天始终只读。")).FontSize(12).TextColor(p.amber)
 		}
 	}
 	m.connectionPanel(c, p)
@@ -355,10 +371,10 @@ var palTemplates = []struct{ label, body string }{
 	{"交互设计", "逐步走查首次使用、等待、空状态、失败与恢复。关注键盘操作、窗口缩放、对比度和明确的操作反馈。"},
 }
 
-func templateOptions(title string) []option {
+func templateOptions(c *ui.Context, title string) []option {
 	choices := []option{{"", title}}
 	for _, item := range palTemplates {
-		choices = append(choices, option{item.label, item.label})
+		choices = append(choices, option{item.label, locale.T(c, item.label)})
 	}
 	return choices
 }
@@ -370,12 +386,19 @@ func templateBody(role string) string {
 	}
 	return ""
 }
-func (m *Model) quickRole(role string) {
+func (m *Model) quickRole(c *ui.Context, role string) {
+	oldTemplate := ""
+	for _, item := range palTemplates {
+		if m.editRole == locale.T(c, item.label) || m.editRole == item.label {
+			oldTemplate = item.body
+			break
+		}
+	}
 	if m.editName == "" || m.editName == m.editRole && m.editingID == "" {
-		m.editName = role
+		m.editName = locale.T(c, role)
 	}
-	if m.editPrompt == "" || m.editPrompt == templateBody(m.editRole) {
-		m.editPrompt = templateBody(role)
+	if m.editPrompt == "" || m.editPrompt == oldTemplate || m.editPrompt == locale.T(c, oldTemplate) {
+		m.editPrompt = locale.T(c, templateBody(role))
 	}
-	m.editRole = role
+	m.editRole = locale.T(c, role)
 }

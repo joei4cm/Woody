@@ -7,6 +7,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/core"
+	"woody/internal/locale"
 	"woody/internal/perf"
 	"woody/internal/workspace"
 )
@@ -20,7 +21,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 		name, branch, dirty = "payments-api", "main", 2
 	}
 	if m.repoPath == "" && m.demo == demoNone {
-		name = "打开项目"
+		name = locale.T(c, "打开项目")
 		branch, dirty = "", 0
 	}
 	st, cancelling := m.session.State()
@@ -29,7 +30,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
 			brandMark(c, 22)
-			if m.demo == demoNone && (w >= 1120 || m.page == pageResearch || m.page == pageOverview) {
+			if m.demo == demoNone && (w >= 1160 || m.page == pageResearch) {
 				ui.Text(c, "Woody").FontSize(15).FontWeight(600).MarginRight(6)
 			}
 			if m.demo == demoNone {
@@ -41,13 +42,13 @@ func (m *Model) header(c *ui.Context, p paint) {
 				return
 			}
 			ui.Box(c).Size(1, 18).Background(p.line)
-			repo := ui.ButtonBase(c).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
+			repo := ui.ButtonBase(c).Shrink(1).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
 			if repo.Hovered() {
 				repo.Background(p.subtle)
 			}
 			repo.Children(func() {
 				ui.Icon(c, iconRepo).FontSize(16).TextColor(p.ink2)
-				ui.Text(c, name).MaxWidth(max(70, w/2-339)).FontSize(13).Bold().SingleLine()
+				ui.Text(c, name).Shrink(1).MaxWidth(max(56, w/2-339)).FontSize(13).Bold().SingleLine()
 				ui.Icon(c, iconDown).FontSize(14).TextColor(p.ink3)
 			})
 			if repo.Clicked() {
@@ -72,8 +73,8 @@ func (m *Model) header(c *ui.Context, p paint) {
 				label string
 				icon  *ui.SVG
 				page  page
-			}{{"对话", iconDM, pageDM}, {"协作板", iconBoard, pageBoard}, {"交付物", iconCanvas, pageDelivery}} {
-				if assets.SectionTab(c, item.icon, item.label, m.page == item.page, false, 76, m.currentDensity().headerHeight()-1) {
+			}{{locale.T(c, "对话"), iconDM, pageDM}, {locale.T(c, "协作板"), iconBoard, pageBoard}, {locale.T(c, "交付物"), iconCanvas, pageDelivery}} {
+				if assets.SectionTab(c, item.icon, item.label, m.page == item.page, false, min(114, max(74, (w-570)/4)), m.currentDensity().headerHeight()-1) {
 					m.page = item.page
 					m.commandOpen = false
 					m.projectMenuOpen = false
@@ -83,38 +84,38 @@ func (m *Model) header(c *ui.Context, p paint) {
 		ui.Row(c).Basis(0).Grow(1).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1)
 			if m.fixture || m.demo != demoNone {
-				pill(c, "演示", p.amber, p.amberBg, p.amberBg)
+				pill(c, locale.T(c, "演示"), p.amber, p.amberBg, p.amberBg)
 			}
 			if busy || dirty > 0 && w >= 840 && m.page != pageResearch {
-				label := fmt.Sprintf("%d 个改动受保护", dirty)
+				label := fmt.Sprintf(locale.T(c, "%d 个改动受保护"), dirty)
 				if w < 1200 {
-					label = fmt.Sprintf("保护 %d 项", dirty)
+					label = fmt.Sprintf(locale.T(c, "保护 %d 项"), dirty)
 				}
 				if busy {
-					label = "执行中"
+					label = locale.T(c, "执行中")
 				}
-				ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
+				ui.Text(c, label).Shrink(1).Tooltip(label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
 			}
-			if m.demo == demoNone && toolButton(c, p, iconPanels, "布局", false, m.layout.open) {
+			if m.demo == demoNone && toolButton(c, p, iconPanels, locale.T(c, "布局"), false, m.layout.open) {
 				m.layout.open = true
 				m.commandOpen = false
 				m.projectMenuOpen = false
 			}
 			if m.page == pageDM && (m.repoPath != "" || m.demo != demoNone) {
-				label, ico := "专注", iconExpand
+				label, ico := locale.T(c, "专注"), iconExpand
 				if m.focusMode {
-					label, ico = "展开", iconCollapse
+					label, ico = locale.T(c, "展开"), iconCollapse
 				}
 				if toolButton(c, p, ico, label, false, m.focusMode) {
 					m.focusMode = !m.focusMode
 				}
 			}
-			if m.demo == demoNone && toolButton(c, p, iconDevices, "设备连接", false, m.sharing.host != nil || m.sharing.open) {
+			if m.demo == demoNone && toolButton(c, p, iconDevices, locale.T(c, "设备连接"), false, m.sharing.host != nil || m.sharing.open) {
 				m.sharing.open = true
 				m.commandOpen = false
 				m.projectMenuOpen = false
 			}
-			if toolButton(c, p, iconPalette, "主题", false, m.themeOpen) {
+			if toolButton(c, p, iconPalette, locale.T(c, "主题"), false, m.themeOpen) {
 				m.themeOpen = true
 				m.commandOpen = false
 				m.projectMenuOpen = false
@@ -194,7 +195,7 @@ func (m *Model) panes(c *ui.Context, p paint, main func(*ui.Context, paint)) {
 		if summary > 0 {
 			ui.Column(c).Width(summary).Background(p.canvas).Clip().Children(func() {
 				m.composer(c, p)
-				m.panels().Secondary.Grip(c, "任务摘要", true, 1, summary, 224, summaryLimit(w, left), m.saveLayout)
+				m.panels().Secondary.Grip(c, locale.T(c, "任务摘要"), true, 1, summary, 224, summaryLimit(w, left), m.saveLayout)
 			})
 			ui.Box(c).Width(1).Background(p.line)
 		}
@@ -226,22 +227,22 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 					ui.Image(c, m.appearance.landscape().Art).Size(348, 119).Absolute().Bottom(0).Right(0)
 					brandMark(c, 28)
 					ui.Text(c, "Woody").Bold().FontSize(24)
-					ui.Text(c, "Agent 开发工作台").FontSize(14).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "Agent 开发工作台")).FontSize(14).TextColor(p.ink2)
 				})
 				ui.Column(c).Gap(12).Padding(20, 24).Children(func() {
-					ui.Text(c, "从一个代码仓库开始").FontSize(17).Bold()
-					ui.Text(c, "选定执行成员，确认计划后再改代码。审查差异和测试结果后，由你决定保留或撤销。").TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "从一个代码仓库开始")).FontSize(17).Bold()
+					ui.Text(c, locale.T(c, "选定执行成员，确认计划后再改代码。审查差异和测试结果后，由你决定保留或撤销。")).TextColor(p.ink2)
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						m.actionButton(c, p, "选择仓库目录…", iconRepo, true, m.opening, m.pickRepo)
+						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, true, m.opening, m.pickRepo)
 						ui.Text(c, "Ctrl O").Font(fontMono).FontSize(12).TextColor(p.ink3)
 						ui.Box(c).Grow(1)
-						m.actionButton(c, p, "成员与设置", iconSettings, false, false, func() { m.page = pageProvider })
+						m.actionButton(c, p, locale.T(c, "成员与设置"), iconSettings, false, false, func() { m.page = pageProvider })
 					})
 					if m.opening {
-						ui.Text(c, "正在建立工作区快照…").TextColor(p.brand)
+						ui.Text(c, locale.T(c, "正在建立工作区快照…")).TextColor(p.brand)
 					}
 					if m.repoError != "" {
-						banner(c, p, "bad", "这个目录打不开", m.repoError)
+						banner(c, p, "bad", locale.T(c, "这个目录打不开"), m.repoError)
 					}
 					shown := 0
 					for i := len(m.projects) - 1; i >= 0 && shown < 4; i-- {
@@ -251,7 +252,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 						}
 						if shown == 0 {
 							ui.Box(c).Height(1).Background(p.line)
-							sectionLabel(c, p, "已登记的仓库")
+							sectionLabel(c, p, locale.T(c, "已登记的仓库"))
 						}
 						shown++
 						b := ui.ButtonBase(c).Gap(10).Height(36).Radius(8).Padding(0, 8).AlignItems(ui.Center).Disabled(m.opening)

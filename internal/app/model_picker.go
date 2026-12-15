@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/locale"
 	"woody/internal/provider"
 )
 
@@ -131,35 +133,35 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		styleToolPanel(back, panel, p, 540)
 		_, h := c.Size()
-		title := "为成员选择模型"
+		title := locale.T(c, "为成员选择模型")
 		if !d.editor {
-			title = "切换私聊模型"
+			title = locale.T(c, "切换私聊模型")
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, iconAgentWoody).FontSize(20).TextColor(p.brand)
 			ui.Text(c, title).Bold().FontSize(18).Grow(1)
-			if glyph(c, p, iconClose, "关闭模型选择", "关闭", false, false, true) {
+			if glyph(c, p, iconClose, locale.T(c, "关闭模型选择"), locale.T(c, "关闭"), false, false, true) {
 				d.open = false
 			}
 		})
 		if d.cli == "" {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				r := d.cfg.Connection()
-				addr := "请检查接入设置"
+				addr := locale.T(c, "请检查接入设置")
 				if r.Validate() == nil {
 					addr = r.Base
 				}
 				ui.Text(c, addr).Tooltip(addr).Grow(1).SingleLine().FontSize(12).TextColor(p.ink2)
-				label := "获取模型"
+				label := locale.T(c, "获取模型")
 				if d.loading {
-					label = "正在获取…"
+					label = locale.T(c, "正在获取…")
 				}
 				m.actionButton(c, p, label, iconScan, false, d.loading || r.Validate() != nil, func() { m.fetchModels(d) })
 			})
 		} else {
-			ui.Text(c, "本机 "+d.cli+" · 可直接输入 CLI 支持的模型名称").FontSize(13).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "本机 ")+d.cli+locale.T(c, " · 可直接输入 CLI 支持的模型名称")).FontSize(13).TextColor(p.ink2)
 		}
-		singleInput(c, &d.query, m.currentDensity(), p).Placeholder("搜索模型")
+		singleInput(c, &d.query, m.currentDensity(), p).Placeholder(locale.T(c, "搜索模型"))
 		var rows []string
 		for _, id := range d.ids {
 			if strings.Contains(strings.ToLower(id), strings.ToLower(strings.TrimSpace(d.query))) {
@@ -170,7 +172,7 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 			d.list.Key = func(i int) any { return rows[i] }
 			ui.List(c, &d.list, len(rows)).Height(min(232, h*.3, float32(len(rows))*40)).Rows(func(row ui.ListRow) {
 				id := rows[row.Index]
-				b := ui.ButtonBase(row.Context).Label("选择 "+id).Height(40).Radius(9).AlignItems(ui.Center).Padding(0, 12)
+				b := ui.ButtonBase(row.Context).Label(locale.T(c, "选择 ")+id).Height(40).Radius(9).AlignItems(ui.Center).Padding(0, 12)
 				if id == d.id {
 					b.Background(p.active)
 				} else if b.Hovered() {
@@ -179,7 +181,7 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 				b.Children(func() {
 					ui.Text(row.Context, id).SingleLine().Grow(1).Tooltip(id).FontSize(13)
 					if id == d.id {
-						ui.Icon(row.Context, iconKeep).FontSize(16).TextColor(p.brand)
+						ui.Icon(row.Context, iconReady).FontSize(16).TextColor(p.brand)
 					}
 				})
 				if b.Clicked() {
@@ -187,23 +189,23 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 				}
 			})
 		} else {
-			ui.Text(c, "没有匹配项，可在下方填写模型 ID。").FontSize(13).TextColor(p.ink2)
+			ui.Text(c, locale.T(c, "没有匹配项，可在下方填写模型 ID。")).FontSize(13).TextColor(p.ink2)
 		}
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "模型 ID").FontSize(13).Bold()
+			ui.Text(c, locale.T(c, "模型 ID")).FontSize(13).Bold()
 			singleInput(c, &d.id, m.currentDensity(), p).Grow(1)
 		})
 		if d.notice != "" {
-			ui.Text(c, d.notice).TextColor(p.ink2).FontSize(12)
+			ui.Text(c, locale.T(c, d.notice)).TextColor(p.ink2).FontSize(12)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if !d.editor {
-				ui.Text(c, "仅用于当前私聊的询问和规划").FontSize(12).TextColor(p.ink2).Grow(1)
-				m.actionButton(c, p, "跟随成员", nil, false, false, func() { m.thread().model = ""; d.open = false })
+				ui.Text(c, locale.T(c, "仅用于当前私聊的询问和规划")).FontSize(12).TextColor(p.ink2).Grow(1)
+				m.actionButton(c, p, locale.T(c, "跟随成员"), nil, false, false, func() { m.thread().model = ""; d.open = false })
 			} else {
-				ui.Text(c, "保存成员后生效").FontSize(12).TextColor(p.ink2).Grow(1)
+				ui.Text(c, locale.T(c, "保存成员后生效")).FontSize(12).TextColor(p.ink2).Grow(1)
 			}
-			m.actionButton(c, p, "应用模型", iconKeep, true, strings.TrimSpace(d.id) == "", func() { m.applyModel(d) })
+			m.actionButton(c, p, locale.T(c, "应用模型"), iconReady, true, strings.TrimSpace(d.id) == "", func() { m.applyModel(d) })
 		})
 	})
 }

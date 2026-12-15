@@ -9,6 +9,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 // Only appearance is persisted. Pairing secrets, messages and drafts stay in RAM.
@@ -98,16 +99,16 @@ func (m *Model) appearancePanel(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Icon(c, palette).TextColor(t.Accent).FontSize(20)
-		title(c, "自然主题")
+		title(c, locale.T(c, "自然主题"))
 		ui.Box(c).Grow(1)
 		if m.selected != nil && m.selected.view.Work != nil {
-			b := ui.ButtonBase(c).Center().Height(42).Padding(0, 6).Label("跟随主机")
+			b := ui.ButtonBase(c).Center().Height(42).Padding(0, 6).Label(locale.T(c, "跟随主机"))
 			b.Children(func() {
 				col := t.TextMuted
 				if m.preference.Scene == "" {
 					col = t.Accent
 				}
-				ui.Text(c, "跟随主机").TextColor(col).FontSize(13).Bold()
+				ui.Text(c, locale.T(c, "跟随主机")).TextColor(col).FontSize(13).Bold()
 			})
 			if b.Clicked() {
 				m.setAppearance(appearance{Mode: m.preference.Mode})
@@ -121,7 +122,7 @@ func (m *Model) appearancePanel(c *ui.Context) {
 				scene := assets.Scenes[i]
 				p := scene.Tokens(t.Dark)
 				active := m.landscape == i
-				b := ui.ButtonBase(c).Label(scene.Name).Basis(0).Grow(1).Radius(13).Clip().Background(t.Surface).Border(1, t.Border)
+				b := ui.ButtonBase(c).Label(locale.T(c, scene.Name)).Basis(0).Grow(1).Radius(13).Clip().Background(t.Surface).Border(1, t.Border)
 				if active {
 					b.Border(2, ui.Hex(p.Action.BrandBg))
 				}
@@ -130,7 +131,7 @@ func (m *Model) appearancePanel(c *ui.Context) {
 						ui.Box(c).Height(68).Clip().Background(ui.Hex(p.Surface.Active)).Children(func() { ui.Image(c, scene.Art).Size(198, 68).Absolute().Right(0).Bottom(0) })
 						ui.Row(c).Height(39).Gap(8).Padding(0, 12).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(10, 10).Radius(5).Background(ui.Hex(p.Action.BrandBg))
-							ui.Text(c, scene.Name).FontSize(14).Bold().Grow(1)
+							ui.Text(c, locale.T(c, scene.Name)).FontSize(14).Bold().Grow(1)
 							if active {
 								ui.Icon(c, ready).FontSize(18).TextColor(t.Accent)
 							}
@@ -144,14 +145,15 @@ func (m *Model) appearancePanel(c *ui.Context) {
 		})
 	}
 	ui.Row(c).Background(t.SurfaceHover).Padding(3).Radius(12).Gap(3).Children(func() {
-		for _, mode := range [][2]string{{"", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}} {
+		for _, mode := range [][2]string{{"", locale.T(c, "跟随系统")}, {"light", locale.T(c, "浅色")}, {"dark", locale.T(c, "深色")}} {
 			if choice(c, mode[1], m.preference.Mode == mode[0]) {
 				m.setAppearance(appearance{Scene: m.preference.Scene, Mode: mode[0]})
 			}
 		}
 	})
+	locale.Picker(c, assets.Language)
 	if m.saveError != "" {
-		muted(c, m.saveError)
+		muted(c, locale.T(c, m.saveError))
 	}
 }
 
@@ -162,13 +164,13 @@ func (m *Model) themeDialog(c *ui.Context) {
 	ui.DialogBase(c, &m.open, func(bg, panel ui.Element) {
 		width, height := c.Size()
 		bg.Background(ui.RGBA(8, 20, 24, .36))
-		target := float32(446)
+		target := float32(502)
 		if m.selected != nil && m.selected.view.Work != nil {
 			target = 646
 		}
 		panel.Width(min(518, width-24)).Height(min(height-24, target)).Radius(18).Padding(16).Gap(10).Background(c.Theme().Surface)
 		ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Gap(12).Children(func() { m.appearancePanel(c); m.layoutControls(c) }) })
-		if button(c, "完成", true, false) {
+		if button(c, locale.T(c, "完成"), true, false) {
 			m.open = false
 		}
 	})
@@ -231,14 +233,14 @@ func (m *Model) layoutControls(c *ui.Context) {
 	}
 	w, h := c.Size()
 	line(c)
-	title(c, "工作台布局")
+	title(c, locale.T(c, "工作台布局"))
 	if w >= 760 {
-		m.panels.Side.Controls(c, "会话栏", sidebarWidth(w), 168, min(400, w-508), 24, m.savePanels)
+		m.panels.Side.Controls(c, locale.T(c, "会话栏"), sidebarWidth(w), 168, min(400, w-508), 24, m.savePanels)
 	} else if !landscapeTabs(c) {
-		m.panels.Nav.Controls(c, "导航栏", 48, 44, 84, 8, m.savePanels)
+		m.panels.Nav.Controls(c, locale.T(c, "导航栏"), 48, 44, 84, 8, m.savePanels)
 	}
-	m.panels.Input.Controls(c, "输入区", 36, 32, min(h*.24, 230), 20, m.savePanels)
-	if button(c, "恢复默认布局", false, false) {
+	m.panels.Input.Controls(c, locale.T(c, "输入区"), 36, 32, min(h*.24, 230), 20, m.savePanels)
+	if button(c, locale.T(c, "恢复默认布局"), false, false) {
 		m.panels = panelSizes{}
 		m.savePanels()
 	}

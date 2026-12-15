@@ -8,6 +8,7 @@ import (
 
 	"woody/internal/flowui"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 // The touch editor numbers modules in dependency order. Independent modules
@@ -42,7 +43,7 @@ func flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
 	for i, d := range levels[:len(parts)] {
 		rects[i].Y += float32(rows-counts[d]) * dy / 2
 	}
-	ui.ScrollBoth(c).Radius(14).Clip().Height(float32(min(rows, 3)*dy + 6)).Background(t.Accent.Alpha(.06)).Children(func() {
+	ui.ScrollBoth(c).Direction(ui.LeftToRight).Radius(14).Clip().Height(float32(min(rows, 3)*dy + 6)).Background(t.Accent.Alpha(.06)).Children(func() {
 		plane := ui.Box(c).Size(float32(cols*dx-15), float32(rows*dy+6)).Shrink(0)
 		plane.Draw(func(g *ui.Painter, r ui.Rect) {
 			for i, p := range parts {
@@ -65,13 +66,13 @@ func flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
 					}
 				}
 				if name == "" {
-					name = "待分配"
+					name = locale.T(c, "待分配")
 				}
-				status := p.Kind
+				status := locale.T(c, p.Kind)
 				if p.Status != "" {
-					status = label(p.Status)
+					status = locale.T(c, label(p.Status))
 				}
-				b := ui.ButtonBase(c).Key(i).Label(fmt.Sprintf("模块 %d", i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(width, height).Radius(12).Center().Background(t.Background).Border(1, t.Border)
+				b := ui.ButtonBase(c).Key(i).Label(fmt.Sprintf(locale.T(c, "模块 %d"), i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(width, height).Radius(12).Center().Background(t.Background).Border(1, t.Border)
 				if selected != nil && i == *selected || p.Status == "running" {
 					b.Border(2, t.Accent)
 				}
