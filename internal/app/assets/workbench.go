@@ -9,7 +9,7 @@ import (
 // SectionTab keeps the visual selection inside the full hit target.
 func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool, width, height float32) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Center().Gap(5).Height(height).Label(label).Tooltip(label)
+	b := Control(c).Center().Gap(5).Height(height).Label(label).Tooltip(label)
 	if width == 0 {
 		b.Basis(0).Grow(1)
 	} else {
@@ -22,11 +22,11 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 	b.Children(func() {
 		if stacked {
 			ui.Column(c).Shrink(1).Center().Gap(2).Children(func() {
-				dot := ui.Box(c).Size(40, 24).Radius(9).Center()
+				dot := Feedback(c, ui.Box(c).Size(40, 24).Radius(9).Center())
 				if active || b.Hovered() {
 					dot.Background(t.SurfacePressed)
 				}
-				dot.Children(func() { ui.Icon(c, icon).FontSize(18).TextColor(fg) })
+				dot.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
 				ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
 			})
 			return
@@ -34,16 +34,16 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 		compact := false
 		if width > 0 {
 			tw, _ := c.MeasureText(600, ui.Span{Font: c.Theme().Font, Size: 13, Weight: 500, Text: label, LetterSpacing: fonts.Spacing(label)})
-			compact = tw+34 > width
+			compact = tw+35 > width
 		}
-		item := ui.Row(c).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
+		item := Feedback(c, ui.Row(c)).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
 		if active {
 			item.Background(t.SurfacePressed)
 		} else if b.Hovered() {
 			item.Background(t.SurfaceHover)
 		}
 		item.Children(func() {
-			ui.Icon(c, icon).FontSize(15).TextColor(fg)
+			PressIcon(c, b, icon).TextColor(fg)
 			if compact {
 				return
 			}
@@ -84,7 +84,7 @@ func Composer(c *ui.Context) ui.Element {
 // Keep the visible arrow small independently of the touch target.
 func Send(c *ui.Context, icon *ui.SVG, label, hint string, disabled bool, target float32) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Tooltip(hint).Size(target, target).Center().Disabled(disabled).DimDisabled(false)
+	b := Control(c).Label(label).Tooltip(hint).Size(target, target).Center().Disabled(disabled).DimDisabled(false)
 	bg, fg := t.Text, t.Surface
 	if disabled {
 		bg, fg = t.SurfaceHover, t.TextMuted
@@ -94,7 +94,7 @@ func Send(c *ui.Context, icon *ui.SVG, label, hint string, disabled bool, target
 	b.Children(func() {
 		d := min(target, float32(32))
 		ui.Box(c).Size(d, d).Radius(9).Background(bg).Center().Children(func() {
-			ui.Icon(c, icon).FontSize(16).TextColor(fg)
+			PressIcon(c, b, icon).TextColor(fg)
 		})
 	})
 	return b.Clicked() && !disabled

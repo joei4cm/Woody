@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 )
@@ -81,6 +82,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &m.feedbackOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 550)
 		ui.Text(c, locale.T(c, "继续修改")).Bold().FontSize(19)
 		if m.quote != "" {
@@ -109,6 +111,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &m.decisionOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 580)
 		name := m.diffFile
 		if name == "" && len(r.Files) > 0 {

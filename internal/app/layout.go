@@ -81,6 +81,7 @@ func (m *Model) layoutDialog(c *ui.Context, p paint) {
 	w, h := c.Size()
 	a := m.panels()
 	ui.DialogBase(c, &m.layout.open, func(bg, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(bg, panel, p, 406)
 		ui.Text(c, locale.T(c, m.layoutKey())+locale.T(c, " · 布局")).FontSize(17).Bold()
 		ui.Text(c, locale.T(c, "拖动分隔线或用加减键调节，尺寸单位为 dp。")).FontSize(12).TextColor(p.ink2)
@@ -194,7 +195,7 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 			dest  page
 			hint  string
 		}{{locale.T(c, "会话"), pageResearch, locale.T(c, "跨项目会话 · Ctrl 4")}, {locale.T(c, "项目"), pageOverview, locale.T(c, "项目概览 · Ctrl 5")}} {
-			b := ui.ButtonBase(c).Label(v.title+locale.T(c, "视图")).Height(26).MinWidth(45).Padding(0, 6).Radius(5).Center().Tooltip(v.hint)
+			b := assets.Control(c).Label(v.title+locale.T(c, "视图")).Height(26).MinWidth(45).Padding(0, 6).Radius(5).Center().Tooltip(v.hint)
 			col := p.ink2
 			if (v.dest == pageResearch) == (m.page == pageResearch) {
 				b.Background(p.canvas).Shadow(0, 1, 3, 0, ui.RGBA(15, 18, 34, .1))

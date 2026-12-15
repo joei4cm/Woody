@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
+	"woody/internal/app/assets"
 	"woody/internal/discover"
 	"woody/internal/locale"
 	"woody/internal/provider"
@@ -72,7 +73,14 @@ func (m *Model) connectionPanel(c *ui.Context, p paint) {
 		if m.checkOK {
 			col = p.green
 		}
-		ui.Text(c, m.checkResult).FontSize(12).TextColor(col)
+		ic := iconUnverified
+		if m.checkOK {
+			ic = iconReady
+		}
+		assets.Enter(c, ui.Row(c)).Gap(6).AlignItems(ui.Center).Children(func() {
+			assets.Inline(c, ic).TextColor(col)
+			ui.Text(c, m.checkResult).Grow(1).FontSize(12).TextColor(col)
+		})
 	}
 }
 func (m *Model) checkConnection() {

@@ -23,7 +23,7 @@ func (m *Model) flowPanel(c *ui.Context, p paint, back, panel ui.Element) {
 	ids := m.teamMembers()
 	wg, _ := m.activeWorkgroup()
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Icon(c, iconFlow).FontSize(21).TextColor(p.brand)
+		assets.Heading(c, iconFlow).TextColor(p.brand)
 		ui.Text(c, locale.T(c, "协作画布")).FontSize(18).Bold()
 		ui.Text(c, wg.Name).FontSize(13).TextColor(p.ink2).Grow(1).SingleLine()
 		m.toggleInspector(c, p, "模块设置")
@@ -178,11 +178,12 @@ func (m *Model) flowHistory(c *ui.Context, p paint) {
 		}
 		open := true
 		ui.DialogBase(c, &open, func(back, panel ui.Element) {
+			assets.Enter(c, panel)
 			w, h := c.Size()
 			styleToolPanel(back, panel, p, min(w-44, 1100))
 			panel.Height(min(680, h-52))
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconFlow).FontSize(20).TextColor(p.brand)
+				assets.Heading(c, iconFlow).TextColor(p.brand)
 				ui.Text(c, locale.T(c, "协作画布")).Bold()
 				ui.Text(c, task.Description).Grow(1).SingleLine().TextColor(p.ink2)
 				statusPill(c, p, task.Status)

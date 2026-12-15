@@ -63,30 +63,32 @@ func (m *Model) View(c *ui.Context) {
 		if !m.insetPage() && (m.repoPath != "" || m.page != pageDM || m.demo != demoNone) {
 			m.subHeaderLine(c, p)
 		}
-		switch {
-		case m.demo != demoNone && m.demo != demoBoard && m.demo != demoDelivery:
-			m.demoBody(c, p)
-		case m.page == pageResearch:
-			m.researchPage(c, p)
-		case m.page == pageOverview:
-			m.overviewPage(c, p)
-		case m.page == pageProvider:
-			m.providerPage(c, p)
-		case m.page == pageBoard || m.page == pageDelivery:
-			panel := ui.Column(c).Grow(1).Background(p.canvas)
-			if m.demo == demoNone {
-				panel = insetPanel(panel, p, 0)
-			}
-			panel.Children(func() {
-				if m.page == pageBoard {
-					m.boardPage(c, p)
-				} else {
-					m.deliveryPage(c, p)
+		assets.Change(c, ui.Column(c).Basis(0).Grow(1), m.page).Children(func() {
+			switch {
+			case m.demo != demoNone && m.demo != demoBoard && m.demo != demoDelivery:
+				m.demoBody(c, p)
+			case m.page == pageResearch:
+				m.researchPage(c, p)
+			case m.page == pageOverview:
+				m.overviewPage(c, p)
+			case m.page == pageProvider:
+				m.providerPage(c, p)
+			case m.page == pageBoard || m.page == pageDelivery:
+				panel := ui.Column(c).Grow(1).Background(p.canvas)
+				if m.demo == demoNone {
+					panel = insetPanel(panel, p, 0)
 				}
-			})
-		default:
-			m.dmPage(c, p)
-		}
+				panel.Children(func() {
+					if m.page == pageBoard {
+						m.boardPage(c, p)
+					} else {
+						m.deliveryPage(c, p)
+					}
+				})
+			default:
+				m.dmPage(c, p)
+			}
+		})
 	})
 	if m.demo == demoNone {
 		m.confirmDialog(c)
@@ -248,14 +250,14 @@ func (m *Model) deliveryPage(c *ui.Context, p paint) {
 	pad := max(float32(24), (w-970)/2)
 	panelHeader(c, p, func() {
 		m.projectCrumb(c, p, locale.T(c, "交付物"))
-		ui.Icon(c, iconBranch).TextColor(p.ink2).FontSize(15)
+		assets.Symbol(c, iconBranch).TextColor(p.ink2)
 		ui.Text(c, locale.T(c, "本地工作区")).FontSize(12).TextColor(p.ink2)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(24, pad, 30, pad).Gap(16).Children(func() {
-			ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center).Draw(m.panorama(c, p)).Children(func() {
+			assets.Panorama(c, ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center), m.appearance.landscape().ID).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconCanvas).FontSize(17).TextColor(p.brand)
+					assets.Symbol(c, iconCanvas).TextColor(p.brand)
 					ui.Text(c, locale.T(c, "交付物")).TextColor(p.ink2).FontSize(13)
 				})
 				name := m.currentProjectName()
@@ -273,7 +275,7 @@ func (m *Model) deliveryPage(c *ui.Context, p paint) {
 			m.deliveryCurrent(c, p)
 			ui.Box(c).Height(1).Background(p.line).MarginY(4)
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Icon(c, iconHistory).FontSize(16).TextColor(p.ink2)
+				assets.Symbol(c, iconHistory).TextColor(p.ink2)
 				ui.Text(c, locale.T(c, "交付历史")).FontSize(15).FontWeight(600).Grow(1)
 				if glyph(c, p, iconForward, locale.T(c, "查看全部 →"), locale.T(c, "协作板"), false, false, true) {
 					m.showRecord("")
@@ -312,7 +314,7 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 			sections := splitDiff(rev.Diff)
 			for _, f := range rev.Files {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconDiff).FontSize(12)
+					assets.Inline(c, iconDiff)
 					p.fonts.Monospace(ui.Text(c, f)).FontSize(13).SingleLine().Grow(1)
 					section := sections[f]
 					if section == nil {
@@ -404,13 +406,13 @@ func (m *Model) projectMenu(c *ui.Context, p paint) {
 				}
 				for _, proj := range m.projects {
 					proj := proj
-					btn := ui.ButtonBase(c)
+					btn := assets.Control(c)
 					btn.Height(36).Padding(0, 8).Radius(8).Gap(8).AlignItems(ui.Center)
 					if proj.ID == m.currentProjectID {
 						btn.Background(p.active)
 					}
 					btn.Children(func() {
-						ui.Icon(c, iconRepo).FontSize(13)
+						assets.Inline(c, iconRepo)
 						ui.Column(c).Gap(1).Grow(1).Children(func() {
 							ui.Text(c, proj.Name).SingleLine()
 							ui.Text(c, locale.T(c, workspaceKindLabel(proj.Kind))).FontSize(10).TextColor(p.ink3).SingleLine()
@@ -433,7 +435,7 @@ func workspaceKindLabel(kind string) string {
 }
 
 func (m *Model) menuAction(c *ui.Context, p paint, label string, fn func()) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(30).Padding(0, 8).Radius(8).AlignItems(ui.Center)
 	btn.Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
 	if btn.Clicked() {
@@ -497,7 +499,7 @@ func (m *Model) newProjectDialog(c *ui.Context, p paint) {
 }
 
 func (m *Model) projectKindChip(c *ui.Context, p paint, kind, label string) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Padding(4, 10).Radius(999)
 	if m.newProjectKind == kind {
 		btn.Background(p.primaryBg)
@@ -571,7 +573,7 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 
 func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source, avatarID, seed string, enabled bool) {
 	selected := m.newWorkgroupMembers[id]
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(36).Padding(0, 8).Radius(8).Gap(10).AlignItems(ui.Center)
 	if selected {
 		btn.Background(p.active)
@@ -588,7 +590,7 @@ func (m *Model) memberPickRow(c *ui.Context, p paint, id, name, source, avatarID
 		if selected {
 			box.Background(p.brand)
 			box.Children(func() {
-				ui.Text(c, "✓").FontSize(10).Bold().TextColor(p.onPrimary)
+				assets.Inline(c, iconCheck).TextColor(p.onPrimary)
 			})
 		} else {
 			box.Border(1, p.lineStrong)
@@ -615,7 +617,7 @@ func cliSource(version string) string {
 }
 
 func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn func()) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(34).Padding(0, 10).Radius(8).AlignItems(ui.Center)
 	if btn.Hovered() {
 		btn.Background(p.subtle)
@@ -633,13 +635,13 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 func (m *Model) railFooter(c *ui.Context, p paint) {
 	label := locale.T(c, "成员与设置")
 	m.footer(c, p, func() {
-		btn := ui.ButtonBase(c).Label(label).Tooltip(label + " · Ctrl ,")
+		btn := assets.Control(c).Label(label).Tooltip(label + " · Ctrl ,")
 		btn.Grow(1).Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center)
 		if m.page == pageProvider {
 			btn.Background(p.active)
 		}
 		btn.Children(func() {
-			ui.Icon(c, iconSettings).FontSize(14)
+			assets.Inline(c, iconSettings)
 			available := btn.Bounds().W - 36
 			width, _ := c.MeasureText(640, ui.Span{Font: c.Theme().Font, Size: 12, Text: label})
 			caption := label
@@ -660,7 +662,7 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 // roster lists workgroups and real member agents for the current project.
 func (m *Model) roster(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconGroup).TextColor(p.ink2).FontSize(15)
+		assets.Symbol(c, iconGroup).TextColor(p.ink2)
 		ui.Text(c, locale.T(c, "工作组")).Bold().FontSize(12).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
 		if len(m.workgroups) > 0 && glyph(c, p, iconPlus, locale.T(c, "新建工作组"), locale.T(c, "新建工作组"), false, false, true) {
@@ -673,7 +675,7 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			if len(m.workgroups) == 0 {
 				ui.Column(c).Padding(10, columnPadX).Gap(6).Children(func() {
 					ui.Text(c, locale.T(c, "当前项目还没有工作组")).FontSize(12).TextColor(p.ink2)
-					newWG := ui.ButtonBase(c)
+					newWG := assets.Control(c)
 					newWG.Padding(4, 0).Radius(4)
 					newWG.Children(func() { ui.Text(c, locale.T(c, "+ 新建工作组")).FontSize(12).TextColor(p.brand) })
 					if newWG.Clicked() {
@@ -689,10 +691,10 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			ui.Box(c).Height(1).Margin(7, 12, 5, 12).Background(p.line)
 			// Group B: member agents
 			ui.Row(c).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconAgentLocal).FontSize(15).TextColor(p.ink2)
+				assets.Symbol(c, iconAgentLocal).TextColor(p.ink2)
 				ui.Text(c, locale.T(c, "执行成员")).Padding(0, 8).FontSize(12).Bold().TextColor(p.ink2)
 				ui.Box(c).Grow(1)
-				scan := ui.ButtonBase(c)
+				scan := assets.Control(c)
 				scan.Size(28, 28).Center().Radius(p.radius)
 				if scan.Hovered() {
 					scan.Background(p.active)
@@ -700,15 +702,11 @@ func (m *Model) roster(c *ui.Context, p paint) {
 				if m.scanning {
 					scan.Disabled(true)
 				}
-				scan.Tooltip(locale.T(c, "重新扫描本机 CLI"))
+				scan.Label(locale.T(c, "重新扫描本机 CLI")).Tooltip(locale.T(c, "重新扫描本机 CLI"))
 				scan.Children(func() {
-					if m.scanning {
-						ui.Text(c, "…").TextColor(p.ink2)
-					} else {
-						ui.Icon(c, iconScan).FontSize(14).TextColor(p.ink2)
-					}
+					mark := assets.PressIcon(c, scan, iconScan).TextColor(p.ink2)
+					assets.Spin(c, mark, m.scanning)
 				})
-				scan.Label(locale.T(c, "重新扫描"))
 				if scan.Clicked() {
 					m.ScanAgents()
 				}
@@ -753,14 +751,14 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 		}
 	}
 	active := m.inRoom && m.currentWorkgroupID == w.ID
-	row := ui.ButtonBase(c).MarginX(7).Padding(0, 8).Height(34).Radius(7).AlignItems(ui.Center).Gap(8).Tooltip(m.workgroupMembersLabel(c, w))
+	row := assets.Control(c).MarginX(7).Padding(0, 8).Height(34).Radius(7).AlignItems(ui.Center).Gap(8).Tooltip(m.workgroupMembersLabel(c, w))
 	if active {
 		row.Background(p.active)
 	} else if row.Hovered() {
 		row.Background(p.hover)
 	}
 	row.Children(func() {
-		ui.Icon(c, iconGroup).FontSize(16).TextColor(p.brand)
+		assets.Symbol(c, iconGroup).TextColor(p.brand)
 		ui.Text(c, w.Name).FontSize(13).SingleLine().Grow(1)
 		if count > 0 {
 			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 任务"), count)).FontSize(11).TextColor(p.ink3)
@@ -775,7 +773,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 
 func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 	active := !m.inRoom && m.selectedID == "fake"
-	row := ui.ButtonBase(c)
+	row := assets.Control(c)
 	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
@@ -801,7 +799,7 @@ func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 	active := !m.inRoom && m.selectedID == a.ID
 	enabled := selectable(a.Status)
-	row := ui.ButtonBase(c)
+	row := assets.Control(c)
 	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
@@ -832,7 +830,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	id := "provider:" + a.ID
 	active := !m.inRoom && m.selectedID == id && !a.Disabled
-	row := ui.ButtonBase(c)
+	row := assets.Control(c)
 	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
@@ -959,7 +957,7 @@ func avatarInitial(name string) string {
 
 func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status discover.Status, enabled bool) {
 	active := m.selectedID == id || (m.selectedID == "" && id == "fake")
-	row := ui.ButtonBase(c)
+	row := assets.Control(c)
 	row.Height(44).MarginX(8).Padding(0, 8, 0, 10).Radius(6).AlignItems(ui.Center)
 	if active {
 		row.Background(p.active)
@@ -989,7 +987,7 @@ func (m *Model) agentRow(c *ui.Context, p paint, id, name, sub string, status di
 
 func (m *Model) ownRow(c *ui.Context, p paint, a provider.ConfiguredAgent) {
 	id := "provider:" + a.ID
-	row := ui.ButtonBase(c)
+	row := assets.Control(c)
 	row.MarginX(8).Padding(p.spacing*1.5, 8).Radius(6).Gap(8)
 	active := m.selectedID == id
 	if active {
@@ -1172,7 +1170,7 @@ func boardColumnOf(status string) int {
 }
 
 func (m *Model) dispatchChip(c *ui.Context, p paint, label string, active bool, fn func()) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(24).Center().Padding(0, 8).Radius(6)
 	if active {
 		btn.Background(p.active)
@@ -1318,7 +1316,7 @@ func (m *Model) workbench(c *ui.Context, p paint) {
 func (m *Model) planningView(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconPlan).FontSize(16)
+			assets.Symbol(c, iconPlan)
 			ui.Text(c, locale.T(c, "正在生成计划…")).Bold()
 		})
 		ui.Text(c, locale.T(c, "计划确认之前不会改文件。")).TextColor(p.ink2)
@@ -1337,8 +1335,18 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 		for i, id := range m.stepOrder {
 			mark := m.stepState[id]
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(p.spacing/2, p.spacing).Children(func() {
-				glyph, col := stepGlyph(p, mark.Status, i)
-				ui.Text(c, glyph).Font(p.fonts.Mono()).FontFeatures("tnum").TextColor(col)
+				ui.Box(c).Size(20, 20).Center().Children(func() {
+					switch mark.Status {
+					case "done":
+						assets.Symbol(c, iconReady).TextColor(p.green)
+					case "failed":
+						assets.Symbol(c, iconConflict).TextColor(p.red)
+					case "started":
+						assets.Spin(c, assets.Symbol(c, iconScan).TextColor(p.amber), true)
+					default:
+						ui.Text(c, fmt.Sprint(i+1)).Font(p.fonts.Mono()).FontFeatures("tnum").TextColor(p.ink3)
+					}
+				})
 				label := locale.T(c, stepLabel(id))
 				if m.batch != nil && i < len(m.parts) && i < len(m.batch.Jobs) && m.parts[i].Member != m.batch.Jobs[i].Member {
 					label = fmt.Sprintf("#%d %s · %s", i+1, m.relayName(m.parts[i].Member), m.parts[i].Goal)
@@ -1356,19 +1364,6 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 			})
 		}
 	})
-}
-
-func stepGlyph(p paint, status string, i int) (string, ui.Color) {
-	switch status {
-	case "done":
-		return "✓", p.green
-	case "failed":
-		return "✕", p.red
-	case "started":
-		return "●", p.amber
-	default:
-		return fmt.Sprintf("%d", i+1), p.ink3
-	}
 }
 
 func (m *Model) runningView(c *ui.Context, p paint) {
@@ -1412,7 +1407,7 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 
 func (m *Model) cancellingView(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Center().Gap(p.spacing * 1.5).Children(func() {
-		ui.Icon(c, iconStop).FontSize(22).TextColor(p.amber)
+		assets.Heading(c, iconStop).TextColor(p.amber)
 		ui.Text(c, locale.T(c, "正在安全停止…")).Bold()
 		ui.Text(c, locale.T(c, "停下来之后才会恢复工作区。")).TextColor(p.ink2)
 	})
@@ -1424,7 +1419,7 @@ func (m *Model) eventList(c *ui.Context, p paint) {
 	rows := m.shownEvents()
 	ui.Column(c).Grow(1).Padding(0, p.spacing*3, p.spacing, p.spacing*3).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Cache().Children(func() {
-			ui.Icon(c, iconDiff).FontSize(13).TextColor(p.ink3)
+			assets.Inline(c, iconDiff).TextColor(p.ink3)
 			ui.Text(c, locale.T(c, "事件流")).FontSize(12).TextColor(p.ink2)
 			countText(c, fmt.Sprintf("%d", len(rows)), p.ink3)
 		})
@@ -1543,7 +1538,7 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 		return
 	}
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconDiff).FontSize(16)
+		assets.Symbol(c, iconDiff)
 		ui.Text(c, locale.T(c, "差异审查与测试")).Bold().Grow(1)
 		if rev != nil && rev.TestCommand != "" {
 			m.runTestsButton(c, p, rev.TestCommand)
@@ -1598,7 +1593,7 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 // absent, including their shortcuts, and the draft can be edited again.
 func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconDiff).FontSize(16)
+		assets.Symbol(c, iconDiff)
 		ui.Text(c, locale.T(c, "Agent 已完成，但工作区没有文件改动")).Bold().Grow(1)
 		if rev.TestCommand != "" {
 			m.runTestsButton(c, p, rev.TestCommand)
@@ -1635,7 +1630,7 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 	btn := ui.Button(c, "")
 	btn.Shrink(0).Height(m.currentDensity().controlHeight()).Padding(0, 12).Center()
-	btn.Children(func() { iconText(c, iconTest, locale.T(c, "运行测试"), 16) })
+	btn.Children(func() { iconText(c, iconTest, locale.T(c, "运行测试")) })
 	btn.Tooltip(command)
 	review := m.session.Review()
 	if m.demo == demoNone && (command == "" || review == nil || review.TestStatus == core.TestRunning) {
@@ -1671,7 +1666,7 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		ui.Row(c).Padding(10, columnPadX).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				for _, f := range rev.Files {
-					button := ui.ButtonBase(c)
+					button := assets.Control(c)
 					button.Padding(6, 10).Gap(8).Radius(7).AlignItems(ui.Center).Background(p.chrome)
 					if f == selected {
 						button.Background(p.active)
@@ -1715,7 +1710,7 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		if r.Kind == '+' || r.Kind == '-' || r.Kind == ' ' {
 			marker = string(r.Kind)
 		}
-		b := ui.ButtonBase(row.Context).Padding(2, 0).Background(bg).AlignItems(ui.Start)
+		b := assets.Control(row.Context).Padding(2, 0).Background(bg).AlignItems(ui.Start)
 		if b.Hovered() {
 			b.Background(p.active)
 		}
@@ -1801,7 +1796,7 @@ func (m *Model) failedView(c *ui.Context, p paint) {
 		if conflict {
 			colorIcon(c, conflictColorIcon, 18)
 		} else {
-			ui.Icon(c, iconConflict).FontSize(16).TextColor(p.red)
+			assets.Symbol(c, iconConflict).TextColor(p.red)
 		}
 		ui.Text(c, title).Bold()
 	})
@@ -1821,7 +1816,7 @@ func (m *Model) failedView(c *ui.Context, p paint) {
 func (m *Model) cancelledView(c *ui.Context, p paint) {
 	can := m.session.Cancellation()
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconStop).FontSize(16)
+		assets.Symbol(c, iconStop)
 		ui.Text(c, locale.T(c, "任务已取消")).Bold()
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
@@ -1924,7 +1919,7 @@ func (m *Model) footer(c *ui.Context, p paint, fn func()) {
 
 // actionButton pairs a label with an optional monochrome icon.
 func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG, primary, disabled bool, fn func()) {
-	btn := ui.ButtonBase(c).Label(label).Tooltip(label).Shrink(1).Height(m.currentDensity().controlHeight()).Padding(0, 11).Gap(6).Radius(7).Center().Disabled(disabled)
+	btn := assets.Control(c).Label(label).Tooltip(label).Shrink(1).Height(m.currentDensity().controlHeight()).Padding(0, 11).Gap(6).Radius(7).Center().Disabled(disabled)
 	fg := p.ink
 	if primary {
 		fg = p.onBrand
@@ -1940,7 +1935,10 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 	}
 	btn.Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).FontSize(15).TextColor(fg)
+			mark := assets.PressIcon(c, btn, icon).TextColor(fg)
+			if icon == iconScan && disabled && m.checking {
+				assets.Spin(c, mark, true)
+			}
 		}
 		ui.Text(c, label).Shrink(1).LetterSpacing(p.fonts.Spacing(label)).FontWeight(500).FontSize(13.5).TextColor(fg).SingleLine()
 	})
@@ -1951,7 +1949,7 @@ func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG,
 
 // brandButton uses the theme accent for the main form action.
 func (m *Model) brandButton(c *ui.Context, p paint, label string, disabled bool, fn func()) {
-	btn := ui.ButtonBase(c)
+	btn := assets.Control(c)
 	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Center().Radius(p.radius).
 		Background(p.brand).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14))
 	btn.Children(func() { ui.Text(c, label).LetterSpacing(p.fonts.Spacing(label)).TextColor(p.onBrand).SingleLine() })

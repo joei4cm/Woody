@@ -129,7 +129,7 @@ func selectLanguage(c *ui.Context, icon *ui.SVG, chosen string, apply func(strin
 		}
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Icon(c, icon).FontSize(16).TextColor(c.Theme().TextMuted)
+		ui.Icon(c, icon).Size(16, 16).Shrink(0).FontSize(16).TextColor(c.Theme().TextMuted)
 		ui.Text(c, T(c, "语言")).FontSize(13).SingleLine().Shrink(1)
 		ui.Spacer(c)
 		if ui.Select(c, &current, names).Label(T(c, "界面语言")).Height(42).Width(170).Changed() {

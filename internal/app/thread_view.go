@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 )
@@ -21,7 +22,7 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 				if mode == executeMode && textOnly {
 					continue
 				}
-				b := ui.ButtonBase(c).Label(label).Center().Gap(4).Height(26).Padding(0, 8).Radius(6).Disabled(m.waiting != nil)
+				b := assets.Control(c).Label(label).Center().Gap(4).Height(26).Padding(0, 8).Radius(6).Disabled(m.waiting != nil)
 				fg := p.ink2
 				if t.mode == mode {
 					b.Background(p.active)
@@ -31,7 +32,7 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 				}
 				b.Children(func() {
 					if t.mode == mode {
-						ui.Icon(c, []*ui.SVG{iconPlay, iconDM, iconPlan}[i]).FontSize(14).TextColor(fg)
+						assets.Inline(c, []*ui.SVG{iconPlay, iconDM, iconPlan}[i]).TextColor(fg)
 					}
 					ui.Text(c, label).FontSize(12).TextColor(fg)
 				})
@@ -82,7 +83,7 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 	}
 	if t.extraText != "" {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconExtensions).FontSize(16).TextColor(p.brand)
+			assets.Symbol(c, iconExtensions).TextColor(p.brand)
 			note := locale.T(c, "下次私聊 · ")
 			if t.mode == executeMode {
 				note = locale.T(c, "已暂存 · 执行时不发送 · ")
@@ -95,7 +96,7 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 	}
 	if t.reply != "" && t.mode != executeMode {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconReply).FontSize(16).TextColor(p.brand)
+			assets.Symbol(c, iconReply).TextColor(p.brand)
 			ui.Text(c, t.reply).SingleLine().Grow(1).TextColor(p.ink2)
 			if glyph(c, p, iconClose, locale.T(c, "取消回复"), locale.T(c, "取消回复"), false, false, true) {
 				t.reply = ""
@@ -144,6 +145,7 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 	m.saveDialog(c, p, false)
 	m.saveDialog(c, p, true)
 	ui.DialogBase(c, &m.contextOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 590)
 		ui.Text(c, locale.T(c, "引用上下文")).Bold().FontSize(18)
 		ui.Text(c, locale.T(c, "引用内容会随请求发送。文件上限 16 KiB，目录仅发送名称列表。请勿添加敏感信息。")).FontSize(13).TextColor(p.ink2)
@@ -178,7 +180,7 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 				})
 				sectionLabel(c, p, locale.T(c, "本项目历史任务"))
 				for _, r := range m.projectTasks() {
-					b := ui.ButtonBase(c).Height(32).Padding(0, 10).Radius(8).Background(p.subtle).AlignItems(ui.Center)
+					b := assets.Control(c).Height(32).Padding(0, 10).Radius(8).Background(p.subtle).AlignItems(ui.Center)
 					b.Children(func() { ui.Text(c, r.Description).SingleLine().Grow(1); statusPill(c, p, r.Status) })
 					if b.Clicked() {
 						t.attach(core.ContextRef{Kind: "task", ID: r.ID, Label: locale.T(c, "@任务 ") + string([]rune(r.Description)[:min(14, len([]rune(r.Description)))])})

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 	"woody/internal/perf"
@@ -41,14 +42,14 @@ func (m *Model) header(c *ui.Context, p paint) {
 				return
 			}
 			ui.Box(c).Size(1, 18).Background(p.line)
-			repo := ui.ButtonBase(c).Shrink(1).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
+			repo := assets.Control(c).Shrink(1).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
 			if repo.Hovered() {
 				repo.Background(p.subtle)
 			}
 			repo.Children(func() {
-				ui.Icon(c, iconRepo).FontSize(16).TextColor(p.ink2)
+				assets.Symbol(c, iconRepo).TextColor(p.ink2)
 				ui.Text(c, name).Shrink(1).MaxWidth(max(56, w/2-339)).FontSize(13).Bold().SingleLine()
-				ui.Icon(c, iconDown).FontSize(14).TextColor(p.ink3)
+				assets.Inline(c, iconDown).TextColor(p.ink3)
 			})
 			if repo.Clicked() {
 				m.projectMenuOpen = !m.projectMenuOpen
@@ -59,7 +60,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				perf.MarkEnd("window.interactive")
 			}
 			if branch != "" && w >= 1120 && m.page != pageOverview {
-				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink3)
+				assets.Inline(c, iconBranch).TextColor(p.ink3)
 				p.fonts.Monospace(ui.Text(c, branch)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
 		})
@@ -132,7 +133,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 }
 
 func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, selected bool) bool {
-	b := ui.ButtonBase(c).Height(32).Radius(6).Center().Gap(5).Label(label).Tooltip(label)
+	b := assets.Control(c).Height(32).Radius(6).Center().Gap(5).Label(label).Tooltip(label)
 	if showText {
 		b.Padding(0, 9)
 	} else {
@@ -146,7 +147,7 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 		b.Background(p.subtle)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(15).TextColor(fg)
+		assets.PressIcon(c, b, icon).TextColor(fg)
 		if showText {
 			ui.Text(c, label).FontSize(12).TextColor(fg).SingleLine()
 		}
@@ -202,7 +203,10 @@ func (m *Model) panes(c *ui.Context, p paint, main func(*ui.Context, paint)) {
 		if m.insetPage() {
 			insetPanel(panel, p, left)
 		}
-		panel.Children(func() { main(c, p) })
+		assets.Change(c, panel, struct {
+			Project, Member, Group string
+			Room                   bool
+		}{m.currentProjectID, m.selectedID, m.currentWorkgroupID, m.inRoom}).Children(func() { main(c, p) })
 	})
 }
 
@@ -222,7 +226,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 		}
 		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Width(568).Radius(14).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
-				ui.Column(c).Height(122).Padding(0, 24).Justify(ui.Center).Gap(3).Background(p.active).Draw(m.panorama(c, p)).Children(func() {
+				assets.Panorama(c, ui.Column(c).Height(122).Padding(0, 24).Justify(ui.Center).Gap(3).Background(p.active), m.appearance.landscape().ID).Children(func() {
 					brandMark(c, 28)
 					ui.Text(c, "Woody").Bold().FontSize(24)
 					ui.Text(c, locale.T(c, "Agent 开发工作台")).FontSize(14).TextColor(p.ink2)
@@ -253,12 +257,12 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 							sectionLabel(c, p, locale.T(c, "已登记的仓库"))
 						}
 						shown++
-						b := ui.ButtonBase(c).Gap(10).Height(36).Radius(8).Padding(0, 8).AlignItems(ui.Center).Disabled(m.opening)
+						b := assets.Control(c).Gap(10).Height(36).Radius(8).Padding(0, 8).AlignItems(ui.Center).Disabled(m.opening)
 						if b.Hovered() {
 							b.Background(p.hover)
 						}
 						b.Children(func() {
-							ui.Icon(c, iconRepo).TextColor(p.brand)
+							assets.Symbol(c, iconRepo).TextColor(p.brand)
 							ui.Text(c, proj.Name).SingleLine().Bold().MaxWidth(200)
 							ui.Text(c, proj.RootPath).FontSize(12).TextColor(p.ink3).SingleLine().Grow(1)
 						})

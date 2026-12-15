@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
 	"image"
 	"image/color"
 	"math"
@@ -104,6 +105,17 @@ func TestIconInventory(t *testing.T) {
 		}
 		if bytes.Contains(raw, []byte("href=")) || icon.Mode == "mono" && !bytes.Contains(raw, []byte("currentColor")) {
 			t.Errorf("Check embedded icon %s", icon.Name)
+		}
+		if icon.Mode == "mono" {
+			var root struct {
+				ViewBox string `xml:"viewBox,attr"`
+				Stroke  string `xml:"stroke-width,attr"`
+				Cap     string `xml:"stroke-linecap,attr"`
+				Join    string `xml:"stroke-linejoin,attr"`
+			}
+			if xml.Unmarshal(raw, &root) != nil || root.ViewBox != "0 0 24 24" || root.Stroke != "1.75" || root.Cap != "round" || root.Join != "round" {
+				t.Errorf("inconsistent geometry for %s: %+v", icon.Name, root)
+			}
 		}
 		svg := ui.MustParseSVG(raw)
 		for _, dark := range []bool{false, true} {

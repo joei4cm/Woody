@@ -95,6 +95,7 @@ var (
 	iconClose    = assets.Icon("close")
 	iconExpand   = assets.Icon("expand")
 	iconCollapse = assets.Icon("collapse")
+	iconCheck    = assets.Icon("check")
 	iconDown     = assets.Icon("down")
 	iconPlus     = assets.Icon("plus")
 	iconGroup    = assets.Icon("group")

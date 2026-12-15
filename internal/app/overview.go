@@ -73,17 +73,29 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 			m.projectRail(c, p, width, ready)
 		}
 		insetPanel(ui.Column(c).Basis(0).Grow(1), p, width).Children(func() {
-			ui.Scroll(c).Key(struct {
-				brief  *projectBrief
+			// Preserve the cover clock and tab focus across stage changes.
+			scroll := ui.Scroll(c).Key(b).Grow(1)
+			type stage struct {
 				tab    int
 				filter string
-			}{b, b.tab, b.filter}).Grow(1).Children(func() {
+			}
+			current := stage{b.tab, b.filter}
+			type position struct {
+				ui.ScrollState
+				stage
+			}
+			state := ui.Local(scroll, "project-scroll", func() position { return position{stage: current} })
+			if state.stage != current {
+				state.stage = current
+				state.ScrollTo(0, 0, ui.Animation{Duration: assets.ChangeTime})
+			}
+			scroll.TrackScroll(&state.ScrollState).Children(func() {
 				m.projectCover(c, p, available, h, pad, len(tasks))
 				m.projectTabs(c, p, b, pad, width == 0, side)
-				ui.Column(c).Padding(23, pad, 30, pad).Gap(20).Children(func() {
+				assets.Change(c, ui.Column(c).Padding(23, pad, 30, pad).Gap(20), current).Children(func() {
 					if !ready {
 						ui.Row(c).Gap(10).Padding(9, 12).Radius(8).Background(p.amberBg).AlignItems(ui.Center).Children(func() {
-							ui.Icon(c, iconUnverified).FontSize(16).TextColor(p.amber)
+							assets.Symbol(c, iconUnverified).TextColor(p.amber)
 							ui.Text(c, locale.T(c, "本轮尚未验收")).FontSize(13).TextColor(p.amber).Grow(1)
 							text := "回到当前任务"
 							if m.session.Review() != nil {
@@ -121,23 +133,23 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 
 func (m *Model) projectCover(c *ui.Context, p paint, available, windowHeight, pad float32, total int) {
 	height := min(float32(150), max(106, windowHeight*.185))
-	ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8).Draw(m.panorama(c, p)).Children(func() {
+	assets.Panorama(c, ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8), m.appearance.landscape().ID).Children(func() {
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconRepo).FontSize(15).TextColor(p.ink2)
+			assets.Symbol(c, iconRepo).TextColor(p.ink2)
 			ui.Text(c, locale.T(c, "项目概览")).FontSize(12).FontWeight(500).TextColor(p.ink2)
 			_, repo := m.session.Repo()
 			if repo.Branch != "" {
 				ui.Box(c).Size(1, 12).MarginX(3).Background(p.control)
-				ui.Icon(c, iconBranch).FontSize(14).TextColor(p.ink2)
+				assets.Inline(c, iconBranch).TextColor(p.ink2)
 				p.fonts.Monospace(ui.Text(c, repo.Branch)).MaxWidth(available * .24).SingleLine().FontSize(12).TextColor(p.ink2).Tooltip(repo.Branch)
 			}
 		})
 		ui.Text(c, m.currentProjectName()).FontSize(min(30, height*.23)).FontWeight(600).MaxWidth(available * .55).SingleLine().Tooltip(m.repoPath)
 		ui.Row(c).AlignItems(ui.Center).FontSize(12).TextColor(p.ink2).Gap(6).Children(func() {
-			ui.Icon(c, iconGroup).FontSize(15)
+			assets.Symbol(c, iconGroup)
 			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个工作组"), len(m.workgroups)))
 			ui.Box(c).Size(3, 3).Radius(2).Background(p.ink3).MarginX(4)
-			ui.Icon(c, iconPlan).FontSize(14)
+			assets.Inline(c, iconPlan)
 			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项任务"), total))
 		})
 	})
@@ -151,16 +163,20 @@ func (m *Model) projectTabs(c *ui.Context, p paint, b *projectBrief, pad float32
 		}{{"需求定义", iconPrompt}, {"团队协作", iconGroup}, {"开发与验收", iconTest}, {"封装与发布", iconCanvas}} {
 			name := locale.T(c, k.name)
 			active := b.tab == i
-			tab := ui.ButtonBase(c).Height(47).Padding(0, 9).Center().Gap(7).Label(name).Tooltip(name).Shrink(1).MinWidth(40)
+			tab := assets.Control(c).Height(47).Padding(0, 9).Center().Gap(7).Label(name).Tooltip(name).Shrink(1).MinWidth(40)
 			fg := p.ink2
 			if active || tab.Hovered() {
 				fg = p.brand
 			}
 			tab.Children(func() {
+				target := float32(0)
 				if active {
-					ui.Box(c).Absolute().Left(6).Right(6).Bottom(0).Height(2).Radius(1).Background(p.brand)
+					target = 1
 				}
-				ui.Icon(c, k.icon).FontSize(16).TextColor(fg)
+				if k := tab.Animate("underline", target, assets.ChangeTime); k > 0 {
+					ui.Box(c).Absolute().Left(6).Right(6).Bottom(0).Height(2).Radius(1).Background(p.brand).TransformOrigin(.5, .5).Scale(k, 1).Opacity(k)
+				}
+				assets.PressIcon(c, tab, k.icon).TextColor(fg)
 				ui.Text(c, name).SingleLine().Shrink(1).FontSize(13.5).TextColor(fg).FontWeight(500).LetterSpacing(p.fonts.Spacing(name))
 			})
 			if tab.Clicked() {
@@ -200,7 +216,7 @@ func (m *Model) projectRail(c *ui.Context, p paint, width float32, ready bool) {
 						continue
 					}
 					active := proj.ID == m.currentProjectID
-					row := ui.ButtonBase(c).Label(locale.T(c, "打开 ")+proj.Name).Height(38).Padding(0, 8).Gap(9).Radius(7).Tooltip(proj.RootPath).AlignItems(ui.Center).Disabled(!ready).DimDisabled(false)
+					row := assets.Control(c).Label(locale.T(c, "打开 ")+proj.Name).Height(38).Padding(0, 8).Gap(9).Radius(7).Tooltip(proj.RootPath).AlignItems(ui.Center).Disabled(!ready).DimDisabled(false)
 					if active {
 						row.Background(p.canvas).Border(1, p.line).Shadow(0, 1, 2, 0, p.ink.Alpha(.045))
 					} else if row.Hovered() {
@@ -208,7 +224,7 @@ func (m *Model) projectRail(c *ui.Context, p paint, width float32, ready bool) {
 					}
 					row.Children(func() {
 						tint := assets.Tint(c, proj.Name)
-						ui.Box(c).Size(22, 22).Radius(6).Background(tint.Alpha(.11)).Center().Children(func() { ui.Icon(c, iconRepo).FontSize(14).TextColor(tint) })
+						ui.Box(c).Size(22, 22).Radius(6).Background(tint.Alpha(.11)).Center().Children(func() { assets.Inline(c, iconRepo).TextColor(tint) })
 						ui.Text(c, proj.Name).FontSize(13).SingleLine().Basis(0).Grow(1).FontWeight(500)
 						if active {
 							ui.Box(c).Size(6, 6).Radius(3).Background(p.brand)
@@ -225,7 +241,7 @@ func (m *Model) projectRail(c *ui.Context, p paint, width float32, ready bool) {
 					members++
 					cfg, _ := m.binding(id)
 					name := m.agentDisplayName(id)
-					btn := ui.ButtonBase(c).Label(locale.T(c, "开始对话")+" · "+name).Tooltip(name+" · "+detail).Height(43).Radius(7).Gap(9).Padding(0, 7).AlignItems(ui.Center).Disabled(!ready || disabled)
+					btn := assets.Control(c).Label(locale.T(c, "开始对话")+" · "+name).Tooltip(name+" · "+detail).Height(43).Radius(7).Gap(9).Padding(0, 7).AlignItems(ui.Center).Disabled(!ready || disabled)
 					if btn.Hovered() {
 						btn.Background(p.hover)
 					}
@@ -238,7 +254,7 @@ func (m *Model) projectRail(c *ui.Context, p paint, width float32, ready bool) {
 							}
 						})
 						if btn.Hovered() {
-							ui.Icon(c, iconDM).FontSize(14).TextColor(p.brand)
+							assets.Inline(c, iconDM).TextColor(p.brand)
 						}
 					})
 					if btn.Clicked() && ready && !disabled {
@@ -268,14 +284,14 @@ func (m *Model) projectRail(c *ui.Context, p paint, width float32, ready bool) {
 				}
 			})
 		})
-		b := ui.ButtonBase(c).Height(36).Gap(8).Radius(7).AlignItems(ui.Center).Padding(0, 8)
+		b := assets.Control(c).Height(36).Gap(8).Radius(7).AlignItems(ui.Center).Padding(0, 8)
 		if b.Hovered() {
 			b.Background(p.active)
 		}
 		b.Children(func() {
-			ui.Icon(c, iconSettings).FontSize(16).TextColor(p.ink2)
+			assets.Symbol(c, iconSettings).TextColor(p.ink2)
 			ui.Text(c, locale.T(c, "成员与模型")).SingleLine().FontSize(13).TextColor(p.ink2).Grow(1)
-			ui.Icon(c, iconForward).FontSize(13).TextColor(p.ink3)
+			assets.Inline(c, iconForward).TextColor(p.ink3)
 		})
 		if b.Clicked() {
 			m.page = pageProvider
@@ -302,7 +318,7 @@ func taskTone(p paint, i int) ui.Color {
 func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRecord, b *projectBrief) {
 	counts := projectCounts(tasks)
 	ui.Row(c).AlignItems(ui.Center).Height(26).Gap(8).Children(func() {
-		ui.Icon(c, iconBoard).FontSize(16).TextColor(p.ink2)
+		assets.Symbol(c, iconBoard).TextColor(p.ink2)
 		ui.Text(c, locale.T(c, "任务摘要")).FontWeight(600).FontSize(14).Grow(1)
 		if glyph(c, p, iconForward, locale.T(c, "协作板"), locale.T(c, "协作板"), false, false, true) {
 			m.showRecord("")
@@ -324,7 +340,7 @@ func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRec
 				key := boardColumns[i].label
 				label := locale.T(c, key)
 				active := b.tab == 2 && b.filter == key
-				item := ui.ButtonBase(c).Label(label).Tooltip(label).Height(29).Gap(8).Padding(0, 6).Radius(5).AlignItems(ui.Center)
+				item := assets.Control(c).Label(label).Tooltip(label).Height(29).Gap(8).Padding(0, 6).Radius(5).AlignItems(ui.Center)
 				if active {
 					item.Background(p.active)
 				} else if item.Hovered() {
@@ -363,14 +379,14 @@ func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRec
 			if i == 3 {
 				break
 			}
-			btn := ui.ButtonBase(c).Radius(7).Gap(8).AlignItems(ui.Center).Label(locale.T(c, "进入群聊") + " · " + g.Name).Tooltip(m.workgroupMembersLabel(c, g)).Height(34).Disabled(!m.canSwitchRepo())
+			btn := assets.Control(c).Radius(7).Gap(8).AlignItems(ui.Center).Label(locale.T(c, "进入群聊") + " · " + g.Name).Tooltip(m.workgroupMembersLabel(c, g)).Height(34).Disabled(!m.canSwitchRepo())
 			if btn.Hovered() {
 				btn.Background(p.hover)
 			}
 			btn.Children(func() {
 				m.teamFaces(c, p, g)
 				ui.Text(c, g.Name).FontSize(13).SingleLine().Basis(0).Grow(1)
-				ui.Icon(c, iconForward).FontSize(13).TextColor(p.ink3)
+				assets.Inline(c, iconForward).TextColor(p.ink3)
 			})
 			if btn.Clicked() {
 				m.openProjectRoom(g.ID)
@@ -384,12 +400,12 @@ func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRec
 	}
 	if b.tab != 3 && (b.Version != "" || b.Artifact != "") {
 		ui.Box(c).Height(1).Background(p.line)
-		row := ui.ButtonBase(c).Gap(8).AlignItems(ui.Center).Radius(6).Padding(3, 0).Label(locale.T(c, "发布记录"))
+		row := assets.Control(c).Gap(8).AlignItems(ui.Center).Radius(6).Padding(3, 0).Label(locale.T(c, "发布记录"))
 		if row.Hovered() {
 			row.Background(p.hover)
 		}
 		row.Children(func() {
-			ui.Icon(c, iconCanvas).FontSize(17).TextColor(p.brand)
+			assets.Symbol(c, iconCanvas).TextColor(p.brand)
 			ui.Column(c).Gap(5).Basis(0).Grow(1).Children(func() {
 				ui.Text(c, locale.T(c, "发布记录")).FontSize(14).FontWeight(600)
 				if b.Version != "" {
@@ -399,7 +415,7 @@ func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRec
 					ui.Text(c, b.Artifact).SingleLine().FontSize(12).TextColor(p.ink3).Tooltip(b.Artifact)
 				}
 			})
-			ui.Icon(c, iconForward).FontSize(13).TextColor(p.ink3)
+			assets.Inline(c, iconForward).TextColor(p.ink3)
 		})
 		if row.Clicked() {
 			b.tab = 3
@@ -418,7 +434,7 @@ func (m *Model) openProjectRoom(id string) {
 
 func (m *Model) teamFaces(c *ui.Context, p paint, g workspace.Workgroup) {
 	if len(g.MemberAgentIDs) == 0 {
-		ui.Icon(c, iconGroup).FontSize(20).TextColor(p.ink2)
+		assets.Heading(c, iconGroup).TextColor(p.ink2)
 		return
 	}
 	ui.Row(c).Children(func() {
@@ -439,7 +455,7 @@ func (m *Model) teamFaces(c *ui.Context, p paint, g workspace.Workgroup) {
 func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 	ui.Column(c).Gap(3).Children(func() {
 		for _, t := range tasks {
-			btn := ui.ButtonBase(c).Height(53).Padding(0, 5).Gap(9).Radius(7).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
+			btn := assets.Control(c).Height(53).Padding(0, 5).Gap(9).Radius(7).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
 			if btn.Hovered() {
 				btn.Background(p.hover)
 			}
@@ -456,7 +472,7 @@ func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 				case 4:
 					icon = iconArchive
 				}
-				ui.Icon(c, icon).FontSize(16).TextColor(fg)
+				assets.Symbol(c, icon).TextColor(fg)
 				ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
 					ui.Text(c, t.Description).SingleLine().FontWeight(500).FontSize(13)
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
@@ -493,7 +509,7 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 				case "版本":
 					icon = iconBranch
 				}
-				ui.Icon(c, icon).FontSize(16).TextColor(p.brand)
+				assets.Symbol(c, icon).TextColor(p.brand)
 				ui.Text(c, locale.T(c, name)).FontSize(14).FontWeight(600)
 			})
 			area := ui.TextAreaBase(c, value).Padding(12, 14).Radius(8).Background(p.canvas.Mix(p.chrome, .45)).Border(1, p.line).FontSize(14).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
@@ -582,7 +598,7 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 func (m *Model) recentActivity(c *ui.Context, p paint, tasks []workspace.TaskRecord, limit int) {
 	ui.Box(c).Height(1).Background(p.line).MarginTop(6)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, iconHistory).FontSize(16).TextColor(p.ink2)
+		assets.Symbol(c, iconHistory).TextColor(p.ink2)
 		ui.Text(c, locale.T(c, "最近任务")).FontSize(14).FontWeight(600).Grow(1)
 		if glyph(c, p, iconForward, locale.T(c, "查看全部 →"), locale.T(c, "协作板"), false, false, true) {
 			m.showRecord("")

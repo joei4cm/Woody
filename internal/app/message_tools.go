@@ -30,15 +30,22 @@ var (
 
 // Keep hit targets stable while revealing tools on hover and keyboard focus.
 func glyph(c *ui.Context, p paint, ic *ui.SVG, name, hint string, on, disabled, visible bool) bool {
-	b := ui.ButtonBase(c).Size(26, 26).Radius(6).Center().Label(name).Tooltip(hint).Disabled(disabled)
+	b := assets.Control(c).Size(26, 26).Radius(6).Center().Label(name).Tooltip(hint).Disabled(disabled)
 	fg := p.ink2
+	opacity := float32(1)
 	if b.Hovered() || b.Focused() || on {
 		fg = p.brand
 		b.Background(p.active)
 	} else if !visible {
-		b.Opacity(0)
+		opacity = 0
 	}
-	b.Children(func() { ui.Icon(c, ic).FontSize(15).TextColor(fg) })
+	if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast && !c.Preferences().ReduceMotion && !b.Focused() {
+		opacity = b.Animate("reveal", opacity, assets.FeedbackTime)
+	}
+	if opacity < 1 {
+		b.Opacity(opacity)
+	}
+	b.Children(func() { assets.PressIcon(c, b, ic).TextColor(fg) })
 	return b.Clicked() && !disabled
 }
 
@@ -181,9 +188,10 @@ func (m *Model) memberSelect(c *ui.Context, id *string, ids []string) {
 func (m *Model) messageDialogs(c *ui.Context, p paint) {
 	if a := m.aside; a != nil {
 		ui.DialogBase(c, &a.open, func(back, panel ui.Element) {
+			assets.Enter(c, panel)
 			styleToolPanel(back, panel, p, 520)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconAside).FontSize(20).TextColor(p.brand)
+				assets.Heading(c, iconAside).TextColor(p.brand)
 				ui.Text(c, locale.T(c, "旁问")).Bold().FontSize(18).Grow(1)
 				if glyph(c, p, iconClose, locale.T(c, "关闭旁问"), locale.T(c, "关闭并丢弃旁问"), false, false, true) {
 					a.open = false
@@ -246,6 +254,7 @@ func (m *Model) messageDialogs(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &m.branchOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 540)
 		ui.Text(c, locale.T(c, "分支任务")).Bold().FontSize(18)
 		ui.Text(c, locale.T(c, "独立核对和审查。只带入以下内容，原对话和草稿保留。")).FontSize(12).TextColor(p.ink2)

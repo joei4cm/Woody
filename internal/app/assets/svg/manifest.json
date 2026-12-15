@@ -440,6 +440,16 @@
       "usage": "Devices"
     },
     {
+      "name": "check",
+      "file": "svg/mono/check.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "check"
+      ],
+      "usage": "Check"
+    },
+    {
       "name": "down",
       "file": "svg/mono/down.svg",
       "mode": "mono",

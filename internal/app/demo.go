@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/discover"
 	"woody/internal/provider"
@@ -219,7 +220,7 @@ func (m *Model) demoIcons(c *ui.Context, p paint) {
 	}
 	ui.Column(c).Grow(1).Padding(p.spacing * 4).Gap(p.spacing * 3).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconDiff).FontSize(15)
+			assets.Symbol(c, iconDiff)
 			ui.Text(c, "双色图标 · 随浅色与深色换色").Bold()
 		})
 		ui.Column(c).Gap(p.spacing*2).Padding(p.spacing*3).Radius(p.radius).

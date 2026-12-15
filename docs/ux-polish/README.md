@@ -1,5 +1,7 @@
 # Woody 工作台 UX 变更
 
+[观看 28 秒动效演示](motion-tour.mp4) · [主题、切页、接入动效与图标复审](motion.md)
+
 [18 种界面语言、图标与项目流转复审](i18n.md) · [Pal、消息操作与自动接力](pals-and-relay.md) · [V0.8 与 V0.9 · 成员接入与群聊](gateways-and-rooms.md) · [工作组协作与提示词](teams.md) · [V0.6 与 V0.7 工作流](workflow.md) · [观看早期界面导览 · 64 秒](woody-tour.mp4) · [回到项目首页](../../README.md)
 
 ## 从项目概览开始

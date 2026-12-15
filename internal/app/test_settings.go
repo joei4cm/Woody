@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
+	"woody/internal/app/assets"
 	"woody/internal/locale"
 )
 
@@ -53,6 +54,7 @@ func testLabel(v agent.Verification) string {
 }
 func (m *Model) testSettings(c *ui.Context, p paint) {
 	ui.DialogBase(c, &m.testsOpen, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 532)
 		ui.Text(c, locale.T(c, "项目测试")).FontSize(19).Bold()
 		ui.Text(c, locale.T(c, "只在本机保存。确认执行后运行指定程序，参数以空格分隔，不解析 Shell 表达式。请只运行你信任的命令。")).FontSize(13).TextColor(p.ink2)

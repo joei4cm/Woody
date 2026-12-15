@@ -21,7 +21,7 @@ func initial(c *ui.Context, s string) {
 
 func rowItem(c *ui.Context, name, detail string, active, disabled bool, member ...link.Member) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(name).MinHeight(44).Radius(7).Padding(6, 8).Gap(8).AlignItems(ui.Center).Disabled(disabled)
+	b := assets.Control(c).Label(name).MinHeight(44).Radius(7).Padding(6, 8).Gap(8).AlignItems(ui.Center).Disabled(disabled)
 	if active {
 		b.Background(t.SurfacePressed)
 	} else if b.Hovered() {
@@ -49,7 +49,7 @@ func (m *Model) roster(c *ui.Context, h *host) {
 		}
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 6).Children(func() {
-		ui.Icon(c, people).FontSize(17).TextColor(c.Theme().Accent)
+		assets.Symbol(c, people).TextColor(c.Theme().Accent)
 		ui.Text(c, locale.T(c, "工作组")).FontSize(12).Bold().Grow(1)
 		if glyph(c, add, locale.T(c, "新建工作组"), false, false) {
 			h.goTo(collab)
@@ -66,7 +66,7 @@ func (m *Model) roster(c *ui.Context, h *host) {
 	}
 	line(c)
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(8, 6).Children(func() {
-		ui.Icon(c, localIcon).FontSize(17).TextColor(c.Theme().Accent)
+		assets.Symbol(c, localIcon).TextColor(c.Theme().Accent)
 		ui.Text(c, locale.T(c, "执行成员")).FontSize(12).Bold()
 	})
 	for _, p := range w.Members {
@@ -128,7 +128,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	showPalette := width >= 360 && w.AsideQuestion == ""
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(44).Background(t.Background).Children(func() {
 		if compact {
-			host := ui.ButtonBase(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Size(42, 42).Center()
+			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Size(42, 42).Center()
 			host.Children(func() { assets.BrandMark(c, 22) })
 			if host.Clicked() {
 				m.selectHost(nil)
@@ -139,15 +139,15 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			if w.InRoom {
 				ic = people
 			}
-			ui.Icon(c, ic).FontSize(16).TextColor(t.Accent).Margin(0, 7)
+			assets.Symbol(c, ic).TextColor(t.Accent).Margin(0, 7)
 			ui.Text(c, name).FontSize(13).Bold().SingleLine().Shrink(1)
 		} else {
-			switcher := ui.ButtonBase(c).Label(locale.T(c, "切换会话")).Height(44).Basis(0).Grow(1).AlignItems(ui.Center)
+			switcher := assets.Control(c).Label(locale.T(c, "切换会话")).Height(44).Basis(0).Grow(1).AlignItems(ui.Center)
 			switcher.Children(func() {
 				ui.Column(c).Grow(1).Basis(0).Gap(1).Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, name).FontSize(14).Bold().SingleLine().Shrink(1)
-						ui.Icon(c, down).FontSize(12).TextColor(t.TextMuted)
+						assets.Inline(c, down).TextColor(t.TextMuted)
 					})
 					if compact {
 						subtitle := h.view.Project
@@ -174,11 +174,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				model = member.Source
 			}
 			if model != "" {
-				b := ui.ButtonBase(c).Label(locale.T(c, "当前模型")).Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
+				b := assets.Control(c).Label(locale.T(c, "当前模型")).Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
 				b.Children(func() {
 					maxWidth := min(float32(165), width*.26)
 					ui.Text(c, model).SingleLine().MaxWidth(maxWidth).FontSize(12).TextColor(t.TextMuted)
-					ui.Icon(c, down).FontSize(12).TextColor(t.TextMuted)
+					assets.Inline(c, down).TextColor(t.TextMuted)
 				})
 				if b.Clicked() {
 					f.toggleOptions("model")
@@ -264,7 +264,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	}
 	if f.search != "" {
 		ui.Row(c).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(t.SurfaceHover).Children(func() {
-			ui.Icon(c, historyIcon).TextColor(t.Accent).FontSize(16)
+			assets.Symbol(c, historyIcon).TextColor(t.Accent)
 			ui.Text(c, f.search).FontSize(13).Grow(1).SingleLine()
 			if glyph(c, xmark, locale.T(c, "清除搜索"), false, false) {
 				f.search = ""
@@ -328,9 +328,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	}
 	if m.panels.Input.Hidden {
 		ui.Row(c).Center().Children(func() {
-			b := ui.ButtonBase(c).Height(42).Label(locale.T(c, "展开输入区")).Padding(0, 12).Gap(6).Center()
+			b := assets.Control(c).Height(42).Label(locale.T(c, "展开输入区")).Padding(0, 12).Gap(6).Center()
 			b.Children(func() {
-				ui.Icon(c, dm).FontSize(15).TextColor(t.Accent)
+				assets.Symbol(c, dm).TextColor(t.Accent)
 				ui.Text(c, locale.T(c, "展开输入区")).FontSize(13).TextColor(t.Accent)
 			})
 			if b.Clicked() {
@@ -430,7 +430,7 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 			continue
 		}
 		active := f.mode == mode[0]
-		b := ui.ButtonBase(c).Label(mode[1]).Height(42).Center()
+		b := assets.Control(c).Label(mode[1]).Height(42).Center()
 		b.Children(func() {
 			bg := ui.Row(c).Height(28).MinWidth(44).Padding(0, 7).Radius(6).Gap(4).Center()
 			fg := t.TextMuted
@@ -440,7 +440,7 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 			}
 			bg.Children(func() {
 				if active && !w.InRoom && width >= 360 {
-					ui.Icon(c, map[string]*ui.SVG{"execute": play, "ask": dm, "plan": checks}[mode[0]]).FontSize(14).TextColor(fg)
+					assets.Inline(c, map[string]*ui.SVG{"execute": play, "ask": dm, "plan": checks}[mode[0]]).TextColor(fg)
 				}
 				ui.Text(c, mode[1]).FontSize(12).TextColor(fg).SingleLine()
 			})

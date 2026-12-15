@@ -71,12 +71,12 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 	if left > 0 {
 		ui.Column(c).Width(left).Children(func() {
 			ui.Column(c).Padding(6, 10, 0, 10).Gap(5).Children(func() {
-				b := ui.ButtonBase(c).Height(34).AlignSelf(ui.Start).AlignItems(ui.Center).Gap(9).Padding(0, 10).Label(locale.T(c, "新建会话")).Radius(7)
+				b := assets.Control(c).Height(34).AlignSelf(ui.Start).AlignItems(ui.Center).Gap(9).Padding(0, 10).Label(locale.T(c, "新建会话")).Radius(7)
 				if b.Hovered() {
 					b.Background(p.active)
 				}
 				b.Children(func() {
-					ui.Icon(c, iconComposeNote).FontSize(16).TextColor(p.ink)
+					assets.Symbol(c, iconComposeNote).TextColor(p.ink)
 					ui.Text(c, locale.T(c, "新建会话")).FontWeight(500).FontSize(13)
 				})
 				if b.Clicked() {
@@ -87,7 +87,7 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 					search.Border(1, p.brand)
 				}
 				search.Children(func() {
-					ui.Icon(c, iconSearch).FontSize(15).TextColor(p.ink3)
+					assets.Symbol(c, iconSearch).TextColor(p.ink3)
 					ui.TextInputBase(c, &r.query).Label(locale.T(c, "搜索会话")).Placeholder(locale.T(c, "搜索会话")).Grow(1).Basis(0).FontSize(13)
 					if r.query != "" && glyph(c, p, iconClose, locale.T(c, "清除搜索"), locale.T(c, "清除搜索"), false, false, true) {
 						r.query = ""
@@ -104,14 +104,14 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 							continue
 						}
 						matched++
-						b := ui.ButtonBase(c).Key(item).Label(fmt.Sprintf(locale.T(c, "会话 %d"), i+1)).Tooltip(title).Height(34).Radius(7).AlignItems(ui.Center).Padding(0, 9).Gap(7)
+						b := assets.Control(c).Key(item).Label(fmt.Sprintf(locale.T(c, "会话 %d"), i+1)).Tooltip(title).Height(34).Radius(7).AlignItems(ui.Center).Padding(0, 9).Gap(7)
 						if n == item {
 							b.Background(p.ink.Alpha(.065))
 						} else if b.Hovered() {
 							b.Background(p.hover)
 						}
 						b.Children(func() {
-							ui.Icon(c, iconDM).FontSize(15).TextColor(p.ink2)
+							assets.Symbol(c, iconDM).TextColor(p.ink2)
 							ui.Text(c, title).SingleLine().FontSize(13).Basis(0).Grow(1)
 							if item.cancel != nil {
 								statusDot(c, p.brand)
@@ -146,9 +146,9 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 					ui.Text(c, locale.T(c, "想了解哪些项目？")).Bold().FontSize(21)
 					ui.Text(c, locale.T(c, "从项目资料中引用文件，或直接和成员讨论需求。")).TextColor(p.ink2).FontSize(14).LineHeight(1.5)
 					for _, q := range []string{locale.T(c, "对照两边的接口，哪些字段不兼容？"), locale.T(c, "梳理调用链，列出各项目需要补的测试。")} {
-						b := ui.ButtonBase(c).Height(34).Gap(7).AlignItems(ui.Center)
+						b := assets.Control(c).Height(34).Gap(7).AlignItems(ui.Center)
 						b.Children(func() {
-							ui.Icon(c, iconForward).FontSize(15).TextColor(p.ink3)
+							assets.Symbol(c, iconForward).TextColor(p.ink3)
 							ui.Text(c, q).SingleLine().Shrink(1).FontSize(13).TextColor(p.brand)
 						})
 						if b.Clicked() {
@@ -166,7 +166,7 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad float3
 					if t.sources != "" {
 						ui.Row(c).Gap(4).AlignItems(ui.Center).Tooltip(t.sources).Children(func() {
 							ui.Spacer(c)
-							ui.Icon(c, iconClipFile).FontSize(13).TextColor(p.ink3)
+							assets.Inline(c, iconClipFile).TextColor(p.ink3)
 							ui.Text(c, fmt.Sprintf(locale.T(c, "%d 份引用"), 1+strings.Count(t.sources, "  ·  "))).FontSize(12).TextColor(p.ink3)
 						})
 					}
@@ -238,7 +238,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				if len(members) == 0 {
 					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
 				} else {
-					picker := ui.ButtonBase(c).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
+					picker := assets.Control(c).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
 					if picker.Hovered() {
 						picker.Background(p.hover)
 					}
@@ -250,7 +250,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 							m.avatarBadge(c, p, cfg.AvatarID, n.member, 19, avatarInitial(name), p.brand)
 						}
 						ui.Text(c, name).SingleLine().Shrink(1).FontSize(13)
-						ui.Icon(c, iconDown).FontSize(13).TextColor(p.ink2)
+						assets.Inline(c, iconDown).TextColor(p.ink2)
 					})
 					picker.PopoverMenuButton(func(menu *ui.Menu) {
 						for i, item := range members {
@@ -298,14 +298,14 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 							continue
 						}
 						count++
-						b := ui.ButtonBase(c).Label(locale.T(c, "查看 ")+proj.Name).Height(36).Padding(0, 6).Radius(6).AlignItems(ui.Center).Gap(7).Tooltip(proj.RootPath)
+						b := assets.Control(c).Label(locale.T(c, "查看 ")+proj.Name).Height(36).Padding(0, 6).Radius(6).AlignItems(ui.Center).Gap(7).Tooltip(proj.RootPath)
 						if b.Hovered() {
 							b.Background(p.hover)
 						}
 						b.Children(func() {
-							ui.Icon(c, iconRepo).FontSize(16).TextColor(assets.Tint(c, proj.Name))
+							assets.Symbol(c, iconRepo).TextColor(assets.Tint(c, proj.Name))
 							ui.Text(c, proj.Name).Grow(1).Basis(0).SingleLine().FontSize(13)
-							ui.Icon(c, iconForward).FontSize(14).TextColor(p.ink3)
+							assets.Inline(c, iconForward).TextColor(p.ink3)
 						})
 						if b.Clicked() {
 							r.source = proj.ID
@@ -322,14 +322,14 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 					remove := -1
 					for i, x := range n.refs {
 						ui.Row(c).Height(48).AlignItems(ui.Center).Gap(4).Children(func() {
-							b := ui.ButtonBase(c).Label(locale.T(c, "预览 ") + x.name + "/" + x.path).Basis(0).Grow(1)
+							b := assets.Control(c).Label(locale.T(c, "预览 ") + x.name + "/" + x.path).Basis(0).Grow(1)
 							b.Children(func() {
 								ui.Row(c).PaddingLeft(5).Gap(9).AlignItems(ui.Center).Grow(1).Tooltip(x.name + "/" + x.path).Children(func() {
 									icon := iconSource
 									if x.directory {
 										icon = iconRepo
 									}
-									ui.Icon(c, icon).FontSize(15).TextColor(assets.Tint(c, x.name))
+									assets.Symbol(c, icon).TextColor(assets.Tint(c, x.name))
 									ui.Column(c).Gap(2).Basis(0).Grow(1).Children(func() {
 										ui.Text(c, filepath.Base(x.path)).FontSize(13).SingleLine()
 										ui.Text(c, x.name).FontSize(12).SingleLine().TextColor(p.ink3)
@@ -367,6 +367,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 	}
 	_, h := c.Size()
 	ui.DialogBase(c, &r.browse, func(bg, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(bg, panel, p, 640)
 		proj, _ := m.researchProject(r.source)
 		ui.Text(c, proj.Name+locale.T(c, " · 本机预览")).FontSize(17).Bold().SingleLine().Tooltip(proj.RootPath)
@@ -391,7 +392,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 							if name == "" || name == "…" {
 								continue
 							}
-							b := ui.ButtonBase(c).Label(name).Height(32).Padding(0, 8).Radius(5).AlignItems(ui.Center)
+							b := assets.Control(c).Label(name).Height(32).Padding(0, 8).Radius(5).AlignItems(ui.Center)
 							if b.Hovered() {
 								b.Background(p.hover)
 							}
@@ -420,6 +421,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 		})
 	})
 	ui.DialogBase(c, &r.handoff, func(bg, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(bg, panel, p, 568)
 		ui.Text(c, locale.T(c, "转项目任务")).Bold().FontSize(17)
 		opts := []option{}

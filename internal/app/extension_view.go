@@ -91,11 +91,12 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		w, h := c.Size()
 		styleToolPanel(back, panel, p, min(w-40, 880))
 		panel.Height(min(h-48, 644))
 		ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconExtensions).FontSize(20).TextColor(p.brand)
+			assets.Heading(c, iconExtensions).TextColor(p.brand)
 			ui.Text(c, locale.T(c, "项目扩展")).Bold().FontSize(18)
 			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项"), len(d.catalog.Entries))).Grow(1).TextColor(p.ink2).FontSize(12)
 			if len(d.catalog.Entries) > 0 {
@@ -110,7 +111,7 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 		})
 		if len(d.catalog.Entries) == 0 {
 			ui.Column(c).Grow(1).Center().Gap(12).Background(p.subtle).Radius(15).Children(func() {
-				ui.Icon(c, iconExtensions).FontSize(32).TextColor(p.brand)
+				assets.Feature(c, iconExtensions).TextColor(p.brand)
 				ui.Text(c, locale.T(c, "当前仓库还没有可用扩展")).Bold()
 				ui.Text(c, locale.T(c, "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。")).FontSize(13).TextColor(p.ink2)
 				ui.Text(c, locale.T(c, "也可读取 plugins/ 下的 Claude Code 和 Codex 插件包。")).FontSize(13).TextColor(p.ink2)
@@ -129,7 +130,7 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 										continue
 									}
 									count++
-									b := ui.ButtonBase(c).Label(e.Kind + " " + e.Name).Padding(10).Radius(10).Gap(8).AlignItems(ui.Center).Disabled(d.cancel != nil)
+									b := assets.Control(c).Label(e.Kind + " " + e.Name).Padding(10).Radius(10).Gap(8).AlignItems(ui.Center).Disabled(d.cancel != nil)
 									if d.index == i {
 										b.Background(p.active)
 									} else if b.Hovered() {
@@ -145,7 +146,7 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 											ui.Text(c, e.Kind+" · "+owner).TextColor(p.ink2).SingleLine().FontSize(12)
 										})
 										if d.index == i {
-											ui.Icon(c, iconReady).FontSize(15).TextColor(p.brand)
+											assets.Symbol(c, iconReady).TextColor(p.brand)
 										}
 									})
 									if b.Clicked() && d.index != i {

@@ -1,0 +1,126 @@
+package assets
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Icon geometry is independent of the surrounding font and of the hit area.
+func symbol(c *ui.Context, icon *ui.SVG, size float32) ui.Element {
+	return ui.Icon(c, icon).Size(size, size).FontSize(size).Shrink(0)
+}
+func Inline(c *ui.Context, icon *ui.SVG) ui.Element  { return symbol(c, icon, 14) }
+func Symbol(c *ui.Context, icon *ui.SVG) ui.Element  { return symbol(c, icon, 16) }
+func Heading(c *ui.Context, icon *ui.SVG) ui.Element { return symbol(c, icon, 20) }
+func Feature(c *ui.Context, icon *ui.SVG) ui.Element { return symbol(c, icon, 24) }
+
+const (
+	FeedbackTime = 100 * time.Millisecond
+	ChangeTime   = 180 * time.Millisecond
+)
+
+// Feedback only interpolates paint. Resizing panes, focus rings, scrolling
+// and pointer targets must never lag behind the user's input.
+func Feedback(c *ui.Context, e ui.Element) ui.Element {
+	if !c.Preferences().ReduceMotion && !c.Preferences().HighContrast {
+		e.Transition(ui.ElementTransition{Duration: FeedbackTime, Colors: true, Shadows: true})
+	}
+	return e
+}
+
+func Control(c *ui.Context) ui.Element { return Feedback(c, ui.ButtonBase(c)) }
+
+// PressIcon animates the graphic inside a stationary control.
+func PressIcon(c *ui.Context, b ui.Element, icon *ui.SVG) ui.Element {
+	e := Symbol(c, icon)
+	if c.Preferences().ReduceMotion {
+		return e
+	}
+	scale := float32(1)
+	if b.Pressed() {
+		scale = .88
+	} else if b.Hovered() {
+		scale = 1.06
+	}
+	scale = b.Animate("icon-press", scale, FeedbackTime)
+	if scale != 1 {
+		e.TransformOrigin(.5, .5).Scale(scale, scale)
+	}
+	return e
+}
+
+type changeState[T comparable] struct {
+	value T
+	at    time.Time
+}
+
+// Change applies a short entrance to new content, never to the outgoing
+// view. It does not key or recreate text inputs or retain a previous frame.
+// Use a comparable identity that changes on navigation, never on typing.
+func Change[T comparable](c *ui.Context, e ui.Element, id T) ui.Element {
+	s := ui.Local(e, "content-change", func() changeState[T] { return changeState[T]{value: id} })
+	if s.value != id {
+		s.value = id
+		s.at = c.Now()
+	}
+	prefs := c.Preferences()
+	if prefs.ReduceMotion {
+		s.at = time.Time{}
+	}
+	if s.at.IsZero() {
+		return e
+	}
+	elapsed := c.Now().Sub(s.at)
+	if elapsed >= ChangeTime {
+		s.at = time.Time{}
+		return e
+	}
+	rest := 1 - float32(elapsed)/float32(ChangeTime)
+	rest = rest * rest * rest
+	c.After(time.Second / 60)
+	if !prefs.ReduceTransparency && !prefs.HighContrast {
+		e.Opacity(1 - .26*rest)
+	}
+	return e.Translate(0, 4*rest)
+}
+
+// Enter is for transient panels. Never delay closing or preserve a copy of
+// potentially sensitive settings after dismissal.
+func Enter(c *ui.Context, e ui.Element) ui.Element {
+	prefs := c.Preferences()
+	if prefs.ReduceMotion {
+		return e
+	}
+	alpha := float32(.76)
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		alpha = 1
+	}
+	return e.Transition(ui.ElementTransition{Duration: ChangeTime, Colors: true, Enter: &ui.Motion{Y: 4, Opacity: alpha}})
+}
+
+// Cycle schedules only visible, active effects. The UI frame clock makes
+// simultaneous wires agree and headless tests deterministic.
+func Cycle(c *ui.Context, e ui.Element, period time.Duration, enabled bool) float32 {
+	if !enabled || c.Preferences().ReduceMotion || !e.InView() {
+		return 0
+	}
+	c.After(time.Second / 24)
+	start := ui.Local(e, "cycle-start", c.Now)
+	return float32(c.Now().Sub(*start)%period) / float32(period)
+}
+
+func Spin(c *ui.Context, mark ui.Element, busy bool) {
+	if busy {
+		mark.TransformOrigin(.5, .5).Rotate(360 * Cycle(c, mark, time.Second, true))
+	}
+}
+
+// WirePhase leaves the activity indicator halfway along a live connection
+// when movement is suppressed. At the endpoints it would hide under a card.
+func WirePhase(c *ui.Context, canvas ui.Element, live bool) float32 {
+	if c.Preferences().ReduceMotion {
+		return .5
+	}
+	return Cycle(c, canvas, 1500*time.Millisecond, live)
+}

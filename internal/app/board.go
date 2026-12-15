@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/locale"
 	"woody/internal/workspace"
@@ -39,18 +40,18 @@ func (m *Model) ownerLabel(c *ui.Context, t workspace.TaskRecord) string {
 func (m *Model) projectCrumb(c *ui.Context, p paint, title string) {
 	name := m.currentProjectName()
 	if m.demo == demoNone && m.repoPath != "" {
-		b := ui.ButtonBase(c).Gap(6).Label(locale.T(c, "项目概览")).Tooltip(locale.T(c, "项目概览")).Height(32).Radius(6).Padding(0, 6).AlignItems(ui.Center).Shrink(1)
+		b := assets.Control(c).Gap(6).Label(locale.T(c, "项目概览")).Tooltip(locale.T(c, "项目概览")).Height(32).Radius(6).Padding(0, 6).AlignItems(ui.Center).Shrink(1)
 		if b.Hovered() {
 			b.Background(p.hover)
 		}
 		b.Children(func() {
-			ui.Icon(c, iconRepo).FontSize(15).TextColor(p.ink2)
+			assets.Symbol(c, iconRepo).TextColor(p.ink2)
 			ui.Text(c, name).FontSize(13).TextColor(p.ink2).Shrink(1).MaxWidth(205).SingleLine()
 		})
 		if b.Clicked() {
 			m.page = pageOverview
 		}
-		ui.Icon(c, iconForward).FontSize(12).TextColor(p.ink3)
+		assets.Inline(c, iconForward).TextColor(p.ink3)
 	}
 	ui.Text(c, title).FontSize(14).FontWeight(600).SingleLine().Grow(1)
 }
@@ -74,7 +75,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 					open bool
 				}{{"全部", false}, {"未完成", true}} {
 					label := locale.T(c, option.key)
-					b := ui.ButtonBase(c).Height(26).Radius(5).Center().Padding(0, 10).Label(label)
+					b := assets.Control(c).Height(26).Radius(5).Center().Padding(0, 10).Label(label)
 					fg := p.ink2
 					if m.boardOpenOnly == option.open {
 						b.Background(p.canvas).Shadow(0, 1, 2, 0, p.ink.Alpha(.1))
@@ -124,7 +125,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	}
 	if count == 0 {
 		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
-			ui.Box(c).Size(50, 50).Radius(14).Center().Background(p.active).Children(func() { ui.Icon(c, iconBoard).FontSize(25).TextColor(p.brand) })
+			ui.Box(c).Size(50, 50).Radius(14).Center().Background(p.active).Children(func() { assets.Feature(c, iconBoard).TextColor(p.brand) })
 			if len(tasks) == 0 {
 				ui.Text(c, locale.T(c, "当前项目还没有任务")).FontSize(18).Bold()
 				ui.Text(c, locale.T(c, "在对话中派发第一个任务，回到这里查看进度。")).TextColor(p.ink2)
@@ -181,7 +182,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 
 func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
 	width, _ := c.Size()
-	b := ui.ButtonBase(c).Padding(12).Radius(8).Background(p.canvas).Border(1, p.line).Shadow(0, 1, 2, 0, p.ink.Alpha(.04)).Tooltip(t.Description).Label(t.Description)
+	b := assets.Control(c).Padding(12).Radius(8).Background(p.canvas).Border(1, p.line).Shadow(0, 1, 2, 0, p.ink.Alpha(.04)).Tooltip(t.Description).Label(t.Description)
 	if b.Hovered() || m.boardDetail == t.ID {
 		b.Border(1, p.brand)
 	}
@@ -191,14 +192,14 @@ func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
 				statusPill(c, p, t.Status)
 				ui.Box(c).Grow(1)
 				if len(t.Parts) > 0 || t.ParentID != "" {
-					ui.Icon(c, iconFlow).FontSize(14).TextColor(p.ink2)
+					assets.Inline(c, iconFlow).TextColor(p.ink2)
 				}
 			})
 			ui.Text(c, t.Description).FontSize(14).FontWeight(500).LineHeight(1.42).MaxLines(3)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				name := m.ownerLabel(c, t)
 				if t.WorkgroupID != "" {
-					ui.Icon(c, iconBoard).FontSize(16).TextColor(p.brand)
+					assets.Symbol(c, iconBoard).TextColor(p.brand)
 				} else {
 					cfg, _ := m.binding(t.AssigneeID)
 					m.avatarBadge(c, p, cfg.AvatarID, t.AssigneeID, 20, avatarInitial(name), p.brand)

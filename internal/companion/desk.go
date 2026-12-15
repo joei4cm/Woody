@@ -245,7 +245,7 @@ var (
 
 func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(name).Tooltip(name).Size(42, 42).Radius(10).Center().Disabled(disabled)
+	b := assets.Control(c).Label(name).Tooltip(name).Size(42, 42).Radius(10).Center().Disabled(disabled)
 	fg := t.TextMuted
 	if on {
 		fg = t.AccentText
@@ -254,7 +254,7 @@ func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
 		b.Background(t.SurfaceHover)
 		fg = t.Accent
 	}
-	b.Children(func() { ui.Icon(c, ico).FontSize(16).TextColor(fg) })
+	b.Children(func() { assets.PressIcon(c, b, ico).TextColor(fg) })
 	return b.Clicked() && !disabled
 }
 
@@ -272,7 +272,7 @@ func section(c *ui.Context, key string, body func()) {
 
 func choice(c *ui.Context, label string, active bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Grow(1).Basis(0).MinHeight(42).Radius(7).Center()
+	b := assets.Control(c).Label(label).Tooltip(label).Grow(1).Basis(0).MinHeight(42).Radius(7).Center()
 	col := t.TextMuted
 	if active {
 		b.Background(t.Accent.Alpha(.12))
@@ -373,7 +373,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 	ui.Row(c).Height(barHeight).Background(t.Background).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
 		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
 		left.Children(func() {
-			b := ui.ButtonBase(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
+			b := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
 			b.Children(func() {
 				assets.BrandMark(c, 24)
 				if width >= 970 {
@@ -381,7 +381,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 					ui.Box(c).Size(1, 20).Background(t.Border)
 				}
 				if wide {
-					ui.Icon(c, repo).FontSize(16).TextColor(t.TextMuted)
+					assets.Symbol(c, repo).TextColor(t.TextMuted)
 				}
 				ui.Column(c).Shrink(1).Gap(1).Children(func() {
 					ui.Text(c, v.Project).FontSize(13).Bold().SingleLine()
@@ -391,7 +391,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 					}
 					ui.Text(c, server).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 				})
-				ui.Icon(c, down).FontSize(14).TextColor(t.TextMuted)
+				assets.Inline(c, down).TextColor(t.TextMuted)
 			})
 			if b.Clicked() {
 				m.selectHost(nil)
@@ -408,7 +408,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if wide {
 				ui.Box(c).Grow(1)
 			}
-			status := ui.ButtonBase(c).Label(locale.T(c, "任务状态")).Center().Gap(6).Height(44).Padding(0, 5)
+			status := assets.Control(c).Label(locale.T(c, "任务状态")).Center().Gap(6).Height(44).Padding(0, 5)
 			if width < 360 || landscapeTabs(c) {
 				status.Width(40).Tooltip(locale.T(c, label(v.State)))
 			}
@@ -463,12 +463,12 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				ui.Column(c).Width(size).Children(func() {
 					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(4, 6).Gap(2).Children(func() { m.roster(c, h) }) })
 					line(c)
-					b := ui.ButtonBase(c).Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).Label(locale.T(c, "设置"))
+					b := assets.Control(c).Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).Label(locale.T(c, "设置"))
 					if h.tab == settings {
 						b.Background(t.SurfacePressed)
 					}
 					b.Children(func() {
-						ui.Icon(c, gear).FontSize(18).TextColor(t.Accent)
+						assets.Symbol(c, gear).TextColor(t.Accent)
 						ui.Text(c, locale.T(c, "成员与设置")).FontSize(13).Bold()
 					})
 					if b.Clicked() {
@@ -485,7 +485,11 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				}
 				panel.Margin(0, 8, 8, start).Radius(12).Border(1, t.Border).Clip()
 			}
-			panel.Children(func() {
+			assets.Change(c, panel, struct {
+				Tab                  int
+				Panel, Member, Group string
+				Room                 bool
+			}{h.tab, h.panel, w.Member, w.Group, w.InRoom}).Children(func() {
 				if h.notice != "" || w.Problem != "" {
 					msg := h.notice
 					if msg == "" {
@@ -542,6 +546,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 	open := true
 	ui.DialogBase(c, &open, func(bg, panel ui.Element) {
+		assets.Enter(c, panel)
 		t := c.Theme()
 		width, height := c.Size()
 		bg.Background(ui.RGBA(8, 20, 24, .36))
