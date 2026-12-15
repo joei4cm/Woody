@@ -57,29 +57,29 @@ const (
 func (d density) headerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 52
+		return 40
 	case densityComfortable:
-		return 64
+		return 52
 	}
-	return 58
+	return 44
 }
 func (d density) subHeaderHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 40
+		return 34
 	case densityComfortable:
-		return 50
+		return 44
 	}
-	return 46
+	return 38
 }
 func (d density) footerHeight() float32 {
 	switch d {
 	case densityCompact:
-		return 44
+		return 36
 	case densityComfortable:
-		return 52
+		return 48
 	}
-	return 48
+	return 42
 }
 func (d density) controlHeight() float32 {
 	switch d {
@@ -91,15 +91,15 @@ func (d density) controlHeight() float32 {
 	return 32
 }
 
-// frameFor is the v4 window rule: 960–1119, 1120–1399, and 1400 and wider.
+// Reserve most of the width for the conversation or the active diff.
 func frameFor(width float32) (left, dm, providerRatio float32) {
 	switch {
 	case width >= 1400:
-		return 244, 396, 0.44
+		return 222, 350, 0.44
 	case width >= 1120:
-		return 244, 356, 0.45
+		return 212, 324, 0.45
 	default:
-		return 212, 312, 0.44
+		return 198, 288, 0.44
 	}
 }
 

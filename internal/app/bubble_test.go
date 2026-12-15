@@ -101,3 +101,31 @@ func TestPendingBubbleAndFollowUp(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftHeightAndReadingWidth(t *testing.T) {
+	m := collaborationModel(t)
+	th := m.thread()
+	th.mode = askMode
+	th.turns = []turn{{"问题", "答复", false}}
+	m.draft = "简短的一行"
+	tt := ui.NewTester(m.View, 1440, 800)
+	input := func() ui.Rect {
+		t.Helper()
+		tt.Frame()
+		info, ok := tt.Access("任务描述")
+		if !ok || info.Bounds.W > 728 || info.Bounds.W < 640 {
+			t.Fatalf("unexpected text width %+v", info.Bounds)
+		}
+		return info.Bounds
+	}
+	short := input()
+	m.draft = strings.Repeat("这是写给成员的多行要求。\n", 40)
+	long := input()
+	if long.H <= short.H || long.H > 130 || long.Y >= short.Y {
+		t.Fatalf("draft should grow upwards within budget: %v %v", short, long)
+	}
+	m.draft = ""
+	if r := input(); r.H != short.H {
+		t.Fatalf("editor did not collapse: %+v", r)
+	}
+}

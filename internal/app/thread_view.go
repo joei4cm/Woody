@@ -9,31 +9,28 @@ import (
 	"woody/internal/core"
 )
 
-func (m *Model) modeRow(c *ui.Context, p paint) {
+func (m *Model) editorTools(c *ui.Context, p paint) {
 	t := m.thread()
 	cfg, cli := m.selection()
 	textOnly := cli == "" && !cfg.Route.Edit
-	if textOnly && t.mode == executeMode {
-		t.mode = askMode
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(2).Padding(3).Radius(11).Background(p.subtle).Children(func() {
+	ui.Row(c).Grow(1).Gap(2).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(2).Children(func() {
 			for i, label := range []string{"执行", "询问", "规划"} {
 				mode := composeMode(i)
 				if mode == executeMode && textOnly {
 					continue
 				}
-				b := ui.ButtonBase(c).Label(label).Center().Gap(5).Height(28).Padding(0, 10).Radius(8).Disabled(m.waiting != nil)
+				b := ui.ButtonBase(c).Label(label).Center().Gap(4).Height(26).Padding(0, 8).Radius(6).Disabled(m.waiting != nil)
 				fg := p.ink2
 				if t.mode == mode {
-					b.Background(p.elevated).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, .09))
+					b.Background(p.active)
 					fg = p.brand
 				} else if b.Hovered() {
 					b.Background(p.active)
 				}
 				b.Children(func() {
 					if t.mode == mode {
-						ui.Icon(c, []*ui.SVG{iconPlay, iconDM, iconPlan}[i]).FontSize(15).TextColor(fg)
+						ui.Icon(c, []*ui.SVG{iconPlay, iconDM, iconPlan}[i]).FontSize(14).TextColor(fg)
 					}
 					ui.Text(c, label).FontSize(12).TextColor(fg)
 				})
@@ -71,6 +68,17 @@ func (m *Model) modeRow(c *ui.Context, p paint) {
 			m.testsOpen = true
 		}
 	})
+}
+
+func (m *Model) composeContext(c *ui.Context, p paint) {
+	t := m.thread()
+	cfg, cli := m.selection()
+	if cli == "" && !cfg.Route.Edit && t.mode == executeMode {
+		t.mode = askMode
+	}
+	if _, ok := m.activeWorkgroup(); ok && t.mode == executeMode {
+		m.dispatchRow(c, p)
+	}
 	if t.extraText != "" {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconExtensions).FontSize(16).TextColor(p.brand)

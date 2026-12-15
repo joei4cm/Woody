@@ -27,26 +27,19 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 			}
 			m.focusDraft = true
 		}
-		bubble := ui.Column(c).MaxWidthPercent(76).Gap(8).Padding(11, 17).Radius(18, 18, 5, 18).
-			Gradient(p.primaryBg, p.primaryBg.Mix(p.primaryHover, .65), 18)
-		if _, h := c.Size(); h < 700 {
-			bubble.Padding(8, 15)
-		}
+		width := float32(78)
 		if r != nil {
-			bubble.MaxWidthPercent(68).Shrink(1)
+			width = 68
 		}
-		bubble.Children(func() {
-			assets.QuoteStrip(c, msg.Quote, p.onPrimary)
-			ui.Text(c, msg.Text).FontSize(15).LineHeight(1.35).TextColor(p.onPrimary).Selectable()
-		})
+		assets.Prompt(c, msg.Text, msg.Quote, width)
 	})
 }
 
 func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, question string) {
-	row := ui.Row(c).AlignItems(ui.Start).Gap(10)
+	row := ui.Row(c).AlignItems(ui.Start).Gap(9)
 	row.Children(func() {
 		cfg, cli := m.binding(msg.ID)
-		m.avatarBadge(c, p, cfg.AvatarID, msg.ID, 32, avatarInitial(msg.Name), p.brand)
+		m.avatarBadge(c, p, cfg.AvatarID, msg.ID, 23, avatarInitial(msg.Name), p.brand)
 		tools := func(visible bool) {
 			if glyph(c, p, iconDuplicate, "复制回答", "复制全文", false, false, visible) {
 				c.WriteClipboard(msg.Text)
@@ -56,8 +49,8 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				m.useTurn(turn{Question: question, Answer: msg.Text, Plan: msg.Phase == "plan"})
 			}
 		}
-		ui.Column(c).Grow(1).Gap(4).Children(func() {
-			ui.Row(c).Height(30).AlignItems(ui.Center).Gap(7).Children(func() {
+		ui.Column(c).Basis(0).Grow(1).Gap(2).Children(func() {
+			ui.Row(c).Height(24).AlignItems(ui.Center).Gap(7).Children(func() {
 				ui.Text(c, msg.Name).Bold().FontSize(13).TextColor(p.ink).SingleLine().Shrink(1).Tooltip(msg.Name)
 				switch msg.Phase {
 				case "idea":
@@ -74,13 +67,9 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 					ui.Row(c).Gap(2).Children(func() { tools(row.Hovered() || row.FocusWithin()) })
 				}
 			})
-			bubble := ui.Column(c).MaxWidthPercent(94).AlignSelf(ui.Start).Gap(9).Padding(12, 16).Radius(5, 17, 17, 17).
-				Background(p.canvas.Mix(p.subtle, .55)).Border(1, p.line)
-			if _, h := c.Size(); h < 700 {
-				bubble.Padding(8, 14)
-			}
+			bubble := ui.Column(c).MaxWidthPercent(100).AlignSelf(ui.Start).Gap(7)
 			if msg.Failed {
-				bubble.Background(p.redBg).Border(1, p.redEdge)
+				bubble.Padding(8, 12).Radius(8).Background(p.redBg).Border(1, p.redEdge)
 			}
 			bubble.Children(func() {
 				assets.QuoteStrip(c, msg.Quote, p.ink2)
@@ -154,7 +143,7 @@ func responding(c *ui.Context, p paint, name, text string) {
 
 		})
 		if text != "" {
-			ui.Column(c).Padding(12, 16).Radius(5, 17, 17, 17).Background(p.canvas.Mix(p.subtle, .55)).Children(func() { assets.Answer(c, text, true) })
+			ui.Column(c).PaddingLeft(32).Children(func() { assets.Answer(c, text, true) })
 		}
 	})
 }

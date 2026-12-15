@@ -19,6 +19,7 @@ type compose struct {
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
+	details                                                                   bool
 	node                                                                      int
 	tab                                                                       int
 	panel, hunk                                                               string
@@ -197,6 +198,7 @@ func icon(path string) *ui.SVG {
 }
 
 var (
+	nextIcon    = icon("M9 5l7 7-7 7")
 	play        = assets.Icon("play")
 	localIcon   = assets.Icon("agent-local")
 	historyIcon = icon("M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l4 2")
@@ -239,25 +241,25 @@ func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
 		b.Background(t.SurfaceHover)
 		fg = t.Accent
 	}
-	b.Children(func() { ui.Icon(c, ico).FontSize(18).TextColor(fg) })
+	b.Children(func() { ui.Icon(c, ico).FontSize(16).TextColor(fg) })
 	return b.Clicked() && !disabled
 }
 
-func title(c *ui.Context, s string) { ui.Text(c, s).Bold().FontSize(19) }
+func title(c *ui.Context, s string) { ui.Text(c, s).Bold().FontSize(16) }
 
 func line(c *ui.Context) { ui.Box(c).Height(1).Background(c.Theme().Border) }
 
 func card(c *ui.Context, body func()) {
-	ui.Column(c).Radius(14).Background(c.Theme().Surface).Border(1, c.Theme().Border).Padding(14).Gap(10).Children(body)
+	ui.Column(c).Radius(10).Background(c.Theme().Background).Padding(11).Gap(7).Children(body)
 }
 
 func section(c *ui.Context, key string, body func()) {
-	ui.Scroll(c).Key(key).Grow(1).Children(func() { ui.Column(c).Padding(16).Gap(14).Children(body) })
+	ui.Scroll(c).Key(key).Grow(1).Children(func() { ui.Column(c).Padding(14).Gap(10).Children(body) })
 }
 
 func choice(c *ui.Context, label string, active bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Grow(1).Basis(0).Height(40).Radius(11).Center()
+	b := ui.ButtonBase(c).Label(label).Grow(1).Basis(0).Height(42).Radius(7).Center()
 	col := t.TextMuted
 	if active {
 		b.Background(t.Accent.Alpha(.12))
@@ -265,7 +267,7 @@ func choice(c *ui.Context, label string, active bool) bool {
 	} else if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
-	b.Children(func() { ui.Text(c, label).FontSize(14).Bold().SingleLine().TextColor(col) })
+	b.Children(func() { ui.Text(c, label).FontSize(13).SingleLine().TextColor(col) })
 	return b.Clicked()
 }
 
@@ -304,49 +306,36 @@ func landscapeTabs(c *ui.Context) bool {
 	return width >= 620 && width < 760 && height < 490
 }
 
+func sidebarWidth(w float32) float32 {
+	if w < 760 {
+		return 0
+	}
+	return min(216, w*.246)
+}
+
+func phoneChat(c *ui.Context, h *host) bool {
+	width, _ := c.Size()
+	return sidebarWidth(width) == 0 && !landscapeTabs(c) && h.tab == chat && h.panel == ""
+}
+
 func (m *Model) nav(c *ui.Context, h *host, wide bool) {
-	t := c.Theme()
-	strip := ui.Row(c).Padding(4).Gap(3).Radius(13).Background(t.SurfaceHover)
 	_, height := c.Size()
-	compact := height < 490
-	n := len(tabs)
+	strip := ui.Row(c).Gap(2)
+	n, width, bar := len(tabs), float32(0), float32(48)
 	if wide {
 		n--
-	} else if !landscapeTabs(c) {
+		width = 76
+	} else if landscapeTabs(c) {
+		width = 62
+	} else {
 		strip.Grow(1)
+	}
+	if height < 490 {
+		bar = 44
 	}
 	strip.Children(func() {
 		for i := range n {
-			b := ui.ButtonBase(c).Label(tabs[i]).Radius(10).Center().Gap(6).Height(42)
-			if wide {
-				b.Width(84)
-			} else if landscapeTabs(c) {
-				b.Width(66)
-			} else {
-				b.Grow(1).Basis(0)
-				if !compact {
-					b.Height(52)
-				}
-			}
-			col := t.TextMuted
-			if h.tab == i {
-				b.Background(t.Accent)
-				col = t.AccentText
-			} else if b.Hovered() {
-				b.Background(t.SurfacePressed)
-			}
-			b.Children(func() {
-				contents := func() {
-					ui.Icon(c, tabIcons[i]).FontSize(18).TextColor(col)
-					ui.Text(c, tabs[i]).FontSize(13).Bold().TextColor(col).SingleLine()
-				}
-				if wide || compact {
-					contents()
-				} else {
-					ui.Column(c).Gap(2).Center().Children(contents)
-				}
-			})
-			if b.Clicked() {
+			if assets.SectionTab(c, tabIcons[i], tabs[i], h.tab == i, !wide && height >= 490, width, bar) {
 				h.goTo(i)
 			}
 		}
@@ -356,30 +345,30 @@ func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 func (m *Model) header(c *ui.Context, h *host, wide bool) {
 	v, t := h.view, c.Theme()
 	width, height := c.Size()
-	barHeight := float32(58)
+	barHeight := float32(48)
 	if height < 490 {
-		barHeight = 50
+		barHeight = 44
 	}
 	ui.Row(c).Height(barHeight).Background(t.Surface).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
 		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
 		left.Children(func() {
 			b := ui.ButtonBase(c).Label("我的主机").Tooltip("切换主机").Height(44).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
 			b.Children(func() {
-				assets.BrandMark(c, 30)
+				assets.BrandMark(c, 24)
 				if width >= 970 {
-					ui.Text(c, "Woody").FontSize(18).Bold()
+					ui.Text(c, "Woody").FontSize(15).Bold()
 					ui.Box(c).Size(1, 20).Background(t.Border)
 				}
 				if wide {
 					ui.Icon(c, repo).FontSize(16).TextColor(t.TextMuted)
 				}
 				ui.Column(c).Shrink(1).Gap(1).Children(func() {
-					ui.Text(c, v.Project).FontSize(15).Bold().SingleLine()
+					ui.Text(c, v.Project).FontSize(13).Bold().SingleLine()
 					server := strings.TrimPrefix(h.client.Endpoint, "https://")
 					if v.Branch != "" {
 						server = v.Branch + "  ·  " + server
 					}
-					ui.Text(c, server).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, server).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 				})
 				ui.Icon(c, down).FontSize(14).TextColor(t.TextMuted)
 			})
@@ -438,19 +427,21 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 		h.panel = ""
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		m.header(c, h, wide)
+		if !phoneChat(c, h) {
+			m.header(c, h, wide)
+		}
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
 			if wide {
-				ui.Column(c).Width(min(270, width*.265)).Children(func() {
-					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(10).Gap(6).Children(func() { m.roster(c, h) }) })
+				ui.Column(c).Width(sidebarWidth(width)).Children(func() {
+					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(4, 6).Gap(2).Children(func() { m.roster(c, h) }) })
 					line(c)
-					b := ui.ButtonBase(c).Height(56).Padding(0, 18).Gap(10).AlignItems(ui.Center).Label("设置")
+					b := ui.ButtonBase(c).Height(46).Padding(0, 14).Gap(10).AlignItems(ui.Center).Label("设置")
 					if h.tab == settings {
 						b.Background(t.SurfacePressed)
 					}
 					b.Children(func() {
 						ui.Icon(c, gear).FontSize(18).TextColor(t.Accent)
-						ui.Text(c, "成员与设置").FontSize(14).Bold()
+						ui.Text(c, "成员与设置").FontSize(13).Bold()
 					})
 					if b.Clicked() {
 						h.goTo(settings)
@@ -496,7 +487,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 		})
 		if !wide && !landscapeTabs(c) {
 			line(c)
-			ui.Row(c).Background(t.Surface).Padding(4, 10, 6, 10).Children(func() { m.nav(c, h, false) })
+			ui.Row(c).Background(t.Surface).Padding(0, 6, 2, 6).Children(func() { m.nav(c, h, false) })
 		}
 	})
 	if o := h.pending; o != nil {

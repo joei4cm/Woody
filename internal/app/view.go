@@ -604,7 +604,7 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 		}
 		btn.Children(func() {
 			ui.Icon(c, iconSettings).FontSize(14)
-			ui.Text(c, label).SingleLine().Grow(1)
+			ui.Text(c, label).FontSize(12).SingleLine().Grow(1)
 			ui.Text(c, "Ctrl ,").Font(fontMono).FontSize(11).TextColor(p.ink3).SingleLine()
 		})
 		if btn.Clicked() {
@@ -616,18 +616,15 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 // roster lists workgroups and real member agents for the current project.
 func (m *Model) roster(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
-		ui.Icon(c, iconGroup).TextColor(p.brand).FontSize(18)
-		ui.Text(c, "工作组").Bold().FontSize(13)
+		ui.Icon(c, iconGroup).TextColor(p.ink2).FontSize(15)
+		ui.Text(c, "工作组").Bold().FontSize(12).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
-		btn := ui.ButtonBase(c)
-		btn.Height(28).Center().Padding(0, 6).Radius(p.radius)
-		btn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand) })
-		if btn.Clicked() {
+		if len(m.workgroups) > 0 && glyph(c, p, iconPlus, "新建工作组", "新建工作组", false, false, true) {
 			m.OpenWorkgroupDialog()
 		}
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Padding(8, 0, 16, 0).Gap(p.spacing).Children(func() {
+		ui.Column(c).Padding(4, 0, 12, 0).Gap(2).Children(func() {
 			// Group A: workgroups
 			if len(m.workgroups) == 0 {
 				ui.Column(c).Padding(10, columnPadX).Gap(6).Children(func() {
@@ -645,11 +642,11 @@ func (m *Model) roster(c *ui.Context, p paint) {
 				}
 			}
 
-			ui.Box(c).Height(1).Margin(12, 16, 8, 16).Background(p.line)
+			ui.Box(c).Height(1).Margin(7, 12, 5, 12).Background(p.line)
 			// Group B: member agents
 			ui.Row(c).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconAgentLocal).FontSize(18).TextColor(p.brand)
-				ui.Text(c, "执行成员").Padding(0, 8).FontSize(13).Bold()
+				ui.Icon(c, iconAgentLocal).FontSize(15).TextColor(p.ink2)
+				ui.Text(c, "执行成员").Padding(0, 8).FontSize(12).Bold().TextColor(p.ink2)
 				ui.Box(c).Grow(1)
 				scan := ui.ButtonBase(c)
 				scan.Size(28, 28).Center().Radius(p.radius)
@@ -664,17 +661,14 @@ func (m *Model) roster(c *ui.Context, p paint) {
 					if m.scanning {
 						ui.Text(c, "…").TextColor(p.ink2)
 					} else {
-						ui.Icon(c, iconScan).FontSize(16).TextColor(p.brand)
+						ui.Icon(c, iconScan).FontSize(14).TextColor(p.ink2)
 					}
 				})
 				scan.Label("重新扫描")
 				if scan.Clicked() {
 					m.ScanAgents()
 				}
-				newBtn := ui.ButtonBase(c)
-				newBtn.Height(28).Center().Padding(0, 6).Radius(p.radius)
-				newBtn.Children(func() { ui.Text(c, "+ 新建").FontSize(12).TextColor(p.brand) })
-				if newBtn.Clicked() {
+				if glyph(c, p, iconPlus, "新建成员", "新建成员", false, false, true) {
 					m.NewProvider()
 					m.page = pageProvider
 				}
@@ -692,7 +686,7 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			// under their own subgroup label.
 			if len(m.agents) > 0 {
 				ui.Row(c).Height(22).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "本机 CLI（运行方式 / 直接对话）").FontSize(10.5).TextColor(p.ink3).SingleLine()
+					ui.Text(c, "本机 CLI").FontSize(10.5).TextColor(p.ink3).SingleLine()
 				})
 			}
 			for _, a := range m.agents {
@@ -714,20 +708,21 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 			count++
 		}
 	}
-	active := m.currentWorkgroupID == w.ID
-	row := ui.ButtonBase(c)
-	row.MarginX(10).Padding(12).Radius(10).AlignItems(ui.Center).Background(p.canvas).Border(1, p.line)
+	active := m.inRoom && m.currentWorkgroupID == w.ID
+	row := ui.ButtonBase(c).MarginX(7).Padding(0, 8).Height(34).Radius(7).AlignItems(ui.Center).Gap(8).Tooltip(m.workgroupMembersLabel(w))
 	if active {
 		row.Background(p.active)
+	} else if row.Hovered() {
+		row.Background(p.hover)
 	}
 	row.Children(func() {
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, w.Name).FontSize(13).Bold().SingleLine().Grow(1)
-				pill(c, fmt.Sprintf("%d 任务", count), p.ink2, p.canvas, p.canvas)
-			})
-			ui.Text(c, "群聊 · "+m.workgroupMembersLabel(w)).FontSize(11).TextColor(p.ink2).SingleLine()
-		})
+		ui.Icon(c, iconGroup).FontSize(16).TextColor(p.brand)
+		ui.Text(c, w.Name).FontSize(13).SingleLine().Grow(1)
+		if count > 0 {
+			ui.Text(c, fmt.Sprintf("%d 任务", count)).FontSize(11).TextColor(p.ink3)
+		} else {
+			ui.Text(c, fmt.Sprintf("%d 人", len(w.MemberAgentIDs))).FontSize(11).TextColor(p.ink3)
+		}
 	})
 	if row.Clicked() && m.canSwitchRepo() {
 		m.selectWorkgroup(w.ID)
@@ -737,7 +732,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 	active := !m.inRoom && m.selectedID == "fake"
 	row := ui.ButtonBase(c)
-	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
+	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -746,7 +741,7 @@ func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 	}
 	row.Children(func() {
 		m.avatar(c, p, "S", p.amber)
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
+		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "[测试夹具] scripted fake").FontSize(11).Bold().SingleLine()
 			})
@@ -763,7 +758,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 	active := !m.inRoom && m.selectedID == a.ID
 	enabled := selectable(a.Status)
 	row := ui.ButtonBase(c)
-	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
+	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -774,9 +769,9 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
-		m.avatarBadge(c, p, "", a.ID, 28, avatarInitial(a.Name), p.ink2)
+		m.avatarBadge(c, p, "", a.ID, 24, avatarInitial(a.Name), p.ink2)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
-			ui.Text(c, a.Name).FontSize(13).Bold().TextColor(rowInk(p, a.Status)).SingleLine()
+			ui.Text(c, a.Name).FontSize(13).TextColor(rowInk(p, a.Status)).SingleLine()
 			sub := "本机 CLI"
 			if a.Version != "" {
 				sub = "本机 CLI · " + a.Version
@@ -794,7 +789,7 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 	id := "provider:" + a.ID
 	active := !m.inRoom && m.selectedID == id && !a.Disabled
 	row := ui.ButtonBase(c)
-	row.MarginX(10).Padding(10, 8).Gap(7).Radius(10).AlignItems(ui.Center)
+	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -805,12 +800,18 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
-		m.avatarBadge(c, p, a.AvatarID, a.ID, 28, avatarInitial(a.Name()), p.brand)
-		ui.Column(c).Gap(2).Grow(1).Children(func() {
-			ui.Text(c, a.Name()).FontSize(13).Bold().SingleLine()
+		m.avatarBadge(c, p, a.AvatarID, a.ID, 24, avatarInitial(a.Name()), p.brand)
+		ui.Column(c).Gap(1).Grow(1).Children(func() {
+			ui.Text(c, a.Name()).FontSize(13).SingleLine().Tooltip(a.Name())
 			role := a.Role
 			if role == "" {
-				role = "未设角色"
+				role = a.ModelID
+				if a.ExecKind == "cli" {
+					role = "本机 CLI · " + a.ExecCLI
+				}
+				if role == "" {
+					role = "未绑定模型"
+				}
 			}
 			source := "未绑定模型"
 			if a.ExecKind == "cli" {
@@ -1127,10 +1128,10 @@ func boardColumnOf(status string) int {
 
 func (m *Model) dispatchChip(c *ui.Context, p paint, label string, active bool, fn func()) {
 	btn := ui.ButtonBase(c)
-	btn.Height(28).Center().Padding(0, 10).Radius(8)
+	btn.Height(24).Center().Padding(0, 8).Radius(6)
 	if active {
-		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.onPrimary).SingleLine() })
+		btn.Background(p.active)
+		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.brand).SingleLine() })
 	} else {
 		btn.Border(1, p.lineStrong)
 		btn.Children(func() { ui.Text(c, label).FontSize(11).TextColor(p.ink2).SingleLine() })

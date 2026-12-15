@@ -65,7 +65,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			line(c)
 		}
 		title(c, active.Name+" · 模块分工")
-		ui.TextArea(c, &h.goal).Height(92).Placeholder("项目目标，每行一个实施步骤…")
+		ui.TextArea(c, &h.goal).Height(64).Placeholder("项目目标，每行一个实施步骤…")
 		ui.Checkbox(c, &h.failover, "限流、额度不足或失败时切换组内候补")
 		if len(h.parts) == 0 {
 			muted(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。")
@@ -104,7 +104,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 					return slices.Contains(active.Members, a.ID) && !a.Disabled && (p.Kind == "实现" && a.Writer || p.Kind != "实现" && a.Reader)
 				}
 				memberPick(c, &p.Member, w, eligible)
-				ui.TextArea(c, &p.Goal).Height(70).Placeholder("模块目标")
+				ui.TextArea(c, &p.Goal).Height(54).Placeholder("模块目标")
 				if p.Kind == "实现" {
 					field(c, "修改范围 · 仓库相对路径", &p.Scope)
 				}
@@ -144,16 +144,21 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				}
 			}
 		}
-		if len(h.parts) < 6 && button(c, "＋ 添加模块", false, false) {
-			h.node = len(h.parts)
-			h.parts = append(h.parts, link.Part{Kind: "实现"})
-		}
-		if len(h.parts) > 0 && button(c, "核对协作计划", true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
-			parts := slices.Clone(h.parts)
-			for i := range parts {
-				parts[i].After = slices.Clone(parts[i].After)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if wide {
+				ui.Box(c).Grow(1)
 			}
-			m.issue(h, link.Operation{Kind: "team", Text: h.goal, Parts: parts, Failover: h.failover})
-		}
+			if len(h.parts) < 6 && button(c, "＋ 添加模块", false, false) {
+				h.node = len(h.parts)
+				h.parts = append(h.parts, link.Part{Kind: "实现"})
+			}
+			if len(h.parts) > 0 && button(c, "核对协作计划", true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+				parts := slices.Clone(h.parts)
+				for i := range parts {
+					parts[i].After = slices.Clone(parts[i].After)
+				}
+				m.issue(h, link.Operation{Kind: "team", Text: h.goal, Parts: parts, Failover: h.failover})
+			}
+		})
 	})
 }

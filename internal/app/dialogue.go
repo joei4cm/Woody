@@ -35,13 +35,13 @@ func (m *Model) currentModelButton(c *ui.Context, p paint) {
 	if read {
 		hint = "切换私聊模型"
 	}
-	b := ui.ButtonBase(c).Label(hint).Tooltip(hint+" · "+id).Padding(0, 10).Height(30).Radius(9).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil).Background(p.subtle)
+	b := ui.ButtonBase(c).Label(hint).Tooltip(hint+" · "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
 	if b.Hovered() {
 		b.Background(p.active)
 	}
 	b.Children(func() {
-		ui.Text(c, limited(id, 24)).SingleLine().FontSize(12).TextColor(p.brand)
-		ui.Icon(c, iconDown).FontSize(13).TextColor(p.brand)
+		ui.Text(c, id).SingleLine().MaxWidth(165).FontSize(12).TextColor(p.ink2)
+		ui.Icon(c, iconDown).FontSize(12).TextColor(p.ink2)
 	})
 	if b.Clicked() {
 		if read && !m.selectedBlocked() {
@@ -62,7 +62,7 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 	}
 	t.follow, t.showLatest = false, false
 	ui.Scroll(c).TrackScroll(&t.scroll).Grow(1).Children(func() {
-		stack := ui.Column(c).Padding(18, pad, 10, pad).Gap(14)
+		stack := ui.Column(c).Padding(18, pad, 8, pad).Gap(12)
 		if h < 700 {
 			stack.Padding(10, pad, 4, pad).Gap(9)
 		}
@@ -98,8 +98,8 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 			m.composerNotices(c, p, st)
 		})
 	})
-	ui.Column(c).Padding(8, pad, 14, pad).Gap(7).Children(func() {
-		ui.Scroll(c).MaxHeight(min(215, h*.3)).Children(func() { ui.Column(c).Gap(6).Children(func() { m.modeRow(c, p) }) })
-		m.editor(c, p, min(136, max(114, h*.17)))
+	ui.Column(c).Padding(4, pad, 12, pad).Gap(5).Children(func() {
+		ui.Scroll(c).MaxHeight(min(215, h*.3)).Children(func() { ui.Column(c).Gap(6).Children(func() { m.composeContext(c, p) }) })
+		m.editor(c, p, 80, true)
 	})
 }

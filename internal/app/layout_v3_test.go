@@ -10,8 +10,8 @@ import (
 
 func TestV3FrameBreakpoints(t *testing.T) {
 	for _, tc := range []struct{ width, left, dm, ratio float32 }{
-		{960, 212, 312, .44}, {1119, 212, 312, .44},
-		{1120, 244, 356, .45}, {1399, 244, 356, .45}, {1400, 244, 396, .44},
+		{960, 198, 288, .44}, {1119, 198, 288, .44},
+		{1120, 212, 324, .45}, {1399, 212, 324, .45}, {1400, 222, 350, .44},
 	} {
 		left, dm, ratio := frameFor(tc.width)
 		if left != tc.left || dm != tc.dm || ratio != tc.ratio {
@@ -25,7 +25,7 @@ func TestV3DensityGeometry(t *testing.T) {
 		density             density
 		header, sub, footer float32
 	}{
-		{densityCompact, 52, 40, 44}, {densityStandard, 58, 46, 48}, {densityComfortable, 64, 50, 52},
+		{densityCompact, 40, 34, 36}, {densityStandard, 44, 38, 42}, {densityComfortable, 52, 44, 48},
 	} {
 		if tc.density.headerHeight() != tc.header || tc.density.subHeaderHeight() != tc.sub || tc.density.footerHeight() != tc.footer {
 			t.Errorf("unexpected geometry for density %v", tc.density)
@@ -57,8 +57,8 @@ func TestV3FooterButtonAlignment(t *testing.T) {
 	if d := editCenter - confirmCenter; d < -1 || d > 1 {
 		t.Fatalf("button centers differ by %g dp", d)
 	}
-	if center := confirm.Y + confirm.H/2; center < 775 || center > 777 {
-		t.Fatalf("footer center is %g, want 776 dp", center)
+	if center := confirm.Y + confirm.H/2; center < 778 || center > 780 {
+		t.Fatalf("footer center is %g, want 779 dp", center)
 	}
 }
 

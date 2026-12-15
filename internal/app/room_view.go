@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
 )
 
 func (m *Model) roomView(c *ui.Context, p paint) {
@@ -50,7 +52,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	})
 	w, _ := c.Size()
 	left, _ := m.paneWidths(w)
-	pad := max(float32(16), (w-left-800)/2)
+	pad := assets.ReadingInset(w-left, 16)
 	if r.confirmPause || r.confirmClear || r.search || r.query != "" {
 		ui.Row(c).Padding(10, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 			if r.confirmPause {
@@ -80,7 +82,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 	}
 	r.reveal, r.follow = false, false
 	ui.Scroll(c).TrackScroll(&r.scroll).Grow(1).Children(func() {
-		ui.Column(c).Padding(16, pad, 10, pad).Gap(14).Children(func() {
+		ui.Column(c).Padding(14, pad, 8, pad).Gap(11).Children(func() {
 			shown := 0
 			for idx, msg := range r.posts {
 				if !strings.Contains(strings.ToLower(msg.Name+" "+msg.Text+" "+msg.Quote), strings.ToLower(strings.TrimSpace(r.query))) {
@@ -114,7 +116,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 		})
 	})
 
-	ui.Column(c).Padding(8, pad, 12, pad).Gap(7).Children(func() {
+	ui.Column(c).Padding(4, pad, 9, pad).Gap(5).Children(func() {
 		for _, v := range []string{r.storageErr, r.notice} {
 			if v != "" {
 				ui.Text(c, v).FontSize(12).TextColor(p.amber)
@@ -154,10 +156,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			})
 		}
 		queue, err := r.schedule(people)
-		box := ui.Column(c).Padding(12, 14, 10, 14).Gap(6).Radius(16).Background(p.elevated).Border(1, p.control).Shadow(0, 3, 12, 0, ui.RGBA(15, 35, 60, .05))
-		if box.FocusWithin() {
-			box.Border(1, p.brand)
-		}
+		box := assets.Composer(c)
 		box.Children(func() {
 			if r.quote != "" {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -168,13 +167,13 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					}
 				})
 			}
-			area := ui.TextAreaBase(c, &r.draft).Height(56).Label("群聊消息").FontSize(15).Placeholder("问问工作组，或用 @ 点名…")
+			area := ui.TextAreaBase(c, &r.draft).Height(assets.DraftHeight(c, r.draft, w-left-2*pad-30, 14, 90)).Padding(3, 4).Label("群聊消息").FontSize(14).Placeholder("问问工作组，或用 @ 点名…")
 			if r.focus {
 				area.Focus()
 				r.focus = false
 			}
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Row(c).Gap(2).Padding(3).Radius(10).Background(p.subtle).Children(func() {
+				ui.Row(c).Gap(2).Children(func() {
 					for _, mode := range []struct {
 						id, label string
 						ic        *ui.SVG
@@ -184,7 +183,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 						col := p.ink2
 						if active {
 							col = p.brand
-							b.Background(p.elevated).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, .08))
+							b.Background(p.active)
 						} else if b.Hovered() {
 							b.Background(p.hover)
 						}
@@ -209,9 +208,8 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 						ui.Text(c, fmt.Sprintf("%d 次请求", len(queue))).FontSize(12).TextColor(p.ink2)
 					}
 					canSend := err == nil && strings.TrimSpace(r.draft) != "" && !m.overlayOpen()
-					b := ui.ButtonBase(c).Size(34, 34).Radius(11).Center().Label("发送").Tooltip("发送 · Ctrl Enter").Disabled(!canSend).Background(p.primaryBg)
-					b.Children(func() { ui.Icon(c, iconSend).FontSize(18).TextColor(p.onPrimary) })
-					if canSend && (b.Clicked() || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
+					clicked := assets.Send(c, iconSend, "发送", "发送 · Ctrl Enter", !canSend, 30)
+					if canSend && (clicked || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
 						m.sendRoom()
 					}
 				}

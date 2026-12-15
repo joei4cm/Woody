@@ -190,11 +190,11 @@ func findMember(w *link.Workbench, id string) link.Member {
 
 func (m *Model) landscapeBanner(c *ui.Context, heading string) {
 	t := c.Theme()
-	ui.Column(c).Height(114).Radius(16).Clip().Gradient(t.SurfaceHover, t.SurfacePressed, 15).Children(func() {
-		ui.Image(c, assets.Scenes[m.landscape].Art).Size(320, 110).Absolute().Bottom(0).Right(0)
+	ui.Column(c).Height(82).Radius(10).Clip().Gradient(t.SurfaceHover, t.SurfacePressed, 15).Children(func() {
+		ui.Image(c, assets.Scenes[m.landscape].Art).Size(240, 82).Absolute().Bottom(0).Right(0)
 		ui.Row(c).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
-			assets.BrandMark(c, 26)
-			ui.Text(c, heading).FontSize(18).Bold().SingleLine().Shrink(1)
+			assets.BrandMark(c, 22)
+			ui.Text(c, heading).FontSize(16).Bold().SingleLine().Shrink(1)
 		})
 	})
 }

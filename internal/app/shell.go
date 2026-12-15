@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/perf"
 	"woody/internal/workspace"
@@ -25,11 +26,11 @@ func (m *Model) header(c *ui.Context, p paint) {
 	st, cancelling := m.session.State()
 	busy := st == core.StatePlanning || st == core.StateRunning || cancelling
 	// Keep the three navigation controls centered even when the path changes.
-	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 16).Gap(10).AlignItems(ui.Center).Background(p.canvas).Children(func() {
+	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.canvas).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
-			brandMark(c, 30)
+			brandMark(c, 24)
 			if w >= 920 {
-				ui.Text(c, "Woody").FontSize(19).Bold()
+				ui.Text(c, "Woody").FontSize(15).Bold()
 			}
 			ui.Box(c).Size(1, 18).Background(p.line)
 			repo := ui.ButtonBase(c).Height(32).Center().Padding(0, 6).Gap(6).Radius(8).Disabled(!m.canSwitchRepo()).DimDisabled(false).Tooltip(name)
@@ -38,7 +39,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 			}
 			repo.Children(func() {
 				ui.Icon(c, iconRepo).FontSize(16).TextColor(p.ink2)
-				ui.Text(c, name).MaxWidth(max(94, w/2-406)).FontSize(13).Bold().SingleLine()
+				ui.Text(c, name).MaxWidth(max(94, w/2-337)).FontSize(13).Bold().SingleLine()
 				ui.Icon(c, iconDown).FontSize(14).TextColor(p.ink3)
 			})
 			if repo.Clicked() {
@@ -54,32 +55,20 @@ func (m *Model) header(c *ui.Context, p paint) {
 				ui.Text(c, branch).Font(fontMono).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
 		})
-		ui.Row(c).Gap(2).Padding(3).Radius(11).Background(p.subtle).Center().Children(func() {
+		ui.Row(c).Gap(4).Center().Children(func() {
 			for _, item := range []struct {
 				label string
 				icon  *ui.SVG
 				page  page
 			}{{"对话", iconDM, pageDM}, {"协作板", iconBoard, pageBoard}, {"交付物", iconCanvas, pageDelivery}} {
-				b := ui.ButtonBase(c).Width(86).Height(32).Radius(8).Gap(6).Center().Label(item.label)
-				fg := p.ink2
-				if m.page == item.page {
-					fg = p.onBrand
-					b.Background(p.brand)
-				} else if b.Hovered() {
-					b.Background(p.active)
-				}
-				b.Children(func() {
-					ui.Icon(c, item.icon).FontSize(16).TextColor(fg)
-					ui.Text(c, item.label).FontSize(13).TextColor(fg).Bold().SingleLine()
-				})
-				if b.Clicked() {
+				if assets.SectionTab(c, item.icon, item.label, m.page == item.page, false, 76, m.currentDensity().headerHeight()-1) {
 					m.page = item.page
 					m.commandOpen = false
 					m.projectMenuOpen = false
 				}
 			}
 		})
-		ui.Row(c).Basis(0).Grow(1).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Basis(0).Grow(1).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1)
 			if m.fixture || m.demo != demoNone {
 				pill(c, "演示", p.amber, p.amberBg, p.amberBg)
@@ -99,7 +88,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				if m.focusMode {
 					label, ico = "展开", iconCollapse
 				}
-				if toolButton(c, p, ico, label, w >= 1200, m.focusMode) {
+				if toolButton(c, p, ico, label, false, m.focusMode) {
 					m.focusMode = !m.focusMode
 				}
 			}
@@ -108,7 +97,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				m.commandOpen = false
 				m.projectMenuOpen = false
 			}
-			if toolButton(c, p, iconPalette, "主题", w >= 1100, m.themeOpen) {
+			if toolButton(c, p, iconPalette, "主题", false, m.themeOpen) {
 				m.themeOpen = true
 				m.commandOpen = false
 				m.projectMenuOpen = false
@@ -123,7 +112,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 }
 
 func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, selected bool) bool {
-	b := ui.ButtonBase(c).Height(32).Radius(8).Center().Gap(5).Label(label).Tooltip(label)
+	b := ui.ButtonBase(c).Height(32).Radius(6).Center().Gap(5).Label(label).Tooltip(label)
 	if showText {
 		b.Padding(0, 9)
 	} else {
@@ -137,7 +126,7 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 		b.Background(p.subtle)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(17).TextColor(fg)
+		ui.Icon(c, icon).FontSize(15).TextColor(fg)
 		if showText {
 			ui.Text(c, label).FontSize(12).TextColor(fg).SingleLine()
 		}
@@ -199,15 +188,15 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 			top = min(48, top)
 		}
 		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(680).Radius(22).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
-				ui.Column(c).Height(174).Padding(0, 32).Justify(ui.Center).Gap(3).Background(p.active).Children(func() {
-					ui.Image(c, m.appearance.landscape().Art).Size(420, 144).Absolute().Bottom(0).Right(0)
-					brandMark(c, 40)
-					ui.Text(c, "Woody").Bold().FontSize(32)
+			ui.Column(c).Width(568).Radius(14).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
+				ui.Column(c).Height(122).Padding(0, 24).Justify(ui.Center).Gap(3).Background(p.active).Children(func() {
+					ui.Image(c, m.appearance.landscape().Art).Size(348, 119).Absolute().Bottom(0).Right(0)
+					brandMark(c, 28)
+					ui.Text(c, "Woody").Bold().FontSize(24)
 					ui.Text(c, "Agent 开发工作台").FontSize(14).TextColor(p.ink2)
 				})
-				ui.Column(c).Gap(14).Padding(28, 32).Children(func() {
-					ui.Text(c, "从一个代码仓库开始").FontSize(21).Bold()
+				ui.Column(c).Gap(12).Padding(20, 24).Children(func() {
+					ui.Text(c, "从一个代码仓库开始").FontSize(17).Bold()
 					ui.Text(c, "选定执行成员，确认计划后再改代码。审查差异和测试结果后，由你决定保留或撤销。").TextColor(p.ink2)
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						m.actionButton(c, p, "选择仓库目录…", iconRepo, true, m.opening, m.pickRepo)

@@ -72,3 +72,11 @@ func TestAutoAvatarIDStable(t *testing.T) {
 	}
 	_ = ids
 }
+
+func TestMemberAvatarAcrossViews(t *testing.T) {
+	for _, id := range []string{"dev", "qa", "architect"} {
+		if AutoAvatarID("provider:"+id) != AutoAvatarID(id) {
+			t.Fatalf("sidebar and chat disagree on %q", id)
+		}
+	}
+}

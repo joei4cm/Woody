@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/link"
 )
 
@@ -20,70 +21,107 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			m.extensions(c, h)
 			return
 		}
-		m.appearancePanel(c)
+		scene := assets.Scenes[m.landscape]
+		theme := ui.ButtonBase(c).Label("主题").Height(46).AlignItems(ui.Center).Gap(9)
+		theme.Children(func() {
+			ui.Box(c).Size(62, 32).Radius(6).Clip().Background(c.Theme().SurfaceHover).Children(func() {
+				ui.Image(c, scene.Art).Size(94, 32).Absolute().Right(0).Bottom(0)
+			})
+			ui.Text(c, "外观").FontSize(14).Bold().Grow(1)
+			desc := scene.Name
+			if m.preference.Scene == "" {
+				desc += " · 跟随主机"
+			}
+			muted(c, desc)
+			ui.Icon(c, nextIcon).FontSize(14).TextColor(c.Theme().TextMuted)
+		})
+		if theme.Clicked() {
+			m.open = true
+		}
 		line(c)
-		title(c, "成员与模型")
-		muted(c, "复用主机连接。编辑会同步到主机，多个项目可共用这些成员。")
-		for _, p := range w.Members {
-			desc := p.Source
-			if p.Model != "" {
-				desc += " · " + p.Model
-			}
-			if p.Disabled {
-				desc += " · 已停用"
-			}
-			if rowItem(c, p.Name, desc, false, !w.Ready || h.busy || p.ID == "fake", p) {
-				h.editor = &p
-				h.source = p.ID
-				if !p.Managed {
-					h.editor.ID = ""
-					h.editor.Name += " 副本"
-				}
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			title(c, "成员与模型")
+			ui.Box(c).Grow(1)
+			if glyph(c, add, "添加成员", false, !w.Ready || h.busy) {
+				h.editor = &link.Member{}
+				h.source = ""
 				h.editVersion = w.Revision
 				h.panel = "edit"
+				h.details = false
 			}
-		}
-		if button(c, "＋ 添加成员", false, !w.Ready) {
-			h.editor = &link.Member{}
-			h.source = ""
-			h.editVersion = w.Revision
-			h.panel = "edit"
-		}
-		line(c)
-		title(c, "项目测试")
-		muted(c, h.view.Verification)
-		if w.SkipTests {
-			if button(c, "恢复自动测试", false, h.busy || !w.Ready) {
-				h.confirm(link.Operation{Kind: "tests", Mode: "run", Text: "恢复自动测试"})
+		})
+		muted(c, "成员设置会同步到主机，多个项目可共用。")
+		ui.Column(c).Gap(1).Children(func() {
+			for _, p := range w.Members {
+				desc := p.Source
+				if p.Model != "" {
+					desc += " · " + p.Model
+				}
+				if p.Disabled {
+					desc += " · 已停用"
+				}
+				if rowItem(c, p.Name, desc, false, !w.Ready || h.busy || p.ID == "fake", p) {
+					h.details = false
+					h.editor = &p
+					h.source = p.ID
+					if !p.Managed {
+						h.editor.ID = ""
+						h.editor.Name += " 副本"
+					}
+					h.editVersion = w.Revision
+					h.panel = "edit"
+				}
 			}
-		} else if button(c, "跳过自动测试", false, h.busy || !w.Ready) {
-			h.confirm(link.Operation{Kind: "tests", Mode: "skip", Text: "跳过自动测试"})
-		}
+		})
 		line(c)
-		title(c, "项目扩展")
-		if button(c, "插件、Skill 与 MCP", false, h.busy) {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
+				ui.Text(c, "项目测试").Bold().FontSize(14)
+				muted(c, h.view.Verification)
+			})
+			label, mode := "跳过自动测试", "skip"
+			if w.SkipTests {
+				label, mode = "恢复自动测试", "run"
+			}
+			if button(c, label, false, h.busy || !w.Ready) {
+				h.confirm(link.Operation{Kind: "tests", Mode: mode, Text: label})
+			}
+		})
+		line(c)
+		ext := ui.ButtonBase(c).Label("插件、Skill 与 MCP").Height(42).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
+		ext.Children(func() {
+			ui.Icon(c, localIcon).TextColor(c.Theme().TextMuted).FontSize(17)
+			ui.Text(c, "插件、Skill 与 MCP").Grow(1).Bold().FontSize(14)
+			ui.Icon(c, nextIcon).TextColor(c.Theme().TextMuted).FontSize(15)
+		})
+		if ext.Clicked() && !h.busy {
 			h.panel = "extensions"
 			if w.Extensions == nil && w.Ready {
 				m.issue(h, link.Operation{Kind: "scan"})
 			}
 		}
 		line(c)
-		title(c, "设备连接")
-		muted(c, h.client.Endpoint)
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
+				ui.Text(c, "设备连接").FontSize(14).Bold()
+				muted(c, h.client.Endpoint)
+			})
+			if button(c, "断开连接", false, h.busy) {
+				m.remove(h)
+			}
+		})
 		muted(c, "完整工作台 · 共享主机的当前项目和会话。断开后需重新配对。")
-		if button(c, "断开连接", false, h.busy) {
-			m.remove(h)
-		}
 	})
 }
 
 func (m *Model) edit(c *ui.Context, h *host) {
 	w, p := h.view.Work, h.editor
-	if glyph(c, back, "返回设置", false, false) {
-		h.panel = ""
-		return
-	}
-	title(c, "配置成员")
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		if glyph(c, back, "返回设置", false, false) {
+			h.panel = ""
+		}
+		title(c, "配置成员")
+	})
 	field(c, "显示名称", &p.Name)
 	muted(c, "主机已有连接或内置供应商")
 	old := h.source
@@ -112,6 +150,7 @@ func (m *Model) edit(c *ui.Context, h *host) {
 			}
 		}
 	}
+	field(c, "模型 ID", &p.Model)
 	if p.Locked {
 		muted(c, "部分配置已脱敏或较长，请在主机编辑。")
 	}
@@ -120,13 +159,27 @@ func (m *Model) edit(c *ui.Context, h *host) {
 		ui.Checkbox(c, &p.Edit, "允许模型编辑引用文件")
 		ui.Checkbox(c, &p.NoStream, "关闭流式回复")
 	}
-	field(c, "模型 ID", &p.Model)
-	field(c, "角色", &p.Role)
-	field(c, "专长", &p.Specialty)
-	field(c, "沟通风格", &p.Personality)
-	field(c, "技能 · 逗号分隔", &p.Skills)
-	muted(c, "系统提示词")
-	ui.TextArea(c, &p.Prompt).Height(135).Placeholder("任务边界、交付格式和工作偏好…")
+	line(c)
+	b := ui.ButtonBase(c).Label("角色与提示词").Height(42).AlignItems(ui.Center).Gap(8)
+	b.Children(func() {
+		ui.Text(c, "角色与提示词").FontSize(14).Bold().Grow(1)
+		if h.details {
+			muted(c, "收起")
+		} else {
+			ui.Icon(c, down).FontSize(16).TextColor(c.Theme().TextMuted)
+		}
+	})
+	if b.Clicked() {
+		h.details = !h.details
+	}
+	if h.details {
+		field(c, "角色", &p.Role)
+		field(c, "专长", &p.Specialty)
+		field(c, "沟通风格", &p.Personality)
+		field(c, "技能 · 逗号分隔", &p.Skills)
+		muted(c, "系统提示词")
+		ui.TextArea(c, &p.Prompt).Height(110).Placeholder("任务边界、交付格式和工作偏好…")
+	}
 	ui.Checkbox(c, &p.Disabled, "暂停使用此成员")
 	stale := h.editVersion != w.Revision
 	if stale {
@@ -147,7 +200,6 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 		if glyph(c, back, "返回设置", false, false) {
 			h.panel = ""
 		}
-		title(c, "项目扩展")
 		ui.Box(c).Grow(1)
 		if glyph(c, reload, "扫描项目扩展", false, h.busy || w.Calling) {
 			m.issue(h, link.Operation{Kind: "scan"})
