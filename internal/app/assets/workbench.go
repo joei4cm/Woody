@@ -59,7 +59,7 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 // Prompt is the only filled message in a normal exchange.
 func (fonts Typefaces) Prompt(c *ui.Context, body, quote string, width float32) {
 	t := c.Theme()
-	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(9, 15).Radius(13).Background(t.SurfaceHover).Children(func() {
+	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(7, 12).Radius(10).Background(t.SurfaceHover).Children(func() {
 		QuoteStrip(c, quote, t.TextMuted)
 		switch {
 		case isPatch(body):
@@ -67,14 +67,14 @@ func (fonts Typefaces) Prompt(c *ui.Context, body, quote string, width float32) 
 		case strings.Contains(body, "```") || strings.Contains(body, "~~~") || strings.Count(body, "`") >= 2:
 			fonts.Answer(c, body, false)
 		default:
-			ui.Text(c, body).Font(c.Theme().Font).FontSize(15).LineHeight(1.58).TextColor(t.Text).Selectable()
+			ui.Text(c, body).Font(c.Theme().Font).FontSize(proseSize(c)).LineHeight(1.52).TextColor(t.Text).Selectable()
 		}
 	})
 }
 
 func Composer(c *ui.Context) ui.Element {
 	t := c.Theme()
-	box := ui.Column(c).Padding(9, 11, 7, 11).Gap(3).Radius(14).Background(t.Surface).Border(1, t.Border.Mix(t.TextMuted, .16)).Shadow(0, 3, 9, 0, ui.RGBA(14, 24, 36, .07))
+	box := ui.Column(c).Padding(7, 10, 6, 10).Gap(2).Radius(11).Background(t.Surface).Border(1, t.Border.Mix(t.TextMuted, .16)).Shadow(0, 2, 6, 0, ui.RGBA(14, 24, 36, .045))
 	if box.FocusWithin() || c.Preferences().HighContrast {
 		box.Border(1, t.Accent)
 	}

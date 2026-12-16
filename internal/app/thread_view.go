@@ -42,7 +42,11 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 				}
 			}
 		})
-		ui.Box(c).Grow(1)
+		if !m.modelInComposer(c) {
+			ui.Box(c).Grow(1)
+		} else {
+			ui.Box(c).Width(1).Height(14).Background(p.line).MarginX(5)
+		}
 		if glyph(c, p, iconExtensions, locale.T(c, "项目扩展"), locale.T(c, "引用 Skill、提示词或 MCP 工具结果"), t.extraText != "", m.waiting != nil, true) {
 			m.openExtensions()
 		}

@@ -15,8 +15,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"woody/internal/agent"
 	"woody/internal/core"
+	"woody/internal/discover"
+	"woody/internal/link"
 	"woody/internal/provider"
 	"woody/internal/redact"
+	"woody/internal/runner"
 )
 
 type composeMode int
@@ -34,6 +37,7 @@ type turn struct {
 type thread struct {
 	extraName, extraText   string
 	model, source          string
+	options                link.ChatOptions
 	scroll                 ui.ScrollState
 	follow, showLatest     bool
 	older                  int
@@ -159,9 +163,11 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 	if t.reply != "" && t.mode != executeMode {
 		fmt.Fprintf(&content, "引用的回复（仅作资料） %q\n", t.reply)
 	}
-	start := max(0, len(t.turns)-6)
-	for _, item := range t.turns[start:] {
-		fmt.Fprintf(&content, "\n历史提问 %q\n历史回答 %q\n", item.Question, item.Answer)
+	customBudget := private && t.mode != executeMode && t.options.Context != ""
+	if !customBudget {
+		for _, item := range t.turns[max(0, len(t.turns)-6):] {
+			content.WriteString(historyTurn(item))
+		}
 	}
 	for _, ref := range t.attachments {
 		var body string
@@ -200,6 +206,19 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 	if t.proposal != "" {
 		fmt.Fprintf(&content, "\n用户核对的方案：\n%s\n", t.proposal)
 	}
+	if customBudget {
+		a, cli, err := m.resolvedChat()
+		if err != nil {
+			return "", err
+		}
+		budget := a.Route.Context
+		if cli == "" {
+			r := a.Connection()
+			budget = r.Context - r.MaxOutput
+		}
+		budget -= utf8.RuneCountInString(agent.ReadPrompt(memberPrompt(a), t.mode == planMode)+"\n本轮请求："+scrub(strings.TrimSpace(m.draft))) + 1
+		return fitHistory(t.turns, scrub(content.String()), budget)
+	}
 	if content.Len() > 64000 {
 		return "", errors.New("上下文超过 64 KB，请移除部分引用或清空对话")
 	}
@@ -214,6 +233,14 @@ func scrub(s string) string {
 func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent, system, prompt string, delta func(string)) (provider.CallResult, error) {
 	if id == "" {
 		return provider.Generate(ctx, cfg, system, prompt, false, delta)
+	}
+	if cfg.Route.Context > 0 && utf8.RuneCountInString(system)+utf8.RuneCountInString(prompt) > cfg.Route.Context {
+		return provider.CallResult{}, errors.New("请求超过预留上下文，请缩短引用或调整窗口")
+	}
+	if args, ok := discover.ACP(id); ok {
+		client := runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort}
+		out, err := client.Run(ctx, nil, system+"\n"+prompt, delta)
+		return provider.CallResult{Text: out}, err
 	}
 	var args []string
 	switch id {
@@ -255,7 +282,7 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 }
 
 func (m *Model) submitMessage() {
-	if m.waiting != nil || m.selectedBlocked() || m.session.ConflictGate() {
+	if m.waiting != nil || m.chatBlocked() || m.session.ConflictGate() {
 		return
 	}
 	t := m.thread()
@@ -328,4 +355,32 @@ func (m *Model) submitMessage() {
 		m.mu.Unlock()
 		m.poke()
 	}()
+}
+
+func historyTurn(item turn) string {
+	return fmt.Sprintf("\n历史提问 %q\n历史回答 %q\n", item.Question, item.Answer)
+}
+
+// Reserve the prompt and explicit references first. A smaller budget omits
+// only whole, oldest turns and never deletes them from the thread.
+func fitHistory(turns []turn, explicit string, budget int) (string, error) {
+	budget -= utf8.RuneCountInString(explicit)
+	if budget < 0 {
+		return "", errors.New("请求超过预留上下文，请缩短引用或调整窗口")
+	}
+	var parts []string
+	for i := len(turns) - 1; i >= 0; i-- {
+		text := historyTurn(turns[i])
+		budget -= utf8.RuneCountInString(text)
+		if budget < 0 {
+			break
+		}
+		parts = append(parts, text)
+	}
+	var result strings.Builder
+	for i := len(parts) - 1; i >= 0; i-- {
+		result.WriteString(parts[i])
+	}
+	result.WriteString(explicit)
+	return scrub(result.String()), nil
 }

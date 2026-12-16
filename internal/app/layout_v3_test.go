@@ -57,8 +57,8 @@ func TestV3FooterButtonAlignment(t *testing.T) {
 	if d := editCenter - confirmCenter; d < -1 || d > 1 {
 		t.Fatalf("button centers differ by %g dp", d)
 	}
-	if center := confirm.Y + confirm.H/2; center < 778 || center > 780 {
-		t.Fatalf("footer center is %g, want 779 dp", center)
+	if center := confirm.Y + confirm.H/2; center < 781 || center > 783 {
+		t.Fatalf("footer center is %g, want 782 dp at compact density", center)
 	}
 }
 
@@ -79,13 +79,13 @@ func TestV4FormAndFooterLayout(t *testing.T) {
 	if !okSearchLabel || searchLabel.Y >= left.Y {
 		t.Fatalf("search label is not above its input: label %+v input %+v", searchLabel, left)
 	}
-	if left.H < 31 || left.H > 33 || right.H < 31 || right.H > 33 {
+	if left.H != 28 || right.H != 28 {
 		t.Fatalf("input heights are left %g right %g", left.H, right.H)
 	}
 	if left.Y < right.Y-1 || left.Y > right.Y+1 || left.Y+left.H < right.Y+right.H-1 || left.Y+left.H > right.Y+right.H+1 {
 		t.Fatalf("inputs are not level: left %+v right %+v", left, right)
 	}
-	if left.X < 15 || left.X > 17 || right.X < 1280*0.45+15 || right.X > 1280*0.45+17 {
+	if left.X < 15 || left.X > 17 || right.X < 416+22+15 || right.X > 416+22+17 {
 		t.Fatalf("column insets are left %g right %g", left.X, right.X)
 	}
 	var leftFooter, rightFooter ui.Rect
@@ -118,7 +118,7 @@ func TestV4AgentRowAndDiffGutter(t *testing.T) {
 			break
 		}
 	}
-	if rowButton.H < 43 || rowButton.H > 72 {
+	if rowButton.H != 40 {
 		t.Fatalf("agent row height unexpected: %+v", rowButton)
 	}
 	if !strings.Contains(rowName, "已就绪") {

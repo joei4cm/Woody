@@ -13,6 +13,7 @@ import (
 	"woody/internal/discover"
 	"woody/internal/locale"
 	"woody/internal/provider"
+	"woody/internal/runner"
 )
 
 type personalCLI struct {
@@ -60,6 +61,9 @@ func (m *Model) connectionPanel(c *ui.Context, p paint) {
 	hint := locale.T(c, "向 所选端点发送一条简短请求，可能计费。不会发送仓库内容。")
 	if m.editExecKind == "cli" {
 		hint = locale.T(c, "仅检查本机命令与登录状态，不发起模型调用。")
+		if _, acp := discover.ACP(m.editExecCLI); acp {
+			hint = locale.T(c, "仅检查 ACP 握手，不验证登录或发送消息。")
+		}
 	}
 	if m.checking {
 		label = locale.T(c, "检查中…")
@@ -79,7 +83,7 @@ func (m *Model) connectionPanel(c *ui.Context, p paint) {
 		}
 		assets.Enter(c, ui.Row(c)).Gap(6).AlignItems(ui.Center).Children(func() {
 			assets.Inline(c, ic).TextColor(col)
-			ui.Text(c, m.checkResult).Grow(1).FontSize(12).TextColor(col)
+			ui.Text(c, locale.T(c, m.checkResult)).Grow(1).FontSize(12).TextColor(col)
 		})
 	}
 }
@@ -99,6 +103,17 @@ func (m *Model) checkConnection() {
 		ok := false
 		if configErr != nil {
 			msg = configErr.Error()
+		} else if args, acp := discover.ACP(id); cli && acp {
+			bin := cfg.CLIPath
+			if bin == "" {
+				bin = id
+			}
+			probe := runner.ACP{Binary: bin, Args: args}
+			ok = probe.Probe(ctx) == nil
+			msg = "请检查 CLI 登录与版本"
+			if ok {
+				msg = "ACP v1 · 连接正常，登录状态未验证"
+			}
 		} else if cli && cfg.CLIPath != "" {
 			_, err := cliLocation(cfg, discover.Agent{})
 			ok = err == nil

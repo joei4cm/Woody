@@ -231,7 +231,21 @@ func (m *Model) sendWork(o link.Operation) error {
 	if (m.draft != "" && !m.previousGoal()) || t.proposal != "" || len(t.attachments) > 0 || t.reply != "" || t.extraText != "" {
 		return errors.New("请先处理主机的未发送草稿和引用")
 	}
-	cfg, cli := m.selection()
+	_, cli := m.selection()
+	var key string
+	if m.selectedID == "fake" && o.Chat != (link.ChatOptions{}) {
+		return changed
+	}
+	if mode != executeMode && m.selectedID != "fake" && (o.Model != "" || o.Chat != (link.ChatOptions{})) {
+		a, id, err := m.chatSource(o.Chat.Source)
+		if err != nil {
+			return changed
+		}
+		key = modelSource(a, id)
+		if _, err = m.tune(a, id, o.Model, o.Chat); err != nil {
+			return err
+		}
+	}
 	if o.Model != "" && (!provider.ValidModel(o.Model) || scrub(o.Model) != o.Model) {
 		return changed
 	}
@@ -265,7 +279,7 @@ func (m *Model) sendWork(o link.Operation) error {
 	t.attachments = refs
 	t.reply = limited(o.Quote, 600)
 	if mode != executeMode {
-		t.source, t.model = modelSource(cfg, cli), o.Model
+		t.source, t.model, t.options = key, o.Model, o.Chat
 	}
 	prior := m.draft
 	m.draft = strings.TrimSpace(o.Text)

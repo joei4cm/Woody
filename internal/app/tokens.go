@@ -10,7 +10,7 @@ var design = assets.Design
 
 type themeTokens = assets.Tokens
 
-// density is the Spacing preset. Standard is the default.
+// density is the Spacing preset. Compact is the default.
 type density int
 
 const (

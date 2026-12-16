@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -58,7 +59,7 @@ func toolSchema() obj {
 const toolName = "replace_text"
 const toolHelp = "Replace a unique exact nonempty passage in one approved existing file. Use once per file."
 
-func request(r Route, model, system, user string, stream, tools bool) (string, obj) {
+func baseRequest(r Route, model, system, user string, stream, tools bool) (string, obj) {
 	base := r.Base
 	fn := obj{"name": toolName, "description": toolHelp, "parameters": toolSchema()}
 	switch r.Protocol {
@@ -230,4 +231,30 @@ func authorize(req *http.Request, r Route, token string) {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 	}
+}
+
+// Omit optional settings unless the user requested them. A provider may
+// further restrict options by model. Never retry with different parameters.
+func request(r Route, model, system, user string, stream, tools bool) (string, obj) {
+	endpoint, body := baseRequest(r, model, system, user, stream, tools)
+	options := body
+	if r.Protocol == Gemini {
+		options = body["generationConfig"].(obj)
+	}
+	if r.Temperature != "" {
+		options["temperature"], _ = strconv.ParseFloat(r.Temperature, 64)
+	}
+	if e := r.Reasoning; e != "" {
+		switch r.Protocol {
+		case Responses:
+			body["reasoning"] = obj{"effort": e}
+		case Messages:
+			body["output_config"] = obj{"effort": e}
+		case Gemini:
+			options["thinkingConfig"] = obj{"thinkingLevel": strings.ToUpper(e)}
+		case Chat:
+			body["reasoning_effort"] = e
+		}
+	}
+	return endpoint, body
 }

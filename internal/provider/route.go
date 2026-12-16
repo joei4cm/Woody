@@ -3,10 +3,12 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -20,15 +22,17 @@ const (
 // A route is a member's independent connection. Only a credential reference
 // is persisted. Custom hosts never inherit an unrelated provider's secret.
 type Route struct {
-	Protocol   string  `json:"protocol,omitempty"`
-	Base       string  `json:"base_url,omitempty"`
-	KeyEnv     string  `json:"key_env,omitempty"`
-	MaxOutput  int     `json:"max_output,omitempty"`
-	Context    int     `json:"context,omitempty"`
-	InputRate  float64 `json:"input_rate,omitempty"`
-	OutputRate float64 `json:"output_rate,omitempty"`
-	NoStream   bool    `json:"no_stream,omitempty"`
-	Edit       bool    `json:"edit,omitempty"`
+	Protocol    string  `json:"protocol,omitempty"`
+	Base        string  `json:"base_url,omitempty"`
+	KeyEnv      string  `json:"key_env,omitempty"`
+	MaxOutput   int     `json:"max_output,omitempty"`
+	Context     int     `json:"context,omitempty"`
+	InputRate   float64 `json:"input_rate,omitempty"`
+	OutputRate  float64 `json:"output_rate,omitempty"`
+	Reasoning   string  `json:"reasoning,omitempty"`
+	Temperature string  `json:"temperature,omitempty"`
+	NoStream    bool    `json:"no_stream,omitempty"`
+	Edit        bool    `json:"edit,omitempty"`
 }
 
 func Preset(id string) Route {
@@ -39,6 +43,8 @@ func Preset(id string) Route {
 		return Route{Protocol: Responses, Base: "https://api.openai.com/v1", KeyEnv: "OPENAI_API_KEY"}
 	case "google", "gemini":
 		return Route{Protocol: Gemini, Base: "https://generativelanguage.googleapis.com/v1beta", KeyEnv: "GEMINI_API_KEY"}
+	case "xai":
+		return Route{Protocol: Chat, Base: "https://api.x.ai/v1", KeyEnv: "XAI_API_KEY"}
 	case "deepseek":
 		return Route{Protocol: Chat, Base: "https://api.deepseek.com/v1", KeyEnv: "DEEPSEEK_API_KEY"}
 	case "openrouter":
@@ -88,6 +94,15 @@ func (r Route) Validate() error {
 	case Messages, Chat, Responses, Gemini:
 	default:
 		return errors.New("请选择接口协议")
+	}
+	if r.Reasoning != "" && r.Reasoning != "low" && r.Reasoning != "medium" && r.Reasoning != "high" {
+		return errors.New("请检查接入设置")
+	}
+	if r.Temperature != "" {
+		t, err := strconv.ParseFloat(r.Temperature, 64)
+		if err != nil || math.IsNaN(t) || t < 0 || t > 1 || r.Reasoning != "" {
+			return errors.New("温度须在 0 到 1 之间，请关闭推理强度")
+		}
 	}
 	u, err := url.Parse(r.Base)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.Contains(r.Base, "sk-") {

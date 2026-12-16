@@ -30,6 +30,10 @@ func (a appearance) landscape() assets.Scene {
 func (m *Model) loadAppearance(path string) {
 	m.appearancePath = path
 	m.typePicker.Load(path)
+	var d density
+	if data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "density.json")); err == nil && json.Unmarshal(data, &d) == nil && d >= densityCompact && d <= densityComfortable {
+		m.density = d
+	}
 	var a appearance
 	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &a) == nil {
 		m.appearance.Scene = a.landscape().ID
@@ -143,4 +147,13 @@ func (m *Model) themeDialog(c *ui.Context, p paint) {
 			}
 		})
 	})
+}
+
+func (m *Model) setDensity(d density) {
+	m.density = d
+	if m.demo == demoNone && m.appearancePath != "" {
+		if err := savePreference(filepath.Join(filepath.Dir(m.appearancePath), "density.json"), d); err != nil {
+			m.appearanceErr = "无法保存外观，仅在当前窗口生效"
+		}
+	}
 }

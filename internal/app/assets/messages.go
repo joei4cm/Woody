@@ -29,11 +29,11 @@ func (fonts Typefaces) Answer(c *ui.Context, text string, stream bool) {
 		return
 	}
 	if !markdownMarks.MatchString(text) {
-		ui.Text(c, text).Font(c.Theme().Font).FontSize(15).LineHeight(1.58).TextColor(t.Text).Selectable()
+		ui.Text(c, text).Font(c.Theme().Font).FontSize(proseSize(c)).LineHeight(1.52).TextColor(t.Text).Selectable()
 		return
 	}
 	theme := markdown.Theme{
-		Font: c.Theme().Font, CodeFont: fonts.Mono(), FontSize: 15, LineHeight: 1.58, CodeSize: .87, InlineCodeSize: .9, CodeLineHeight: 1.55, BlockSpacing: .55,
+		Font: c.Theme().Font, CodeFont: fonts.Mono(), FontSize: proseSize(c), LineHeight: 1.52, CodeSize: .87, InlineCodeSize: .9, CodeLineHeight: 1.55, BlockSpacing: .55,
 		Text: t.Text, Strong: t.Text, Muted: t.TextMuted, Link: t.Accent, QuoteBar: t.Accent, QuoteText: t.TextMuted,
 		Code: t.Accent, CodeBackground: t.SurfacePressed, CodeBlockBackground: t.Background, CodeBlockBorder: t.Border, CodeBlockRadius: 9,
 	}
@@ -46,4 +46,12 @@ func (fonts Typefaces) Answer(c *ui.Context, text string, stream bool) {
 	} else {
 		markdown.View(c, text, &opts)
 	}
+}
+
+func proseSize(c *ui.Context) float32 {
+	w, _ := c.Size()
+	if w >= 960 && !c.Preferences().HighContrast {
+		return 14
+	}
+	return 15
 }

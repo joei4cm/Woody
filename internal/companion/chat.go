@@ -166,12 +166,19 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			}
 		}
 		if !w.InRoom && f.mode != "branch" && f.mode != "aside" && f.mode != "execute" && w.CanChat {
-			model := member.Model
+			source := member
+			if f.chat.Source != "" {
+				source = findMember(w, f.chat.Source)
+			}
+			model := source.Model
 			if f.model != "" {
 				model = f.model
 			}
 			if model == "" {
-				model = member.Source
+				model = source.Source
+				if model == "" {
+					model = strings.TrimPrefix(f.chat.Source, "preset:")
+				}
 			}
 			if model != "" {
 				b := assets.Control(c).Label(locale.T(c, "当前模型")).Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
@@ -227,10 +234,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			}
 			if !w.InRoom {
 				if w.CanChat && (all || f.options == "model") {
-					field(c, locale.T(c, "临时模型 · 仅用于询问和规划"), &f.model)
-					if !all {
-						muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
-					}
+					f.connection(c, w)
 				}
 				if all || f.options == "files" {
 					muted(c, locale.T(c, "文件引用 · 仓库相对路径，每行一个"))
@@ -399,7 +403,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				blocked := !w.InRoom && !special && ((f.mode == "execute" && !w.CanWrite) || (f.mode != "execute" && !w.CanChat))
 				disabled := h.busy || blocked || (w.HasDraft && !special) || strings.TrimSpace(f.text) == "" || special && f.target == ""
 				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 42) {
-					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Target: f.attachment}
+					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment}
 					if w.InRoom {
 						o.Kind = "discuss"
 						if f.target != "" {
@@ -546,4 +550,35 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 		})
 
 	})
+}
+
+func (f *compose) connection(c *ui.Context, w *link.Workbench) {
+	member := findMember(w, w.Member)
+	options := []assets.SourceOption{{ID: "", Label: locale.T(c, "跟随成员") + " · " + member.Source, Provider: member.Source, CLI: member.CLI}}
+	for _, v := range w.Members {
+		if v.ID != w.Member && v.Reader && v.ID != "fake" && !v.Disabled {
+			options = append(options, assets.SourceOption{ID: v.ID, Label: v.Name + " · " + v.Source, Provider: v.Source, CLI: v.CLI})
+		}
+	}
+	for _, v := range w.Presets {
+		options = append(options, assets.SourceOption{ID: "preset:" + v.ID, Label: v.Name + " · API", Provider: v.ID})
+	}
+	source := f.chat.Source
+	if assets.SourceSelect(c, &source, options, locale.T(c, "接入已变更，请重新选择"), 44).Changed() && source != f.chat.Source {
+		f.chat = link.ChatOptions{Source: source}
+		f.model = ""
+	}
+	cli := ""
+	for _, v := range options {
+		if v.ID == source && v.CLI {
+			cli = v.Provider
+		}
+	}
+	if source != "" {
+		muted(c, locale.T(c, "历史消息和引用将发送到所选接入。"))
+	}
+	field(c, locale.T(c, "临时模型 · 仅用于询问和规划"), &f.model)
+	hint := locale.T(c, "选填")
+	assets.GenerationFields(c, &f.chat, cli, 44, hint, hint)
+	muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
 }

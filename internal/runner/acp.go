@@ -1,0 +1,270 @@
+package runner
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"woody/internal/agent"
+)
+
+// ACP starts one v1 stdio session per turn. Woody owns the conversation
+// history. An adapter never inherits a session from another project or Pal.
+type ACP struct {
+	Binary        string
+	Args          []string
+	Model, Effort string
+}
+
+// Probe stops at initialization. It neither creates a session nor sends a prompt.
+func (a ACP) Probe(ctx context.Context) error {
+	_, err := a.exchange(ctx, nil, "", nil, true)
+	return err
+}
+func (a ACP) Run(ctx context.Context, task *agent.Request, prompt string, delta func(string)) (string, error) {
+	return a.exchange(ctx, task, prompt, delta, false)
+}
+func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, delta func(string), probe bool) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var cmd *exec.Cmd
+	var activate, finish, abandon func()
+	var dir string
+	if task == nil {
+		var err error
+		dir, err = os.MkdirTemp("", "woody-acp-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(dir)
+		cmd = exec.CommandContext(ctx, a.Binary, a.Args...)
+		cmd.Dir = dir
+	} else {
+		var ok bool
+		dir = task.Repo
+		cmd, activate, finish, abandon, ok = straceCommand(ctx, a.Binary, a.Args, dir, task.TraceWrites)
+		if !ok {
+			return "", errors.New("无法启用写入追踪，请检查 strace 与系统权限，未启动 CLI")
+		}
+		defer func() {
+			if cmd.Process == nil {
+				abandon()
+			}
+		}()
+	}
+	cmd.WaitDelay = 2 * time.Second
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return "", err
+	}
+	defer stdin.Close()
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	defer stdout.Close()
+	// Do not echo login prompts, tokens or diagnostics from adapter stderr.
+	var diag cappedLog
+	cmd.Stderr = &diag
+	if err = cmd.Start(); err != nil {
+		return "", err
+	}
+	if task != nil {
+		if task.OnTraceActive != nil {
+			task.OnTraceActive()
+		}
+		activate()
+	}
+	// A child retaining the pipe after the server exits must not block cancellation.
+	stop := context.AfterFunc(ctx, func() { stdout.Close(); stdin.Close() })
+	defer stop()
+	c := acpClient{in: bufio.NewScanner(stdout), out: json.NewEncoder(stdin), delta: delta}
+	c.in.Buffer(make([]byte, 4096), 4<<20)
+	err = c.initialize()
+	if err == nil && !probe {
+		err = c.run(a, dir, prompt, task == nil)
+	}
+	stdin.Close()
+	stdout.Close()
+	deadline := time.AfterFunc(2*time.Second, cancel)
+	waitErr := cmd.Wait()
+	deadline.Stop()
+	if task != nil {
+		finish()
+		if reason := straceFailure(diag.String()); reason != "" && task.OnTraceLost != nil {
+			task.OnTraceLost(reason)
+		}
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if err != nil {
+		return "", err
+	}
+	if waitErr != nil {
+		return "", errors.New("ACP 进程异常退出")
+	}
+	return redactor().String(c.text.String()), nil
+}
+
+type cappedLog struct{ strings.Builder }
+
+func (b *cappedLog) Write(p []byte) (int, error) {
+	if rest := 65536 - b.Len(); rest > 0 {
+		b.Builder.Write(p[:min(rest, len(p))])
+	}
+	return len(p), nil
+}
+
+type acpClient struct {
+	in      *bufio.Scanner
+	out     *json.Encoder
+	id      int
+	session string
+	delta   func(string)
+	text    strings.Builder
+}
+type object = map[string]any
+type acpMessage struct {
+	ID     json.RawMessage
+	Method string
+	Error  *struct {
+		Code    int
+		Message string
+	}
+	Result json.RawMessage
+	Params struct {
+		SessionID string
+		Update    struct {
+			SessionUpdate string
+			Content       struct{ Type, Text string }
+		}
+	}
+}
+
+func (c *acpClient) call(method string, params object, dest any) error {
+	c.id++
+	if err := c.out.Encode(object{"jsonrpc": "2.0", "id": c.id, "method": method, "params": params}); err != nil {
+		return err
+	}
+	for c.in.Scan() {
+		var m acpMessage
+		if json.Unmarshal(c.in.Bytes(), &m) != nil {
+			return errors.New("ACP 返回了无效数据")
+		}
+		if m.Method != "" {
+			if len(m.ID) > 0 {
+				// Never approve extra permissions, read/write files or launch terminals
+				// for a server. This applies to confirmed tasks as well as chat.
+				resp := object{"jsonrpc": "2.0", "id": m.ID}
+				if m.Method == "session/request_permission" {
+					resp["result"] = object{"outcome": object{"outcome": "cancelled"}}
+				} else {
+					resp["error"] = object{"code": -32601, "message": "Unsupported client method"}
+				}
+				if err := c.out.Encode(resp); err != nil {
+					return err
+				}
+			} else if m.Method == "session/update" && method == "session/prompt" && m.Params.SessionID == c.session {
+				u := m.Params.Update
+				if u.SessionUpdate == "agent_message_chunk" && u.Content.Type == "text" {
+					if c.text.Len()+len(u.Content.Text) > 1<<20 {
+						return errors.New("ACP 回复过长")
+					}
+					c.text.WriteString(u.Content.Text)
+					if c.delta != nil {
+						c.delta(redactor().String(c.text.String()))
+					}
+				}
+			}
+			continue
+		}
+		if string(m.ID) != fmt.Sprint(c.id) {
+			return errors.New("ACP 响应编号不匹配")
+		}
+		if m.Error != nil {
+			e := fmt.Errorf("ACP %s (%d)", method, m.Error.Code)
+			if method == "session/prompt" {
+				return agent.ClassifyCall(0, m.Error.Message).Wrap(e)
+			}
+			return e
+		}
+		if len(m.Result) == 0 || dest != nil && json.Unmarshal(m.Result, dest) != nil {
+			return errors.New("ACP 响应格式错误")
+		}
+		return nil
+	}
+	return errors.New("请检查 CLI 登录与版本")
+}
+func (c *acpClient) initialize() error {
+	var hello struct{ ProtocolVersion int }
+	if err := c.call("initialize", object{"protocolVersion": 1, "clientCapabilities": object{}, "clientInfo": object{"name": "woody", "version": "1"}}, &hello); err != nil {
+		return err
+	}
+	if hello.ProtocolVersion != 1 {
+		return errors.New("需要 ACP v1")
+	}
+	return nil
+}
+
+func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
+	var session struct {
+		SessionID     string
+		ConfigOptions []struct{ ID, Category string }
+		Modes         struct{ AvailableModes []struct{ ID string } }
+	}
+	if err := c.call("session/new", object{"cwd": dir, "mcpServers": []string{}}, &session); err != nil {
+		return err
+	}
+	if session.SessionID == "" {
+		return errors.New("ACP 未创建会话")
+	}
+	c.session = session.SessionID
+	if read {
+		for _, m := range session.Modes.AvailableModes {
+			if m.ID == "read-only" || m.ID == "plan" {
+				if err := c.call("session/set_mode", object{"sessionId": c.session, "modeId": m.ID}, nil); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	for _, setting := range []struct{ category, value string }{{"model", a.Model}, {"thought_level", a.Effort}} {
+		if setting.value == "" {
+			continue
+		}
+		id := ""
+		for _, opt := range session.ConfigOptions {
+			if opt.Category == setting.category || opt.ID == setting.category {
+				id = opt.ID
+				break
+			}
+		}
+		if id != "" {
+			if err := c.call("session/set_config_option", object{"sessionId": c.session, "configId": id, "value": setting.value}, nil); err != nil {
+				return err
+			}
+		} else if setting.category == "model" {
+			if err := c.call("session/set_model", object{"sessionId": c.session, "modelId": a.Model}, nil); err != nil {
+				return err
+			}
+		} else {
+			return errors.New("此 ACP 未提供推理强度选项")
+		}
+	}
+	var response struct{ StopReason string }
+	if err := c.call("session/prompt", object{"sessionId": c.session, "prompt": []object{{"type": "text", "text": prompt}}}, &response); err != nil {
+		return err
+	}
+	if response.StopReason != "end_turn" {
+		return errors.New("ACP 未正常完成本轮请求")
+	}
+	return nil
+}
