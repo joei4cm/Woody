@@ -81,7 +81,7 @@ func TestToolbarGeometry(t *testing.T) {
 			item, ok := tt.AccessByRole(ui.RoleButton, name)
 			r := item.Bounds
 			centerY := r.Y + r.H/2
-			if !ok || r.X < prev || r.X+r.W > float32(width) || centerY < 21 || centerY > 23 || r.W < 32 || r.H < 32 {
+			if !ok || r.X < prev || r.X+r.W > float32(width) || centerY < 19 || centerY > 21 || r.W < 32 || r.H < 32 {
 				t.Fatalf("width %d: misplaced %s button %+v", width, name, r)
 			}
 			if name == "协作板" {

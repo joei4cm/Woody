@@ -12,6 +12,7 @@ import (
 )
 
 type compose struct {
+	chat                                                       link.ChatOptions
 	expanded                                                   int
 	width, height                                              float32
 	saved                                                      *compose
@@ -75,7 +76,7 @@ func (h *host) formFor() *compose {
 		f := &compose{mode: "ask"}
 		f.scroll.Y = math.MaxFloat32
 		if w := h.view.Work; w != nil {
-			f.model = w.Model
+			f.model, f.chat = w.Model, w.Chat
 			if w.InRoom {
 				f.mode = "all"
 			} else if !w.CanChat && w.CanWrite {
@@ -104,6 +105,11 @@ func (h *host) syncDesk(s link.Snapshot) {
 		return
 	}
 	if a.Revision != b.Revision {
+		if scope(a) == scope(b) && (a.Chat != b.Chat || a.Model != b.Model) {
+			if f := h.forms[scope(a)]; f != nil && f.chat == a.Chat && f.model == a.Model && f.text == "" && f.options == "" {
+				f.chat, f.model = b.Chat, b.Model
+			}
+		}
 		if h.pending != nil {
 			h.notice = "主机状态已更新，请重新核对"
 			h.pending = nil

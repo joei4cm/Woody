@@ -59,7 +59,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 				ui.Text(c, locale.T(c, "描述目标、涉及的文件和验收条件。")).FontSize(13).TextColor(p.ink2)
 			}
 			m.composerNotices(c, p, st)
-			if m.selectedBlocked() && editable {
+			if m.chatBlocked() && editable {
 				ui.Text(c, locale.T(c, "请先选择可用的执行成员。")).TextColor(p.amber).FontSize(12)
 			}
 			m.recentTasks(c, p, task)
@@ -150,7 +150,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	m.subHeader(c, p, false, func() {
 		assets.Symbol(c, iconDM).TextColor(p.brand)
 		ui.Text(c, m.selectedTitle()).Bold().FontSize(13).SingleLine().Shrink(1)
-		m.currentModelButton(c, p)
+		if !m.modelInComposer(c) {
+			m.currentModelButton(c, p)
+		}
 		ui.Box(c).Grow(1)
 		if _, ok := m.activeWorkgroup(); ok {
 			if glyph(c, p, iconRelay, locale.T(c, "自动接力"), locale.T(c, "工作组自动接力"), false, !m.canSwitchRepo(), true) {
@@ -171,7 +173,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	}
 	ui.Scroll(c).Grow(1).Children(func() {
 		top := float32(20)
-		if len(m.taskRecords) == 0 && !m.selectedBlocked() {
+		if len(m.taskRecords) == 0 && !m.chatBlocked() {
 			top = max(top, min(112, (h-500)*.36))
 		}
 		ui.Column(c).Padding(top, pad, 20, pad).Gap(14).Children(func() {
@@ -196,14 +198,14 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			}
 			m.composeContext(c, p)
 			m.composerNotices(c, p, st)
-			if m.selectedBlocked() {
+			if m.chatBlocked() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					assets.Symbol(c, iconUnverified).TextColor(p.amber)
 					ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).Grow(1).TextColor(p.ink2)
 					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
 				})
 			}
-			m.editor(c, p, min(132, max(98, h*.15)), true)
+			m.editor(c, p, min(108, max(88, h*.118)), true)
 			if len(t.turns) == 0 {
 				ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locale.T(c, "快速起草")).FontSize(12).Bold().TextColor(p.ink2)
@@ -273,12 +275,15 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				m.dispatchRow(c, p)
 			} else {
 				m.editorTools(c, p)
+				if m.modelInComposer(c) {
+					m.currentModelButton(c, p)
+				}
 			}
 			if m.waiting != nil {
 				m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, m.waiting)
 				return
 			}
-			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.selectedBlocked() && strings.TrimSpace(m.draft) != ""
+			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.chatBlocked() && strings.TrimSpace(m.draft) != ""
 			hint := locale.T(c, "发送 · Ctrl Enter")
 			if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
 				hint = locale.T(c, "拆分协作 · Ctrl Enter")

@@ -16,8 +16,8 @@ func Heading(c *ui.Context, icon *ui.SVG) ui.Element { return symbol(c, icon, 20
 func Feature(c *ui.Context, icon *ui.SVG) ui.Element { return symbol(c, icon, 24) }
 
 const (
-	FeedbackTime = 100 * time.Millisecond
-	ChangeTime   = 180 * time.Millisecond
+	FeedbackTime = 120 * time.Millisecond
+	ChangeTime   = 190 * time.Millisecond
 )
 
 // Feedback only interpolates paint. Resizing panes, focus rings, scrolling
@@ -39,9 +39,9 @@ func PressIcon(c *ui.Context, b ui.Element, icon *ui.SVG) ui.Element {
 	}
 	scale := float32(1)
 	if b.Pressed() {
-		scale = .88
+		scale = .95
 	} else if b.Hovered() {
-		scale = 1.06
+		scale = 1.025
 	}
 	scale = b.Animate("icon-press", scale, FeedbackTime)
 	if scale != 1 {
@@ -80,9 +80,9 @@ func Change[T comparable](c *ui.Context, e ui.Element, id T) ui.Element {
 	rest = rest * rest * rest
 	c.After(time.Second / 60)
 	if !prefs.ReduceTransparency && !prefs.HighContrast {
-		e.Opacity(1 - .26*rest)
+		e.Opacity(1 - .12*rest)
 	}
-	return e.Translate(0, 4*rest)
+	return e.Translate(0, 2*rest)
 }
 
 // Enter is for transient panels. Never delay closing or preserve a copy of
@@ -92,11 +92,11 @@ func Enter(c *ui.Context, e ui.Element) ui.Element {
 	if prefs.ReduceMotion {
 		return e
 	}
-	alpha := float32(.76)
+	alpha := float32(.88)
 	if prefs.ReduceTransparency || prefs.HighContrast {
 		alpha = 1
 	}
-	return e.Transition(ui.ElementTransition{Duration: ChangeTime, Colors: true, Enter: &ui.Motion{Y: 4, Opacity: alpha}})
+	return e.Transition(ui.ElementTransition{Duration: ChangeTime, Colors: true, Enter: &ui.Motion{Y: 2, Opacity: alpha}})
 }
 
 // Cycle schedules only visible, active effects. The UI frame clock makes

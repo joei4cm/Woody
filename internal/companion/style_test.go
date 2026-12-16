@@ -217,3 +217,27 @@ func TestCompanionTypography(t *testing.T) {
 		t.Fatalf("phone preferences: %+v", restored.typePicker.Active)
 	}
 }
+
+func TestCompactChatRouting(t *testing.T) {
+	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "开发", Model: "qwen", Source: "ollama"}, {ID: "qa", Name: "测试", Source: "grok", CLI: true, Reader: true}}, Presets: []link.Preset{{ID: "openai", Name: "OpenAI"}}}
+	h := &host{view: link.Snapshot{Work: w, Project: "demo", State: "repo-open"}, next: time.Now().Add(time.Hour)}
+	m := &Model{selected: h, hosts: []*host{h}}
+	f := h.formFor()
+	f.options = "model"
+	f.text = "keep draft"
+	f.chat = link.ChatOptions{Output: "2048", Temperature: "0.8"}
+	tt := ui.NewTester(m.View, 320, 700)
+	tt.Frame()
+	for _, label := range []string{"跟随成员 · ollama", "测试 · grok"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(label, err)
+		}
+		tt.Frame()
+	}
+	if f.chat != (link.ChatOptions{Source: "qa"}) || f.text != "keep draft" {
+		t.Fatalf("wrong draft after switch: %+v", f.chat)
+	}
+	if _, ok := tt.Find("关闭流式回复"); ok {
+		t.Fatal("API-only field on CLI")
+	}
+}

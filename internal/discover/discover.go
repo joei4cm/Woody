@@ -44,6 +44,10 @@ func Known() []Agent {
 		{ID: "codex", Name: "Codex"},
 		{ID: "agy", Name: "Antigravity"},
 		{ID: "pi", Name: "Pi"},
+		{ID: "grok", Name: "Grok Build · ACP"},
+		{ID: "antigravity", Name: "Antigravity · ACP"},
+		{ID: "codex-acp", Name: "Codex · ACP"},
+		{ID: "claude-agent-acp", Name: "Claude Code · ACP"},
 	}
 }
 
@@ -172,4 +176,22 @@ func firstLine(s string) string {
 		s = s[:i]
 	}
 	return strings.TrimSpace(s)
+}
+
+// ACP returns the fixed stdio command suffix for a registered adapter.
+// Neither a project nor a paired device can supply an executable or arguments.
+func ACP(id string) ([]string, bool) {
+	switch id {
+	case "grok":
+		return []string{"agent", "stdio"}, true
+	case "antigravity":
+		return []string{"acp", "--process-per-session"}, true
+	case "codex-acp", "claude-agent-acp":
+		return nil, true
+	}
+	return nil, false
+}
+func Readable(id string) bool {
+	_, acp := ACP(id)
+	return acp || id == "codex" || id == "claude" || id == "pi"
 }

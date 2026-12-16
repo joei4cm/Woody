@@ -15,7 +15,7 @@ import (
 
 type option struct{ key, label string }
 
-var sources = []option{{"anthropic", "Anthropic"}, {"openai", "OpenAI"}, {"google", "Gemini"}, {"deepseek", "DeepSeek"}, {"openrouter", "OpenRouter"}, {"ollama", "Ollama"}, {"lmstudio", "LM Studio"}, {"custom", "自定义端点"}}
+var sources = []option{{"anthropic", "Anthropic"}, {"openai", "OpenAI"}, {"google", "Gemini"}, {"deepseek", "DeepSeek"}, {"xai", "xAI · Grok"}, {"openrouter", "OpenRouter"}, {"ollama", "Ollama"}, {"lmstudio", "LM Studio"}, {"custom", "自定义端点"}}
 var protocols = []option{{provider.Messages, "Messages"}, {provider.Responses, "Responses"}, {provider.Chat, "Chat Completions"}, {provider.Gemini, "Gemini 原生"}}
 
 func sourceOptions(c *ui.Context, list []option) []option {
@@ -220,6 +220,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if tab(c, p, iconAgentWoody, locale.T(c, "模型 API"), !cli) {
 			m.editExecKind = "provider"
+			m.accounts = false
 			m.editExecCLI = ""
 			m.checkResult = ""
 		}
@@ -284,6 +285,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			hint = local.BinaryPath
 		}
 		ui.Text(c, hint).Tooltip(hint).SingleLine().FontSize(12).TextColor(p.ink2)
+		m.cliInfo(c, p)
 		if m.cliPath != "" || m.cliArgs != "" {
 			ui.Text(c, locale.T(c, "使用自定义路径或参数，请核对高级设置。")).FontSize(12).TextColor(p.amber)
 		}
@@ -291,12 +293,17 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		if m.advanced {
 			assets.Enter(c, ui.Row(c)).Children(func() { field(locale.T(c, "程序绝对路径"), &m.cliPath, hint) })
 			ui.Row(c).Gap(12).Children(func() {
-				if m.editExecCLI == "claude" || m.editExecCLI == "codex" {
+				_, acp := discover.ACP(m.editExecCLI)
+				if acp || m.editExecCLI == "claude" || m.editExecCLI == "codex" {
 					pick(locale.T(c, "推理强度"), m.effort, []option{{"", locale.T(c, "跟随 CLI")}, {"low", locale.T(c, "低")}, {"medium", locale.T(c, "中")}, {"high", locale.T(c, "高")}}, false, func(v string) { m.effort = v })
 				}
-				field(locale.T(c, "执行附加参数"), &m.cliArgs, locale.T(c, "按空白分隔，不解析 Shell"))
+				if !acp {
+					field(locale.T(c, "执行附加参数"), &m.cliArgs, locale.T(c, "按空白分隔，不解析 Shell"))
+				}
 			})
-			ui.Text(c, locale.T(c, "请在终端登录。附加参数仅在确认执行后传递，可能改变权限。")).FontSize(12).TextColor(p.amber)
+			if _, acp := discover.ACP(m.editExecCLI); !acp {
+				ui.Text(c, locale.T(c, "请在终端登录。附加参数仅在确认执行后传递，可能改变权限。")).FontSize(12).TextColor(p.amber)
+			}
 		}
 	} else {
 		id := m.editProvider
@@ -306,6 +313,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		ui.Row(c).Gap(12).Children(func() {
 			pick(locale.T(c, "供应商"), id, sourceOptions(c, sources), true, func(id string) {
 				m.preset(id)
+				m.accounts = false
 				m.providerPick = id
 				m.modelQuery = ""
 				m.refilter()

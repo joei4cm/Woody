@@ -726,13 +726,22 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			}
 			// Local CLIs without a personalized member binding come second,
 			// under their own subgroup label.
-			if len(m.agents) > 0 {
+			visible := false
+			for _, a := range m.agents {
+				if a.Status != discover.Missing {
+					visible = true
+					break
+				}
+			}
+			if visible {
 				ui.Row(c).Height(22).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locale.T(c, "本机 CLI")).FontSize(10.5).TextColor(p.ink3).SingleLine()
 				})
 			}
 			for _, a := range m.agents {
-				m.memberRowCLI(c, p, a)
+				if a.Status != discover.Missing {
+					m.memberRowCLI(c, p, a)
+				}
 			}
 			if len(m.agents) == 0 && !m.scanning && !m.fixture && len(m.own) == 0 {
 				ui.Text(c, locale.T(c, "还没扫描到本机 CLI。点「扫描」，或新建一个自管成员。")).
@@ -774,7 +783,7 @@ func (m *Model) workgroupRow(c *ui.Context, p paint, w workspace.Workgroup) {
 func (m *Model) fixtureAgentRow(c *ui.Context, p paint) {
 	active := !m.inRoom && m.selectedID == "fake"
 	row := assets.Control(c)
-	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
+	row.MarginX(6).Height(m.currentDensity().headerHeight()).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -800,7 +809,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 	active := !m.inRoom && m.selectedID == a.ID
 	enabled := selectable(a.Status)
 	row := assets.Control(c)
-	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
+	row.MarginX(6).Height(m.currentDensity().headerHeight()).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -811,7 +820,7 @@ func (m *Model) memberRowCLI(c *ui.Context, p paint, a discover.Agent) {
 		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
-		m.avatarBadge(c, p, "", a.ID, 24, avatarInitial(a.Name), p.ink2)
+		assets.ProviderMark(c, a.ID, true, 22)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Text(c, a.Name).FontSize(13).TextColor(rowInk(p, a.Status)).SingleLine()
 			sub := locale.T(c, "本机 CLI")
@@ -831,7 +840,7 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 	id := "provider:" + a.ID
 	active := !m.inRoom && m.selectedID == id && !a.Disabled
 	row := assets.Control(c)
-	row.MarginX(6).Height(44).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
+	row.MarginX(6).Height(m.currentDensity().headerHeight()).Padding(0, 8).Gap(8).Radius(7).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(p.hover)
 	}
@@ -842,7 +851,7 @@ func (m *Model) memberRowOwn(c *ui.Context, p paint, a provider.ConfiguredAgent)
 		row.Disabled(true).DimDisabled(false)
 	}
 	row.Children(func() {
-		m.avatarBadge(c, p, a.AvatarID, a.ID, 24, avatarInitial(a.Name()), p.brand)
+		m.avatarBadge(c, p, a.AvatarID, a.ID, 22, avatarInitial(a.Name()), p.brand)
 		ui.Column(c).Gap(1).Grow(1).Children(func() {
 			ui.Text(c, a.Name()).FontSize(13).SingleLine().Tooltip(a.Name())
 			role := a.Role

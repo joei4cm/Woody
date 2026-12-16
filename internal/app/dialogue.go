@@ -15,7 +15,7 @@ import (
 var iconDuplicate = assets.Icon("duplicate")
 
 func (m *Model) currentModelButton(c *ui.Context, p paint) {
-	cfg, cli := m.chatModel()
+	cfg, cli, err := m.resolvedChat()
 	if m.selectedID == "" || cli == "fake" {
 		return
 	}
@@ -38,16 +38,31 @@ func (m *Model) currentModelButton(c *ui.Context, p paint) {
 	if read {
 		hint = locale.T(c, "切换私聊模型")
 	}
-	b := assets.Control(c).Label(hint).Tooltip(hint+" · "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
+	brand, effort := cfg.ProviderID, cfg.Route.Reasoning
+	if cli != "" {
+		brand, effort = cli, cfg.Effort
+	}
+	if err != nil {
+		id = locale.T(c, "接入已变更，请重新选择")
+	}
+	if effort != "" {
+		id += " · " + locale.T(c, map[string]string{"low": "低", "medium": "中", "high": "高"}[effort])
+	}
+	b := assets.Control(c).Shrink(1).Label(hint).Tooltip(hint+" · "+brand+" / "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
 	if b.Hovered() {
 		b.Background(p.active)
 	}
 	b.Children(func() {
-		ui.Text(c, id).SingleLine().MaxWidth(165).FontSize(12).TextColor(p.ink2)
+		assets.ProviderMark(c, brand, cli != "", 20)
+		fg := p.ink2
+		if read && m.thread().source != "" {
+			fg = p.brand
+		}
+		ui.Text(c, id).SingleLine().Shrink(1).MaxWidth(154).FontSize(12).TextColor(fg)
 		assets.Inline(c, iconDown).TextColor(p.ink2)
 	})
 	if b.Clicked() {
-		if read && !m.selectedBlocked() {
+		if read {
 			m.pickSource(false)
 		} else if cfg.ID != "" {
 			m.loadEdit(cfg.ID)
@@ -65,7 +80,7 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 	}
 	t.follow, t.showLatest = false, false
 	ui.Scroll(c).TrackScroll(&t.scroll).Grow(1).Children(func() {
-		stack := ui.Column(c).Padding(18, pad, 8, pad).Gap(12)
+		stack := ui.Column(c).Padding(14, pad, 8, pad).Gap(10)
 		if h < 700 {
 			stack.Padding(10, pad, 4, pad).Gap(9)
 		}
@@ -105,4 +120,10 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 		ui.Scroll(c).MaxHeight(min(215, h*.3)).Children(func() { ui.Column(c).Gap(6).Children(func() { m.composeContext(c, p) }) })
 		m.editor(c, p, 80, true)
 	})
+}
+
+func (m *Model) modelInComposer(c *ui.Context) bool {
+	w, _ := c.Size()
+	left, _ := m.paneWidths(w)
+	return w-left >= 712 && !m.panels().Editor.Hidden
 }

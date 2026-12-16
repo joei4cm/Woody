@@ -1,7 +1,14 @@
 package link
 
 // Only projected for a full grant, separately from the read-only task view.
+// ChatOptions contains only user-facing choices. A source is an ID, never
+// a credential, URL, executable path or command line.
+type ChatOptions struct {
+	Source, Context, Output, Effort, Temperature string
+	NoStream                                     bool
+}
 type Workbench struct {
+	Chat                                                                     ChatOptions
 	Scene                                                                    string `json:",omitempty"`
 	SkipTests                                                                bool
 	Conflicts                                                                []string
@@ -57,6 +64,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	Chat                                                   ChatOptions
 	Revision, Kind, Target, Text, Mode, Quote, Path, Model string
 	Members                                                []string
 	Profile                                                *Member

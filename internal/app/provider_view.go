@@ -17,32 +17,48 @@ func (m *Model) providerPage(c *ui.Context, p paint) {
 	_, _, ratio := frameFor(w)
 	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 		bar := &m.panels().Left
-		width := bar.Extent(w*ratio, 300, w-418)
+		width := bar.Extent(min(416, w*ratio), 300, w-418)
 		if width > 0 {
 			ui.Column(c).Width(width).Background(p.canvas).
 				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() {
-				m.catalogPane(c, p)
+				m.catalogPane(c, p, width)
 				bar.Grip(c, locale.T(c, "成员与目录"), true, 1, width, 300, w-418, m.saveLayout)
 			})
 		}
-		ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.promptPane(c, p) })
+		ui.Column(c).Grow(1).Basis(0).Background(p.canvas).Padding(0, max(0, (w-width-820)/2)).Children(func() { m.promptPane(c, p) })
 	})
 }
 
-func (m *Model) catalogPane(c *ui.Context, p paint) {
+func (m *Model) catalogPane(c *ui.Context, p paint, width float32) {
 	modelCount := fmt.Sprintf(locale.T(c, "共 %d 个模型"), len(m.filtered))
 	m.subHeader(c, p, false, func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回工作区"), locale.T(c, "返回工作区 · Esc"), false, false, true) {
 			m.page = pageDM
 		}
-		if tab(c, p, iconRepo, locale.T(c, "模型目录"), !m.palPane) {
-			m.palPane = false
+		pickTab := func(ic *ui.SVG, key string, active bool) bool {
+			name := locale.T(c, key)
+			if width < 398 {
+				return glyph(c, p, ic, name, name, active, false, true)
+			}
+			return tab(c, p, ic, name, active)
 		}
-		if tab(c, p, iconGroup, locale.T(c, "我的 Pal"), m.palPane) {
+		if pickTab(iconRepo, "模型目录", !m.palPane && !m.accounts) {
+			m.palPane, m.accounts = false, false
+		}
+		if tab(c, p, iconKey, locale.T(c, "订阅"), m.accounts) {
+			m.palPane, m.accounts = false, true
+		}
+		if pickTab(iconGroup, "我的 Pal", m.palPane) {
+			m.accounts = false
 			m.palPane = true
 		}
 	})
+	if m.accounts && !m.palPane {
+		m.accountPane(c, p)
+		return
+	}
 	if m.palPane {
+		m.accounts = false
 		m.palList(c, p)
 		return
 	}
@@ -438,7 +454,7 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 				btn.Children(func() { ui.Text(c, locale.T(c, d.label())).FontSize(12) })
 			}
 			if btn.Clicked() {
-				m.density = d
+				m.setDensity(d)
 			}
 		}
 	})

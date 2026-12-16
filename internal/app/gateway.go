@@ -15,7 +15,7 @@ import (
 
 type gatewayEditor struct {
 	showCompare                                  bool
-	advanced, details, palPane                   bool
+	advanced, details, palPane, accounts         bool
 	palQuery                                     string
 	settingsTab                                  int
 	routeEdit                                    provider.Route
@@ -60,6 +60,9 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 
 		if a.CLIPath != "" && !filepath.IsAbs(a.CLIPath) {
 			return a, errors.New("自定义 CLI 需要绝对路径")
+		}
+		if _, ok := discover.ACP(a.ExecCLI); ok && a.CLIArgs != "" {
+			return a, errors.New("ACP 使用固定启动参数")
 		}
 		opts := strings.ToLower(a.CLIArgs)
 		if scrub(a.CLIArgs) != a.CLIArgs || strings.Contains(opts, "sk-") || strings.Contains(opts, "token") || strings.Contains(opts, "api-key") || strings.Contains(opts, "api_key") || strings.Contains(opts, "password") || strings.Contains(opts, "secret") {

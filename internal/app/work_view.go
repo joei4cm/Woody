@@ -20,7 +20,7 @@ func (m *Model) workRevision(v link.Snapshot) string {
 	t := m.thread()
 	hash := hmac.New(sha256.New, m.sharing.revisionKey)
 	enc := json.NewEncoder(hash)
-	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review()})
+	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review()})
 	if m.inRoom {
 		r := m.groupRoom()
 		_ = enc.Encode([]any{len(r.posts), r.posts[max(0, len(r.posts)-1):], r.draft, r.quote})
@@ -154,7 +154,8 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Messages = append(w.Messages, link.Message{Name: clean(r.active, 100), Text: clean(r.stream, 6000), Pending: true})
 		}
 	} else {
-		w.Model = clean(t.model, 120)
+		w.Model = clean(t.model, 256)
+		w.Chat = t.options
 		w.Usage = clean(t.usage, 160)
 		for _, p := range t.turns[max(0, len(t.turns)-20):] {
 			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(p.Question, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(p.Answer, 10000), Proposal: p.Plan})

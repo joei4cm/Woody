@@ -241,7 +241,7 @@ type Model struct {
 	forceDark bool
 	forced    bool
 
-	// density is the Spacing preset, standard unless the user picks another.
+	// density is the Spacing preset, compact unless the user picks another.
 	density density
 
 	// densityShot overrides the Spacing preset for one screenshot.
@@ -277,7 +277,7 @@ func NewModel(storePath string) *Model {
 	m := &Model{
 		session:             core.New(fakeagent.New()),
 		stepState:           map[string]stepMark{},
-		density:             densityStandard,
+		density:             densityCompact,
 		editMods:            map[string]bool{"LLM": true},
 		route:               map[string]string{},
 		routeFocus:          "LLM",
@@ -451,7 +451,7 @@ func (m *Model) Density() density { return m.density }
 
 // CycleDensity steps compact, standard, comfortable. The header offers it.
 func (m *Model) CycleDensity() {
-	m.density = (m.density + 1) % 3
+	m.setDensity((m.density + 1) % 3)
 }
 
 func (m *Model) currentProject() (workspace.Project, bool) {
@@ -1043,7 +1043,9 @@ func (m *Model) workerFor(id string) (agent.Agent, core.AgentRef) {
 	}
 	var worker agent.Agent
 	extra := strings.Fields(cfg.CLIArgs)
-	if cli == "claude" {
+	if args, acp := discover.ACP(cli); acp {
+		worker = &cliAgent{bin: bin, id: cli, acp: &runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort}}
+	} else if cli == "claude" {
 		c := runner.New(filepath.Join(filepath.Dir(m.appearancePath), "woody-trace.jsonl"))
 		c.Binary = bin
 		if cfg.CLIModel != "" {
@@ -1599,6 +1601,7 @@ func (m *Model) EndClick(name string) {
 // the binary headless; an auth failure keeps the CLI's own login command.
 type cliAgent struct {
 	bin, name, login, id string
+	acp                  *runner.ACP
 	options              []string
 }
 
@@ -1623,7 +1626,16 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	if a.id == "codex" || filepath.Base(a.bin) == "codex" {
 		args = append(append([]string{"exec", "--sandbox", "workspace-write"}, a.options...), "--", prompt)
 	}
-	tail, err := runner.RunCLI(ctx, req, a.bin, args)
+	var tail string
+	var err error
+	if a.acp != nil {
+		tail, err = a.acp.Run(ctx, &req, prompt, nil)
+		if err != nil {
+			return agent.Result{CallIssue: agent.Issue(err), ExitCode: 1, Reason: err.Error()}, nil
+		}
+	} else {
+		tail, err = runner.RunCLI(ctx, req, a.bin, args)
+	}
 	if len(tail) > 4000 {
 		tail = tail[len(tail)-4000:]
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/discover"
 	"woody/internal/provider"
 )
 
@@ -155,7 +156,7 @@ func (m *Model) readSpeaker(id string) (speaker, bool) {
 	if cfg.Disabled || cli == "" && (cfg.ID == "" || cfg.Ready() != nil) {
 		return speaker{}, false
 	}
-	if cli != "" && !(cli == "fake" && m.fixture) && (err != nil || !slices.Contains([]string{"codex", "claude", "pi"}, cli)) {
+	if cli != "" && !(cli == "fake" && m.fixture) && (err != nil || !discover.Readable(cli)) {
 		return speaker{}, false
 	}
 	return speaker{id: id, name: m.agentDisplayName(id), cli: cli, bin: bin, cfg: cfg}, true
