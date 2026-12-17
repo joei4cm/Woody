@@ -100,6 +100,13 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		_, reader := m.readSpeaker(id)
 		p := link.Member{ID: id, Name: clean(m.agentDisplayName(id), 96), Source: clean(a.ProviderID, 120), Model: clean(a.ModelID, 128), Managed: a.ID != "", Disabled: a.Disabled, Reader: reader, Writer: slices.Contains(writers, id)}
 		p.CLI = cli != ""
+		if cli == "codex" && reader && !a.Disabled {
+			w.Codex = m.codexModels
+		}
+		if id == m.selectedID {
+			m.inspectLocal(a, cli)
+		}
+		p.Controls = m.controls(a, cli)
 		if !p.CLI {
 			p.WindowSize = a.Route.Context
 		}
@@ -160,6 +167,8 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		w.Model = clean(t.model, 256)
 		w.Chat = t.options
 		if a, cli, err := m.resolvedChat(); err == nil && t.mode != executeMode {
+			m.inspectLocal(a, cli)
+			w.Controls = m.controls(a, cli)
 			w.Window = m.chatWindow(a, cli)
 		}
 		w.Usage = clean(t.usage, 160)

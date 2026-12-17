@@ -5,23 +5,23 @@
 ## 用另一个模型继续讨论
 
 1. 在「询问」或「规划」里点发送键旁的模型名。菜单贴着输入框上沿打开。空间不足时，菜单会翻到可见的一侧，草稿和聊天记录都留在原位。
-2. **点模型名即可切换。** 需要调整推理强度时，把指针移到模型上，在侧边选择「自动」「低」「中」或「高」。悬停只预览，点选才会生效。也可以用上下键移动，向右方向键进入子菜单，回车选定。
-3. 「上下文窗口」自动显示容量、上轮已用和剩余 token。空间足够时，输入框旁的模型名也会显示已用百分比。「更多参数」可填输出上限、温度和模型 ID，也可关闭流式回复。菜单打开时点击输入框就能继续写，按 Esc 逐层收起。
+2. **点模型名即可切换。** 需要调整推理强度时，把指针移到模型上，在侧边选择当前模型提供的强度。模型较多时，点击顶部放大镜搜索型号。悬停只预览，点选才会生效。也可以用上下键移动，向右方向键进入子菜单，回车选定。
+3. 「上下文窗口」按接入提供固定档位、本地滑杆或容量信息。点击档位后下次发送生效，选「自动」撤销覆盖。空间足够时，输入框旁会显示手选档位或已用百分比。「更多参数」可填输出上限、温度和模型 ID，也可关闭流式回复。菜单打开时点击输入框就能继续写，按 Esc 逐层收起。
 4. 点菜单顶部的接入名称切换供应商，刷新图标可获取模型。更换来源会清空上一来源的临时参数。API 需要有效的模型 ID，CLI 可以留空。右上角的回转箭头恢复「跟随成员」。输入不合法时菜单内提示错误，原先有效的设置保留。
-5. 手机上点对话顶栏的模型名，输入框上方展开触控菜单。选择主机提供的接入，按需填写模型名。点按选择推理强度，下方直接查看窗口用量，点回输入框收起。
+5. 手机上点对话顶栏的模型名，输入框上方展开触控菜单。选择主机提供的接入，按需填写模型名。点按选择推理强度和窗口档位，下方查看用量，点回输入框收起。
 
 **发送前注意接收方。** 所选接入会收到当前成员的提示词、本轮请求、保留的历史和引用资料。切换本身不会发送消息。进入「执行」后使用成员已保存的配置和权限。群聊、分工和自动接力沿用各自的成员设置。
 
 ![鼠标移到模型行时在旁边展开推理强度，输入框和聊天记录保持可见](lean-params.png)
 
-[窄窗口中的用量条](chat-context.png) · [展开更多参数](chat-details.png)
+[窄窗口下切换档位](chat-context.png) · [本地模型滑杆](chat-local.png) · [展开更多参数](chat-details.png)
 
 桌面交互参考了两张公开的 Antigravity 界面截图。[桌面应用的输入框](https://github.com/geeta-gwalior/Antigravity_2.0/blob/main/img/Desktop_app.png)把模型和推理档位放在同一个入口。[IDE 的模型菜单](https://github.com/justlovemaki/AIClient2API/blob/main/.github/pr-assets/antigravity-free-tier-models-2026-10-16.png)在模型行旁边显示可选强度。Woody 另设了供应商切换、窗口用量和更多参数。
 
 | 参数 | 生效范围 |
 | --- | --- |
-| 推理强度 | 可选低、中、高或跟随默认。API 按协议传参。Codex、Claude 和支持该选项的 ACP 可用，Pi 隐藏此项。 |
-| 上下文窗口 | 由模型或当前接入决定。聊天和成员设置只展示容量。旧版手填值不再生效。 |
+| 推理强度 | 按当前接入显示可选档位。API 按协议传参。Codex、Claude 和支持该选项的 ACP 可用，Pi 隐藏此项。 |
+| 上下文窗口 | 在「询问」「规划」的当前对话生效。切换模型或供应商时清除手选档位。成员默认值和执行权限保留。 |
 | 输出上限 | API 使用正整数，必须小于上下文窗口。 |
 | 温度 | API 支持 0 到 1。手动指定推理强度时清除温度，避免同时提交两项。 |
 | 关闭流式回复 | 对本次私聊的 API 接入生效。成员已经关闭流式时继续沿用。 |
@@ -30,13 +30,27 @@
 
 [手机上的参数设置 · 320 × 700](lean-phone.png)
 
+## 为什么不同接入的档位不同
+
+**用 Codex 订阅账号时**，先在菜单里选具体模型。Woody 启动时读取主机 `CODEX_HOME/models_cache.json` 中可见的型号、推理档位和窗口元数据，默认目录为 `~/.codex`。没有可用的缓存时使用 [Codex 公开目录快照](https://github.com/openai/codex/blob/ad154261c00d36014c6224c2ccedfca0832681e0/codex-rs/models-manager/models.json)。选「跟随 CLI」时，Woody 不假设 CLI 最终会用哪个型号。
+
+- **标准与扩展**分别取 `context_window` 和 `max_context_window`。这两项是 Codex 提供的默认值和可配置上限。两者不同时，Woody 将它们做成两个固定档位。主机校验型号和选择，再给当次 `codex exec` 传 `-c model_context_window=…`。「自动」保留 CLI 自身配置，展示目录中的参考容量。[Codex 的配置处理](https://github.com/openai/codex/blob/ad154261c00d36014c6224c2ccedfca0832681e0/codex-rs/models-manager/src/model_info.rs)会限制可用上限。
+- **GPT-6.3 Astra** 在上述公开 Codex 快照中提供 272K 和 872K，推理强度包含极高、最高、超强和持续。高强度可能消耗更多额度，持续模式可能长时间运行。模型选择和强度选择独立。
+- **400K 和 1M 的示例**使用测试目录模拟这两个值。下图展示同一套控件如何跟随目录变化。真实账号的档位以本机模型目录为准。
+
+![模拟目录提供的 400K 和 1M 两档，当前选择 1M](chat-tiers.png)
+
+**通过 OpenAI API 直连时**，[Astra 6.3 的 API 目录](https://github.com/anomalyco/models.dev/blob/55021560532731edd8704bf85ab87042de0b272f/models/openai/gpt-6.3-astra.toml)标注总窗口 1,050,000 tokens。[Responses 请求](https://github.com/openai/openai-python/blob/main/src/openai/types/responses/response_create_params.py)没有用于切换容量的参数，因此只展示容量，推理强度可调至 Max。其他仅报告容量的接入也只显示用量。
+
+**通过本机 Ollama 时**，Woody 对回环地址的 `/v1` 接入查询 [`/api/show`](https://github.com/ollama/ollama/blob/main/docs/api.md#show-model-information)。确认本地权重并识别架构上限后，可在 1,024 到模型上限之间按约 1,024 token 的步长拖动，最高受 Woody 的 400 万保护值限制。手选后通过原生 `/api/chat` 的 `options.num_ctx` 传入该值。「自动」恢复原来的兼容接口。实际加载长度还受可用内存限制。远端地址、云端转发、未知上限及暂未适配的本地服务不提供滑杆。
+
 ## 怎样读懂窗口用量
 
-示例画面使用模拟回包。窗口有 65,536 个 token，上轮使用 17,920 个，约占 27%，剩余 47,616 个。进度条在 85% 时变成琥珀色。统计只取当前对话中与接入和模型匹配的最近一次成功回复，不累加历史轮次。未发送的草稿、下一轮新引用和工具调用都会改变实际可用空间。
+示例画面使用模拟回包。演示视频中的初始窗口有 272,000 个 token，上轮使用 74,380 个，约占 27%，剩余 197,620 个。进度条在 85% 时变成琥珀色。统计只取当前对话中与接入和模型匹配的最近一次成功回复，不累加历史轮次。未发送的草稿、下一轮新引用和工具调用都会改变实际可用空间。
 
 - **容量**优先使用运行时报告，其次使用「获取模型」返回的窗口字段，再查对应公开端点的模型目录。内置数据来自 [models.dev 固定版本](https://github.com/anomalyco/models.dev/tree/55021560532731edd8704bf85ab87042de0b272f)，覆盖 6 家供应商的 655 条记录。按模型 ID 精确匹配，优先读取供应商的 `limit.context`，缺失时读取其引用的基础模型。自定义网关不会直接套用同名公开模型的上限。
 - **已用**优先读取 [ACP 会话报告](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/rfds/session-usage.mdx)中的 `used` 和 `size`。API 使用上轮总 token 数或输入与输出之和，按协议处理缓存。默认本地 Ollama 在回复后查询 `/api/ps` 的实际加载长度。Claude Code 单模型结果可提供用量和窗口，Codex CLI 通常只报告用量。
-- **缺少数据**时显示「未报告」或「—」。只有容量和用量都可用时，才显示百分比和进度条。切换接入或模型后不沿用其他模型的用量。配对设备由主机提供统计数字。
+- **缺少数据**时显示「未报告」或「—」。只有容量和用量都可用时，才显示百分比和进度条。切换接入、模型或窗口档位时隐藏不匹配的用量。配对设备由主机提供统计数字。
 - **发送前**先为 API 输出留空间，保留系统提示、本轮问题和明确引用，再从最近的完整问答开始填充。预检按 Unicode 字符数估算，未知窗口时使用内部保护值。界面只展示来源明确的 token 数据。
 
 用量交互参考 [Antigravity CLI 状态栏示例](https://github.com/google-antigravity/antigravity-cli/tree/main/examples/statusline)与 [T3 Code 的用量面板](https://github.com/pingdotgg/t3code/blob/main/apps/web/src/components/chat/ThreadDetailsUsage.tsx)。

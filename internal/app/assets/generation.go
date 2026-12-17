@@ -2,11 +2,13 @@ package assets
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/modelopts"
 )
 
 var tuneMark = Icon("tune")
@@ -37,16 +39,50 @@ type Choice struct{ Value, Label string }
 
 var Efforts = []Choice{{"", "自动"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}}
 
+func EffortChoices(profile modelopts.Controls) []Choice {
+	if profile.Efforts == "" {
+		return Efforts
+	}
+	options := []Choice{{"", "自动"}}
+	for _, v := range profile.Levels() {
+		options = append(options, Choice{v, effortLabel(v)})
+	}
+	return options
+}
+func effortLabel(v string) string {
+	switch v {
+	case "none":
+		return "无"
+	case "minimal":
+		return "极低"
+	case "low":
+		return "低"
+	case "medium":
+		return "中"
+	case "high":
+		return "高"
+	case "xhigh":
+		return "极高"
+	case "max":
+		return "最高"
+	case "ultra":
+		return "超强"
+	case "persistent":
+		return "持续"
+	}
+	return v
+}
+
 func ChoiceName(c *ui.Context, choices []Choice, value string) string {
 	for _, v := range choices {
 		if v.Value == value {
 			return locale.T(c, v.Label)
 		}
 	}
-	return value
+	return locale.T(c, effortLabel(value))
 }
 
-func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool, window link.ContextUsage) {
+func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool, window link.ContextUsage, caps modelopts.Controls) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
 	pick := func(title string, choices []Choice, value *string) {
@@ -65,12 +101,12 @@ func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool
 		})
 	}
 	if cli != "pi" {
-		pick("推理强度", Efforts, &o.Effort)
-		if o.Effort != "" {
+		pick("推理强度", EffortChoices(caps), &o.Effort)
+		if o.Effort != "" || caps.NoTemperature {
 			o.Temperature = ""
 		}
 	}
-	WindowMeter(c, window)
+	WindowControls(c, window, caps, &o.Window, true)
 	if cli != "" {
 		return
 	}
@@ -96,10 +132,10 @@ func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool
 		return
 	}
 	hint := locale.T(c, "选填")
-	GenerationDetails(c, o, height, hint)
+	GenerationDetails(c, o, height, hint, caps.NoTemperature)
 }
 
-func GenerationDetails(c *ui.Context, o *link.ChatOptions, height float32, output string) {
+func GenerationDetails(c *ui.Context, o *link.ChatOptions, height float32, output string, noTemp bool) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
 	input := func(s string, p *string, hint string) ui.Element {
@@ -113,9 +149,21 @@ func GenerationDetails(c *ui.Context, o *link.ChatOptions, height float32, outpu
 	}
 	Enter(c, ui.Row(c)).Gap(8).Children(func() {
 		field(locale.T(c, "输出上限"), &o.Output, output)
-		if o.Effort == "" {
+		if o.Effort == "" && !noTemp {
 			field(locale.T(c, "温度"), &o.Temperature, "0 – 1")
 		}
 	})
 	ui.Checkbox(c, &o.NoStream, locale.T(c, "关闭流式回复"))
+}
+
+// Keep machine IDs for the request and search, format the public model name for display.
+func ModelName(id string) string {
+	if strings.HasPrefix(id, "gpt-") {
+		for _, family := range []string{"astra", "sol", "luna", "terra"} {
+			if version, ok := strings.CutSuffix(id, "-"+family); ok {
+				return "GPT-" + strings.TrimPrefix(version, "gpt-") + " " + strings.ToUpper(family[:1]) + family[1:]
+			}
+		}
+	}
+	return id
 }

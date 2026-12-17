@@ -4,13 +4,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/link"
+	"woody/internal/modelopts"
 	"woody/internal/provider"
 )
 
@@ -274,5 +277,131 @@ func TestWindowCLI(t *testing.T) {
 		if err != nil || r.Text != "answer" || r.Usage.Reported != (tc.used > 0) || r.Usage.Used != tc.used || r.Usage.Window != tc.size {
 			t.Fatal(tc.cli, r, err)
 		}
+	}
+}
+
+func TestChatRouteCodexWindow(t *testing.T) {
+	m := collaborationModel(t)
+	bin := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(bin, []byte(`#!/bin/sh
+cat >/dev/null
+printf '%s' "$*"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := provider.ConfiguredAgent{ID: "dev", DisplayName: "Dev", ExecKind: "cli", ExecCLI: "codex", CLIModel: "gpt-6.3-astra", CLIPath: bin}
+	m.own[0] = a
+	m.thread().mode = askMode
+	m.codexModels = modelopts.Catalog{"gpt-6.3-astra": {Standard: 400000, Extended: 1000000, Efforts: "low medium high xhigh max"}, "gpt-5.5": {Standard: 272000}}
+	tt := ui.NewTester(m.View, 880, 600)
+	tt.Frame()
+	clickSave(t, tt, "切换私聊模型", "选择 gpt-6.3-astra", "极高", "1M")
+	if got := m.thread().options; got.Window != 1000000 || got.Effort != "xhigh" {
+		t.Fatal(got, m.picker.notice)
+	}
+	if _, found := tt.Find("任务描述"); !found {
+		t.Fatal("lost composer")
+	}
+	cfg, cli, err := m.resolvedChat()
+	if err != nil || cfg.Route.Context != 1000000 {
+		t.Fatal(cfg, err)
+	}
+	res, err := readReply(t.Context(), cli, bin, cfg, "role", "question", nil)
+	for _, option := range []string{"--model gpt-6.3-astra", `model_reasoning_effort="xhigh"`, "model_context_window=1000000", "--sandbox read-only"} {
+		if err != nil || !strings.Contains(res.Text, option) {
+			t.Fatal(res, err)
+		}
+	}
+	clickSave(t, tt, "400K")
+	if m.thread().options.Window != 400000 {
+		t.Fatal(m.thread().options)
+	}
+	clickSave(t, tt, "选择 gpt-5.5")
+	if m.thread().options.Window != 0 || m.thread().options.Effort != "" {
+		t.Fatal("stale overrides")
+	}
+	if _, ok := tt.Find("1M"); ok {
+		t.Fatal("unexpected window option")
+	}
+	if _, _, err = m.resolvedChat(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.tune(a, "codex", "gpt-6.3-astra", link.ChatOptions{Window: 512000}); err == nil {
+		t.Fatal("accepted arbitrary cloud limit")
+	}
+	if _, err = m.tune(a, "codex", "gpt-5.5", link.ChatOptions{Window: 1000000}); err == nil {
+		t.Fatal("accepted another model's settings")
+	}
+	if m.own[0].Route.Window != 0 {
+		t.Fatal("changed member defaults")
+	}
+}
+
+func TestChatRouteLocalWindow(t *testing.T) {
+	m := workbenchFixture(t, func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected request") })
+	a := &m.own[0]
+	a.Route = provider.Route{Protocol: provider.Chat}
+	m.localLimits = map[string]localProbe{localKey(*a): {limit: 65536, retry: time.Now().Add(time.Hour)}}
+	m.thread().mode = askMode
+	tt := ui.NewTester(m.View, 1000, 720)
+	tt.Frame()
+	clickSave(t, tt, "切换私聊模型")
+	slider, ok := tt.AccessByRole(ui.RoleSlider, "上下文窗口")
+	if !ok {
+		t.Fatal("no local range")
+	}
+	r := slider.Bounds
+	tt.ClickAt(r.X+r.W*.75, r.Y+10)
+	tt.Frame()
+	n := m.thread().options.Window
+	if n < 32768 || n > 65536 {
+		t.Fatal(n, r, m.picker.notice)
+	}
+	cfg, _, err := m.resolvedChat()
+	if err != nil || cfg.Route.Window != n || cfg.Route.Context != n {
+		t.Fatal(cfg, err)
+	}
+	for _, bad := range []int{-1, 512, 65537} {
+		if _, err = m.tune(*a, "", "", link.ChatOptions{Window: bad}); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	clickSave(t, tt, "上下文窗口 · 自动")
+	if m.thread().options.Window != 0 {
+		t.Fatal("automatic mode still overrides num_ctx")
+	}
+}
+
+func TestChatRoutePairedWindow(t *testing.T) {
+	m := collaborationModel(t)
+	bin := filepath.Join(t.TempDir(), "codex")
+	script := `#!/bin/sh
+ cat >/dev/null
+ case "$*" in
+ *model_context_window=1000000*) echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'
+ echo '{"type":"turn.completed","usage":{"input_tokens":390,"output_tokens":10}}';;
+ *) exit 1;;
+ esac`
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	m.own[0] = provider.ConfiguredAgent{ID: "dev", DisplayName: "Dev", ExecKind: "cli", ExecCLI: "codex", CLIModel: "gpt-6.3-astra", CLIPath: bin}
+	m.draft = ""
+	m.thread().mode = askMode
+	m.codexModels = modelopts.Catalog{"gpt-6.3-astra": {Standard: 400000, Extended: 1000000}}
+	c := grantWork(t, m, true)
+	w := fetchWork(t, c).Work
+	if w.Codex["gpt-6.3-astra"].Extended != 1000000 || w.Window.Size != 400000 {
+		t.Fatal(w.Codex, w.Window)
+	}
+	o := link.Operation{Kind: "send", Mode: "ask", Text: "test", Chat: link.ChatOptions{Window: 500000}, Revision: w.Revision}
+	if err := c.Send(t.Context(), link.Command{Op: &o}); err == nil {
+		t.Fatal("accepted arbitrary limit")
+	}
+	o.Chat.Window = 1000000
+	operate(t, c, o)
+	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.waiting == nil })
+	if snap := fetchWork(t, c).Work; snap.Window != (link.ContextUsage{Used: 400, Size: 1000000, Reported: true}) {
+		t.Fatal(snap.Window, snap.Problem)
 	}
 }

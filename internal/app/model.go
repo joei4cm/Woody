@@ -23,8 +23,10 @@ import (
 	"woody/internal/discover"
 	"woody/internal/fakeagent"
 	"woody/internal/locale"
+	"woody/internal/modelopts"
 	"woody/internal/perf"
 	"woody/internal/provider"
+	"woody/internal/redact"
 	"woody/internal/runner"
 	"woody/internal/team"
 	"woody/internal/workspace"
@@ -185,6 +187,8 @@ type Model struct {
 
 	// Catalog.
 	catalog      provider.Catalog
+	codexModels  modelopts.Catalog
+	localLimits  map[string]localProbe
 	modelLimits  map[string]map[string]int
 	catalogNote  string
 	modelQuery   string
@@ -294,6 +298,13 @@ func NewModel(storePath string) *Model {
 	})
 	m.loadAppearance(filepath.Join(filepath.Dir(storePath), "appearance.json"))
 	m.loadLayout()
+	m.codexModels = modelopts.Codex()
+	rd := redact.Environment()
+	for key := range m.codexModels {
+		if rd.String(key) != key {
+			delete(m.codexModels, key)
+		}
+	}
 	m.loadCatalog()
 	if store, err := provider.Open(storePath); err == nil {
 		m.store = store

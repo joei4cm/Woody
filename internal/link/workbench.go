@@ -1,9 +1,12 @@
 package link
 
+import "woody/internal/modelopts"
+
 // Only projected for a full grant, separately from the read-only task view.
 // ChatOptions contains only user-facing choices. A source is an ID, never
 // a credential, URL, executable path or command line.
 type ChatOptions struct {
+	Window                              int `json:",omitempty"`
 	Source, Output, Effort, Temperature string
 	Context                             string `json:",omitempty"` // legacy senders only, never accepted as a limit
 	NoStream                            bool
@@ -13,6 +16,8 @@ type ContextUsage struct {
 	Reported   bool
 }
 type Workbench struct {
+	Controls                                                                 modelopts.Controls
+	Codex                                                                    modelopts.Catalog `json:",omitempty"`
 	Window                                                                   ContextUsage
 	Chat                                                                     ChatOptions
 	Scene                                                                    string `json:",omitempty"`
@@ -35,6 +40,7 @@ type Workbench struct {
 }
 type Preset struct{ ID, Name string }
 type Member struct {
+	Controls                                                              modelopts.Controls
 	WindowSize                                                            int    `json:",omitempty"`
 	AvatarID                                                              string `json:",omitempty"`
 	CLI, Edit, NoStream, Locked                                           bool

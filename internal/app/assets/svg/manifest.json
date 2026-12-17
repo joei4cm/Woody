@@ -13,6 +13,14 @@
   },
   "icons": [
     {
+      "name": "context-window",
+      "file": "svg/mono/context-window.svg",
+      "mode": "mono",
+      "category": "chat",
+      "keywords": ["tokens", "context"],
+      "usage": "Context window selector and usage"
+    },
+    {
       "name": "repo",
       "file": "svg/mono/repo.svg",
       "mode": "mono",

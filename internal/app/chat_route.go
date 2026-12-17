@@ -61,11 +61,23 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 	if id != "" && (!provider.ValidModel(id) || scrub(id) != id) {
 		return a, errors.New("请填写有效的模型 ID")
 	}
-	if o.Effort != "" && o.Effort != "low" && o.Effort != "medium" && o.Effort != "high" {
+	if id != "" {
+		if cli == "" {
+			a.ModelID = id
+		} else {
+			a.CLIModel = id
+		}
+	}
+	caps := m.controls(a, cli)
+	if !caps.Supports(o.Effort) || o.Temperature != "" && caps.NoTemperature {
 		return a, errors.New("请检查接入设置")
 	}
-	if o.Context != "" {
+	if o.Context != "" || !caps.Allows(o.Window) {
 		return a, errChatSource
+	}
+	a.Route.Window = o.Window
+	if caps.NoTemperature {
+		a.Route.Temperature = ""
 	}
 	if o.Output != "" {
 		n, err := strconv.Atoi(o.Output)
@@ -82,16 +94,10 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 		if _, err := cliLocation(a, local); err != nil {
 			return a, errChatSource
 		}
-		if id != "" {
-			a.CLIModel = id
-		}
 		if o.Effort != "" {
 			a.Effort = o.Effort
 		}
 		return m.withWindow(a, cli), nil
-	}
-	if id != "" {
-		a.ModelID = id
 	}
 	if o.Effort != "" {
 		a.Route.Reasoning = o.Effort
