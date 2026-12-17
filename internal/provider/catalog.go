@@ -18,8 +18,9 @@ import (
 
 // Model is one model in the catalog.
 type Model struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	Context int    `json:"context,omitempty"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
 }
 
 // Entry is one provider in the catalog.
@@ -74,6 +75,9 @@ func FromModelsDev(raw []byte, now time.Time) (Catalog, error) {
 		Name   string   `json:"name"`
 		Env    []string `json:"env"`
 		Models map[string]struct {
+			Limit struct {
+				Context int `json:"context"`
+			} `json:"limit"`
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"models"`
@@ -102,7 +106,7 @@ func FromModelsDev(raw []byte, now time.Time) (Catalog, error) {
 			if m.ID == "" {
 				m.ID = name
 			}
-			entry.Models = append(entry.Models, Model{ID: m.ID, Name: m.Name})
+			entry.Models = append(entry.Models, Model{ID: m.ID, Name: m.Name, Context: m.Limit.Context})
 		}
 		c.Providers[id] = entry
 	}

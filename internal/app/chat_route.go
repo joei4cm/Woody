@@ -64,19 +64,15 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 	if o.Effort != "" && o.Effort != "low" && o.Effort != "medium" && o.Effort != "high" {
 		return a, errors.New("请检查接入设置")
 	}
-	for i, field := range []string{o.Context, o.Output} {
-		if field == "" {
-			continue
-		}
-		n, err := strconv.Atoi(field)
+	if o.Context != "" {
+		return a, errChatSource
+	}
+	if o.Output != "" {
+		n, err := strconv.Atoi(o.Output)
 		if err != nil || n <= 0 || n > 4000000 {
 			return a, errors.New("长度应为正整数")
 		}
-		if i == 0 {
-			a.Route.Context = n
-		} else {
-			a.Route.MaxOutput = n
-		}
+		a.Route.MaxOutput = n
 	}
 	if cli != "" {
 		if !discover.Readable(cli) || o.Output != "" || o.Temperature != "" || o.NoStream || cli == "pi" && o.Effort != "" {
@@ -92,7 +88,7 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 		if o.Effort != "" {
 			a.Effort = o.Effort
 		}
-		return a, nil
+		return m.withWindow(a, cli), nil
 	}
 	if id != "" {
 		a.ModelID = id
@@ -107,6 +103,7 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 		a.Route.Temperature = o.Temperature
 	}
 	a.Route.NoStream = a.Route.NoStream || o.NoStream
+	a = m.withWindow(a, cli)
 	return a, a.Ready()
 }
 
@@ -114,6 +111,9 @@ func (m *Model) resolvedChat() (provider.ConfiguredAgent, string, error) {
 	t := m.thread()
 	if t.mode == executeMode || t.source == "" {
 		a, cli := m.selection()
+		if t.mode != executeMode {
+			a = m.withWindow(a, cli)
+		}
 		return a, cli, nil
 	}
 	a, cli, err := m.chatSource(t.options.Source)

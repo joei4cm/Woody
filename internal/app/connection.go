@@ -44,6 +44,7 @@ func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 			if a.ExecKind == "cli" {
 				return a, a.ExecCLI
 			}
+			a.Route.Context = m.modelLimit(a)
 			return a, ""
 		}
 	}
@@ -54,7 +55,7 @@ func (m *Model) connectionKey() string {
 	if m.editExecKind == "cli" {
 		return "cli/" + m.editExecCLI + "/" + m.cliPath
 	}
-	return fmt.Sprint(m.editProvider, "/", m.editModel, m.routeEdit, m.outputLimit, "/", m.contextLimit)
+	return fmt.Sprint(m.editProvider, "/", m.editModel, m.routeEdit, m.outputLimit)
 }
 func (m *Model) connectionPanel(c *ui.Context, p paint) {
 	label := locale.T(c, "检查连接")

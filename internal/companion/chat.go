@@ -601,15 +601,22 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	if source != "" {
 		muted(c, locale.T(c, "历史消息和引用将发送到所选接入。"))
 	}
-	hintModel := member.Model
 	if source != "" {
-		hintModel = findMember(w, source).Model
+		member = findMember(w, source)
 	}
+	hintModel := member.Model
 	if hintModel == "" {
 		hintModel = locale.T(c, "模型 ID")
 	}
 	ui.TextInput(c, &f.model).Label(locale.T(c, "临时模型 · 仅用于询问和规划")).Placeholder(hintModel).Height(44).Capitalize(ui.CapitalizeNone).Autocorrect(false)
-	assets.GenerationFields(c, &f.chat, cli, &f.more)
+	var window link.ContextUsage
+	if f.model == w.Model && f.chat.Source == w.Chat.Source {
+		window = w.Window
+	}
+	if window.Size == 0 && (f.model == "" || f.model == member.Model) {
+		window.Size = member.WindowSize
+	}
+	assets.GenerationFields(c, &f.chat, cli, &f.more, window)
 	if f.more || f.options == "all" {
 		muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
 	}

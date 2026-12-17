@@ -99,13 +99,17 @@ func (m *Model) fetchModels(d *modelPicker) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		ids, e := provider.ListModels(ctx, cfg)
+		ids, limits, e := provider.DiscoverModels(ctx, cfg)
 		m.mu.Lock()
 		if m.picker == d && d.open {
 			d.loading = false
 			if e != nil {
 				d.notice = e.Error()
 			} else {
+				if m.modelLimits == nil {
+					m.modelLimits = make(map[string]map[string]int)
+				}
+				m.modelLimits[modelSource(cfg, "")] = limits
 				d.ids = ids
 				d.query = ""
 				d.notice = fmt.Sprintf("此端点返回 %d 个模型", len(ids))

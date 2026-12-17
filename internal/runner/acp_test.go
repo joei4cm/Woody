@@ -80,6 +80,13 @@ func TestACPFixture(t *testing.T) {
 	if read()["error"] == nil {
 		os.Exit(8)
 	}
+	for _, session := range []string{"s", "other"} {
+		used := 120
+		if session != "s" {
+			used = 999
+		}
+		out.Encode(object{"jsonrpc": "2.0", "method": "session/update", "params": object{"sessionId": session, "update": object{"sessionUpdate": "usage_update", "used": used, "size": 32768}}})
+	}
 	for _, piece := range [][]string{{"s", "agent_thought_chunk", "secret"}, {"other", "agent_message_chunk", "foreign"}, {"s", "agent_message_chunk", "a"}, {"s", "agent_message_chunk", "b"}} {
 		out.Encode(object{"jsonrpc": "2.0", "method": "session/update", "params": object{"sessionId": piece[0], "update": object{"sessionUpdate": piece[1], "content": object{"type": "text", "text": piece[2]}}}})
 	}
@@ -99,9 +106,15 @@ func TestACPConversation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	var frames []string
-	got, err := fixtureACP(t, "chat").Run(ctx, nil, "hello", func(part string) { frames = append(frames, part) })
+	client := fixtureACP(t, "chat")
+	var used, size int
+	client.OnUsage = func(u, s int) { used, size = u, s }
+	got, err := client.Run(ctx, nil, "hello", func(part string) { frames = append(frames, part) })
 	if err != nil || got != "ab" || strings.Join(frames, "/") != "a/ab" {
 		t.Fatalf("reply=%q frames=%v err=%v", got, frames, err)
+	}
+	if used != 120 || size != 32768 {
+		t.Fatal(used, size)
 	}
 	_, err = fixtureACP(t, "quota").Run(ctx, nil, "hello", nil)
 	if agent.Issue(err) != agent.Quota || strings.Contains(err.Error(), "private-raw") {

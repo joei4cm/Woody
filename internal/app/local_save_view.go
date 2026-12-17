@@ -148,6 +148,7 @@ func (m *Model) saveAction(review bool, label string) {
 		t := m.thread()
 		t.turns, t.proposal, t.attachments = nil, "", nil
 		t.usage, t.reply, t.pending = "", "", ""
+		t.sample = contextSample{}
 		t.older, t.showLatest = 0, true
 		m.historyOpen = false
 	case "删除存档":

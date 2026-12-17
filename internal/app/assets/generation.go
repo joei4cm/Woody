@@ -36,7 +36,6 @@ func ModelMenu(c *ui.Context, box, trigger ui.Element, body func()) bool {
 type Choice struct{ Value, Label string }
 
 var Efforts = []Choice{{"", "自动"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}}
-var Budgets = []Choice{{"", "自动"}, {"16384", "16K"}, {"32768", "32K"}, {"65536", "64K"}, {"131072", "128K"}}
 
 func ChoiceName(c *ui.Context, choices []Choice, value string) string {
 	for _, v := range choices {
@@ -47,7 +46,7 @@ func ChoiceName(c *ui.Context, choices []Choice, value string) string {
 	return value
 }
 
-func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool) {
+func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool, window link.ContextUsage) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
 	pick := func(title string, choices []Choice, value *string) {
@@ -71,7 +70,10 @@ func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool
 			o.Temperature = ""
 		}
 	}
-	pick("上下文预算", Budgets, &o.Context)
+	WindowMeter(c, window)
+	if cli != "" {
+		return
+	}
 	const height = 42
 	details := Control(c).Label(locale.T(c, "更多参数")).Height(height).Gap(6).Padding(0, 4).AlignItems(ui.Center).Radius(6)
 	if details.Hovered() {
@@ -94,10 +96,10 @@ func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool
 		return
 	}
 	hint := locale.T(c, "选填")
-	GenerationDetails(c, o, cli, height, hint, hint)
+	GenerationDetails(c, o, height, hint)
 }
 
-func GenerationDetails(c *ui.Context, o *link.ChatOptions, cli string, height float32, budget, output string) {
+func GenerationDetails(c *ui.Context, o *link.ChatOptions, height float32, output string) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
 	input := func(s string, p *string, hint string) ui.Element {
@@ -110,15 +112,10 @@ func GenerationDetails(c *ui.Context, o *link.ChatOptions, cli string, height fl
 		})
 	}
 	Enter(c, ui.Row(c)).Gap(8).Children(func() {
-		field(locale.T(c, "上下文预算"), &o.Context, budget)
-		if cli == "" {
-			field(locale.T(c, "输出上限"), &o.Output, output)
-			if o.Effort == "" {
-				field(locale.T(c, "温度"), &o.Temperature, "0 – 1")
-			}
+		field(locale.T(c, "输出上限"), &o.Output, output)
+		if o.Effort == "" {
+			field(locale.T(c, "温度"), &o.Temperature, "0 – 1")
 		}
 	})
-	if cli == "" {
-		ui.Checkbox(c, &o.NoStream, locale.T(c, "关闭流式回复"))
-	}
+	ui.Checkbox(c, &o.NoStream, locale.T(c, "关闭流式回复"))
 }

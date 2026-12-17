@@ -9,6 +9,11 @@ import (
 )
 
 type metrics struct {
+	Total      int `json:"total_tokens"`
+	CacheRead  int `json:"cache_read_input_tokens"`
+	CacheWrite int `json:"cache_creation_input_tokens"`
+	Window     int `json:"context_window"`
+
 	In          int `json:"input_tokens"`
 	Out         int `json:"output_tokens"`
 	Prompt      int `json:"prompt_tokens"`
@@ -31,6 +36,7 @@ type message struct {
 	ToolCalls []struct{ Function block } `json:"tool_calls"`
 }
 type packet struct {
+	Window               int `json:"context_window"`
 	Type, Status         string
 	Error                json.RawMessage
 	Usage, UsageMetadata metrics
@@ -65,9 +71,20 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	if p.Status == "incomplete" || p.Type == "response.incomplete" || p.Stop == "max_tokens" {
 		return "", false, truncated
 	}
+	if p.Window > 0 {
+		r.Usage.Window = p.Window
+	}
 	for _, u := range []metrics{p.Usage, p.UsageMetadata, p.Message.Usage, p.Response.Usage} {
+		if u.Window > 0 {
+			r.Usage.Window = u.Window
+		}
 		r.Usage.Input = max(r.Usage.Input, u.PromptCount, u.In, u.Prompt)
 		r.Usage.Output = max(r.Usage.Output, u.TotalCount-u.PromptCount, u.Out, u.Completion)
+		// Messages reports cached input separately, including in message_start.
+		// Keep it out of the existing uncached pricing calculation.
+		r.Usage.cached = max(r.Usage.cached, max(0, u.CacheRead)+max(0, u.CacheWrite))
+		r.Usage.Used = max(r.Usage.Used, u.Total, u.TotalCount, r.Usage.Input+r.Usage.cached+r.Usage.Output)
+		r.Usage.Reported = r.Usage.Input+r.Usage.cached > 0 || u.Total > 0 || u.TotalCount > 0 || r.Usage.Reported
 	}
 	var text strings.Builder
 	add := func(name string, args []byte) error {
