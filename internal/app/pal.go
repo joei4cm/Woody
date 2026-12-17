@@ -364,8 +364,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		})
 		disclosure(c, p, iconTune, locale.T(c, "高级设置 · 协议、用量与工具"), &m.advanced)
 		if m.advanced {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locale.T(c, "上下文窗口")).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, assets.WindowSize(c, cfg.Route.Context)).FontSize(12)
+			})
 			ui.Row(c).Gap(10).Children(func() {
-				field(locale.T(c, "上下文预算"), &m.contextLimit, "32768")
 				field(locale.T(c, "输出上限"), &m.outputLimit, "4096")
 				field(locale.T(c, "输入单价"), &m.priceIn, locale.T(c, "选填"))
 				field(locale.T(c, "输出单价"), &m.priceOut, locale.T(c, "选填"))

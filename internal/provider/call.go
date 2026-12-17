@@ -21,6 +21,11 @@ import (
 )
 
 type Usage struct {
+	// Window is runtime capacity, when reported. Used is the last request's
+	// token footprint, not a sum across overlapping conversation turns.
+	Window, Used  int
+	cached        int
+	Reported      bool
 	Input, Output int
 	Cost          float64
 	Priced        bool
@@ -119,7 +124,7 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	token := os.Getenv(r.KeyEnv)
 	rd := redact.New([]string{token}, r.Base)
 	if utf8.RuneCountInString(system+user) > r.Context-r.MaxOutput {
-		return result, errors.New("请求超过预留上下文，请缩短引用或调整窗口")
+		return result, errors.New("超过上下文限制，请缩短消息或引用")
 	}
 	stream := delta != nil && !r.NoStream && !tools
 	endpoint, payload := request(r, a.ModelID, system, user, stream, tools)
@@ -211,6 +216,9 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	result.Model = a.ModelID
 	result.Endpoint = r.Protocol
 	result.DurationMs = time.Since(start).Milliseconds()
+	if result.Usage.Window == 0 {
+		result.Usage.Window = localWindow(ctx, a)
+	}
 	u := &result.Usage
 	u.Priced = r.InputRate != 0 || r.OutputRate != 0
 	u.Cost = (float64(u.Input)*r.InputRate + float64(u.Output)*r.OutputRate) / 1e6

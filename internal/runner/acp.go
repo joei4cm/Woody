@@ -17,6 +17,7 @@ import (
 // ACP starts one v1 stdio session per turn. Woody owns the conversation
 // history. An adapter never inherits a session from another project or Pal.
 type ACP struct {
+	OnUsage       func(used, size int)
 	Binary        string
 	Args          []string
 	Model, Effort string
@@ -84,7 +85,7 @@ func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, d
 	// A child retaining the pipe after the server exits must not block cancellation.
 	stop := context.AfterFunc(ctx, func() { stdout.Close(); stdin.Close() })
 	defer stop()
-	c := acpClient{in: bufio.NewScanner(stdout), out: json.NewEncoder(stdin), delta: delta}
+	c := acpClient{in: bufio.NewScanner(stdout), out: json.NewEncoder(stdin), delta: delta, usage: a.OnUsage}
 	c.in.Buffer(make([]byte, 4096), 4<<20)
 	err = c.initialize()
 	if err == nil && !probe {
@@ -123,6 +124,7 @@ func (b *cappedLog) Write(p []byte) (int, error) {
 }
 
 type acpClient struct {
+	usage   func(used, size int)
 	in      *bufio.Scanner
 	out     *json.Encoder
 	id      int
@@ -143,6 +145,7 @@ type acpMessage struct {
 		SessionID string
 		Update    struct {
 			SessionUpdate string
+			Used, Size    *int
 			Content       struct{ Type, Text string }
 		}
 	}
@@ -173,6 +176,9 @@ func (c *acpClient) call(method string, params object, dest any) error {
 				}
 			} else if m.Method == "session/update" && method == "session/prompt" && m.Params.SessionID == c.session {
 				u := m.Params.Update
+				if u.SessionUpdate == "usage_update" && c.usage != nil && u.Used != nil && u.Size != nil && *u.Used >= 0 && *u.Size > 0 {
+					c.usage(*u.Used, *u.Size)
+				}
 				if u.SessionUpdate == "agent_message_chunk" && u.Content.Type == "text" {
 					if c.text.Len()+len(u.Content.Text) > 1<<20 {
 						return errors.New("ACP 回复过长")

@@ -100,6 +100,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		_, reader := m.readSpeaker(id)
 		p := link.Member{ID: id, Name: clean(m.agentDisplayName(id), 96), Source: clean(a.ProviderID, 120), Model: clean(a.ModelID, 128), Managed: a.ID != "", Disabled: a.Disabled, Reader: reader, Writer: slices.Contains(writers, id)}
 		p.CLI = cli != ""
+		if !p.CLI {
+			p.WindowSize = a.Route.Context
+		}
 		p.Edit, p.NoStream = a.Route.Edit, a.Route.NoStream
 		if cli != "" {
 			p.Source = clean(cli, 80)
@@ -156,6 +159,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	} else {
 		w.Model = clean(t.model, 256)
 		w.Chat = t.options
+		if a, cli, err := m.resolvedChat(); err == nil && t.mode != executeMode {
+			w.Window = m.chatWindow(a, cli)
+		}
 		w.Usage = clean(t.usage, 160)
 		for _, p := range t.turns[max(0, len(t.turns)-20):] {
 			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(p.Question, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(p.Answer, 10000), Proposal: p.Plan})

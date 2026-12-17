@@ -35,6 +35,7 @@ type turn struct {
 	Plan             bool
 }
 type thread struct {
+	sample                 contextSample
 	extraName, extraText   string
 	model, source          string
 	options                link.ChatOptions
@@ -163,8 +164,8 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 	if t.reply != "" && t.mode != executeMode {
 		fmt.Fprintf(&content, "引用的回复（仅作资料） %q\n", t.reply)
 	}
-	customBudget := private && t.mode != executeMode && t.options.Context != ""
-	if !customBudget {
+	autoWindow := private && t.mode != executeMode
+	if !autoWindow {
 		for _, item := range t.turns[max(0, len(t.turns)-6):] {
 			content.WriteString(historyTurn(item))
 		}
@@ -206,7 +207,7 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 	if t.proposal != "" {
 		fmt.Fprintf(&content, "\n用户核对的方案：\n%s\n", t.proposal)
 	}
-	if customBudget {
+	if autoWindow {
 		a, cli, err := m.resolvedChat()
 		if err != nil {
 			return "", err
@@ -215,7 +216,11 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 		if cli == "" {
 			r := a.Connection()
 			budget = r.Context - r.MaxOutput
+		} else if budget == 0 {
+			budget = 64000
 		}
+		// Bound local prompt construction independently of an untrusted runtime report.
+		budget = min(budget, 4000000)
 		budget -= utf8.RuneCountInString(agent.ReadPrompt(memberPrompt(a), t.mode == planMode)+"\n本轮请求："+scrub(strings.TrimSpace(m.draft))) + 1
 		return fitHistory(t.turns, scrub(content.String()), budget)
 	}
@@ -235,19 +240,20 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 		return provider.Generate(ctx, cfg, system, prompt, false, delta)
 	}
 	if cfg.Route.Context > 0 && utf8.RuneCountInString(system)+utf8.RuneCountInString(prompt) > cfg.Route.Context {
-		return provider.CallResult{}, errors.New("请求超过预留上下文，请缩短引用或调整窗口")
+		return provider.CallResult{}, errors.New("超过上下文限制，请缩短消息或引用")
 	}
 	if args, ok := discover.ACP(id); ok {
-		client := runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort}
+		var usage provider.Usage
+		client := runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort, OnUsage: func(used, size int) { usage = provider.Usage{Used: used, Window: size, Reported: true} }}
 		out, err := client.Run(ctx, nil, system+"\n"+prompt, delta)
-		return provider.CallResult{Text: out}, err
+		return provider.CallResult{Text: out, Usage: usage}, err
 	}
 	var args []string
 	switch id {
 	case "claude":
-		args = []string{"-p", "--tools", "", "--no-session-persistence", "--output-format", "text"}
+		args = []string{"-p", "--tools", "", "--no-session-persistence", "--output-format", "json"}
 	case "codex":
-		args = []string{"exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral"}
+		args = []string{"exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--json"}
 	case "pi":
 		args = []string{"-p", "--no-tools", "--no-extensions", "--no-session"}
 	default:
@@ -278,7 +284,7 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 		}
 		return provider.CallResult{}, kind.Wrap(fmt.Errorf("只读请求失败，请检查登录与 CLI 版本 · %w", err))
 	}
-	return provider.CallResult{Text: scrub(strings.TrimSpace(string(b)))}, nil
+	return cliReply(id, b)
 }
 
 func (m *Model) submitMessage() {
@@ -316,6 +322,7 @@ func (m *Model) submitMessage() {
 	go func() {
 		defer cancel()
 		var answer, usage string
+		var sample contextSample
 		var err error
 		if bin == "fake" {
 			answer = "演示 · 示例模块的加法实现位于 add.go。"
@@ -325,6 +332,7 @@ func (m *Model) submitMessage() {
 		} else {
 			res, e := readReply(ctx, cli, bin, cfg, agent.ReadPrompt(memberPrompt(cfg), plan), content+"\n本轮请求："+scrub(q), func(part string) { m.mu.Lock(); t.stream = scrub(part); t.follow = true; m.mu.Unlock(); m.poke() })
 			answer, err = scrub(res.Text), e
+			sample = contextSample{source: modelSource(cfg, cli), model: contextModel(cfg, cli), usage: res.Usage}
 			if cli == "" {
 				usage = res.Usage.Label()
 			}
@@ -343,6 +351,7 @@ func (m *Model) submitMessage() {
 			t.reply = ""
 			t.extraName, t.extraText = "", ""
 			t.usage = usage
+			t.sample = sample
 			t.showLatest = true
 			t.turns = append(t.turns, turn{q, answer, plan})
 			t.pending = ""
@@ -366,7 +375,7 @@ func historyTurn(item turn) string {
 func fitHistory(turns []turn, explicit string, budget int) (string, error) {
 	budget -= utf8.RuneCountInString(explicit)
 	if budget < 0 {
-		return "", errors.New("请求超过预留上下文，请缩短引用或调整窗口")
+		return "", errors.New("超过上下文限制，请缩短消息或引用")
 	}
 	var parts []string
 	for i := len(turns) - 1; i >= 0; i-- {

@@ -36,7 +36,7 @@ func TestChatRouteUI(t *testing.T) {
 	if d.options.Source != "provider:qa" || d.cfg.ModelID != "original-1" {
 		t.Fatal("wrong source", d)
 	}
-	clickSave(t, tt, "选择 original-1", "高", "上下文预算", "16K", "更多参数", "关闭流式回复")
+	clickSave(t, tt, "选择 original-1", "高", "更多参数", "关闭流式回复")
 	field, ok := tt.AccessByRole(ui.RoleTextField, "输出上限")
 	if !ok {
 		t.Fatal("missing output field")
@@ -91,19 +91,22 @@ func TestChatRouteRemote(t *testing.T) {
 		if !strings.Contains(string(data), `"temperature":0.3`) || !strings.Contains(string(data), "temporary") {
 			t.Error("missing chat parameters")
 		}
-		io.WriteString(w, `{"content":[{"text":"done"}]}`)
+		io.WriteString(w, `{"content":[{"text":"done"}],"usage":{"total_tokens":4097},"context_window":8192}`)
 	})
 	m.draft = ""
 	m.thread().mode = askMode
 	c := grantWork(t, m, true)
-	o := link.Operation{Kind: "send", Mode: "plan", Model: "temporary", Text: "outline", Chat: link.ChatOptions{Source: "provider:qa", Temperature: "0.3", Context: "20000", Output: "500", NoStream: true}}
+	o := link.Operation{Kind: "send", Mode: "plan", Model: "temporary", Text: "outline", Chat: link.ChatOptions{Source: "provider:qa", Temperature: "0.3", Output: "500", NoStream: true}}
 	operate(t, c, o)
 	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.waiting == nil })
 	snap := fetchWork(t, c)
+	if snap.Work.Window != (link.ContextUsage{Size: 8192, Used: 4097, Reported: true}) {
+		t.Fatal(snap.Work.Window)
+	}
 	if snap.Work.Chat != o.Chat || snap.Work.Model != o.Model {
 		t.Fatal("round trip")
 	}
-	for _, bad := range []link.ChatOptions{{Source: "/tmp/agent"}, {Source: "preset:custom"}, {Source: "provider:unknown"}, {Temperature: "1.2"}, {Context: "42", Output: "43"}, {Effort: "--flag"}} {
+	for _, bad := range []link.ChatOptions{{Source: "/tmp/agent"}, {Source: "preset:custom"}, {Source: "provider:unknown"}, {Temperature: "1.2"}, {Context: "65536"}, {Effort: "--flag"}} {
 		o.Revision = snap.Work.Revision
 		o.Chat = bad
 		if err := c.Send(t.Context(), link.Command{Op: &o}); err == nil {
@@ -212,5 +215,64 @@ func TestChatRouteMenuKeyboard(t *testing.T) {
 	tt.Frame()
 	if m.picker.open {
 		t.Fatal("press outside menu should dismiss it")
+	}
+}
+
+func TestChatRouteWindow(t *testing.T) {
+	m := workbenchFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" && r.URL.Path == "/models" {
+			io.WriteString(w, `{"data":[{"id":"original-0","context_length":100000},{"id":"original-1","context_window":128000}]}`)
+			return
+		}
+		io.WriteString(w, `{"content":[{"text":"done"}],"usage":{"input_tokens":20000,"output_tokens":5000}}`)
+	})
+	m.thread().mode = askMode
+	tt := ui.NewTester(m.View, 1280, 720)
+	tt.Frame()
+	clickSave(t, tt, "切换私聊模型")
+	if _, ok := tt.Find("32,768 tokens"); ok {
+		t.Fatal("preflight fallback exposed")
+	}
+	clickSave(t, tt, "获取模型")
+	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return !m.picker.loading })
+	tt.Frame()
+	if _, ok := tt.Find("100,000 tokens"); !ok {
+		t.Fatal(m.picker.notice, m.modelLimits)
+	}
+	clickSave(t, tt, "任务描述", "发送任务")
+	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.waiting == nil })
+	tt.Frame()
+	clickSave(t, tt, "切换私聊模型")
+	if _, ok := tt.Find("剩余 75,000"); !ok {
+		t.Fatal(m.toolError, m.thread().sample)
+	}
+	before, _ := tt.Find("选择 original-1")
+	clickSave(t, tt, "选择 original-1")
+	if after, _ := tt.Find("选择 original-1"); before.Y != after.Y {
+		t.Fatal("model row moved on switch", before, after)
+	}
+	if _, ok := tt.Find("剩余 75,000"); ok {
+		t.Fatal("stale sample")
+	}
+	if _, ok := tt.Find("128,000 tokens"); !ok {
+		t.Fatal("missing new model window")
+	}
+}
+
+func TestWindowCLI(t *testing.T) {
+	for _, tc := range []struct {
+		cli, data  string
+		used, size int
+	}{
+		{"claude", `{"type":"result","result":"answer","usage":{"input_tokens":5,"cache_read_input_tokens":30,"cache_creation_input_tokens":5,"output_tokens":10},"modelUsage":{"sonnet":{"contextWindow":200000}}}`, 50, 200000},
+		{"codex", `{"type":"item.completed","item":{"type":"reasoning","text":"secret"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}
+{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":15,"output_tokens":5}}`, 25, 0},
+		{"pi", "answer", 0, 0},
+	} {
+		r, err := cliReply(tc.cli, []byte(tc.data))
+		if err != nil || r.Text != "answer" || r.Usage.Reported != (tc.used > 0) || r.Usage.Used != tc.used || r.Usage.Window != tc.size {
+			t.Fatal(tc.cli, r, err)
+		}
 	}
 }

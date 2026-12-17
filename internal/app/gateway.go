@@ -14,15 +14,15 @@ import (
 )
 
 type gatewayEditor struct {
-	showCompare                                  bool
-	advanced, details, palPane, accounts         bool
-	palQuery                                     string
-	settingsTab                                  int
-	routeEdit                                    provider.Route
-	outputLimit, contextLimit, priceIn, priceOut string
-	cliPath, cliModel, cliArgs, effort           string
-	saveFailed                                   bool
-	expandedSlots                                bool
+	showCompare                          bool
+	advanced, details, palPane, accounts bool
+	palQuery                             string
+	settingsTab                          int
+	routeEdit                            provider.Route
+	outputLimit, priceIn, priceOut       string
+	cliPath, cliModel, cliArgs, effort   string
+	saveFailed                           bool
+	expandedSlots                        bool
 }
 
 func (m *Model) loadRoute(a provider.ConfiguredAgent) {
@@ -33,12 +33,9 @@ func (m *Model) loadRoute(a provider.ConfiguredAgent) {
 	m.routeFocus = "LLM"
 	m.routeEdit = a.Route
 	m.cliPath, m.cliModel, m.cliArgs, m.effort = a.CLIPath, a.CLIModel, a.CLIArgs, a.Effort
-	m.outputLimit, m.contextLimit, m.priceIn, m.priceOut = "", "", "", ""
+	m.outputLimit, m.priceIn, m.priceOut = "", "", ""
 	if a.Route.MaxOutput > 0 {
 		m.outputLimit = strconv.Itoa(a.Route.MaxOutput)
-	}
-	if a.Route.Context > 0 {
-		m.contextLimit = strconv.Itoa(a.Route.Context)
 	}
 	if a.Route.InputRate != 0 {
 		m.priceIn = fmt.Sprint(a.Route.InputRate)
@@ -73,15 +70,14 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 	a.CLIPath, a.CLIModel, a.CLIArgs, a.Effort = "", "", "", ""
 	a.Route.KeyEnv = strings.TrimSpace(a.Route.KeyEnv)
 	a.Route.Base = strings.TrimRight(strings.TrimSpace(a.Route.Base), "/")
-	for v, field := range map[*int]string{&a.Route.MaxOutput: m.outputLimit, &a.Route.Context: m.contextLimit} {
-		*v = 0
-		if field != "" {
-			n, err := strconv.Atoi(field)
-			if err != nil || n <= 0 {
-				return a, errors.New("长度应为正整数")
-			}
-			*v = n
+	a.Route.MaxOutput = 0
+	a.Route.Context = 0
+	if m.outputLimit != "" {
+		n, err := strconv.Atoi(m.outputLimit)
+		if err != nil || n <= 0 {
+			return a, errors.New("长度应为正整数")
 		}
+		a.Route.MaxOutput = n
 	}
 	for v, field := range map[*float64]string{&a.Route.InputRate: m.priceIn, &a.Route.OutputRate: m.priceOut} {
 		*v = 0
@@ -94,6 +90,7 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 		}
 	}
 	if a.ModelID != "" || a.Route.KeyEnv != "" || a.Route.Base != "" {
+		a.Route.Context = m.modelLimit(a)
 		return a, a.Connection().Validate()
 	}
 	return a, nil
@@ -102,7 +99,7 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 func (m *Model) preset(id string) {
 	m.editProvider = id
 	m.editModel = ""
-	m.outputLimit, m.contextLimit, m.priceIn, m.priceOut = "", "", "", ""
+	m.outputLimit, m.priceIn, m.priceOut = "", "", ""
 	delete(m.route, "LLM")
 	m.routeEdit = provider.Route{}
 	m.checkResult = ""

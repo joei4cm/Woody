@@ -58,7 +58,14 @@ func (m *Model) currentModelButton(c *ui.Context, p paint, box ui.Element, inlin
 	} else {
 		b = assets.Control(c)
 	}
-	b.Shrink(1).Label(hint).Tooltip(hint+" · "+brand+" / "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
+	tip := hint + " · " + brand + " / " + id
+	pct := ""
+	if read && err == nil {
+		window := m.chatWindow(cfg, cli)
+		tip += "\n" + assets.WindowHint(c, window)
+		pct = assets.WindowPercent(window)
+	}
+	b.Shrink(1).Label(hint).Tooltip(tip).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
 	if b.Hovered() || open {
 		b.Background(p.active)
 	}
@@ -72,6 +79,9 @@ func (m *Model) currentModelButton(c *ui.Context, p paint, box ui.Element, inlin
 		left, _ := m.paneWidths(w)
 		if !inline || w-left >= 600 {
 			ui.Text(c, id).SingleLine().Shrink(1).MaxWidth(min(154, max(72, w-left-530))).FontSize(12).TextColor(fg)
+		}
+		if pct != "" && w-left >= 770 {
+			ui.Text(c, pct).FontSize(11).TextColor(p.ink2).SingleLine()
 		}
 		angle := float32(0)
 		if open {

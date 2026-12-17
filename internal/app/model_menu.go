@@ -147,36 +147,39 @@ func (m *Model) chatModelMenu(c *ui.Context, p paint, d *modelPicker, box ui.Ele
 			ui.Text(c, locale.T(c, "历史消息和引用将发送到所选接入。")).Margin(4, 7).FontSize(11).TextColor(p.amber)
 		}
 		ui.Box(c).Height(1).Margin(5, 6).Background(p.line)
-		label := locale.T(c, "上下文预算")
-		b := menu.SubmenuItem()
-		item(b, label, label, assets.ChoiceName(c, assets.Budgets, d.options.Context), true, false)
-		choices(b, "上下文预算", assets.Budgets, d.options.Context, func(value string) { d.options.Context = value })
-		label = locale.T(c, "更多参数")
-		more := menu.Item().KeepOpen()
-		more.Label(label).AlignItems(ui.Center).Height(30).Shrink(0).Radius(6).Padding(0, 8)
-		if more.Highlighted() {
-			more.Background(p.hover)
+		cfg := d.cfg
+		if d.cli != "" {
+			cfg.CLIModel = d.id
+		} else {
+			cfg.ModelID = d.id
 		}
-		more.Children(func() {
-			ui.Text(c, label).Grow(1).SingleLine().FontSize(13).TextColor(p.ink2)
-			angle := float32(0)
-			if d.more {
-				angle = 180
+		window := m.chatWindow(cfg, d.cli)
+		ui.Column(c).Padding(4, 8, 7, 8).Shrink(0).Children(func() { assets.WindowMeter(c, window) })
+		if d.cli == "" {
+			label := locale.T(c, "更多参数")
+			more := menu.Item().KeepOpen()
+			more.Label(label).AlignItems(ui.Center).Height(30).Shrink(0).Radius(6).Padding(0, 8)
+			if more.Highlighted() {
+				more.Background(p.hover)
 			}
-			assets.Inline(c, iconDown).TextColor(p.ink2).Rotate(more.Animate("details", angle, assets.ChangeTime))
-		})
-		if more.Clicked() {
-			d.more = !d.more
-		}
-		if d.more {
-			r := d.cfg.Connection()
-			budget := fmt.Sprint(r.Context)
-			if d.cli != "" {
-				budget = locale.T(c, "选填")
-			}
-			ui.Column(c).Gap(6).Padding(6).Shrink(0).Children(func() {
-				assets.GenerationDetails(c, &d.options, d.cli, 28, budget, fmt.Sprint(r.MaxOutput))
+			more.Children(func() {
+				ui.Text(c, label).Grow(1).SingleLine().FontSize(13).TextColor(p.ink2)
+				angle := float32(0)
+				if d.more {
+					angle = 180
+				}
+				assets.Inline(c, iconDown).TextColor(p.ink2).Rotate(more.Animate("details", angle, assets.ChangeTime))
 			})
+			if more.Clicked() {
+				d.more = !d.more
+			}
+			if d.more {
+				cfg.Route.Context = window.Size
+				r := cfg.Connection()
+				ui.Column(c).Gap(6).Padding(6).Shrink(0).Children(func() {
+					assets.GenerationDetails(c, &d.options, 28, fmt.Sprint(r.MaxOutput))
+				})
+			}
 		}
 		if d.id != before || d.options != options {
 			m.applyModel(d)

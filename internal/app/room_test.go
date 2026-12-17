@@ -238,7 +238,7 @@ func TestMemberGatewaySettings(t *testing.T) {
 	m.preset("openai")
 	m.editName, m.editModel = "评审", "some-model"
 	m.routeEdit.KeyEnv = "TEAM_KEY"
-	m.outputLimit, m.contextLimit = "1024", "8192"
+	m.outputLimit = "1024"
 	m.priceIn, m.priceOut = "2.5", "5"
 	m.SaveProvider()
 	id := m.editingID
@@ -255,7 +255,7 @@ func TestMemberGatewaySettings(t *testing.T) {
 	}
 	m.loadEdit(id)
 	cfg, e := m.editorConfig()
-	if e != nil || cfg.Connection().Protocol != provider.Responses || cfg.Route.KeyEnv != "TEAM_KEY" || cfg.Route.Context != 8192 || cfg.Route.InputRate != 2.5 {
+	if e != nil || cfg.Connection().Protocol != provider.Responses || cfg.Route.KeyEnv != "TEAM_KEY" || cfg.Route.MaxOutput != 1024 || cfg.Route.Context != 0 || cfg.Route.InputRate != 2.5 {
 		t.Fatal(cfg, e)
 	}
 	m.routeEdit.KeyEnv = "sk-raw-key"

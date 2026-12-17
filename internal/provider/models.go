@@ -23,37 +23,57 @@ func ValidModel(id string) bool {
 // ListModels uses exactly the configured origin and never forwards credentials
 // to redirects. Gateways without a list endpoint still allow manual IDs.
 func ListModels(ctx context.Context, a ConfiguredAgent) ([]string, error) {
+	ids, _, err := DiscoverModels(ctx, a)
+	return ids, err
+}
+
+// DiscoverModels retains optional window sizes published alongside model IDs.
+func DiscoverModels(ctx context.Context, a ConfiguredAgent) ([]string, map[string]int, error) {
 	r := a.Connection()
 	a.ModelID = "list"
 	if err := a.Ready(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.Base+"/models", nil)
 	if err != nil {
-		return nil, errors.New("请检查接口地址")
+		return nil, nil, errors.New("请检查接口地址")
 	}
 	authorize(req, r, os.Getenv(r.KeyEnv))
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("无法连接到模型目录，请检查端点与网络")
+		return nil, nil, errors.New("无法连接到模型目录，请检查端点与网络")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("模型目录返回 HTTP %d，可手填模型 ID", resp.StatusCode)
+		return nil, nil, fmt.Errorf("模型目录返回 HTTP %d，可手填模型 ID", resp.StatusCode)
 	}
 	var result struct {
-		Data   []struct{ ID string }
-		Models []struct{ Name string }
+		Data []struct {
+			ID     string
+			Length int `json:"context_length"`
+			Window int `json:"context_window"`
+			Max    int `json:"max_context_length"`
+		}
+		Models []struct {
+			Name string
+		}
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&result) != nil {
-		return nil, errors.New("模型列表格式无法识别")
+		return nil, nil, errors.New("模型列表格式无法识别")
 	}
 	redactor := redact.Environment()
 	var ids []string
+	limits := map[string]int{}
 	for _, row := range result.Data {
 		if ValidModel(row.ID) && redactor.String(row.ID) == row.ID {
 			ids = append(ids, row.ID)
+			for _, size := range []int{row.Length, row.Window, row.Max} {
+				if size > 0 {
+					limits[row.ID] = size
+					break
+				}
+			}
 		}
 	}
 	for _, row := range result.Models {
@@ -62,8 +82,8 @@ func ListModels(ctx context.Context, a ConfiguredAgent) ([]string, error) {
 		}
 	}
 	if len(ids) == 0 {
-		return nil, errors.New("未列出模型，可手动填写模型 ID")
+		return nil, nil, errors.New("未列出模型，可手动填写模型 ID")
 	}
 	slices.Sort(ids)
-	return slices.Compact(ids), nil
+	return slices.Compact(ids), limits, nil
 }

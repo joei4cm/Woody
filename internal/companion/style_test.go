@@ -225,9 +225,13 @@ func TestCompactChatRouting(t *testing.T) {
 	f := h.formFor()
 	f.options = "model"
 	f.text = "keep draft"
+	w.Window = link.ContextUsage{Size: 100000, Used: 25000, Reported: true}
 	f.chat = link.ChatOptions{Output: "2048", Temperature: "0.8"}
 	tt := ui.NewTester(m.View, 320, 700)
 	tt.Frame()
+	if _, ok := tt.Find("剩余 75,000"); !ok {
+		t.Fatal("missing context measurement")
+	}
 	for _, label := range []string{"跟随成员 · ollama", "测试 · grok"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(label, err)
@@ -240,10 +244,12 @@ func TestCompactChatRouting(t *testing.T) {
 	if _, ok := tt.Find("输入消息"); !ok {
 		t.Fatal("model options replaced the conversation")
 	}
-	if err := tt.Click("更多参数"); err != nil {
-		t.Fatal(err)
+	if _, ok := tt.Find("剩余 75,000"); ok {
+		t.Fatal("stale context measurement")
 	}
-	tt.Frame()
+	if _, ok := tt.Find("更多参数"); ok {
+		t.Fatal("unexpected API-only section")
+	}
 	if _, ok := tt.Find("关闭流式回复"); ok {
 		t.Fatal("API-only field on CLI")
 	}

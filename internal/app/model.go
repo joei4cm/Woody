@@ -185,6 +185,7 @@ type Model struct {
 
 	// Catalog.
 	catalog      provider.Catalog
+	modelLimits  map[string]map[string]int
 	catalogNote  string
 	modelQuery   string
 	providerPick string
@@ -1186,6 +1187,7 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 		if review := m.session.Review(); !m.independentRun && review != nil && review.Answer != "" {
 			t := m.thread()
 			t.usage = ""
+			t.sample = contextSample{}
 			t.turns = append(t.turns, turn{Question: m.session.Task().Description, Answer: review.Answer})
 		}
 		m.mu.Unlock()

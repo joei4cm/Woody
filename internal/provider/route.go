@@ -26,7 +26,7 @@ type Route struct {
 	Base        string  `json:"base_url,omitempty"`
 	KeyEnv      string  `json:"key_env,omitempty"`
 	MaxOutput   int     `json:"max_output,omitempty"`
-	Context     int     `json:"context,omitempty"`
+	Context     int     `json:"-"` // resolved on the host, never a user setting
 	InputRate   float64 `json:"input_rate,omitempty"`
 	OutputRate  float64 `json:"output_rate,omitempty"`
 	Reasoning   string  `json:"reasoning,omitempty"`
@@ -80,6 +80,10 @@ func (a ConfiguredAgent) Connection() Route {
 	r.Base = strings.TrimRight(strings.TrimSpace(r.Base), "/")
 	if r.MaxOutput == 0 {
 		r.MaxOutput = 4096
+		if r.Context > 0 && r.Context <= r.MaxOutput {
+			// Leave input space on small local windows. Explicit limits are validated below.
+			r.MaxOutput = max(1, r.Context/4)
+		}
 	}
 	if r.Context == 0 {
 		r.Context = 32768
@@ -118,7 +122,7 @@ func (r Route) Validate() error {
 	if r.KeyEnv != "" && !keyName.MatchString(r.KeyEnv) {
 		return errors.New("这里只填写环境变量名，例如 TEAM_API_KEY，不能粘贴密钥")
 	}
-	if r.MaxOutput < 1 || r.Context <= r.MaxOutput || r.Context > 4000000 || r.InputRate < 0 || r.OutputRate < 0 {
+	if r.MaxOutput < 1 || r.Context <= r.MaxOutput || r.InputRate < 0 || r.OutputRate < 0 {
 		return errors.New("请检查单价与长度，输出上限应小于上下文窗口")
 	}
 	return nil

@@ -4,10 +4,16 @@ package link
 // ChatOptions contains only user-facing choices. A source is an ID, never
 // a credential, URL, executable path or command line.
 type ChatOptions struct {
-	Source, Context, Output, Effort, Temperature string
-	NoStream                                     bool
+	Source, Output, Effort, Temperature string
+	Context                             string `json:",omitempty"` // legacy senders only, never accepted as a limit
+	NoStream                            bool
+}
+type ContextUsage struct {
+	Used, Size int
+	Reported   bool
 }
 type Workbench struct {
+	Window                                                                   ContextUsage
 	Chat                                                                     ChatOptions
 	Scene                                                                    string `json:",omitempty"`
 	SkipTests                                                                bool
@@ -29,6 +35,7 @@ type Workbench struct {
 }
 type Preset struct{ ID, Name string }
 type Member struct {
+	WindowSize                                                            int    `json:",omitempty"`
 	AvatarID                                                              string `json:",omitempty"`
 	CLI, Edit, NoStream, Locked                                           bool
 	ID, Name, Role, Specialty, Personality, Skills, Prompt, Source, Model string

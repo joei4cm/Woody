@@ -173,6 +173,7 @@ func (m *Model) restoreSave(review bool) error {
 		c := s.Conversation
 		t := m.thread()
 		t.usage, t.reply, t.pending = "", "", ""
+		t.sample = contextSample{}
 		t.older, t.showLatest = 0, true
 		t.mode, t.proposal, t.turns, t.attachments = c.Mode, c.Proposal, c.Turns, nil
 		m.draft, m.focusDraft, m.toolError = c.Draft, true, ""
