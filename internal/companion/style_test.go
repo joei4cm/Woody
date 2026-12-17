@@ -237,7 +237,21 @@ func TestCompactChatRouting(t *testing.T) {
 	if f.chat != (link.ChatOptions{Source: "qa"}) || f.text != "keep draft" {
 		t.Fatalf("wrong draft after switch: %+v", f.chat)
 	}
+	if _, ok := tt.Find("输入消息"); !ok {
+		t.Fatal("model options replaced the conversation")
+	}
+	if err := tt.Click("更多参数"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if _, ok := tt.Find("关闭流式回复"); ok {
 		t.Fatal("API-only field on CLI")
+	}
+	if err := tt.Click("输入消息"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if f.options != "" || f.text != "keep draft" {
+		t.Fatal("did not resume draft")
 	}
 }

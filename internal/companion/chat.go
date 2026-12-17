@@ -108,6 +108,7 @@ func (f *compose) toggleOptions(panel string) {
 
 func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	w, t, f := h.view.Work, c.Theme(), h.formFor()
+	var modelTrigger ui.Element
 	name := h.view.Agent
 	if w.InRoom {
 		for _, g := range w.Groups {
@@ -180,6 +181,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					model = strings.TrimPrefix(f.chat.Source, "preset:")
 				}
 			}
+			if model != "" && f.chat.Effort != "" {
+				model += " · " + assets.ChoiceName(c, assets.Efforts, f.chat.Effort)
+			}
 			if model != "" {
 				b := assets.Control(c).Label(locale.T(c, "当前模型")).Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
 				b.Children(func() {
@@ -187,6 +191,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					ui.Text(c, model).SingleLine().MaxWidth(maxWidth).FontSize(12).TextColor(t.TextMuted)
 					assets.Inline(c, down).TextColor(t.TextMuted)
 				})
+				modelTrigger = b
 				if b.Clicked() {
 					f.toggleOptions("model")
 				}
@@ -211,7 +216,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 	})
 	line(c)
-	if f.options != "" {
+	menu := f.options == "model" && w.Ready && !w.Waiting && !m.panels.Input.Hidden
+	if f.options != "" && !menu {
 		section(c, "options/"+f.options, func() {
 			all := f.options == "all"
 			if all {
@@ -418,6 +424,17 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					m.issue(h, o)
 				}
 			})
+			if menu {
+				if area.PressedInside() || f.mode == "execute" || f.options != "model" {
+					if f.options == "model" {
+						f.options = ""
+					}
+				} else if !assets.ModelMenu(c, box, modelTrigger, func() {
+					f.connection(c, w)
+				}) {
+					f.options = ""
+				}
+			}
 			m.panels.Input.Grip(c, locale.T(c, "输入区"), false, -1, size, 32, min(height*.24, 230), m.savePanels)
 		})
 	})
@@ -564,10 +581,17 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 		options = append(options, assets.SourceOption{ID: "preset:" + v.ID, Label: v.Name + " · API", Provider: v.ID})
 	}
 	source := f.chat.Source
-	if assets.SourceSelect(c, &source, options, locale.T(c, "接入已变更，请重新选择"), 44).Changed() && source != f.chat.Source {
-		f.chat = link.ChatOptions{Source: source}
-		f.model = ""
-	}
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Basis(0).Grow(1).Children(func() {
+			if assets.SourceSelect(c, &source, options, locale.T(c, "接入已变更，请重新选择"), 44).Changed() && source != f.chat.Source {
+				f.chat = link.ChatOptions{Source: source}
+				f.model = ""
+			}
+		})
+		if f.options == "model" && glyph(c, xmark, locale.T(c, "完成"), false, false) {
+			f.options = ""
+		}
+	})
 	cli := ""
 	for _, v := range options {
 		if v.ID == source && v.CLI {
@@ -577,8 +601,16 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	if source != "" {
 		muted(c, locale.T(c, "历史消息和引用将发送到所选接入。"))
 	}
-	field(c, locale.T(c, "临时模型 · 仅用于询问和规划"), &f.model)
-	hint := locale.T(c, "选填")
-	assets.GenerationFields(c, &f.chat, cli, 44, hint, hint)
-	muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
+	hintModel := member.Model
+	if source != "" {
+		hintModel = findMember(w, source).Model
+	}
+	if hintModel == "" {
+		hintModel = locale.T(c, "模型 ID")
+	}
+	ui.TextInput(c, &f.model).Label(locale.T(c, "临时模型 · 仅用于询问和规划")).Placeholder(hintModel).Height(44).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+	assets.GenerationFields(c, &f.chat, cli, &f.more)
+	if f.more || f.options == "all" {
+		muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
+	}
 }

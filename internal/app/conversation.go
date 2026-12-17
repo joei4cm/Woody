@@ -151,7 +151,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		assets.Symbol(c, iconDM).TextColor(p.brand)
 		ui.Text(c, m.selectedTitle()).Bold().FontSize(13).SingleLine().Shrink(1)
 		if !m.modelInComposer(c) {
-			m.currentModelButton(c, p)
+			m.currentModelButton(c, p, ui.Element{}, false, false)
 		}
 		ui.Box(c).Grow(1)
 		if _, ok := m.activeWorkgroup(); ok {
@@ -270,13 +270,14 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 			area.Focus()
 			m.focusDraft = false
 		}
-		ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center).Children(func() {
+		toolbar := ui.Row(c).Height(30).Gap(6).AlignItems(ui.Center)
+		toolbar.Children(func() {
 			if !tools {
 				m.dispatchRow(c, p)
 			} else {
 				m.editorTools(c, p)
 				if m.modelInComposer(c) {
-					m.currentModelButton(c, p)
+					m.currentModelButton(c, p, box, true, area.PressedInside() || toolbar.PressedInside())
 				}
 			}
 			if m.waiting != nil {

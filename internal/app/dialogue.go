@@ -14,7 +14,7 @@ import (
 
 var iconDuplicate = assets.Icon("duplicate")
 
-func (m *Model) currentModelButton(c *ui.Context, p paint) {
+func (m *Model) currentModelButton(c *ui.Context, p paint, box ui.Element, inline, dismiss bool) {
 	cfg, cli, err := m.resolvedChat()
 	if m.selectedID == "" || cli == "fake" {
 		return
@@ -46,10 +46,20 @@ func (m *Model) currentModelButton(c *ui.Context, p paint) {
 		id = locale.T(c, "接入已变更，请重新选择")
 	}
 	if effort != "" {
-		id += " · " + locale.T(c, map[string]string{"low": "低", "medium": "中", "high": "高"}[effort])
+		id += " · " + assets.ChoiceName(c, assets.Efforts, effort)
 	}
-	b := assets.Control(c).Shrink(1).Label(hint).Tooltip(hint+" · "+brand+" / "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
-	if b.Hovered() {
+	d := m.picker
+	open := d != nil && d.open && !d.editor && d.owner == m.thread()
+	var menu ui.MenuParts
+	var b ui.Element
+	if read {
+		menu = ui.MenuBase(c, &open)
+		b = assets.Feedback(c, menu.Trigger)
+	} else {
+		b = assets.Control(c)
+	}
+	b.Shrink(1).Label(hint).Tooltip(hint+" · "+brand+" / "+id).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
+	if b.Hovered() || open {
 		b.Background(p.active)
 	}
 	b.Children(func() {
@@ -58,18 +68,39 @@ func (m *Model) currentModelButton(c *ui.Context, p paint) {
 		if read && m.thread().source != "" {
 			fg = p.brand
 		}
-		ui.Text(c, id).SingleLine().Shrink(1).MaxWidth(154).FontSize(12).TextColor(fg)
-		assets.Inline(c, iconDown).TextColor(p.ink2)
-	})
-	if b.Clicked() {
-		if read {
-			m.pickSource(false)
-		} else if cfg.ID != "" {
-			m.loadEdit(cfg.ID)
-			m.page = pageProvider
-			m.settingsTab = 1
-			m.palPane = true
+		w, _ := c.Size()
+		left, _ := m.paneWidths(w)
+		if !inline || w-left >= 600 {
+			ui.Text(c, id).SingleLine().Shrink(1).MaxWidth(min(154, max(72, w-left-530))).FontSize(12).TextColor(fg)
 		}
+		angle := float32(0)
+		if open {
+			angle = 180
+		}
+		assets.Inline(c, iconDown).TextColor(p.ink2).Rotate(b.Animate("open", angle, assets.ChangeTime))
+	})
+	if !read && b.Clicked() && cfg.ID != "" {
+		m.loadEdit(cfg.ID)
+		m.page = pageProvider
+		m.settingsTab = 1
+		m.palPane = true
+	}
+	if !read || !open || m.waiting != nil || dismiss && !b.PressedInside() {
+		if d != nil && !d.editor {
+			d.open = false
+		}
+		return
+	}
+	if d == nil || !d.open || d.owner != m.thread() {
+		m.pickSource(false)
+		d = m.picker
+	}
+	if !inline {
+		box = b
+	}
+	m.chatModelMenu(c, p, d, box, menu)
+	if !open {
+		d.open = false
 	}
 }
 
@@ -125,5 +156,5 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 func (m *Model) modelInComposer(c *ui.Context) bool {
 	w, _ := c.Size()
 	left, _ := m.paneWidths(w)
-	return w-left >= 712 && !m.panels().Editor.Hidden
+	return (m.thread().mode != executeMode || w-left >= 712) && !m.panels().Editor.Hidden
 }

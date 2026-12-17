@@ -47,6 +47,9 @@ func (m *Model) View(c *ui.Context) {
 	}
 	c.SetTheme(m.cachedTheme)
 	m.refresh()
+	if d := m.picker; d != nil && d.open && !d.editor && (m.page != pageDM || m.inRoom || d.owner != m.thread() || d.owner.mode == executeMode || m.waiting != nil) {
+		d.open = false
+	}
 	if st := m.sessionState(); st == core.StateRunning || st == core.StatePlanning {
 		c.After(150 * time.Millisecond)
 	}
