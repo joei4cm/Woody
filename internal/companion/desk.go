@@ -12,6 +12,7 @@ import (
 )
 
 type compose struct {
+	more                                                       bool
 	chat                                                       link.ChatOptions
 	expanded                                                   int
 	width, height                                              float32

@@ -36,9 +36,18 @@ func TestChatRouteUI(t *testing.T) {
 	if d.options.Source != "provider:qa" || d.cfg.ModelID != "original-1" {
 		t.Fatal("wrong source", d)
 	}
-	d.options.Effort, d.options.Output, d.options.Context = "high", "222", "16384"
-	d.options.NoStream = true
-	clickSave(t, tt, "应用模型", "发送任务")
+	clickSave(t, tt, "选择 original-1", "高", "上下文预算", "16K", "更多参数", "关闭流式回复")
+	field, ok := tt.AccessByRole(ui.RoleTextField, "输出上限")
+	if !ok {
+		t.Fatal("missing output field")
+	}
+	tt.ClickAt(field.Bounds.X+12, field.Bounds.Y+10)
+	tt.Type("222")
+	tt.Frame()
+	if got := m.thread().options; got.Output != "222" {
+		t.Fatalf("input %v, applied %v, bounds %v", d.options, got, field.Bounds)
+	}
+	clickSave(t, tt, "任务描述", "发送任务")
 	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.waiting == nil })
 	if m.toolError != "" {
 		t.Fatal(m.toolError)
@@ -134,5 +143,74 @@ func TestCompactDensityPreference(t *testing.T) {
 	m.setDensity(densityComfortable)
 	if NewModel(path).Density() != densityComfortable {
 		t.Fatal("lost density")
+	}
+}
+
+func TestChatRouteMenu(t *testing.T) {
+	m := workbenchFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("browsing a menu sent a request") })
+	m.thread().mode = askMode
+	m.thread().turns = []turn{{"question", "answer", false}}
+	m.draft = "keep this draft"
+	tt := ui.NewTester(m.View, 1280, 720)
+	tt.Frame()
+	for _, width := range []int{1280, 880} {
+		tt.SetSize(width, 720)
+		tt.Frame()
+		before, _ := tt.Find("任务描述")
+		clickSave(t, tt, "切换私聊模型")
+		menu, ok := tt.AccessByRole(ui.RoleMenu, "切换私聊模型")
+		after, _ := tt.Find("任务描述")
+		_, dialog := tt.AccessByRole(ui.RoleDialog, "")
+		if !ok || dialog || before != after || menu.Bounds.Y+menu.Bounds.H > after.Y || menu.Bounds.Y+menu.Bounds.H < after.Y-30 {
+			t.Fatalf("menu %v, composer %v -> %v, modal %t", menu.Bounds, before, after, dialog)
+		}
+		row, ok := tt.Find("选择 original-1")
+		if !ok {
+			t.Fatal("missing model row")
+		}
+		tt.Move(row.X+20, row.Y+10)
+		tt.Frame()
+		level, ok := tt.Find("高")
+		if !ok || level.X < 0 || level.X+level.W > float32(width) || m.thread().source != "" {
+			t.Fatalf("hover changed selection or submenu clipped: %v", level)
+		}
+		clickSave(t, tt, "高")
+		if m.thread().model != "original-1" || m.thread().options.Effort != "high" {
+			t.Fatal("reasoning menu did not select the model")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if !m.picker.open {
+			t.Fatal("escape closed both levels")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if m.picker.open || m.draft != "keep this draft" {
+			t.Fatal("menu didn't close cleanly")
+		}
+		clickSave(t, tt, "切换私聊模型", "跟随成员")
+		if m.thread().source != "" {
+			t.Fatal("default not restored")
+		}
+	}
+}
+
+func TestChatRouteMenuKeyboard(t *testing.T) {
+	m := workbenchFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("menu made a request") })
+	m.thread().mode = planMode
+	tt := ui.NewTester(m.View, 1120, 760)
+	tt.Frame()
+	clickSave(t, tt, "切换私聊模型")
+	for _, key := range []ui.Key{ui.KeyDown, ui.KeyRight, ui.KeyEnd, ui.KeyEnter} {
+		tt.Key(0, key)
+		tt.Frame()
+	}
+	if m.thread().options.Effort != "high" {
+		t.Fatalf("effort %v", m.thread().options)
+	}
+	tt.ClickAt(5, 5)
+	tt.Frame()
+	if m.picker.open {
+		t.Fatal("press outside menu should dismiss it")
 	}
 }

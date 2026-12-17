@@ -9,34 +9,107 @@ import (
 	"woody/internal/locale"
 )
 
-// GenerationFields edits a draft, never the member's saved route.
-func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, height float32, budget, output string) {
+var tuneMark = Icon("tune")
+
+// ModelMenu sits outside the transcript's scroll layout. Attach to the whole
+// composer so growing a draft or resizing its pane moves the menu with it.
+func ModelMenu(c *ui.Context, box, trigger ui.Element, body func()) bool {
+	t := c.Theme()
+	w, h := c.Size()
+	r := box.Bounds()
+	space := max(r.Y, h-r.Y-r.H)
+	open := true
+	ui.PopoverBase(c, box, &open, func(panel ui.Element) {
+		Enter(c, panel).Label(locale.T(c, "切换私聊模型")).AttachTo(box, ui.AnchorTopEnd, ui.AnchorBottomEnd).
+			MarginBottom(6).Width(min(376, w-20, max(280, r.W))).Padding(1).Radius(12).
+			Background(t.Surface).Border(1, t.Border).Shadow(0, 5, 20, 0, ui.RGBA(0, 0, 0, .13))
+		ui.Scroll(c).MaxHeight(max(80, min(h-24, space-24))).Children(func() {
+			ui.Column(c).Padding(11).Gap(8).Children(body)
+		})
+	})
+	// A header trigger on narrow devices is outside the composer. Let its
+	// click (pointer up) toggle the menu without closing it on pointer down.
+	return open || trigger.PressedInside()
+}
+
+// Both input surfaces expose the same choices, with touch menus on Companion.
+type Choice struct{ Value, Label string }
+
+var Efforts = []Choice{{"", "自动"}, {"low", "低"}, {"medium", "中"}, {"high", "高"}}
+var Budgets = []Choice{{"", "自动"}, {"16384", "16K"}, {"32768", "32K"}, {"65536", "64K"}, {"131072", "128K"}}
+
+func ChoiceName(c *ui.Context, choices []Choice, value string) string {
+	for _, v := range choices {
+		if v.Value == value {
+			return locale.T(c, v.Label)
+		}
+	}
+	return value
+}
+
+func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
-	field := func(s string, p *string, hint string) {
-		ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
-			label(s)
-			ui.TextInput(c, p).Label(s).Placeholder(hint).Height(height).FontSize(13).Padding(0, 8).Radius(6).Capitalize(ui.CapitalizeNone).Autocorrect(false)
-		})
-	}
-	if cli != "pi" {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			label(locale.T(c, "推理强度"))
-			ui.Spacer(c)
-			labels := []string{locale.T(c, "跟随成员"), locale.T(c, "低"), locale.T(c, "中"), locale.T(c, "高")}
-			keys := []string{"", "low", "medium", "high"}
-			value := labels[max(0, slices.Index(keys, o.Effort))]
-			if ui.Select(c, &value, labels).Height(height).Shrink(1).Changed() {
-				if i := slices.Index(labels, value); i >= 0 {
-					o.Effort = keys[i]
-					if i != 0 {
-						o.Temperature = ""
-					}
+	pick := func(title string, choices []Choice, value *string) {
+		ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+			ui.Text(c, locale.T(c, title)).Grow(1).Basis(0).FontSize(13).SingleLine().TextColor(t.TextMuted)
+			var labels []string
+			for _, v := range choices {
+				labels = append(labels, locale.T(c, v.Label))
+			}
+			name := ChoiceName(c, choices, *value)
+			if ui.Select(c, &name, labels).Height(42).MaxWidth(132).Changed() {
+				if i := slices.Index(labels, name); i >= 0 {
+					*value = choices[i].Value
 				}
 			}
 		})
 	}
-	ui.Row(c).Gap(8).Children(func() {
+	if cli != "pi" {
+		pick("推理强度", Efforts, &o.Effort)
+		if o.Effort != "" {
+			o.Temperature = ""
+		}
+	}
+	pick("上下文预算", Budgets, &o.Context)
+	const height = 42
+	details := Control(c).Label(locale.T(c, "更多参数")).Height(height).Gap(6).Padding(0, 4).AlignItems(ui.Center).Radius(6)
+	if details.Hovered() {
+		details.Background(t.SurfaceHover)
+	}
+	details.Children(func() {
+		Inline(c, tuneMark).TextColor(t.TextMuted)
+		label(locale.T(c, "更多参数"))
+		ui.Spacer(c)
+		angle := float32(0)
+		if *more {
+			angle = 180
+		}
+		Inline(c, dropdown).TextColor(t.TextMuted).Rotate(details.Animate("angle", angle, ChangeTime))
+	})
+	if details.Clicked() {
+		*more = !*more
+	}
+	if !*more {
+		return
+	}
+	hint := locale.T(c, "选填")
+	GenerationDetails(c, o, cli, height, hint, hint)
+}
+
+func GenerationDetails(c *ui.Context, o *link.ChatOptions, cli string, height float32, budget, output string) {
+	t := c.Theme()
+	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
+	input := func(s string, p *string, hint string) ui.Element {
+		return ui.TextInput(c, p).Label(s).Placeholder(hint).Height(height).FontSize(13).Padding(0, 7).Radius(6).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+	}
+	field := func(s string, p *string, hint string) {
+		ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
+			label(s)
+			input(s, p, hint)
+		})
+	}
+	Enter(c, ui.Row(c)).Gap(8).Children(func() {
 		field(locale.T(c, "上下文预算"), &o.Context, budget)
 		if cli == "" {
 			field(locale.T(c, "输出上限"), &o.Output, output)

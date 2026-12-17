@@ -115,7 +115,7 @@ func TestPickModelAndAttachSkillOnce(t *testing.T) {
 	clickSave(t, tt, "切换私聊模型", "获取模型")
 	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return !m.picker.loading })
 	tt.Frame()
-	clickSave(t, tt, "选择 private-model", "应用模型", "项目扩展", "引用到私聊")
+	clickSave(t, tt, "选择 private-model", "项目扩展", "引用到私聊")
 	if calls.Load() != 0 || m.thread().extraText == "" {
 		t.Fatal("unexpected preview behavior")
 	}

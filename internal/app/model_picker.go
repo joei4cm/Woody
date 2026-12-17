@@ -17,13 +17,13 @@ import (
 )
 
 type modelPicker struct {
-	open, editor, loading  bool
-	options                link.ChatOptions
-	owner                  *thread
-	cfg                    provider.ConfiguredAgent
-	id, query, notice, cli string
-	ids                    []string
-	list                   ui.ListState
+	open, editor, loading, more bool
+	options                     link.ChatOptions
+	owner                       *thread
+	cfg                         provider.ConfiguredAgent
+	id, query, notice, cli      string
+	ids                         []string
+	list                        ui.ListState
 }
 
 func (m *Model) pickSource(editor bool) {
@@ -85,6 +85,9 @@ func (m *Model) loadModels(d *modelPicker) {
 			d.ids = append(d.ids, v.ModelID)
 		}
 	}
+	if !d.editor && cli != "" {
+		d.ids = append(d.ids, "")
+	}
 	slices.Sort(d.ids)
 	d.ids = slices.Compact(d.ids)
 	m.picker = d
@@ -123,7 +126,13 @@ func (m *Model) changeSource(d *modelPicker, source string) {
 		id = a.CLIModel
 	}
 	// Replace the picker so a pending model list cannot populate another endpoint.
-	m.loadModels(&modelPicker{open: true, owner: d.owner, cfg: a, cli: cli, id: id, options: link.ChatOptions{Source: source}})
+	next := &modelPicker{open: true, owner: d.owner, cfg: a, cli: cli, id: id, options: link.ChatOptions{Source: source}}
+	m.loadModels(next)
+	if source == "" {
+		d.owner.resetModel()
+	} else if cli != "" || id != "" {
+		m.applyModel(next)
+	}
 }
 
 func (m *Model) pickConnection(c *ui.Context, d *modelPicker) {
@@ -158,7 +167,12 @@ func (m *Model) pickConnection(c *ui.Context, d *modelPicker) {
 		}
 	}
 	next := d.options.Source
-	if assets.SourceSelect(c, &next, items, locale.T(c, "供应商"), 34).Changed() && next != d.options.Source {
+	trigger := assets.SourceSelect(c, &next, items, locale.T(c, "供应商"), 30)
+	trigger.Border(0, c.Theme().Border)
+	if trigger.Hovered() {
+		trigger.Background(c.Theme().SurfaceHover)
+	}
+	if trigger.Changed() && next != d.options.Source {
 		m.changeSource(d, next)
 	}
 }
@@ -175,6 +189,7 @@ func (m *Model) applyModel(d *modelPicker) {
 			m.cliModel = id
 		}
 		m.checkResult = ""
+		d.open = false
 	} else {
 		t := m.thread()
 		a, cli, err := m.chatSource(d.options.Source)
@@ -187,12 +202,12 @@ func (m *Model) applyModel(d *modelPicker) {
 			return
 		}
 		t.source, t.model, t.options = modelSource(a, cli), id, d.options
+		d.notice = ""
 	}
-	d.open = false
 }
 func (m *Model) modelDialog(c *ui.Context, p paint) {
 	d := m.picker
-	if d == nil || !d.open {
+	if d == nil || !d.open || !d.editor {
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
@@ -201,9 +216,6 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 		styleToolPanel(back, panel, p, min(w-24, 510))
 		panel.Padding(17).Gap(10).Radius(12).MaxHeight(h - 20)
 		title := locale.T(c, "为成员选择模型")
-		if !d.editor {
-			title = locale.T(c, "切换私聊模型")
-		}
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			source := d.cfg.ProviderID
 			if d.cli != "" {
@@ -215,88 +227,71 @@ func (m *Model) modelDialog(c *ui.Context, p paint) {
 				d.open = false
 			}
 		})
-		if !d.editor {
-			m.pickConnection(c, d)
-		}
 		ui.Scroll(c).MaxHeight(max(90, h-220)).Children(func() {
-			assets.Change(c, ui.Column(c).Gap(9), d.options.Source).Children(func() {
-				if d.cli == "" {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						r := d.cfg.Connection()
-						addr := locale.T(c, "请检查接入设置")
-						if r.Validate() == nil {
-							addr = r.Base
-						}
-						ui.Text(c, addr).Tooltip(addr).Grow(1).SingleLine().FontSize(12).TextColor(p.ink2)
-						label := locale.T(c, "获取模型")
-						if d.loading {
-							label = locale.T(c, "正在获取…")
-						}
-						m.actionButton(c, p, label, iconScan, false, d.loading || r.Validate() != nil, func() { m.fetchModels(d) })
-					})
-				} else {
-					ui.Text(c, locale.T(c, "本机 ")+d.cli+locale.T(c, " · 可直接输入 CLI 支持的模型名称")).FontSize(13).TextColor(p.ink2)
-				}
-				if len(d.ids) > 4 {
-					singleInput(c, &d.query, m.currentDensity(), p).Placeholder(locale.T(c, "搜索模型"))
-				}
-				var rows []string
-				for _, id := range d.ids {
-					if strings.Contains(strings.ToLower(id), strings.ToLower(strings.TrimSpace(d.query))) {
-						rows = append(rows, id)
-					}
-				}
-				if len(rows) > 0 {
-					d.list.Key = func(i int) any { return rows[i] }
-					ui.List(c, &d.list, len(rows)).Height(min(138, max(68, h-570), float32(len(rows))*34)).Rows(func(row ui.ListRow) {
-						id := rows[row.Index]
-						b := assets.Control(row.Context).Label(locale.T(c, "选择 ")+id).Height(34).Radius(6).AlignItems(ui.Center).Padding(0, 12)
-						if id == d.id {
-							b.Background(p.active)
-						} else if b.Hovered() {
-							b.Background(p.hover)
-						}
-						b.Children(func() {
-							ui.Text(row.Context, id).SingleLine().Grow(1).Tooltip(id).FontSize(13)
-							if id == d.id {
-								assets.Symbol(row.Context, iconReady).TextColor(p.brand)
-							}
-						})
-						if b.Clicked() {
-							d.id = id
-						}
-					})
-				} else {
-					ui.Text(c, locale.T(c, "没有匹配项，可在下方填写模型 ID。")).FontSize(13).TextColor(p.ink2)
-				}
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locale.T(c, "模型 ID")).FontSize(13).Bold()
-					singleInput(c, &d.id, m.currentDensity(), p).Grow(1)
-				})
-				if !d.editor {
-					r := d.cfg.Connection()
-					budget := fmt.Sprint(r.Context)
-					if d.cli != "" {
-						budget = locale.T(c, "选填")
-					}
-					assets.GenerationFields(c, &d.options, d.cli, 30, budget, fmt.Sprint(r.MaxOutput))
-				}
-			})
+			ui.Column(c).Gap(9).Children(func() { m.modelRows(c, p, d, min(138, max(68, h-570))) })
 		})
-		if d.options.Source != "" {
-			ui.Text(c, locale.T(c, "历史消息和引用将发送到所选接入。")).FontSize(12).TextColor(p.amber)
-		}
 		if d.notice != "" {
 			ui.Text(c, locale.T(c, d.notice)).TextColor(p.ink2).FontSize(12).MaxLines(2).Tooltip(d.notice)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if !d.editor {
-				ui.Text(c, locale.T(c, "仅用于当前私聊的询问和规划")).FontSize(12).TextColor(p.ink2).Basis(0).Grow(1).MaxLines(2)
-				m.actionButton(c, p, locale.T(c, "跟随成员"), nil, false, false, func() { d.owner.resetModel(); d.open = false })
-			} else {
-				ui.Text(c, locale.T(c, "保存成员后生效")).FontSize(12).TextColor(p.ink2).Grow(1)
-			}
+			ui.Text(c, locale.T(c, "保存成员后生效")).FontSize(12).TextColor(p.ink2).Grow(1)
 			m.actionButton(c, p, locale.T(c, "应用模型"), iconReady, true, d.cli == "" && strings.TrimSpace(d.id) == "", func() { m.applyModel(d) })
 		})
+	})
+}
+
+func (m *Model) modelRows(c *ui.Context, p paint, d *modelPicker, maxList float32) {
+	if d.cli == "" {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			r := d.cfg.Connection()
+			addr := locale.T(c, "请检查接入设置")
+			if r.Validate() == nil {
+				addr = r.Base
+			}
+			ui.Text(c, addr).Tooltip(addr).Grow(1).SingleLine().FontSize(12).TextColor(p.ink2)
+			label := locale.T(c, "获取模型")
+			if d.loading {
+				label = locale.T(c, "正在获取…")
+			}
+			m.actionButton(c, p, label, iconScan, false, d.loading || r.Validate() != nil, func() { m.fetchModels(d) })
+		})
+	} else {
+		ui.Text(c, locale.T(c, "本机 ")+d.cli+locale.T(c, " · 可直接输入 CLI 支持的模型名称")).FontSize(13).TextColor(p.ink2)
+	}
+	if len(d.ids) > 4 {
+		singleInput(c, &d.query, m.currentDensity(), p).Placeholder(locale.T(c, "搜索模型"))
+	}
+	var rows []string
+	for _, id := range d.ids {
+		if strings.Contains(strings.ToLower(id), strings.ToLower(strings.TrimSpace(d.query))) {
+			rows = append(rows, id)
+		}
+	}
+	if len(rows) > 0 {
+		d.list.Key = func(i int) any { return rows[i] }
+		ui.List(c, &d.list, len(rows)).Height(min(maxList, float32(len(rows))*34)).Rows(func(row ui.ListRow) {
+			id := rows[row.Index]
+			b := assets.Control(row.Context).Label(locale.T(c, "选择 ")+id).Height(34).Radius(6).AlignItems(ui.Center).Padding(0, 12)
+			if id == d.id {
+				b.Background(p.active)
+			} else if b.Hovered() {
+				b.Background(p.hover)
+			}
+			b.Children(func() {
+				ui.Text(row.Context, id).SingleLine().Grow(1).Tooltip(id).FontSize(13)
+				if id == d.id {
+					assets.Symbol(row.Context, iconReady).TextColor(p.brand)
+				}
+			})
+			if b.Clicked() {
+				d.id = id
+			}
+		})
+	} else {
+		ui.Text(c, locale.T(c, "没有匹配项，可在下方填写模型 ID。")).FontSize(13).TextColor(p.ink2)
+	}
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locale.T(c, "模型 ID")).FontSize(13).Bold()
+		singleInput(c, &d.id, m.currentDensity(), p).Grow(1).Label(locale.T(c, "模型 ID"))
 	})
 }
