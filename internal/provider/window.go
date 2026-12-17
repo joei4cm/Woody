@@ -1,11 +1,14 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -46,6 +49,15 @@ func (a ConfiguredAgent) CatalogKey() (string, string) {
 	return id, model
 }
 
+func WindowModels(a ConfiguredAgent) []string {
+	source, _ := a.CatalogKey()
+	var ids []string
+	for id := range windows[source] {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func (cat Catalog) Window(a ConfiguredAgent) int {
 	id, model := a.CatalogKey()
 	if id == "" || model == "" {
@@ -60,14 +72,14 @@ func (cat Catalog) Window(a ConfiguredAgent) int {
 }
 
 // Ollama's configured runtime length may be smaller than model metadata.
-// Only query its local, standard endpoint after the user actually ran it.
+// Read the loaded size after a successful response.
 func localWindow(ctx context.Context, a ConfiguredAgent) int {
-	if a.ProviderID != "ollama" || a.Connection().Base != Preset("ollama").Base {
+	if !a.LocalOllama() {
 		return 0
 	}
 	ctx, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:11434/api/ps", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(a.Connection().Base, "/v1")+"/api/ps", nil)
 	if err != nil {
 		return 0
 	}
@@ -94,4 +106,48 @@ func localWindow(ctx context.Context, a ConfiguredAgent) int {
 		}
 	}
 	return 0
+}
+
+func (a ConfiguredAgent) LocalOllama() bool {
+	if a.ProviderID != "ollama" {
+		return false
+	}
+	r := a.Connection()
+	u, err := url.Parse(r.Base)
+	return r.Protocol == Chat && err == nil && u.Path == "/v1" && u.User == nil && u.RawQuery == "" && u.Fragment == "" &&
+		(u.Scheme == "http" || u.Scheme == "https") && (u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback())
+}
+
+// A local Ollama server may itself proxy a cloud model. Only local weights
+// with a declared architecture and context length get the range control.
+func OllamaLimit(ctx context.Context, a ConfiguredAgent) int {
+	if !a.LocalOllama() || !ValidModel(a.ModelID) || strings.HasSuffix(a.ModelID, ":cloud") {
+		return 0
+	}
+	data, _ := json.Marshal(obj{"model": a.ModelID})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(a.Connection().Base, "/v1")+"/api/show", bytes.NewReader(data))
+	if err != nil {
+		return 0
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer res.Body.Close()
+	var info struct {
+		Model  map[string]json.RawMessage `json:"model_info"`
+		Remote string                     `json:"remote_model"`
+		Host   string                     `json:"remote_host"`
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&info) != nil || info.Remote != "" || info.Host != "" {
+		return 0
+	}
+	var arch string
+	var n int
+	if json.Unmarshal(info.Model["general.architecture"], &arch) != nil || arch == "" || json.Unmarshal(info.Model[arch+".context_length"], &n) != nil || n < 1024 {
+		return 0
+	}
+	return min(n, 4000000)
 }

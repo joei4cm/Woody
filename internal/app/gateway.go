@@ -125,6 +125,9 @@ func cliOptions(id string, a provider.ConfiguredAgent) []string {
 	if a.CLIModel != "" {
 		args = append(args, "--model", a.CLIModel)
 	}
+	if id == "codex" && a.Route.Window > 0 {
+		args = append(args, "-c", fmt.Sprintf("model_context_window=%d", a.Route.Window))
+	}
 	if a.Effort != "" {
 		switch id {
 		case "codex":

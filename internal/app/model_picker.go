@@ -17,13 +17,13 @@ import (
 )
 
 type modelPicker struct {
-	open, editor, loading, more bool
-	options                     link.ChatOptions
-	owner                       *thread
-	cfg                         provider.ConfiguredAgent
-	id, query, notice, cli      string
-	ids                         []string
-	list                        ui.ListState
+	open, editor, loading, more, searching bool
+	options                                link.ChatOptions
+	owner                                  *thread
+	cfg                                    provider.ConfiguredAgent
+	id, query, notice, cli                 string
+	ids                                    []string
+	list                                   ui.ListState
 }
 
 func (m *Model) pickSource(editor bool) {
@@ -56,6 +56,12 @@ func (m *Model) pickSource(editor bool) {
 	}
 	d := &modelPicker{open: true, cfg: a, editor: editor, id: id, cli: cli}
 	if !editor {
+		// Editing one override must not turn previous overrides into defaults.
+		if base, _, err := m.chatSource(options.Source); err == nil {
+			d.cfg.Effort = base.Effort
+			d.cfg.Route.Reasoning = base.Route.Reasoning
+			d.cfg.Route.MaxOutput = base.Route.MaxOutput
+		}
 		d.owner = m.thread()
 		d.options = options
 	}
@@ -63,7 +69,19 @@ func (m *Model) pickSource(editor bool) {
 }
 func (m *Model) loadModels(d *modelPicker) {
 	a, cli := d.cfg, d.cli
+	if !d.editor {
+		m.inspectLocal(a, cli)
+	}
+	if cli == "codex" {
+		for id := range m.codexModels {
+			d.ids = append(d.ids, id)
+		}
+	}
 	if cli == "" {
+		if source, _ := a.CatalogKey(); source == "openai" {
+			// The names-only catalog can predate the embedded model capabilities.
+			d.ids = append(d.ids, provider.WindowModels(a)...)
+		}
 		source := a.ProviderID
 		if source == "" {
 			source = "anthropic"
@@ -90,6 +108,13 @@ func (m *Model) loadModels(d *modelPicker) {
 	}
 	slices.Sort(d.ids)
 	d.ids = slices.Compact(d.ids)
+	if source, _ := a.CatalogKey(); cli == "codex" || cli == "" && source == "openai" {
+		slices.Reverse(d.ids)
+		if i := slices.Index(d.ids, d.id); i > 0 {
+			copy(d.ids[1:i+1], d.ids[:i])
+			d.ids[0] = d.id
+		}
+	}
 	m.picker = d
 }
 func (m *Model) fetchModels(d *modelPicker) {
@@ -201,10 +226,11 @@ func (m *Model) applyModel(d *modelPicker) {
 			d.notice = errChatSource.Error()
 			return
 		}
-		if _, err = m.tune(a, cli, id, d.options); err != nil {
+		if a, err = m.tune(a, cli, id, d.options); err != nil {
 			d.notice = err.Error()
 			return
 		}
+		m.inspectLocal(a, cli)
 		t.source, t.model, t.options = modelSource(a, cli), id, d.options
 		d.notice = ""
 	}

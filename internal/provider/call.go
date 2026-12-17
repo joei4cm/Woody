@@ -128,6 +128,23 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	}
 	stream := delta != nil && !r.NoStream && !tools
 	endpoint, payload := request(r, a.ModelID, system, user, stream, tools)
+	// The OpenAI-compatible Ollama endpoint ignores num_ctx. Use its native
+	// chat protocol only for an explicit, validated local read-only request.
+	native := r.Window != 0
+	if native {
+		if tools || !a.LocalOllama() || r.Window != r.Context {
+			return result, errors.New("请检查接入设置")
+		}
+		endpoint = strings.TrimSuffix(r.Base, "/v1") + "/api/chat"
+		options := obj{"num_ctx": r.Window, "num_predict": r.MaxOutput}
+		if temp, ok := payload["temperature"]; ok {
+			options["temperature"] = temp
+		}
+		payload = obj{"model": a.ModelID, "stream": stream, "messages": payload["messages"], "options": options}
+		if r.Reasoning != "" {
+			payload["think"] = r.Reasoning
+		}
+	}
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return result, err
@@ -155,8 +172,12 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	}
 	var lastDelta time.Time
 	var text strings.Builder
+	parseFrame := decode
+	if native {
+		parseFrame = decodeOllama
+	}
 	parse := func(b []byte) error {
-		part, end, err := decode(b, &result)
+		part, end, err := parseFrame(b, &result)
 		if err != nil {
 			return err
 		}
@@ -173,19 +194,24 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		return nil
 	}
 	body := io.LimitReader(resp.Body, 8<<20)
-	if strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+	if native && stream || strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
 		sc := bufio.NewScanner(body)
 		sc.Buffer(make([]byte, 4096), 2<<20)
 		ended := false
 		for sc.Scan() {
 			line := strings.TrimSpace(sc.Text())
-			if !strings.HasPrefix(line, "data:") {
+			if line == "" {
 				continue
 			}
-			line = strings.TrimSpace(line[5:])
-			if line == "[DONE]" {
-				ended = true
-				break
+			if !native {
+				if !strings.HasPrefix(line, "data:") {
+					continue
+				}
+				line = strings.TrimSpace(line[5:])
+				if line == "[DONE]" {
+					ended = true
+					break
+				}
 			}
 			if err := parse([]byte(line)); err == io.EOF {
 				ended = true
@@ -202,7 +228,9 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		if err != nil {
 			return result, agent.Unavailable.Wrap(errors.New("读取响应失败"))
 		}
-		if err = parse(raw); err != nil && err != io.EOF {
+		if err = parse(raw); native && err == nil {
+			return result, agent.Unavailable.Wrap(errors.New("读取响应失败"))
+		} else if err != nil && err != io.EOF {
 			return CallResult{}, err
 		}
 	}

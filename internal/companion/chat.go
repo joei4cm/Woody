@@ -3,6 +3,7 @@ package companion
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -11,6 +12,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/modelopts"
 )
 
 func initial(c *ui.Context, s string) {
@@ -608,15 +610,48 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	if hintModel == "" {
 		hintModel = locale.T(c, "模型 ID")
 	}
-	ui.TextInput(c, &f.model).Label(locale.T(c, "临时模型 · 仅用于询问和规划")).Placeholder(hintModel).Height(44).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+	before := f.model
+	var entry ui.Element
+	if cli == "codex" && len(w.Codex) > 0 {
+		ids := make([]string, 0, len(w.Codex))
+		for id := range w.Codex {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		slices.Reverse(ids)
+		entry = ui.Autocomplete(c, &f.model, ids)
+	} else {
+		entry = ui.TextInput(c, &f.model)
+	}
+	entry.Label(locale.T(c, "临时模型 · 仅用于询问和规划")).Placeholder(hintModel).Height(44).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+	if before != f.model {
+		f.chat.Window = 0
+		f.chat.Effort = ""
+	}
 	var window link.ContextUsage
-	if f.model == w.Model && f.chat.Source == w.Chat.Source {
-		window = w.Window
-	}
-	if window.Size == 0 && (f.model == "" || f.model == member.Model) {
+	var caps modelopts.Controls
+	if f.model == "" || f.model == member.Model {
 		window.Size = member.WindowSize
+		caps = member.Controls
 	}
-	assets.GenerationFields(c, &f.chat, cli, &f.more, window)
+	if cli == "codex" && f.model != "" {
+		caps = w.Codex[f.model]
+	}
+	if source == "preset:openai" {
+		caps = modelopts.OpenAI(f.model)
+	}
+	if f.model == w.Model && f.chat.Source == w.Chat.Source {
+		if w.Controls != (modelopts.Controls{}) {
+			caps = w.Controls
+		}
+		if f.chat.Window == w.Chat.Window && (w.Window.Size > 0 || w.Window.Reported) {
+			window = w.Window
+		}
+	}
+	if window.Size == 0 {
+		window.Size = caps.Standard
+	}
+	assets.GenerationFields(c, &f.chat, cli, &f.more, window, caps)
 	if f.more || f.options == "all" {
 		muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
 	}

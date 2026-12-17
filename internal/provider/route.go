@@ -22,6 +22,7 @@ const (
 // A route is a member's independent connection. Only a credential reference
 // is persisted. Custom hosts never inherit an unrelated provider's secret.
 type Route struct {
+	Window      int     `json:"-"` // Explicit runtime override for this request only.
 	Protocol    string  `json:"protocol,omitempty"`
 	Base        string  `json:"base_url,omitempty"`
 	KeyEnv      string  `json:"key_env,omitempty"`
@@ -99,7 +100,7 @@ func (r Route) Validate() error {
 	default:
 		return errors.New("请选择接口协议")
 	}
-	if r.Reasoning != "" && r.Reasoning != "low" && r.Reasoning != "medium" && r.Reasoning != "high" {
+	if r.Reasoning != "" && r.Reasoning != "low" && r.Reasoning != "medium" && r.Reasoning != "high" && r.Reasoning != "xhigh" && r.Reasoning != "max" {
 		return errors.New("请检查接入设置")
 	}
 	if r.Temperature != "" {

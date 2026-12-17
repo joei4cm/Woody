@@ -174,3 +174,33 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	}
 	return text.String(), p.Type == "response.completed" || p.Type == "message_stop" || len(p.Candidates) > 0 && p.Candidates[0].FinishReason == "STOP", nil
 }
+
+func decodeOllama(data []byte, r *CallResult) (string, bool, error) {
+	var p struct {
+		Done    bool
+		Reason  string `json:"done_reason"`
+		Error   string
+		Message struct {
+			Content string
+			Calls   []json.RawMessage `json:"tool_calls"`
+		}
+		Input  int `json:"prompt_eval_count"`
+		Output int `json:"eval_count"`
+	}
+	if json.Unmarshal(data, &p) != nil {
+		return "", false, errors.New("响应格式无法识别，请检查接口协议")
+	}
+	if p.Error != "" {
+		return "", false, agent.ClassifyCall(0, p.Error).Wrap(errors.New("模型服务返回错误"))
+	}
+	if len(p.Message.Calls) > 0 {
+		return "", false, errors.New("只读请求不允许工具调用")
+	}
+	if p.Reason == "length" {
+		return "", false, errors.New("回答达到输出上限，请调高上限或缩小任务")
+	}
+	if p.Done && p.Input > 0 && p.Output >= 0 {
+		r.Usage = Usage{Input: p.Input, Output: p.Output, Used: p.Input + p.Output, Reported: true}
+	}
+	return p.Message.Content, p.Done, nil
+}

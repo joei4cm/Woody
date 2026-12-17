@@ -1,6 +1,10 @@
 package provider
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,5 +60,48 @@ func TestWindowSmallLocalDefault(t *testing.T) {
 	a.Route.MaxOutput = 4096
 	if a.Ready() == nil {
 		t.Fatal("explicit output limit would exhaust window")
+	}
+}
+
+func TestOllamaContextRequest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/show":
+			io.WriteString(w, `{"model_info":{"general.architecture":"qwen3","qwen3.context_length":65536,"clip.context_length":512}}`)
+		case "/api/chat":
+			body, _ := io.ReadAll(r.Body)
+			for _, want := range []string{`"num_ctx":16384`, `"num_predict":2048`, `"think":"high"`, `"temperature"`} {
+				if strings.Contains(string(body), want) != (want != `"temperature"`) {
+					t.Error(string(body))
+				}
+			}
+			if strings.Contains(string(body), `"stream":true`) {
+				io.WriteString(w, `{"message":{"content":"OK","thinking":"private"},"done":false}
+{"done":true,"prompt_eval_count":70,"eval_count":2}
+`)
+			} else {
+				io.WriteString(w, `{"message":{"content":"OK"},"done":true,"prompt_eval_count":70,"eval_count":2}`)
+			}
+		case "/api/ps":
+			io.WriteString(w, `{"models":[{"name":"qwen3:latest","context_length":16384}]}`)
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	a := ConfiguredAgent{ProviderID: "ollama", ModelID: "qwen3", Route: Route{Base: srv.URL + "/v1", Window: 16384, Context: 16384, MaxOutput: 2048, Reasoning: "high"}}
+	if n := OllamaLimit(t.Context(), a); n != 65536 {
+		t.Fatal(n)
+	}
+	for _, noStream := range []bool{false, true} {
+		a.Route.NoStream = noStream
+		res, err := Generate(t.Context(), a, "role", "question", false, func(string) {})
+		if err != nil || res.Text != "OK" || res.Usage.Used != 72 || res.Usage.Window != 16384 {
+			t.Fatal(res, err)
+		}
+	}
+	a.Route.Base = "https://host.example/v1"
+	if a.LocalOllama() || OllamaLimit(t.Context(), a) != 0 {
+		t.Fatal("remote endpoint treated as local")
 	}
 }

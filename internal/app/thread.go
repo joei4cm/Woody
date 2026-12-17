@@ -332,7 +332,7 @@ func (m *Model) submitMessage() {
 		} else {
 			res, e := readReply(ctx, cli, bin, cfg, agent.ReadPrompt(memberPrompt(cfg), plan), content+"\n本轮请求："+scrub(q), func(part string) { m.mu.Lock(); t.stream = scrub(part); t.follow = true; m.mu.Unlock(); m.poke() })
 			answer, err = scrub(res.Text), e
-			sample = contextSample{source: modelSource(cfg, cli), model: contextModel(cfg, cli), usage: res.Usage}
+			sample = contextSample{window: cfg.Route.Window, source: modelSource(cfg, cli), model: contextModel(cfg, cli), usage: res.Usage}
 			if cli == "" {
 				usage = res.Usage.Label()
 			}

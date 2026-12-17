@@ -11,6 +11,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/modelopts"
 )
 
 func TestCompanionAppearance(t *testing.T) {
@@ -259,5 +260,33 @@ func TestCompactChatRouting(t *testing.T) {
 	tt.Frame()
 	if f.options != "" || f.text != "keep draft" {
 		t.Fatal("did not resume draft")
+	}
+}
+
+func TestCompactChatCodexWindow(t *testing.T) {
+	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Dev", Model: "gpt-6.3-astra", Source: "codex", CLI: true}}, Window: link.ContextUsage{Size: 400000, Used: 100000, Reported: true}, Controls: modelopts.Controls{Standard: 400000, Extended: 1000000, Efforts: "low high max"}}
+	h := &host{view: link.Snapshot{Work: w, Project: "demo", State: "repo-open"}, next: time.Now().Add(time.Hour)}
+	m := &Model{selected: h, hosts: []*host{h}}
+	f := h.formFor()
+	f.options = "model"
+	f.text = "draft"
+	tt := ui.NewTester(m.View, 320, 700)
+	tt.Frame()
+	if err := tt.Click("1M"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if f.chat.Window != 1000000 || f.text != "draft" {
+		t.Fatal(f.chat)
+	}
+	if _, ok := tt.Find("剩余 300,000"); ok {
+		t.Fatal("stale usage")
+	}
+	if err := tt.Click("400K"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if f.chat.Window != 400000 {
+		t.Fatal(f.chat)
 	}
 }
