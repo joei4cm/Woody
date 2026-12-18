@@ -30,7 +30,10 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 		}
 		if reviewing || v.Phase == "pushed" {
 			tag(c, "✓  "+locale.T(c, "测试通过"), c.Theme().Success)
-			muted(c, v.Test)
+			if len(v.Evidence) == 0 {
+				muted(c, v.Test)
+			}
+			showEvidence(c, v, f.checked)
 			if v.Patch != "" {
 				m.diff(c, v.Patch)
 			}
@@ -70,8 +73,13 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 				})
 				ui.TextInput(c, &j.Scope).Height(42).Label(fmt.Sprintf("Scope %d", i+1)).Placeholder(locale.T(c, "工作范围") + "   ·   src/ui/").Capitalize(ui.CapitalizeNone).Autocorrect(false)
 				ui.TextArea(c, &j.Goal).Height(54).Label(fmt.Sprintf("Goal %d", i+1)).Placeholder(locale.T(c, "任务目标"))
-				if i > 0 {
+				muted(c, locale.T(c, "验收标准"))
+				ui.TextArea(c, &j.Criteria).Height(54).Label(locale.T(c, "验收标准")).Placeholder(locale.T(c, "验收标准，每行一项"))
+				if i > 0 && j.Node == "" {
 					ui.Checkbox(c, &j.After, locale.T(c, "依赖上一步"))
+				}
+				if !j.After {
+					m.destinationPicker(c, h, j)
 				}
 			})
 		}
@@ -101,8 +109,8 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 		}
 		switch {
 		case reviewing:
-			if m.button(c, locale.T(c, "提交并推送"), true, g.locked() || v.Error != "") {
-				m.hubAction(h, "push", 0)
+			if m.button(c, locale.T(c, "提交并推送"), true, g.locked() || v.Error != "" || !reviewReady(v, f.checked)) {
+				m.exchange(h, link.GitHubRequest{Action: "push", Checked: append([]bool(nil), f.checked...)})
 			}
 		case v.Phase == "pushed":
 			if v.Pull != 0 {
@@ -115,7 +123,7 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 		default:
 			invalid := len(f.jobs) == 0 || len(v.Writers) == 0
 			for _, j := range f.jobs {
-				if j.Member == "" || strings.TrimSpace(j.Goal) == "" || strings.TrimSpace(j.Scope) == "" {
+				if j.Node != "" && (m.destination(j.Node) == nil || j.Peer == "") || j.Member == "" || strings.TrimSpace(j.Goal) == "" || strings.TrimSpace(j.Scope) == "" {
 					invalid = true
 				}
 			}
@@ -175,13 +183,27 @@ func (m *Model) gitPreview(c *ui.Context, h *host) {
 					text += fmt.Sprintf("   ←   %02d", i)
 				}
 				card(c, func() {
+					if j.Node != "" {
+						text = locale.T(c, "候补") + "  ·  " + text
+					}
 					ui.Text(c, fmt.Sprintf("%02d   %s", i+1, text)).Bold().FontSize(14)
-					muted(c, j.Scope)
-					ui.Text(c, j.Goal).FontSize(14)
+					if job := j.Dispatch; job != nil {
+						muted(c, job.Scope)
+						ui.Text(c, job.Goal).FontSize(14)
+					} else {
+						muted(c, j.Scope)
+						ui.Text(c, j.Goal).FontSize(14)
+						if j.Criteria != "" {
+							muted(c, j.Criteria)
+						}
+					}
+					if j.Node != "" {
+						m.dispatchCard(c, h, i, j)
+					}
 					for _, name := range j.Backups {
 						muted(c, locale.T(c, "候补")+"  ·  "+name)
 					}
-					if i < len(v.Stages) {
+					if i < len(v.Stages) && j.Dispatch == nil {
 						tag(c, locale.T(c, v.Stages[i]), c.Theme().Accent)
 					}
 				})

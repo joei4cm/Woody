@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -33,10 +34,20 @@ const (
 )
 
 type Assignment struct {
-	Member, Scope, Goal string
-	AfterPrevious       bool
+	Member, Scope, Goal, Criteria string
+	AfterPrevious                 bool
 }
+type Evidence struct {
+	Job int
+	team.Execution
+	Criterion, Scope   string
+	Files              []string
+	Required, Accepted bool
+}
+
 type Delivery struct {
+	Evidence                                                   []Evidence
+	IssueDigest                                                string
 	Number, Pull                                               int
 	Repo, Base, Branch, Head, Tree, Phase, Task, Test, TestDir string
 	Jobs                                                       []Assignment
@@ -118,6 +129,9 @@ func (c *Client) checkPublication(ctx context.Context, d Delivery) error {
 	if i.State != "open" {
 		return ErrClosed
 	}
+	if d.IssueDigest != "" && d.IssueDigest != issueDigest(i) {
+		return ErrStale
+	}
 	if d.Pull != 0 {
 		p, err := c.get(ctx, d.Pull)
 		if err != nil {
@@ -129,6 +143,10 @@ func (c *Client) checkPublication(ctx context.Context, d Delivery) error {
 	}
 	return nil
 }
+func issueDigest(i Issue) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(i.Title+"\x00"+i.Body)))
+}
+
 func (c *Client) prepare(ctx context.Context, d *Delivery, i Issue) error {
 	if e := c.verify(ctx); e != nil {
 		return e
@@ -168,7 +186,11 @@ func (c *Client) prepare(ctx context.Context, d *Delivery, i Issue) error {
 			return ErrStale
 		}
 	}
-	return treeGit(ctx, d.Path(), "diff", "--quiet", "HEAD", "--")
+	if err := treeGit(ctx, d.Path(), "diff", "--quiet", "HEAD", "--"); err != nil {
+		return err
+	}
+	d.IssueDigest = issueDigest(current)
+	return nil
 }
 
 var ErrFetch = errors.New("请先更新本地默认分支")
@@ -179,7 +201,10 @@ var ErrPushFailed = errors.New("推送失败，请检查权限与远端分支")
 // the checkout still points to the same uncommitted base.
 func (c *Client) currentTask(d Delivery) bool {
 	live, e := c.Delivery(d.home, d.Number)
-	return e == nil && live.dir == d.dir && live.Task == d.Task && live.Phase == d.Phase && live.Head == d.Head && live.Tree == d.Tree && live.Pull == d.Pull
+	return e == nil && live.dir == d.dir && live.Task == d.Task && live.Phase == d.Phase &&
+		live.Head == d.Head && live.Tree == d.Tree && live.Pull == d.Pull &&
+		live.Test == d.Test && live.TestDir == d.TestDir && live.IssueDigest == d.IssueDigest &&
+		reflect.DeepEqual(live.Evidence, d.Evidence)
 }
 
 // Run uses exactly the same isolated DAG as the collaboration canvas.
@@ -188,7 +213,7 @@ func (c *Client) Run(ctx context.Context, d *Delivery, i Issue, b *team.Batch, v
 	if !c.currentTask(*d) || d.Phase != Plan && d.Phase != Failed && d.Phase != Reverted && d.Phase != Linked {
 		return res, ErrStale
 	}
-	if v.Skip || len(b.Jobs) == 0 || b.Validate() != nil {
+	if v.Skip || b == nil || len(b.Jobs) == 0 || b.Validate() != nil {
 		return res, ErrInvalid
 	}
 	if err = d.Save(); err != nil {
@@ -201,6 +226,7 @@ func (c *Client) Run(ctx context.Context, d *Delivery, i Issue, b *team.Batch, v
 	if _, err = rand.Read(key); err != nil {
 		return res, err
 	}
+	d.Evidence = nil
 	d.Task = hex.EncodeToString(key)
 	d.Phase, d.Tree, d.Test, d.TestDir = Running, "", v.Label(), v.Directory
 	if err = d.Save(); err != nil {
@@ -242,6 +268,22 @@ func (c *Client) Run(ctx context.Context, d *Delivery, i Issue, b *team.Batch, v
 	if git(ctx, d.Path(), "write-tree") != b.VerifiedTree {
 		return res, ErrTree
 	}
+	for k, part := range b.Contributions {
+		j := b.Jobs[k]
+		criteria := ""
+		if k < len(d.Jobs) {
+			criteria = strings.TrimSpace(d.Jobs[k].Criteria)
+		}
+		rows := []string{j.Goal}
+		if criteria != "" {
+			rows = strings.Split(criteria, "\n")
+		}
+		for _, line := range rows {
+			if line = strings.TrimSpace(line); line != "" {
+				d.Evidence = append(d.Evidence, Evidence{Job: k + 1, Criterion: line, Execution: part.Execution, Scope: j.Scope, Files: part.Files, Required: criteria != ""})
+			}
+		}
+	}
 	d.Tree, d.Phase = b.VerifiedTree, Review
 	return res, nil
 }
@@ -269,6 +311,7 @@ func (c *Client) Shelve(ctx context.Context, d *Delivery) error {
 	if git(ctx, d.Path(), "rev-parse", "refs/stash^{tree}") != d.Tree || git(ctx, d.Path(), "write-tree") != git(ctx, d.Path(), "rev-parse", "HEAD^{tree}") {
 		return ErrTree
 	}
+	d.Evidence = nil
 	d.Phase, d.Tree = Reverted, ""
 	return d.Save()
 }
@@ -276,7 +319,27 @@ func (c *Client) Shelve(ctx context.Context, d *Delivery) error {
 // Create a commit from the reviewed tree. CAS the dedicated branch and retain
 // the commit on push failure so retries never create duplicate commits.
 func (c *Client) Commit(ctx context.Context, d *Delivery) error {
+	return c.CommitReviewed(ctx, d, nil)
+}
+
+// Every explicit criterion needs its own human decision. A successful test
+// suite only attests to the combined tree. Never infer individual coverage.
+func (d Delivery) Ready(checked []bool) bool {
+	for i, row := range d.Evidence {
+		if row.Required && !row.Accepted && (i >= len(checked) || !checked[i]) {
+			return false
+		}
+	}
+	return true
+}
+func (c *Client) CommitReviewed(ctx context.Context, d *Delivery, checked []bool) error {
+	if !d.Ready(checked) {
+		return ErrReview
+	}
 	if _, e := c.Diff(ctx, *d); e != nil {
+		return e
+	}
+	if e := c.checkPublication(ctx, *d); e != nil {
 		return e
 	}
 	msg := fmt.Sprintf("Resolve #%d", d.Number)
@@ -289,6 +352,10 @@ func (c *Client) Commit(ctx context.Context, d *Delivery) error {
 	}
 	if e := treeGit(ctx, d.Path(), "update-ref", "refs/heads/"+d.Branch, next, d.Head); e != nil {
 		return e
+	}
+	d.Evidence = append([]Evidence(nil), d.Evidence...)
+	for k := range d.Evidence {
+		d.Evidence[k].Accepted = true
 	}
 	d.Head, d.Phase = next, Committed
 	return d.Save()
@@ -366,4 +433,10 @@ func (c *Client) OpenPull(ctx context.Context, d *Delivery, title, body string, 
 	}
 	d.Pull, d.Phase = n, Linked
 	return n, d.Save()
+}
+
+// Match the repository on a worker without acquiring GitHub credentials.
+func SameRepository(ctx context.Context, path, repo string) bool {
+	name, e := Repository(git(ctx, path, "remote", "get-url", "origin"))
+	return e == nil && strings.EqualFold(name, repo)
 }

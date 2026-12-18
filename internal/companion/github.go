@@ -13,6 +13,7 @@ import (
 // Each host owns its drafts. Only status reads are polled, never an action
 // whose receipt might have been lost.
 type hubState struct {
+	trips                                                   map[string]*trip
 	view                                                    link.GitHubView
 	sending, detail, discard                                bool
 	next                                                    time.Time
@@ -21,6 +22,7 @@ type hubState struct {
 	drafts                                                  map[string]*hubDraft
 }
 type hubDraft struct {
+	checked                                         []bool
 	title, body, base, mode, reader, feedback, test string
 	draft, fallback                                 bool
 	jobs                                            []link.Assignment
@@ -30,7 +32,7 @@ func (v *hubState) key() string {
 	if v.creating != "" {
 		return v.creating
 	}
-	return fmt.Sprintf("%t/%d/%s/%s", v.view.Issues, v.view.Item.Number, v.view.Commit, v.view.Phase)
+	return fmt.Sprintf("%t/%d/%s/%s/%s/%s", v.view.Issues, v.view.Item.Number, v.view.Commit, v.view.Phase, v.view.Tree, v.view.RunID)
 }
 func (g *hubState) form() *hubDraft {
 	if g.drafts == nil {
@@ -39,7 +41,7 @@ func (g *hubState) form() *hubDraft {
 	k := g.key()
 	if g.drafts[k] == nil {
 		v := g.view
-		f := &hubDraft{mode: "comment", base: v.Base}
+		f := &hubDraft{checked: make([]bool, len(v.Evidence)), mode: "comment", base: v.Base}
 		if g.creating == "" {
 			f.jobs = slices.Clone(v.Jobs)
 			f.feedback, f.test = v.Feedback, v.Test
@@ -118,7 +120,16 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 			}
 			return
 		}
-		if q.Action != "" && q.Action != "dismiss" {
+		for id, t := range g.trips {
+			if !slices.ContainsFunc(v.Jobs, func(j link.Assignment) bool { return j.Dispatch != nil && j.Dispatch.ID == id }) {
+				delete(g.trips, id)
+				if dst := m.destination(t.node); dst != nil {
+					client := dst.client
+					go client.GitHub(context.Background(), link.GitHubRequest{Action: "peer-stop", Dispatch: &link.Dispatch{ID: id}})
+				}
+			}
+		}
+		if v.Busy || q.Action != "" && q.Action != "dismiss" {
 			g.problem = ""
 		}
 		if v.Busy {

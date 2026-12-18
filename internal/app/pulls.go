@@ -50,7 +50,7 @@ func (m *Model) timedPull(d *pullPanel, write bool, limit time.Duration, work fu
 	if d.cancel != nil || !m.activePull(d) {
 		return
 	}
-	if write && m.gitWriter != nil {
+	if write && (m.gitWriter != nil || m.peerBusy()) {
 		d.issue = changed
 		d.working, d.watching = false, false
 		d.confirmation = ""

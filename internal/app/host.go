@@ -1,8 +1,10 @@
 package app
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,6 +21,9 @@ import (
 var iconDevices = assets.Icon("devices")
 
 type hostPanel struct {
+	signer                          ed25519.PrivateKey
+	node                            string
+	peers                           map[string]*peerRun
 	pulls                           map[*link.Device]*pullPanel
 	open, readOnly, reveal, granted bool
 	serial                          uint64
@@ -41,6 +46,9 @@ func (m *Model) stopSharing() {
 	if a := m.sharing.aside; a != nil && a.cancel != nil {
 		a.cancel()
 	}
+	for _, run := range m.sharing.peers {
+		run.cancel()
+	}
 	m.sharing = hostPanel{}
 }
 func (m *Model) CloseSharing() {
@@ -57,6 +65,10 @@ func (m *Model) startSharing() {
 		m.sharing.problem = "无法启动本机连接"
 		return
 	}
+	pub, key, _ := ed25519.GenerateKey(nil)
+	m.sharing.signer = key
+	m.sharing.node = hex.EncodeToString(pub)
+	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
 	h.WorkView = m.workView
 	h.WorkAction = m.workAction
@@ -262,6 +274,15 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					ui.Text(c, fmt.Sprintf(locale.T(c, "还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递"), int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
 				}
 				ui.Text(c, fmt.Sprintf(locale.T(c, "已授权设备   %d / 16"), len(devices))).Bold().FontSize(14)
+				for _, run := range d.peers {
+					if run.result.State != "running" {
+						continue
+					}
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Text(c, fmt.Sprintf("%s   ·   %s   ·   %.10s   ·   %s", locale.T(c, "执行中"), run.job.Member, run.job.Base, run.job.Scope)).FontSize(12).TextColor(p.brand).Grow(1).Basis(0)
+						m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, run.cancel)
+					})
+				}
 				if host.LastAction != "" {
 					ui.Text(c, host.LastAction).TextColor(p.ink2).FontSize(12)
 				}

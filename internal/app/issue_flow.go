@@ -16,7 +16,10 @@ import (
 	"woody/internal/workspace"
 )
 
+type destination struct{ node, member string }
 type issueFlow struct {
+	peers                                 map[int]destination
+	checked                               []bool
 	plan                                  *team.Batch
 	fallback                              bool
 	issues, more, newIssue, ci            bool
@@ -33,6 +36,8 @@ type issueFlow struct {
 }
 
 func (d *pullPanel) clearTask() {
+	d.peers = nil
+	d.checked = nil
 	d.ticket = forge.Issue{}
 	d.track = forge.Delivery{}
 	d.summary, d.patch, d.feedback, d.title, d.body, d.confirmation = "", "", "", "", "", ""
@@ -76,6 +81,7 @@ func (m *Model) loadIssue(d *pullPanel, n int, feedback string) {
 			}
 			d.issues = true
 			d.ticket, d.track, d.patch, d.feedback = issue, tr, patch, feedback
+			d.checked = make([]bool, len(tr.Evidence))
 			d.verify = m.verify
 			d.verify.Skip = false
 			if tr.Test != "" {
@@ -130,7 +136,18 @@ func (m *Model) issueBatch(d *pullPanel) (*team.Batch, error) {
 		if k > 0 && a.AfterPrevious {
 			j.After = []int{k - 1}
 		}
-		if d.fallback {
+		if len(a.Criteria) > 3000 || strings.Count(a.Criteria, "\n") >= 12 || scrub(a.Criteria) != a.Criteria {
+			return nil, forge.ErrInvalid
+		}
+		if criteria := strings.TrimSpace(a.Criteria); criteria != "" {
+			j.Goal += "\n验收标准\n" + criteria
+		}
+		if dest, ok := d.peers[k]; ok {
+			if len(j.After) != 0 || d.remote == nil {
+				return nil, forge.ErrInvalid
+			}
+			j.Worker = &remoteJob{model: m, local: w, member: j.Member, node: dest.node, peer: dest.member, scope: scope, repo: d.client.Repo}
+		} else if d.fallback {
 			if e := m.routeJob(&j, "", ids, true, false); e != nil {
 				return nil, e
 			}
@@ -152,6 +169,19 @@ func (m *Model) trackTask(d *pullPanel) {
 	rec := workspace.TaskRecord{ID: tr.Task, ProjectID: m.currentProjectID, Issue: tr.Number, Pull: tr.Pull, Branch: tr.Branch, Description: fmt.Sprintf("Issue #%d · %s", tr.Number, scrub(d.ticket.Title)), Status: phase, AssigneeID: tr.Jobs[0].Member, AssigneeKind: "agent"}
 	for k, j := range tr.Jobs {
 		part := workspace.Part{Member: j.Member, Goal: scrub(j.Goal), Scope: j.Scope, Status: phase}
+		for _, r := range tr.Evidence {
+			if r.Job != k+1 {
+				continue
+			}
+			part.Member = r.Member
+			if r.Host != "" {
+				part.Member = fmt.Sprintf("%.8s / %s", r.Host, r.Member)
+			}
+			if k == 0 {
+				rec.AssigneeID = part.Member
+			}
+			break
+		}
 		if k > 0 && j.AfterPrevious {
 			part.After = []int{k - 1}
 		}
@@ -202,6 +232,8 @@ func (m *Model) runIssue(d *pullPanel) {
 		}
 		cancelled := ctx.Err() != nil
 		return func() {
+			d.checked = make([]bool, len(tr.Evidence))
+			d.peers = nil
 			d.track, d.patch = tr, patch
 			d.plan = nil
 			d.summary = scrub(strings.TrimSpace(result.AgentOutput + "\n" + result.OutputTail))
@@ -224,6 +256,7 @@ func (m *Model) runIssue(d *pullPanel) {
 }
 
 func (m *Model) advanceIssue(d *pullPanel, action string) {
+	checked := slices.Clone(d.checked)
 	client, tr, title, body := d.client, d.track, d.title, d.body
 	m.timedPull(d, true, 2*time.Minute, func(ctx context.Context) (func(), error) {
 		var e error
@@ -237,7 +270,7 @@ func (m *Model) advanceIssue(d *pullPanel, action string) {
 			e = client.Shelve(ctx, &tr)
 		case "push":
 			if tr.Phase == forge.Review {
-				e = client.Commit(ctx, &tr)
+				e = client.CommitReviewed(ctx, &tr, checked)
 			}
 			if e == nil {
 				e = client.Push(ctx, &tr)

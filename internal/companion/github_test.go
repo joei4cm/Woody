@@ -177,3 +177,38 @@ func TestGitHubTouchFlow(t *testing.T) {
 		t.Fatal("missing receipt", count, h.hub.problem)
 	}
 }
+
+func TestDistributedReviewLayout(t *testing.T) {
+	for _, width := range []int{320, 820} {
+		m, h := gitExample(true)
+		g := h.hub
+		v := &g.view
+		v.Phase, v.Tree, v.RunID = "reviewing", "abcd1234", "first"
+		v.Evidence = []link.Evidence{{Criterion: "重复请求只写入一次", Scope: "src", Files: []string{"src/test.go"}, Required: true}}
+		tt := ui.NewTester(m.View, width, 720)
+		for _, tag := range locale.Tags() {
+			tt.SetLocale(tag)
+			if tag == "ar" {
+				tt.SetDirection(ui.RightToLeft)
+			} else {
+				tt.SetDirection(ui.LeftToRight)
+			}
+			tt.Frame()
+			for _, key := range []string{"撤销改动", "提交并推送"} {
+				r, ok := tt.Find(locale.Text(tag, key))
+				if !ok || r.X < 0 || r.X+r.W > float32(width+1) || r.H < 38 {
+					t.Fatalf("%s %s %d: %+v", tag, key, width, r)
+				}
+			}
+		}
+		f := g.form()
+		f.checked[0] = true
+		if !reviewReady(*v, f.checked) {
+			t.Fatal("confirmation lost")
+		}
+		v.RunID = "retry"
+		if reviewReady(*v, g.form().checked) {
+			t.Fatal("reused sign-off after retry")
+		}
+	}
+}

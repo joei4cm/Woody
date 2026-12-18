@@ -69,6 +69,7 @@ func (m *Model) gitPull(c *ui.Context, h *host) {
 		})
 	case "ci":
 		section(c, "ci"+g.key(), func() {
+			showEvidence(c, v, nil)
 			checkRows(c, v)
 			width, _ := c.Size()
 			if v.Repair && gitActionRow(c, reply, fmt.Sprintf("Issue #%d  ·  %s", v.Issue, locale.T(c, "审查返修")), g.locked()) {

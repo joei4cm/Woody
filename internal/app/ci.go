@@ -107,6 +107,9 @@ func (m *Model) ciDetail(c *ui.Context, p paint, d *pullPanel) {
 			if r.SHA == "" {
 				return
 			}
+			if d.canRepair() && r.SHA == d.track.Head {
+				evidenceView(c, p, d, false)
+			}
 			checksView(c, p, r)
 			ui.Box(c).Height(1).Background(p.line)
 			if r.Blocked || !r.Pending && !r.Passed {
@@ -142,6 +145,16 @@ func (m *Model) ciDetail(c *ui.Context, p paint, d *pullPanel) {
 func reviewInput(d *pullPanel) string {
 	pr := d.detail
 	var buf strings.Builder
+	if d.canRepair() && d.report.SHA == d.track.Head {
+		fmt.Fprintf(&buf, "本轮验收记录 · %s · 整体验证 %q · CI passed=%t · reviewed=%t\n", d.track.Tree, d.track.Test, d.report.Passed, d.report.Reviewed)
+		for _, r := range d.track.Evidence {
+			fmt.Fprintf(&buf, "%q · %q · %.450q\n", r.Member, limited(r.Criterion, 400), strings.Join(r.Files, ", "))
+			if buf.Len() > 5000 {
+				buf.WriteString("[truncated]\n")
+				break
+			}
+		}
+	}
 	fmt.Fprintf(&buf, "PR #%d @ %s · %.500s\n%.2000s\n%s\nDiff excerpts (%d/%d loaded):\n", pr.Number, pr.Head.SHA, pr.Title, pr.Body, feedbackFor(pr, d.report), len(pr.Files), pr.Changed)
 	for _, file := range pr.Files {
 		if sensitivePath(file.Filename) || file.Patch == "" {

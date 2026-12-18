@@ -900,7 +900,7 @@ func (m *Model) rebuildSteps() {
 
 func (m *Model) canSwitchRepo() bool {
 	st := m.sessionState()
-	return m.gitWriter == nil && (m.github == nil || !m.github.writing) && m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
+	return !m.peerBusy() && m.gitWriter == nil && (m.github == nil || !m.github.writing) && m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
 }
 
 // Keep unsent text in the same project/member scope as the conversation.
