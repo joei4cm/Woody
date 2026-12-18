@@ -141,3 +141,33 @@ func TestLandscapeRest(t *testing.T) {
 		t.Fatal("unexpected restart frequency", builds)
 	}
 }
+
+func TestMotionPausedCover(t *testing.T) {
+	builds := 0
+	active := true
+	var phase float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		phase = landscapePhase(c, ui.Box(c).Size(30, 30), active)
+	}, 60, 60)
+	tt.Frame()
+	tt.Advance(time.Second)
+	active = false
+	tt.Frame()
+	parked := phase
+	tt.Advance(100 * time.Millisecond)
+	builds = 0
+	tt.Advance(10 * time.Second)
+	if builds != 0 || phase != parked || parked == 0 {
+		t.Fatalf("sleep built %d frames, pose %f -> %f", builds, parked, phase)
+	}
+	active = true
+	tt.Frame()
+	if phase > parked+.005 {
+		t.Fatal("jump after dismissing modal")
+	}
+	tt.Advance(time.Second)
+	if phase <= parked || builds < 20 {
+		t.Fatal("motion did not resume")
+	}
+}

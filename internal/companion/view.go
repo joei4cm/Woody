@@ -168,17 +168,41 @@ func (m *Model) list(c *ui.Context) {
 		if len(m.hosts) == 0 {
 			muted(c, locale.T(c, "连接后可在这里切换项目和查看各台主机的状态。"))
 		}
+		pending := 0
 		for _, h := range m.hosts {
+			if h.attention() {
+				pending++
+			}
+		}
+		if pending == 0 {
+			m.onlyPending = false
+		}
+		if len(m.hosts) > 1 && pending > 0 {
+			ui.Row(c).Gap(6).Children(func() {
+				if choice(c, locale.T(c, "全部"), !m.onlyPending) {
+					m.onlyPending = false
+				}
+				if choice(c, fmt.Sprintf(locale.T(c, "待处理 %d"), pending), m.onlyPending) {
+					m.onlyPending = true
+				}
+			})
+		}
+		for _, h := range m.hosts {
+			if m.onlyPending && !h.attention() {
+				continue
+			}
 			title := h.view.Project
 			if title == "" {
 				title = locale.T(c, "等待主机")
 			}
 			status, col := locale.T(c, label(h.view.State)), t.TextMuted
 			live := h.view.State == "running" || h.view.State == "planning"
-			needsAction := h.view.CanConfirm || h.view.Work != nil && (h.view.Work.Review != nil || h.view.Work.Conflict)
+			needsAction := h.attention()
 			switch {
 			case h.problem != "" || h.expired:
 				status, col, live = locale.T(c, "离线"), t.Danger, false
+			case h.view.Work != nil && h.view.Work.Permission != nil:
+				status, col, live = locale.T(c, "工具审批"), t.Warning, false
 			case status == "":
 				status = locale.T(c, "连接中")
 			case h.view.State == "failed" || h.view.State == "blocked":
@@ -190,7 +214,7 @@ func (m *Model) list(c *ui.Context) {
 			}
 			b := assets.Control(c).Key(h).Label(h.client.Endpoint).Padding(14).Radius(13).Background(t.Surface).Border(1, t.Border).Disabled(m.waiting)
 			if m.selected == h || needsAction && h.problem == "" {
-				b.Border(1, t.Accent.Alpha(.52))
+				b.Border(1, col.Alpha(.52))
 			}
 			if b.Hovered() {
 				b.Background(t.SurfaceHover)
@@ -203,7 +227,7 @@ func (m *Model) list(c *ui.Context) {
 							ui.Text(c, title).SingleLine().FontWeight(600).FontSize(15)
 							ui.Text(c, strings.TrimPrefix(h.client.Endpoint, "https://")).SingleLine().TextColor(t.TextMuted).FontSize(12)
 						})
-						assets.Change(c, ui.Column(c), status).Children(func() { tag(c, status, col) })
+						assets.Change(c, ui.Column(c).MaxWidth(105).Clip(), status).Children(func() { tag(c, status, col) })
 					})
 					if h.problem != "" || h.expired {
 						return
@@ -217,6 +241,12 @@ func (m *Model) list(c *ui.Context) {
 							if !h.view.Control {
 								tag(c, locale.T(c, "只读"), t.TextMuted)
 							}
+						})
+					}
+					if h.view.Work != nil && h.view.Work.Permission != nil {
+						ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, h.view.Work.Permission.Title).FontSize(13).TextColor(t.TextMuted).SingleLine().Grow(1).Basis(0)
+							assets.TimeLeft(c, h.permissionUntil)
 						})
 					}
 					if live {
@@ -332,4 +362,12 @@ func (m *Model) runControls(c *ui.Context, h *host) {
 			h.armed = action
 		}
 	}
+}
+
+func (h *host) attention() bool {
+	if h.problem != "" || h.expired || !h.view.Control {
+		return false
+	}
+	w := h.view.Work
+	return h.view.CanConfirm || w != nil && (w.Review != nil || w.Conflict || w.Permission != nil)
 }

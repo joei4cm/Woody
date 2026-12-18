@@ -130,7 +130,7 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 
 func (m *Model) projectCover(c *ui.Context, p paint, available, windowHeight, pad float32, total int) {
 	height := min(float32(150), max(106, windowHeight*.185))
-	assets.Panorama(c, ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8), m.appearance.landscape().ID).Children(func() {
+	assets.PanoramaActive(c, ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8), m.appearance.landscape().ID, !m.modalOpen()).Children(func() {
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 			assets.Symbol(c, iconRepo).TextColor(p.ink2)
 			ui.Text(c, locale.T(c, "项目概览")).FontSize(12).FontWeight(500).TextColor(p.ink2)
@@ -663,6 +663,8 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 	switch {
 	case m.session.ConflictGate():
 		status, tone, icon = locale.T(c, "工作区存在冲突，请先核对并处理文件。"), p.red, iconUnverified
+	case len(m.permissions) > 0:
+		status, tone, icon = locale.T(c, "工具审批"), p.amber, iconUnverified
 	case m.gitWriter != nil || m.github != nil && m.github.writing:
 		status, live, icon = "GitHub · "+locale.T(c, "执行中"), true, iconBranch
 		jump = nil
@@ -692,7 +694,7 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 				m.actionButton(c, p, action, iconForward, true, false, jump)
 			}
 		})
-		if live {
+		if live && !m.modalOpen() {
 			assets.Activity(c, tone)
 		}
 	})

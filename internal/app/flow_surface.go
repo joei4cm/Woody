@@ -65,7 +65,7 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 		boxes[i] = ui.Rect{X: flowInset + unit(n.position.X)*dx, Y: flowInset + unit(n.position.Y)*dy, W: cardWidth, H: cardHeight}
 		moving = moving || n.status == "running"
 	}
-	phase := assets.WirePhase(c, scroll, moving)
+	phase := assets.WirePhase(c, scroll, moving && len(m.permissions) == 0)
 	scroll.Children(func() {
 		plane := ui.Box(c).Size(w, h).Shrink(0)
 		f := &m.flow

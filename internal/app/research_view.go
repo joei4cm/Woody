@@ -48,6 +48,9 @@ func (m *Model) researchPage(c *ui.Context, p paint) {
 					if left == 0 && glyph(c, p, iconDM, locale.T(c, "显示会话列表"), locale.T(c, "显示会话列表"), false, false, true) {
 						m.toggleBar(true)
 					}
+					if left == 0 && glyph(c, p, iconHistory, locale.T(c, "本机会话"), locale.T(c, "本机会话"), false, false, true) {
+						m.openNotes()
+					}
 					if personal {
 						if glyph(c, p, iconRepo, locale.T(c, "导入项目"), locale.T(c, "登记只读参考项目"), false, m.ws == nil, true) {
 							a.Secondary.Hidden = false
@@ -142,7 +145,19 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 					}
 				})
 			})
-			ui.Text(c, locale.T(c, "会话仅在当前窗口保留")).FontSize(11).TextColor(p.ink3).Padding(16)
+			ui.Box(c).Height(1).Background(p.line).Margin(0, 14)
+			bar := assets.Control(c).Height(42).Margin(6, 8).Padding(0, 10).Gap(8).Label(locale.T(c, "本机会话")).AlignItems(ui.Center).Radius(8)
+			if bar.Hovered() {
+				bar.Background(p.active)
+			}
+			bar.Children(func() {
+				assets.PressIcon(c, bar, iconHistory).TextColor(p.brand)
+				ui.Text(c, locale.T(c, "本机会话")).SingleLine().Grow(1).Basis(0).FontSize(13)
+				assets.Inline(c, iconForward).TextColor(p.ink3)
+			})
+			if bar.Clicked() {
+				m.openNotes()
+			}
 			m.panels().Left.Grip(c, locale.T(c, "会话列表"), true, 1, left, 156, w*.28, m.saveLayout)
 		})
 	}
@@ -229,6 +244,9 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 			}
 			return
 		}
+		if n.inspect && n.cancel == nil {
+			m.noteContext(c, p, n, h)
+		}
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, 14, h*.21))
 		assets.Composer(c).Height(height).Children(func() {
 			hint := locale.T(c, "写下想法，或粘贴材料…")
@@ -258,13 +276,17 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				}
 				_, ready := m.readSpeaker(n.member)
 				if !ready && len(members) > 0 && len(n.turns) == 0 {
-					n.member = members[0].key
+					if n.member != "" {
+						n.selectSpeaker(members[0].key)
+					} else {
+						n.member = members[0].key
+					}
 					ready = true
 				}
 				if len(members) == 0 {
 					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
 				} else {
-					picker := assets.Control(c).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
+					picker := assets.Control(c).Disabled(n.cancel != nil).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
 					if picker.Hovered() {
 						picker.Background(p.hover)
 					}
@@ -281,17 +303,32 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 					picker.PopoverMenuButton(func(menu *ui.Menu) {
 						for i, item := range members {
 							if menu.Item(fmt.Sprintf("%d  %s", i+1, item.label)).Radio(item.key == n.member).Chosen() {
-								n.member = item.key
+								n.selectSpeaker(item.key)
 							}
 						}
 					})
 				}
 				ui.Box(c).Grow(1)
-				note := locale.T(c, "只读")
-				if len(n.refs) > 0 {
-					note = fmt.Sprintf(locale.T(c, "只读 · %d 份引用"), len(n.refs))
+				if len(n.turns)+len(n.refs) > 0 {
+					history, refs := n.context()
+					name := fmt.Sprintf(locale.T(c, "%d 轮 · %d 份引用"), len(history), len(refs))
+					if n.isolated {
+						name = locale.T(c, "仅本条消息")
+					}
+					control := assets.Control(c).Label(locale.T(c, "发送范围")).Tooltip(name).Height(28).Gap(5).Padding(0, 7).AlignItems(ui.Center).Radius(6).Shrink(1).Disabled(n.cancel != nil)
+					if n.inspect || n.isolated || control.Hovered() {
+						control.Background(p.active)
+					}
+					control.Children(func() {
+						assets.Inline(c, iconTune).TextColor(p.brand)
+						ui.Text(c, name).SingleLine().Shrink(1).FontSize(12).TextColor(p.brand)
+					})
+					if control.Clicked() {
+						n.inspect = !n.inspect
+					}
+				} else {
+					ui.Text(c, locale.T(c, "只读")).SingleLine().Shrink(1).FontSize(12).TextColor(p.ink2)
 				}
-				ui.Text(c, note).SingleLine().Shrink(1).FontSize(12).TextColor(p.ink2)
 				if n.cancel != nil {
 					m.actionButton(c, p, locale.T(c, "停止分析"), iconStop, false, false, n.cancel)
 				} else {
@@ -351,7 +388,8 @@ func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32
 						ui.Text(c, locale.T(c, "点上方加号导入 Git 仓库。")).TextColor(p.ink2).FontSize(13)
 					}
 					ui.Box(c).Height(1).Background(p.line).Margin(11, 5)
-					ui.Text(c, fmt.Sprintf(locale.T(c, "随问题发送  ·  %d"), len(n.refs))).Padding(0, 6).FontSize(12).TextColor(p.ink3)
+					_, outgoingRefs := n.context()
+					ui.Text(c, fmt.Sprintf(locale.T(c, "随问题发送  ·  %d"), len(outgoingRefs))).Padding(0, 6).FontSize(12).TextColor(p.ink3)
 					remove := -1
 					for i, x := range n.refs {
 						ui.Row(c).Height(48).AlignItems(ui.Center).Gap(4).Children(func() {
@@ -399,6 +437,7 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 		return
 	}
 	_, h := c.Size()
+	m.noteDialog(c, p)
 	ui.DialogBase(c, &r.browse, func(bg, panel ui.Element) {
 		assets.Enter(c, panel)
 		styleToolPanel(bg, panel, p, 640)
@@ -503,7 +542,7 @@ func matchesNotebook(n *notebook, query string) bool {
 func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
 	ui.Column(c).Gap(16).Children(func() {
 		ui.Column(c).Radius(16).Clip().Children(func() {
-			assets.Panorama(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID).Children(func() {
+			assets.PanoramaActive(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen()).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					brandMark(c, 22)
 					ui.Text(c, "Woody").FontSize(15).FontWeight(600).TextColor(p.ink2)

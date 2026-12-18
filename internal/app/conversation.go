@@ -301,7 +301,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 }
 
 func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
-	assets.Panorama(c, ui.Column(c).MinHeight(94).Radius(10).Clip(), m.appearance.landscape().ID).Padding(14, 20).Justify(ui.Center).Children(func() {
+	assets.PanoramaActive(c, ui.Column(c).MinHeight(94).Radius(10).Clip(), m.appearance.landscape().ID, !m.modalOpen()).Padding(14, 20).Justify(ui.Center).Children(func() {
 		ui.Column(c).MaxWidthPercent(62).Gap(6).Children(func() {
 			ui.Text(c, title).FontWeight(600).FontSize(19)
 			ui.Text(c, caption).FontSize(13).TextColor(p.ink2).LineHeight(1.38)
@@ -442,5 +442,5 @@ func (m *Model) modalOpen() bool {
 }
 
 func (m *Model) otherModalOpen() bool {
-	return m.layout.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.layout.open || m.research.library.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

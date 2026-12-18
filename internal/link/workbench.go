@@ -16,7 +16,9 @@ type ContextUsage struct {
 	Reported   bool
 }
 type Workbench struct {
-	GitHub                                                                   bool `json:",omitempty"`
+	Permission                                                               *ToolRequest `json:",omitempty"`
+	PermissionMillis                                                         int64        `json:",omitempty"`
+	GitHub                                                                   bool         `json:",omitempty"`
 	Controls                                                                 modelopts.Controls
 	Codex                                                                    modelopts.Catalog `json:",omitempty"`
 	Window                                                                   ContextUsage
@@ -89,6 +91,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"allowOnce": "仅允许一次", "denyOnce": "拒绝",
 	"resolve": "标记冲突已处理", "tests": "更新项目测试",
 	"select": "切换成员", "room": "进入群聊", "group": "创建工作组",
 	"send": "发送消息", "discuss": "群聊讨论", "aside": "旁问", "stop": "停止回复", "branch": "分支任务",

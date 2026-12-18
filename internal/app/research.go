@@ -19,6 +19,7 @@ import (
 // The research notebook never becomes the active project thread. In
 // particular a paired client sees only its explicitly shared repository.
 type researchSpace struct {
+	library               noteLibrary
 	query                 string
 	sessions              []*notebook
 	current               *notebook
@@ -35,6 +36,7 @@ type excerpt struct {
 }
 type exchange struct{ question, answer, member, name, sources string }
 type notebook struct {
+	isolated, inspect              bool
 	draft, member, problem, stream string
 	turns                          []exchange
 	refs                           []excerpt
@@ -96,13 +98,29 @@ func (n *notebook) addRef(x excerpt) {
 	n.refs = append(n.refs, x)
 }
 
+func (n *notebook) context() ([]exchange, []excerpt) {
+	if n.isolated {
+		return nil, nil
+	}
+	return n.turns[max(0, len(n.turns)-6):], n.refs
+}
+
+func (n *notebook) selectSpeaker(id string) {
+	if n.member != id && (len(n.turns) > 0 || len(n.refs) > 0) {
+		n.isolated = true
+		n.inspect = true
+	}
+	n.member = id
+}
+
 func (n *notebook) prompt(q string) (string, string, error) {
 	var b strings.Builder
-	for _, t := range n.turns[max(0, len(n.turns)-6):] {
+	history, refs := n.context()
+	for _, t := range history {
 		fmt.Fprintf(&b, "历史提问 %q\n%s 的历史回答 %q\n", t.question, t.name, t.answer)
 	}
 	var labels []string
-	for i, r := range n.refs {
+	for i, r := range refs {
 		label := fmt.Sprintf("%s / %s", r.name, r.path)
 		labels = append(labels, label)
 		fmt.Fprintf(&b, "[资料 %d · 项目 %q · 路径 %q]\n%q\n", i+1, r.name, r.path, r.body)
@@ -125,12 +143,12 @@ func (m *Model) askResearch(n *notebook) {
 		n.problem = err.Error()
 		return
 	}
-	sys := agent.ConversationPrompt(memberPrompt(s.cfg), len(n.refs) > 0)
+	sys := agent.ConversationPrompt(memberPrompt(s.cfg), labels != "")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	n.cancel = cancel
 	n.turns = append(n.turns, exchange{question: q, member: s.id, name: s.name, sources: labels})
 	n.draft, n.problem = "", ""
-	n.reveal = true
+	n.reveal, n.inspect = true, false
 	go func() {
 		defer cancel()
 		answer := "演示 · 已收到只读资料。"

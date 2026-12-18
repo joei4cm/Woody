@@ -23,6 +23,7 @@ type compose struct {
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
+	permissionUntil                                                           time.Time
 	hub                                                                       *hubState
 	details                                                                   bool
 	node                                                                      int
@@ -99,6 +100,14 @@ func (h *host) goTo(tab int) {
 
 func (h *host) syncDesk(s link.Snapshot) {
 	a, b := h.view.Work, s.Work
+	if b != nil && b.Permission != nil {
+		until := time.Now().Add(time.Duration(min(int64(120000), max(int64(0), b.PermissionMillis))) * time.Millisecond)
+		if a == nil || a.Permission == nil || a.Permission.ID != b.Permission.ID || h.permissionUntil.IsZero() || until.Before(h.permissionUntil) {
+			h.permissionUntil = until
+		}
+	} else {
+		h.permissionUntil = time.Time{}
+	}
 	if b == nil || !b.GitHub {
 		h.hub = nil
 		if h.history == "GitHub" {
@@ -109,7 +118,7 @@ func (h *host) syncDesk(s link.Snapshot) {
 		return
 	}
 	if a == nil {
-		if s.CanConfirm || s.CanCancel || b.Review != nil {
+		if s.CanConfirm || s.CanCancel || b.Review != nil || b.Permission != nil {
 			h.tab = task
 		}
 		return
@@ -424,9 +433,14 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if wide {
 				ui.Box(c).Grow(1)
 			}
+			state := locale.T(c, label(v.State))
+			approval := v.Work != nil && v.Work.Permission != nil
+			if approval {
+				state = locale.T(c, "工具审批")
+			}
 			status := assets.Control(c).Label(locale.T(c, "任务状态")).Center().Gap(6).Height(44).Padding(0, 5)
 			if width < 360 || landscapeTabs(c) {
-				status.Width(40).Tooltip(locale.T(c, label(v.State)))
+				status.Width(40).Tooltip(state)
 			}
 			status.Children(func() {
 				col := t.Success
@@ -438,9 +452,12 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 				case "running", "planning":
 					col = t.Accent
 				}
+				if approval {
+					col = t.Warning
+				}
 				ui.Box(c).Size(7, 7).Radius(4).Background(col)
 				if width >= 360 && !landscapeTabs(c) {
-					ui.Text(c, locale.T(c, label(v.State))).TextColor(t.TextMuted).FontSize(12).SingleLine()
+					ui.Text(c, state).TextColor(t.TextMuted).FontSize(12).SingleLine().MaxWidth(width * .23).Tooltip(state)
 				}
 			})
 			if status.Clicked() {
@@ -513,6 +530,11 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					}
 					ui.Text(c, locale.T(c, msg)).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
 				}
+				if w.Permission != nil && (h.tab != task || h.history != "" && h.history != "当前任务" || h.panel != "") {
+					if gitActionRow(c, localIcon, locale.T(c, "工具审批")+" · "+w.Permission.Kind, false) {
+						h.goTo(task)
+					}
+				}
 				if g := h.hub; g != nil && g.view.Cancelable && h.history != "GitHub" {
 					if !g.sending && time.Now().After(g.next) {
 						m.hubAction(h, "", 0)
@@ -581,7 +603,35 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 		bg.Background(ui.RGBA(8, 20, 24, .36))
 		panel.Width(min(430, width-28)).MaxHeight(height - 20).Gap(14).Padding(20).Radius(20).Background(t.Background)
 		title(c, locale.T(c, link.Actions[o.Kind]))
-		muted(c, h.view.Project+"  /  "+h.view.Branch)
+		project := h.view.Project
+		if h.view.Branch != "" {
+			project += "  /  " + h.view.Branch
+		}
+		muted(c, project)
+		if o.Kind == "allowOnce" || o.Kind == "denyOnce" {
+			req := h.view.Work.Permission
+			if req == nil || req.ID != o.Target || o.Revision != h.view.Work.Revision || !time.Now().Before(h.permissionUntil) {
+				open = false
+				return
+			}
+			muted(c, h.client.Endpoint+" · "+h.view.Agent)
+			ui.Scroll(c).MaxHeight(max(48, height-296)).Children(func() {
+				ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
+				ui.Text(c, req.Input).FontSize(13).Selectable()
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				assets.TimeLeft(c, h.permissionUntil)
+				ui.Spacer(c)
+				if m.button(c, locale.T(c, "取消"), false, false) {
+					open = false
+				}
+				if m.button(c, locale.Confirm(c, link.Actions[o.Kind]), true, h.busy || !fullAccess(h)) {
+					m.issue(h, *o)
+					open = false
+				}
+			})
+			return
+		}
 		warning := map[string]string{
 			"resolve":  locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
 			"tests":    locale.T(c, "更改将用于该主机项目后续任务。"),
@@ -599,11 +649,27 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			"redraft":  locale.T(c, "将返回草稿或上一轮审查。"),
 			"revise":   locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
 		}[o.Kind]
-		ui.Scroll(c).MaxHeight(max(48, height-285)).Children(func() { ui.Text(c, warning).FontSize(15) })
+		ui.Scroll(c).MaxHeight(max(48, height-285)).Children(func() {
+			ui.Column(c).Gap(10).Children(func() {
+				ui.Text(c, warning).FontSize(15)
+				if o.Kind == "call" || o.Kind == "list" {
+					for _, e := range h.view.Work.Extensions {
+						if e.ID == o.Target {
+							muted(c, e.Name+" · "+e.Address)
+							break
+						}
+					}
+					if o.Kind == "call" {
+						ui.Text(c, locale.T(c, "JSON 参数")).FontWeight(600).FontSize(13)
+						m.typePicker.Active.Monospace(ui.Text(c, o.Text)).Selectable().FontSize(13)
+					}
+				}
+			})
+		})
 		if h.view.Tests == "failed" {
 			ui.Text(c, locale.T(c, "注意 · 当前测试失败")).TextColor(t.Danger)
 		}
-		if o.Text != "" {
+		if o.Text != "" && o.Kind != "call" {
 			ui.Text(c, o.Text).MaxLines(3).FontSize(13).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Gap(10).Children(func() {
