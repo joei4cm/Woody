@@ -382,6 +382,7 @@
   "只读请求失败，请检查登录与 CLI 版本 · %w": "Richiesta di sola lettura non riuscita. Controllare CLI versione e accesso · %w",
   "可以先写下一条消息…": "Redigi il tuo prossimo messaggio..",
   "可以先写草稿。发送前请选择可用成员。": "Redigere ora e selezionare un agente prima dell'invio.",
+  "可使用主机的 GitHub 账号推送、审批和合并 PR。": "Può inviare commit, approvare e unire PR con l’account GitHub dell’host.",
   "可并行": "Parallelo",
   "可执行": "Può correre",
   "可直接开始": "Pronti per iniziare",

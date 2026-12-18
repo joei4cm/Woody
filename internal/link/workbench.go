@@ -16,6 +16,7 @@ type ContextUsage struct {
 	Reported   bool
 }
 type Workbench struct {
+	GitHub                                                                   bool `json:",omitempty"`
 	Controls                                                                 modelopts.Controls
 	Codex                                                                    modelopts.Catalog `json:",omitempty"`
 	Window                                                                   ContextUsage
@@ -58,6 +59,7 @@ type Message struct {
 	Mine, Pending, Proposal   bool
 }
 type Task struct {
+	Issue, Pull            int `json:",omitempty"`
 	ID, Goal, Owner, State string
 	Parts                  []Part
 }

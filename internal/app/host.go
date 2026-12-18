@@ -19,6 +19,7 @@ import (
 var iconDevices = assets.Icon("devices")
 
 type hostPanel struct {
+	pulls                           map[*link.Device]*pullPanel
 	open, readOnly, reveal, granted bool
 	serial                          uint64
 	revisionKey                     []byte
@@ -59,6 +60,9 @@ func (m *Model) startSharing() {
 	m.sharing.revisionKey = []byte(rand.Text())
 	h.WorkView = m.workView
 	h.WorkAction = m.workAction
+	m.sharing.pulls = map[*link.Device]*pullPanel{}
+	h.GitHub = m.deviceGitHub
+	h.OnRevoke = m.closeDeviceGitHub
 	m.sharing.host = h
 	m.sharing.problem = ""
 }
@@ -220,6 +224,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				if host.Code == "" {
 					ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
 					if !d.readOnly {
+						ui.Text(c, locale.T(c, "可使用主机的 GitHub 账号推送、审批和合并 PR。")).FontSize(12).TextColor(p.amber)
 						ui.Text(c, locale.T(c, "完整工作台 · 可读会话、修改成员、调用工具、运行 Agent、验收及回退。可能产生费用并修改主机文件。")).FontSize(12).TextColor(p.amber)
 					}
 					m.actionButton(c, p, locale.T(c, "生成一次性配对码"), iconPlus, true, len(devices) >= 16, func() {

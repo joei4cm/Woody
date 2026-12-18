@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"slices"
 	"time"
 
@@ -12,11 +13,12 @@ import (
 
 type permissionPrompt struct {
 	runner.Permission
+	id     string
 	answer chan bool
 }
 
 func (m *Model) askPermission(ctx context.Context, request runner.Permission) bool {
-	p := &permissionPrompt{Permission: request, answer: make(chan bool, 1)}
+	p := &permissionPrompt{id: rand.Text(), Permission: request, answer: make(chan bool, 1)}
 	m.mu.Lock()
 	m.permissions = append(m.permissions, p)
 	m.mu.Unlock()

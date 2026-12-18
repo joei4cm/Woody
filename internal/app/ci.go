@@ -114,7 +114,7 @@ func (m *Model) ciDetail(c *ui.Context, p paint, d *pullPanel) {
 			} else if !r.Reviewed {
 				ui.Text(c, locale.T(c, "需要当前版本的独立审查")).FontSize(12).TextColor(p.ink2)
 			}
-			if d.track.Pull == pr.Number && pr.State == "open" {
+			if d.canRepair() {
 				m.actionButton(c, p, fmt.Sprintf("Issue #%d  ·  %s", d.track.Number, locale.T(c, "转为执行")), iconBack, false, busy, func() { m.loadIssue(d, d.track.Number, feedbackFor(pr, r)) })
 			}
 			ids := m.reviewReaderIDs()
@@ -130,10 +130,10 @@ func (m *Model) ciDetail(c *ui.Context, p paint, d *pullPanel) {
 			}
 			ui.Row(c).Gap(8).Children(func() {
 				if d.client.Valid(forge.Submission{Action: forge.Approve, Target: pr.Pull}) {
-					m.actionButton(c, p, locale.T(c, "CI 通过后批准此版本"), iconReady, false, busy || d.form.Body != "" || r.Blocked || !r.Pending && !r.Passed || pr.Changed != len(pr.Files) || pr.Changed == 0, func() { d.confirmation = "auto" })
+					m.actionButton(c, p, locale.T(c, "CI 通过后批准此版本"), iconReady, false, busy || d.form.Body != "" || !d.canAuto(), func() { d.confirmation = "auto" })
 				}
 				if pr.State == "open" {
-					m.actionButton(c, p, locale.T(c, "压缩并合并"), iconBranch, true, busy || !r.Reviewed || !r.Passed || r.Blocked, func() { d.confirmation = "merge" })
+					m.actionButton(c, p, locale.T(c, "压缩并合并"), iconBranch, true, busy || !d.canMerge(), func() { d.confirmation = "merge" })
 				}
 			})
 		})
@@ -187,7 +187,7 @@ func (m *Model) approveOrMerge(d *pullPanel, action string) {
 		if action == "auto" {
 			_, err := client.WaitApproval(ctx, pr, expected, "", func(r forge.Report) {
 				m.mu.Lock()
-				if m.github == d {
+				if m.activePull(d) {
 					d.report = r
 				}
 				m.mu.Unlock()

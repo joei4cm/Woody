@@ -32,6 +32,8 @@ type Host struct {
 	Code          string
 	Until         time.Time
 	control, full bool
+	GitHub        func(*Device, GitHubRequest) (GitHubView, error)
+	OnRevoke      func(*Device)
 	WorkView      func(Snapshot) *Workbench
 	WorkAction    func(Operation) error
 	devices       []*Device
@@ -56,6 +58,9 @@ func Listen(lock sync.Locker, snapshot func() Snapshot, apply func(Command) bool
 // Call host management methods while holding the host lock.
 func (h *Host) Close() {
 	h.closed = true
+	for _, d := range h.devices {
+		h.release(d)
+	}
 	h.devices = nil
 	h.Code = ""
 	h.serve.Close()
@@ -66,12 +71,24 @@ func (h *Host) Invite(control bool) {
 	h.control, h.full = control, false
 }
 func (h *Host) InviteFull() { h.Invite(true); h.full = true }
+func (h *Host) release(d *Device) {
+	if h.OnRevoke != nil {
+		h.OnRevoke(d)
+	}
+}
 func (h *Host) Revoke(d *Device) {
+	h.release(d)
 	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool { return item == d })
 }
 func (h *Host) Devices() []*Device {
 	now := time.Now()
-	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool { return !now.Before(item.Expires) })
+	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool {
+		if !now.Before(item.Expires) {
+			h.release(item)
+			return true
+		}
+		return false
+	})
 	if !now.Before(h.Until) {
 		h.Code = ""
 	}
@@ -87,10 +104,13 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var cmd Command
+	var gh GitHubRequest
 	var pair pairing
 	var input any
 	switch r.Method + " " + r.URL.Path {
 	case "GET " + path + "snapshot":
+	case "POST " + path + "github":
+		input = &gh
 	case "POST " + path + "pair":
 		input = &pair
 	case "POST " + path + "control":
@@ -112,14 +132,16 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		return
 	}
-	status, data := h.handle(token, r.URL.Path, pair, cmd)
+	status, data := h.handle(token, r.URL.Path, pair, cmd, gh)
 	w.WriteHeader(status)
 	if data != nil {
-		_ = json.NewEncoder(w).Encode(data)
+		enc := json.NewEncoder(w)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(data)
 	}
 }
 
-func (h *Host) handle(token, op string, pair pairing, cmd Command) (int, any) {
+func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest) (int, any) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if h.closed {
@@ -148,6 +170,21 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command) (int, any) {
 		}
 		device.LastSeen = now
 		switch op {
+		case path + "github":
+			if !device.Control || !device.Full || h.GitHub == nil {
+				return 403, nil
+			}
+			view, err := h.GitHub(device, gh)
+			if err != nil {
+				return 422, err.Error()
+			}
+			if gh.Action != "" {
+				if gh.Action == "confirm" || gh.Action == "allow" || gh.Action == "deny" || gh.Action == "cancel" {
+					h.LastAction = now.Format("15:04:05") + " · " + device.Name + " · GitHub · " + gh.Action
+				}
+				h.notify()
+			}
+			return 200, view
 		case path + "snapshot":
 			view := h.snapshot()
 			view.Control = device.Control

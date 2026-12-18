@@ -7,17 +7,29 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
 )
 
 func (m *Model) taskPage(c *ui.Context, h *host) {
 	v, w, t := h.view, h.view.Work, c.Theme()
+	if h.history == "GitHub" && w.GitHub {
+		m.gitPage(c, h)
+		return
+	}
 	ui.Row(c).Gap(5).Padding(10, 14).Children(func() {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
 			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
 				h.history = s
 				h.armed = ""
+			}
+		}
+		if w.GitHub {
+			b := assets.Control(c).Label("GitHub").Tooltip("GitHub").Center().Size(44, 44).Radius(9).Background(t.Background)
+			b.Children(func() { assets.ProviderMark(c, "github", false, 22) })
+			if b.Clicked() {
+				h.enterGitHub(0)
 			}
 		}
 	})
@@ -44,6 +56,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 					}
 					for i, p := range r.Parts {
 						muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
+					}
+					if r.Issue > 0 && w.GitHub && m.button(c, fmt.Sprintf("Issue #%d", r.Issue), false, false) {
+						h.enterGitHub(r.Issue)
 					}
 					if m.button(c, locale.T(c, "复用任务"), false, !w.Ready) {
 						if w.InRoom {

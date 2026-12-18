@@ -382,6 +382,7 @@
   "只读请求失败，请检查登录与 CLI 版本 · %w": "Read-only request failed. Check CLI version and sign-in · %w",
   "可以先写下一条消息…": "Draft your next message…",
   "可以先写草稿。发送前请选择可用成员。": "Draft now and select an agent before sending.",
+  "可使用主机的 GitHub 账号推送、审批和合并 PR。": "Can push commits, approve and merge PRs using the host’s GitHub account.",
   "可并行": "Parallel",
   "可执行": "Can run",
   "可直接开始": "Ready to start",
