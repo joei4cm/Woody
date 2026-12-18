@@ -239,6 +239,9 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 			if w.Service != e.ID {
 				return
 			}
+			if w.Calling {
+				assets.Activity(c, c.Theme().Accent)
+			}
 			if w.Calling && m.button(c, locale.T(c, "停止工具"), false, h.busy) {
 				m.issue(h, link.Operation{Kind: "cancelTool"})
 			}
@@ -247,13 +250,23 @@ func (m *Model) extensions(c *ui.Context, h *host) {
 				for _, tool := range w.Tools {
 					ids = append(ids, tool.Name)
 				}
+				old := h.tool
 				pick(c, &h.tool, ids, ids, locale.T(c, "选择工具"))
+				if old != h.tool {
+					h.args = "{}"
+				}
 				for _, tool := range w.Tools {
 					if tool.Name == h.tool {
 						muted(c, tool.Description)
 						muted(c, tool.Schema)
-						ui.TextArea(c, &h.args).Height(92).Placeholder(locale.T(c, "JSON 参数"))
-						if m.button(c, locale.T(c, "调用工具"), true, !w.Ready || h.busy || w.Calling) {
+						field := ui.TextArea(c, &h.args).Height(92).Placeholder(locale.T(c, "JSON 参数"))
+						valid := assets.ValidArguments(field, h.args)
+						if len(h.args) > 18000 {
+							muted(c, locale.T(c, "请缩短内容并移除凭据"))
+						} else if !valid {
+							muted(c, locale.T(c, "参数必须是 JSON 对象，最多 32 KB"))
+						}
+						if m.button(c, locale.T(c, "调用工具"), true, !valid || len(h.args) > 18000 || !w.Ready || h.busy || w.Calling) {
 							h.confirm(link.Operation{Kind: "call", Target: e.ID, Mode: h.tool, Text: h.args})
 						}
 					}

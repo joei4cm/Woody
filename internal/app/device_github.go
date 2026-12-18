@@ -83,7 +83,7 @@ func (m *Model) issuePermission(d *pullPanel) *permissionPrompt {
 		return nil
 	}
 	for _, p := range m.permissions {
-		if len(p.Task) == 4+len(d.track.Task) && strings.HasSuffix(p.Task, d.track.Task) {
+		if p.active() && len(p.Task) == 4+len(d.track.Task) && strings.HasSuffix(p.Task, d.track.Task) {
 			return p
 		}
 	}
@@ -104,9 +104,7 @@ func (m *Model) deviceCommand(d *pullPanel, q link.GitHubRequest) error {
 			if p == nil || p.id != q.Body {
 				return changed
 			}
-			select {
-			case p.answer <- q.Action == "allow":
-			default:
+			if !p.decide(q.Action == "allow") {
 				return changed
 			}
 		default:

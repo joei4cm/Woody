@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -33,6 +34,12 @@ func (m *Model) workAction(op link.Operation) error {
 func (m *Model) applyWork(v link.Snapshot, o link.Operation) error {
 	text := strings.TrimSpace(o.Text)
 	switch o.Kind {
+	case "allowOnce", "denyOnce":
+		p := m.activeTool()
+		if !o.Confirmed || p == nil || o.Target != p.id || !p.canPreview() || !p.decide(o.Kind == "allowOnce") {
+			return changed
+		}
+		return nil
 	case "resolve":
 		if !o.Confirmed || !m.session.ConflictGate() {
 			return changed
@@ -503,6 +510,9 @@ func (m *Model) extensionAction(o link.Operation) error {
 	d := m.sharing.tools
 	index, _ := strconv.Atoi(o.Target)
 	if o.Kind == "call" {
+		if !json.Valid([]byte(o.Text)) || !strings.HasPrefix(strings.TrimSpace(o.Text), "{") {
+			return errors.New("参数必须是 JSON 对象，最多 32 KB")
+		}
 		if index != d.index || d.tools == nil {
 			return changed
 		}

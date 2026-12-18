@@ -37,7 +37,7 @@ func (m *Model) openExtensions() {
 }
 
 func (m *Model) runMCP(d *extensionPanel, call bool) {
-	if !d.trust || d.cancel != nil || d.index >= len(d.catalog.Entries) {
+	if !d.trust || d.cancel != nil || d.index < 0 || d.index >= len(d.catalog.Entries) {
 		return
 	}
 	server := d.catalog.Entries[d.index].Server
@@ -46,7 +46,7 @@ func (m *Model) runMCP(d *extensionPanel, call bool) {
 	}
 	repo, args, name := m.repoPath, d.args, ""
 	if call {
-		if !d.confirm || d.selected >= len(d.tools) {
+		if !d.confirm || d.selected < 0 || d.selected >= len(d.tools) {
 			return
 		}
 		name = d.tools[d.selected].Name
@@ -243,6 +243,7 @@ func (m *Model) serverView(c *ui.Context, p paint, d *extensionPanel, s extensio
 		p.fonts.Monospace(ui.Text(c, s.Address())).FontSize(12).Selectable()
 	})
 	if d.cancel != nil {
+		assets.Activity(c, p.brand)
 		m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, d.cancel)
 		return
 	}
@@ -272,14 +273,20 @@ func (m *Model) serverView(c *ui.Context, p paint, d *extensionPanel, s extensio
 	ui.Text(c, scrub(tool.Description)).FontSize(13)
 	ui.Text(c, scrub(string(tool.InputSchema))).FontSize(11).TextColor(p.ink2).Selectable()
 	ui.Text(c, locale.T(c, "参数 · JSON 对象")).FontSize(12).Bold()
-	if ui.TextArea(c, &d.args).Height(68).Changed() {
+	field := ui.TextArea(c, &d.args).Height(68)
+	if field.Changed() {
 		d.confirm = false
 		d.result = ""
 	}
-	ui.Checkbox(c, &d.confirm, locale.T(c, "允许执行此工具一次，可能产生外部操作"))
-	m.actionButton(c, p, locale.T(c, "调用工具"), iconPlay, true, !d.trust || !d.confirm, func() { m.runMCP(d, true) })
+	valid := assets.ValidArguments(field, d.args)
+	if !valid {
+		d.confirm = false
+		ui.Text(c, locale.T(c, "参数必须是 JSON 对象，最多 32 KB")).FontSize(12).TextColor(p.red)
+	}
+	ui.Checkbox(c, &d.confirm, locale.T(c, "允许执行此工具一次，可能产生外部操作")).Disabled(!valid)
+	m.actionButton(c, p, locale.T(c, "调用工具"), iconPlay, true, !valid || !d.trust || !d.confirm, func() { m.runMCP(d, true) })
 	if d.result != "" {
 		ui.Text(c, locale.T(c, "工具返回")).FontSize(12).Bold()
-		ui.Text(c, d.result).FontSize(13).Selectable()
+		assets.Enter(c, ui.Column(c)).Children(func() { ui.Text(c, d.result).FontSize(13).Selectable() })
 	}
 }

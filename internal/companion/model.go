@@ -23,6 +23,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	onlyPending bool
 	style
 	mu                            sync.Mutex
 	hosts                         []*host

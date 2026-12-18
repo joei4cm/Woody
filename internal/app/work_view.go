@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"woody/internal/link"
 	"woody/internal/redact"
@@ -27,6 +28,9 @@ func (m *Model) workRevision(v link.Snapshot) string {
 	}
 	if d := m.sharing.tools; d != nil {
 		_ = enc.Encode([]any{d.index, d.cancel != nil, len(d.tools)})
+	}
+	if p := m.activeTool(); p != nil {
+		_ = enc.Encode(p.id)
 	}
 	return fmt.Sprintf("%x", hash.Sum(nil))
 }
@@ -210,6 +214,14 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		}
 		for _, t := range d.tools[:min(50, len(d.tools))] {
 			w.Tools = append(w.Tools, link.Tool{Name: clean(t.Name, 100), Description: clean(t.Description, 300), Schema: clean(string(t.InputSchema), 800)})
+		}
+	}
+	if p := m.activeTool(); p != nil {
+		if p.canPreview() {
+			w.Permission = m.toolPreview(p)
+			w.PermissionMillis = max(0, time.Until(p.until).Milliseconds())
+		} else {
+			w.Problem = "工具请求过长，请在主机核对"
 		}
 	}
 	return w

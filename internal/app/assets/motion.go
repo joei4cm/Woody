@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -137,4 +138,19 @@ func Activity(c *ui.Context, color ui.Color) {
 		from, to := max(float32(0), phase*1.32-.32), min(float32(1), phase*1.32)
 		g.Fill(ui.Rect{X: r.X + from*r.W, Y: r.Y, W: (to - from) * r.W, H: r.H}, color, 2)
 	})
+}
+
+// TimeLeft only needs to wake at a second boundary. A waiting approval
+// must not keep the animation loop alive.
+func TimeLeft(c *ui.Context, until time.Time) {
+	d := max(time.Duration(0), time.Until(until))
+	sec := int((d + time.Second - 1) / time.Second)
+	color := c.Theme().TextMuted
+	if sec <= 20 {
+		color = c.Theme().Danger
+	}
+	e := ui.Text(c, fmt.Sprintf("%02d:%02d", sec/60, sec%60)).FontSize(13).FontWeight(600).FontFeatures("tnum").TextColor(color)
+	if sec > 0 && e.InView() {
+		c.After(d - time.Duration(sec-1)*time.Second)
+	}
 }

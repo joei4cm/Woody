@@ -50,7 +50,7 @@ func (m *Model) View(c *ui.Context) {
 	if d := m.picker; d != nil && d.open && !d.editor && (m.page != pageDM || m.inRoom || d.owner != m.thread() || d.owner.mode == executeMode || m.waiting != nil) {
 		d.open = false
 	}
-	if st := m.sessionState(); st == core.StateRunning || st == core.StatePlanning {
+	if st := m.sessionState(); (st == core.StateRunning || st == core.StatePlanning) && len(m.permissions) == 0 {
 		c.After(150 * time.Millisecond)
 	}
 	m.EndClick("ui.click_response")
@@ -260,7 +260,7 @@ func (m *Model) deliveryPage(c *ui.Context, p paint) {
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(24, pad, 30, pad).Gap(16).Children(func() {
-			assets.Panorama(c, ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center), m.appearance.landscape().ID).Children(func() {
+			assets.PanoramaActive(c, ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen()).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					assets.Symbol(c, iconCanvas).TextColor(p.brand)
 					ui.Text(c, locale.T(c, "交付物")).TextColor(p.ink2).FontSize(13)

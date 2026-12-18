@@ -10,7 +10,12 @@ import (
 // Draw the cover at the window's native scale. The horizon stays level as
 // the sidebar moves. The near bank fades away behind the project name.
 func Panorama(c *ui.Context, e ui.Element, scene string) ui.Element {
-	return panorama(c, e, scene, c.Theme(), true, false)
+	return PanoramaActive(c, e, scene, true)
+}
+
+// PanoramaActive freezes the background under a modal without changing its pose.
+func PanoramaActive(c *ui.Context, e ui.Element, scene string, active bool) ui.Element {
+	return panorama(c, e, scene, c.Theme(), active, false)
 }
 
 // Preview uses the candidate palette without changing surrounding controls.
@@ -156,18 +161,34 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 // The scene is periodic. Let it settle on the first frame between flights
 // without keeping the whole window's render loop alive.
 func landscapePhase(c *ui.Context, e ui.Element, active bool) float32 {
-	if !active || c.Preferences().ReduceMotion || !e.InView() {
+	if c.Preferences().ReduceMotion || !e.InView() {
 		return 0
 	}
 	const flight, interval = 24 * time.Second, 72 * time.Second
-	start := ui.Local(e, "landscape", c.Now)
-	elapsed := c.Now().Sub(*start) % interval
+	type clock struct {
+		start, pause time.Time
+		pose         float32
+	}
+	t := ui.Local(e, "landscape", func() clock { return clock{start: c.Now()} })
+	if !active {
+		if t.pause.IsZero() {
+			t.pause = c.Now()
+		}
+		return t.pose
+	}
+	if !t.pause.IsZero() {
+		t.start = t.start.Add(c.Now().Sub(t.pause))
+		t.pause = time.Time{}
+	}
+	elapsed := c.Now().Sub(t.start) % interval
+	t.pose = 0
 	if elapsed >= flight {
 		c.After(interval - elapsed)
 		return 0
 	}
 	c.After(time.Second / 24)
-	return float32(elapsed) / float32(flight)
+	t.pose = float32(elapsed) / float32(flight)
+	return t.pose
 }
 
 // Normalized positions are shared across themes, window sizes and DPI.

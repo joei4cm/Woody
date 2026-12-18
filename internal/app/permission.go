@@ -4,21 +4,33 @@ import (
 	"context"
 	"crypto/rand"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/core"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/runner"
 )
 
 type permissionPrompt struct {
 	runner.Permission
-	id     string
-	answer chan bool
+	id       string
+	answer   chan bool
+	until    time.Time
+	resolved bool
+	ctx      context.Context
 }
 
 func (m *Model) askPermission(ctx context.Context, request runner.Permission) bool {
-	p := &permissionPrompt{id: rand.Text(), Permission: request, answer: make(chan bool, 1)}
+	until := time.Now().Add(2 * time.Minute)
+	if end, ok := ctx.Deadline(); ok && end.Before(until) {
+		until = end
+	}
+	p := &permissionPrompt{id: rand.Text(), Permission: request, answer: make(chan bool, 1), until: until, ctx: ctx}
 	m.mu.Lock()
 	m.permissions = append(m.permissions, p)
 	m.mu.Unlock()
@@ -31,11 +43,11 @@ func (m *Model) askPermission(ctx context.Context, request runner.Permission) bo
 		m.mu.Unlock()
 		m.poke()
 	}()
-	timer := time.NewTimer(2 * time.Minute)
+	timer := time.NewTimer(time.Until(until))
 	defer timer.Stop()
 	select {
 	case result := <-p.answer:
-		return result
+		return result && ctx.Err() == nil && time.Now().Before(until)
 	case <-ctx.Done():
 	case <-timer.C:
 	}
@@ -48,18 +60,24 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 	}
 	req := m.permissions[0]
 	open := true
-	resolve := func(ok bool) {
-		select {
-		case req.answer <- ok:
-		default:
-		}
+	if !req.active() {
+		return
 	}
-	ui.DialogBase(c.Key(req.Task), &open, func(back, panel ui.Element) {
+	resolve := func(ok bool) { req.decide(ok) }
+	ui.DialogBase(c.Key(req.id), &open, func(back, panel ui.Element) {
+		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 540)
 		panel.Padding(18).Gap(12).Children(func() {
-			ui.Text(c, locale.T(c, "工具审批")+" · "+req.Kind).Bold().FontSize(16)
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				assets.Heading(c, iconUnverified).TextColor(p.amber)
+				ui.Text(c, locale.T(c, "工具审批")+" · "+req.Kind).SingleLine().Bold().FontSize(16).Grow(1).Basis(0)
+				assets.TimeLeft(c, req.until)
+			})
 			ui.Text(c, req.Repo+" · "+req.Task).TextColor(p.ink2).FontSize(12).Selectable()
-			ui.Scroll(c).MaxHeight(230).Children(func() { ui.Text(c, req.Title+"\n"+req.Input).FontSize(13).Selectable() })
+			ui.Text(c, req.Title).FontSize(14).FontWeight(600).MaxLines(3)
+			ui.Scroll(c).MaxHeight(205).Background(p.subtle).Radius(9).Children(func() {
+				p.fonts.Monospace(ui.Text(c, req.Input)).Padding(12).FontSize(13).Selectable()
+			})
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Spacer(c)
 				m.actionButton(c, p, locale.T(c, "拒绝"), nil, false, false, func() { resolve(false) })
@@ -70,4 +88,57 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 	if !open {
 		resolve(false)
 	}
+}
+
+// Desktop, GitHub and companion decisions share the same single-use gate.
+// Callers hold m.mu. A drained buffered channel must never look unanswered.
+func (p *permissionPrompt) active() bool {
+	return !p.resolved && p.ctx.Err() == nil && time.Now().Before(p.until)
+}
+func (p *permissionPrompt) decide(allow bool) bool {
+	if !p.active() {
+		return false
+	}
+	p.resolved = true
+	p.answer <- allow
+	return true
+}
+
+// Session workers use the task ID. Isolated team jobs prefix the run ID
+// with their two-byte worker/attempt index. GitHub jobs have a separate
+// device-scoped approval path and never use the shared session's run ID.
+func (m *Model) activeTool() *permissionPrompt {
+	if len(m.permissions) == 0 || m.repoPath == "" || m.opening {
+		return nil
+	}
+	live := m.session.Live()
+	if live.State != core.StateRunning || live.Cancelling || live.Task == nil || live.Phase == "" {
+		return nil
+	}
+	for _, p := range m.permissions {
+		if !p.active() {
+			continue
+		}
+		if p.Task == live.Task.ID && p.Repo == m.repoPath {
+			return p
+		}
+		if m.batch != nil && len(p.Task) == len(live.Phase)+4 && strings.HasSuffix(p.Task, live.Phase) {
+			return p
+		}
+	}
+	return nil
+}
+
+func (m *Model) toolPreview(p *permissionPrompt) *link.ToolRequest {
+	clean := func(text string) string {
+		if p.Repo != "" {
+			text = strings.ReplaceAll(text, p.Repo, "<worktree>")
+		}
+		return scrub(strings.ReplaceAll(text, m.repoPath, "<project>"))
+	}
+	return &link.ToolRequest{ID: p.id, Kind: clean(p.Kind), Title: clean(p.Title), Input: clean(p.Input)}
+}
+
+func (p *permissionPrompt) canPreview() bool {
+	return len(p.Input) <= 32<<10 && len(p.Kind) <= 128 && len(p.Title) <= 1024
 }

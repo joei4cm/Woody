@@ -92,6 +92,9 @@ func (m *Model) header(c *ui.Context, p paint) {
 				}
 				if busy {
 					label = locale.T(c, "执行中")
+					if len(m.permissions) > 0 {
+						label = locale.T(c, "工具审批")
+					}
 				}
 				ui.Text(c, label).Shrink(1).Tooltip(label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
 			}
@@ -259,6 +262,9 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 							p.fonts.Monospace(ui.Text(c, "Ctrl O")).FontSize(12).TextColor(p.ink3)
 						}
 						ui.Box(c).Grow(1)
+						if !m.opening && m.page == pageDM {
+							m.actionButton(c, p, locale.T(c, "本机会话"), iconHistory, false, false, m.openNotes)
+						}
 						m.actionButton(c, p, locale.T(c, "设备连接"), iconDevices, false, false, func() { m.sharing.open = true })
 					})
 					if m.opening {
