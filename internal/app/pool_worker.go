@@ -170,7 +170,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 				if p.store.Save("inbox", p.inbox) != nil {
 					r.Result.State = "interrupted"
 				}
-				m.alert(r.Result.State, 0)
+				m.publishAlert(link.Alert{State: r.Result.State, Task: j.ID, Peer: true}, nil)
 			}
 			m.mu.Unlock()
 			m.poke()

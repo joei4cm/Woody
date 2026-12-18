@@ -16,6 +16,39 @@ var alertIcon = assets.Icon("history")
 func (m *Model) settingsPage(c *ui.Context, h *host) {
 	w := h.view.Work
 	section(c, "config"+h.panel, func() {
+		if h.panel == "receipt" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if glyph(c, back, locale.T(c, "返回"), false, false) {
+					h.panel = "alerts"
+				}
+				title(c, locale.T(c, "后台任务"))
+			})
+			for _, a := range w.Alerts {
+				if a.ID != h.focusedTask || a.Receipt == nil {
+					continue
+				}
+				r := a.Receipt
+				card(c, func() {
+					title(c, locale.T(c, a.Label()))
+					muted(c, r.Member+" · "+a.When.Local().Format("01-02 15:04"))
+					ui.Text(c, r.Goal).FontSize(14).Selectable()
+					muted(c, r.Scope)
+				})
+				if w.Cluster != nil {
+					for _, job := range w.Cluster.Tasks {
+						if job.ID == r.ID && job.Retry {
+							muted(c, locale.T(c, "执行曾中断，请先核对外部操作再重试。"))
+							if m.button(c, locale.T(c, "确认执行"), true, h.busy) {
+								m.pairPool(h, nil, "retry/"+job.ID)
+							}
+						}
+					}
+				}
+				return
+			}
+			muted(c, locale.T(c, "通知已过期或任务已变更"))
+			return
+		}
 		if h.panel == "alerts" {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if glyph(c, back, locale.T(c, "返回"), false, false) {
@@ -23,18 +56,23 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 				}
 				title(c, locale.T(c, "任务通知"))
 			})
+			m.pushControls(c, h)
 			m.acknowledgeAlert(h)
 			if len(w.Alerts) == 0 {
 				muted(c, locale.T(c, "暂无通知"))
 			}
 			for _, a := range w.Alerts {
 				line(c)
-				ui.Row(c).Gap(8).MinHeight(36).AlignItems(ui.Center).Children(func() {
+				entry := assets.Control(c).Key(a.ID).Label(locale.T(c, a.Label())).Gap(8).MinHeight(46).AlignItems(ui.Center)
+				entry.Children(func() {
 					color := c.Theme().Accent
 					if a.State == "failed" || a.State == "interrupted" {
 						color = c.Theme().Danger
 					}
-					if a.State == "cancelled" {
+					if a.State == "approval" || a.State == "planned" {
+						color = c.Theme().Warning
+					}
+					if a.State == "cancelled" || a.State == "approval" && (w.Permission == nil || w.Permission.ID != a.Request) {
 						color = c.Theme().TextMuted
 					}
 					ui.Box(c).Size(7, 7).Radius(4).Background(color)
@@ -44,7 +82,11 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 					}
 					ui.Text(c, label).Grow(1).Basis(0).FontSize(14)
 					muted(c, a.When.Local().Format("01-02 15:04"))
+					assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
 				})
+				if entry.Clicked() {
+					m.followAlert(h, a.ID)
+				}
 			}
 			return
 		}

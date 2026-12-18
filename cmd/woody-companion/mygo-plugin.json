@@ -1,0 +1,14 @@
+{
+  "mobile": {
+    "id": "woodyFCM",
+    "android": {
+      "class": "WoodyNotifications",
+      "sources": ["android/*.kt"],
+      "dependencies": ["com.google.firebase:firebase-messaging:24.1.2"],
+      "application": [
+        "<provider android:name=\"dev.mygo.WoodyFirebaseInit\" android:authorities=\"dev.woody.companion.firebase-init\" android:exported=\"false\" />",
+        "<service android:name=\"dev.mygo.WoodyMessages\" android:exported=\"false\"><intent-filter><action android:name=\"com.google.firebase.MESSAGING_EVENT\" /></intent-filter></service>"
+      ]
+    }
+  }
+}

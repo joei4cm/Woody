@@ -13,9 +13,12 @@ var permanent = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func Trusted(until time.Time) bool { return until.Equal(permanent) }
 
-// The host stores only a verifier. Trust duration is a local invitation
+// Only a verifier of the access credential is kept. The optional push token
+// is a delivery address. Trust duration is a local invitation
 // property and can never be requested by a remote client.
 type TrustedDevice struct {
+	Push     Subscription
+	Route    string
 	Name     string
 	Full     bool
 	Digest   [32]byte
@@ -28,7 +31,7 @@ func (h *Host) InviteTrusted(full bool) {
 }
 func (h *Host) RestoreTrusted(records []TrustedDevice) {
 	for _, r := range records {
-		h.devices = append(h.devices, &Device{Name: r.Name, Full: r.Full, Control: r.Full, Expires: permanent, LastSeen: r.LastSeen, digest: r.Digest})
+		h.devices = append(h.devices, &Device{subscription: r.Push, route: r.Route, Name: r.Name, Full: r.Full, Control: r.Full, Expires: permanent, LastSeen: r.LastSeen, digest: r.Digest})
 	}
 }
 func (h *Host) persist() error {
@@ -38,7 +41,7 @@ func (h *Host) persist() error {
 	var records []TrustedDevice
 	for _, d := range h.devices {
 		if !d.revoked && Trusted(d.Expires) {
-			records = append(records, TrustedDevice{d.Name, d.Full, d.digest, d.LastSeen})
+			records = append(records, TrustedDevice{Push: d.subscription, Route: d.route, Name: d.Name, Full: d.Full, Digest: d.digest, LastSeen: d.LastSeen})
 		}
 	}
 	return h.SaveTrusted(records)
@@ -46,13 +49,19 @@ func (h *Host) persist() error {
 
 // EncodeCredentials is exclusively for an OS credential vault. Client
 // itself must remain safe to marshal into ordinary application state.
-type credential struct{ Endpoint, Token string }
+type credential struct {
+	Endpoint, Token string
+	Push            bool `json:",omitempty"`
+}
+
+func (c Client) WithPush(enabled bool) Client { c.optedIn = enabled; return c }
+func (c Client) PushEnabled() bool            { return c.optedIn }
 
 func EncodeCredentials(clients []Client) []byte {
 	var list []credential
 	for _, c := range clients {
 		if Trusted(c.Expires) {
-			list = append(list, credential{c.Endpoint, c.token})
+			list = append(list, credential{c.Endpoint, c.token, c.optedIn})
 		}
 	}
 	if len(list) == 0 {
@@ -74,7 +83,7 @@ func DecodeCredentials(data []byte) ([]Client, error) {
 			return nil, ErrAccess
 		}
 		seen[base] = true
-		clients = append(clients, Client{base, permanent, v.Token})
+		clients = append(clients, Client{Endpoint: base, Expires: permanent, token: v.Token, optedIn: v.Push})
 	}
 	return clients, nil
 }

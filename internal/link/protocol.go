@@ -59,6 +59,7 @@ func Endpoint(raw string) (string, error) {
 }
 
 type Client struct {
+	optedIn  bool
 	Endpoint string
 	Expires  time.Time
 	token    string
@@ -77,7 +78,7 @@ func Pair(ctx context.Context, address, code, name string) (Client, error) {
 	if len(g.Token) != 26 || g.Expires.IsZero() {
 		return Client{}, ErrNetwork
 	}
-	return Client{base, g.Expires, g.Token}, nil
+	return Client{Endpoint: base, Expires: g.Expires, token: g.Token}, nil
 }
 func (c Client) Fetch(ctx context.Context) (s Snapshot, err error) {
 	err = request(ctx, c.Endpoint, "snapshot", c.token, nil, &s)

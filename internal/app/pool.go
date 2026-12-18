@@ -112,18 +112,20 @@ func (m *Model) restorePool() {
 		p.warning = "请重新核对任务"
 		p.inbox = nil
 	}
-	interrupted := false
+	var interrupted []string
 	for _, r := range p.inbox {
 		if r.Result.State == "running" {
 			r.Result.State = "interrupted"
-			interrupted = true
+			interrupted = append(interrupted, r.Job.ID)
 		}
 	}
-	if interrupted {
+	if len(interrupted) > 0 {
 		if p.store.Save("inbox", p.inbox) != nil {
 			p.warning = errInterrupted.Error()
 		}
-		m.alert("interrupted", 0)
+		for _, id := range interrupted {
+			m.publishAlert(link.Alert{State: "interrupted", Task: id, Peer: true}, nil)
+		}
 	}
 	m.recoverQueue(p)
 }

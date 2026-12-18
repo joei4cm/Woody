@@ -120,7 +120,7 @@ printf '%s\n' '{"type":"assistant"}' '{"type":"result","result":"api v1"}'
 	waitFor(t, func() bool {
 		next.mu.Lock()
 		defer next.mu.Unlock()
-		return len(next.resident.alerts) == 1 && next.resident.alerts[0].State == "reviewing"
+		return len(next.resident.alerts) == 2 && next.resident.alerts[0].State == "reviewing" && next.resident.alerts[1].State == "planned"
 	})
 	if data, _ := os.ReadFile(filepath.Join(dir, "count")); string(data) != expected {
 		t.Fatal("replayed a job", string(data))

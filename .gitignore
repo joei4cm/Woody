@@ -5,3 +5,7 @@ woody-trace.jsonl
 woody-perf.json.bak
 /dist/
 /.mygo/
+/cmd/woody-companion/firebase_local_android.go
+google-services.json
+*.p8
+/fcm.json

@@ -98,3 +98,5 @@ go test -race ./internal/link ./internal/companion ./internal/app -run 'TestPair
 ```
 
 本地测试使用回环 HTTP、临时仓库和脚本 Agent。跨网络验收时，建议先用只读手机和可执行平板连接同一台主机，核对权限，再用平板连接第二台主机。检查修改计划后旧确认失效、主机撤销后客户端停止展示内容，以及平板可完成验收、只读手机无法控制任务。本版使用 Tailscale 的直连或中继能力，未部署独立 Woody Relay。
+
+手机锁屏推送的构建、签名和配置请参阅[APNs 与 FCM 接入](mobile-push.md)。

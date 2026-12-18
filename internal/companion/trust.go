@@ -30,6 +30,7 @@ const vaultError = "无法访问系统凭据库，请在主机核对授权。"
 func (m *Model) RestoreTrusted(v Vault) {
 	m.mu.Lock()
 	m.waiting = true
+	m.mobile.restoring = true
 	m.mu.Unlock()
 	go func() {
 		data, err := v.Get(hostKey)
@@ -41,10 +42,11 @@ func (m *Model) RestoreTrusted(v Vault) {
 		}
 		m.mu.Lock()
 		m.waiting = false
+		m.mobile.restoring = false
 		if err == nil {
 			m.credentials.vault = v
 			for _, c := range clients {
-				m.hosts = append(m.hosts, &host{client: c})
+				m.hosts = append(m.hosts, &host{client: c, pushEnabled: c.PushEnabled()})
 			}
 			if len(m.hosts) > 0 {
 				m.selectHost(m.hosts[0])
@@ -52,6 +54,7 @@ func (m *Model) RestoreTrusted(v Vault) {
 		} else {
 			m.credentials.problem = vaultError
 		}
+		m.resolveTap()
 		m.mu.Unlock()
 		m.refresh()
 	}()
@@ -72,7 +75,7 @@ func (m *Model) saveTrusted() {
 		var clients []link.Client
 		for _, h := range m.hosts {
 			if !h.expired {
-				clients = append(clients, h.client)
+				clients = append(clients, h.client.WithPush(h.pushEnabled))
 			}
 		}
 		m.mu.Unlock()

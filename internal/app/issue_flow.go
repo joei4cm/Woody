@@ -262,7 +262,7 @@ func (m *Model) runIssue(d *pullPanel) {
 			} else if err != nil {
 				state = "failed"
 			}
-			m.alert(state, i.Number)
+			m.publishAlert(link.Alert{State: state, Task: tr.Task, Issue: i.Number}, nil)
 			d.checked = make([]bool, len(tr.Evidence))
 			d.peers = nil
 			d.track, d.patch = tr, patch

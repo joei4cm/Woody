@@ -23,6 +23,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 	ui.Row(c).Gap(5).Padding(10, 14).Children(func() {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
 			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
+				h.focusedTask = ""
 				h.history = s
 				h.armed = ""
 			}
@@ -37,9 +38,18 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 	})
 	if h.history != "" && h.history != "当前任务" {
 		section(c, h.history, func() {
-			ui.TextInput(c, &h.filter).Height(44).Placeholder(locale.T(c, "搜索任务或负责人"))
+			if h.focusedTask != "" {
+				if m.button(c, locale.T(c, "返回"), false, false) {
+					h.focusedTask = ""
+				}
+			} else {
+				ui.TextInput(c, &h.filter).Height(44).Placeholder(locale.T(c, "搜索任务或负责人"))
+			}
 			count := 0
 			for _, r := range w.Tasks {
+				if h.focusedTask != "" && h.focusedTask != r.ID {
+					continue
+				}
 				if h.history == "交付物" && r.State != "kept" && r.State != "reviewing" && r.State != "reverted" {
 					continue
 				}
@@ -294,8 +304,13 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest) {
 			ui.Text(c, locale.T(c, "工具审批")).FontWeight(600).Grow(1).Basis(0).SingleLine()
 			assets.TimeLeft(c, h.permissionUntil)
 		})
-		muted(c, h.view.Agent+" · "+req.Kind)
-		ui.Text(c, h.view.Goal).FontSize(13).MaxLines(3)
+		if goal := h.view.Work.PermissionGoal; goal != "" {
+			muted(c, req.Kind)
+			ui.Text(c, goal).FontSize(13).MaxLines(3)
+		} else {
+			muted(c, h.view.Agent+" · "+req.Kind)
+			ui.Text(c, h.view.Goal).FontSize(13).MaxLines(3)
+		}
 		line(c)
 		ui.Text(c, req.Title).FontSize(15).FontWeight(600).Selectable()
 		ui.Column(c).Padding(12).Radius(9).Background(t.Surface).Children(func() {

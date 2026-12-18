@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,9 @@ import (
 )
 
 type permissionPrompt struct {
+	event     link.Alert
+	notified  map[string]bool
+	notifyCtx context.Context
 	runner.Permission
 	id       string
 	answer   chan bool
@@ -31,17 +35,24 @@ func (m *Model) askPermission(ctx context.Context, request runner.Permission) bo
 		until = end
 	}
 	p := &permissionPrompt{id: rand.Text(), Permission: request, answer: make(chan bool, 1), until: until, ctx: ctx}
+	notifyCtx, done := context.WithCancel(ctx)
+	defer done()
+	p.notifyCtx = notifyCtx
 	m.mu.Lock()
 	m.permissions = append(m.permissions, p)
-	if m.resident.notifications {
-		m.alert("approval", 0)
+	a := link.Alert{State: "approval", Request: p.id, Task: p.Task}
+	if d := m.gitWriter; d != nil && m.issuePermission(d) == p {
+		a.Issue = d.ticket.Number
+		a.Task = d.track.Task
 	}
+	m.publishAlert(a, p)
 	m.mu.Unlock()
 	m.poke()
 	defer func() {
 		m.mu.Lock()
 		if i := slices.Index(m.permissions, p); i >= 0 {
 			m.permissions = slices.Delete(m.permissions, i, i+1)
+			m.sendPendingApprovals()
 		}
 		m.mu.Unlock()
 		m.poke()
@@ -144,4 +155,31 @@ func (m *Model) toolPreview(p *permissionPrompt) *link.ToolRequest {
 
 func (p *permissionPrompt) canPreview() bool {
 	return len(p.Input) <= 32<<10 && len(p.Kind) <= 128 && len(p.Title) <= 1024
+}
+
+// Preserve the initiating grant on interactive dispatches and Issue runs.
+// Independently authorized pool work has no phone owner.
+func (m *Model) deviceTool(d *link.Device) (*permissionPrompt, string) {
+	if p := m.activeTool(); p != nil {
+		return p, ""
+	}
+	if g := m.gitWriter; g != nil && (g.remote == nil || g.remote.device == d) {
+		if p := m.issuePermission(g); p != nil {
+			return p, fmt.Sprintf("Issue #%d · %s", g.ticket.Number, limited(scrub(g.ticket.Title), 160))
+		}
+	}
+	for _, p := range m.permissions {
+		if !p.active() {
+			continue
+		}
+		if run := m.sharing.peers[p.Task]; run != nil && run.device == d && run.result.State == "running" {
+			return p, limited(scrub(run.job.Goal), 240)
+		}
+		if pool := m.sharing.pool; pool != nil && pool.active[p.Task] != nil {
+			if job := pool.inbox[p.Task]; job != nil && job.Result.State == "running" && time.Now().Before(pool.Links[job.From].Until) {
+				return p, limited(scrub(job.Job.Goal), 240)
+			}
+		}
+	}
+	return nil, ""
 }
