@@ -2,6 +2,7 @@ package assets
 
 import (
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -98,7 +99,7 @@ func (r PatchLine) Colors(t *ui.Theme) (bg, fg ui.Color) {
 func (fonts Typefaces) Patch(c *ui.Context, src string) {
 	t := c.Theme()
 	rows := PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n"))
-	fonts.Monospace(ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch)).FontSize(13).LineHeight(1.55).TabSize(4).Children(func() {
+	fonts.Monospace(ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch)).FontSize(fonts.CodeSize(c, 13)).LineHeight(1.55).TabSize(4).Children(func() {
 		if len(rows) > 256 {
 			var spans []ui.Span
 			for i, r := range rows {
@@ -141,7 +142,9 @@ func isPatch(text string) bool {
 
 func (fonts Typefaces) codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
 	lang := strings.ToLower(b.Language)
-	if lang != "diff" && lang != "patch" && lang != "udiff" && !(lang == "" && isPatch(b.Code())) {
+	patch := lang == "diff" || lang == "patch" || lang == "udiff" || lang == "" && isPatch(b.Code())
+	touch := c.Preferences().Pointer == ui.PointerCoarse || runtime.GOOS == "android" || runtime.GOOS == "ios"
+	if !patch && !touch {
 		if c.Direction() == ui.RightToLeft {
 			ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Children(func() { markdown.DefaultCodeBlock(c, b).FontFeatures(codeFeatures) })
 		} else {
@@ -150,13 +153,23 @@ func (fonts Typefaces) codeBlock(c *ui.Context, b *markdown.CodeBlockView) {
 		return
 	}
 	t := c.Theme()
-	ui.Column(c).Role(ui.RoleGroup).Label("Code, diff").AlignSelf(ui.Stretch).Background(t.Background).Border(1, t.Border).Radius(9).Clip().PaddingBottom(6).Children(func() {
+	if patch {
+		lang = "diff"
+	}
+	ui.Column(c).Direction(ui.LeftToRight).Role(ui.RoleGroup).Label("Code, "+lang).AlignSelf(ui.Stretch).Background(t.Background).Border(1, t.Border).Radius(9).Clip().PaddingBottom(6).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Padding(4, 6, 4, 12).Children(func() {
-			fonts.Monospace(ui.Text(c, "diff")).FontSize(12).TextColor(t.TextMuted)
+			fonts.Monospace(ui.Text(c, lang).SingleLine().Shrink(1)).FontSize(12).TextColor(t.TextMuted)
 			ui.Spacer(c)
-			b.CopyButton(c)
+			copy := b.CopyButton(c)
+			if touch {
+				copy.MinWidth(48).MinHeight(48).Center()
+			}
 		})
-		fonts.Patch(c, b.Code())
+		if patch {
+			fonts.Patch(c, b.Code())
+		} else {
+			b.Body(c)
+		}
 	})
 }
 
@@ -169,7 +182,7 @@ func (fonts Typefaces) Preview(c *ui.Context, path, src string) {
 		return
 	}
 	if lang == nil || lang.Tokenizer == nil {
-		fonts.Monospace(ui.Text(c, src).Direction(ui.LeftToRight)).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+		fonts.Monospace(ui.Text(c, src).Direction(ui.LeftToRight)).FontSize(fonts.CodeSize(c, 13)).LineHeight(1.55).TabSize(4).Selectable()
 		return
 	}
 	theme := editor.DefaultTheme(c.Theme())
@@ -193,5 +206,5 @@ func (fonts Typefaces) Preview(c *ui.Context, path, src string) {
 			spans = append(spans, ui.Span{Text: line[start:]})
 		}
 	}
-	fonts.Monospace(ui.RichText(c, spans...).Direction(ui.LeftToRight)).FontSize(13).LineHeight(1.55).TabSize(4).Selectable()
+	fonts.Monospace(ui.RichText(c, spans...).Direction(ui.LeftToRight)).FontSize(fonts.CodeSize(c, 13)).LineHeight(1.55).TabSize(4).Selectable()
 }

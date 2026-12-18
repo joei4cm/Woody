@@ -180,8 +180,8 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					}
 				})
 			}
-			height := m.editorSize(c, 48+assets.DraftHeight(c, r.draft, w-left-2*pad-30, 14, 90))
-			area := ui.TextAreaBase(c, &r.draft).Height(height-48).Padding(3, 4).Label(locale.T(c, "群聊消息")).FontSize(14).Placeholder(locale.T(c, "问问工作组，或用 @ 点名…"))
+			height := m.editorSize(c, 48+assets.DraftHeight(c, r.draft, w-left-2*pad-30, assets.ReadingSize(c, 14), 90))
+			area := ui.TextAreaBase(c, &r.draft).Height(height-48).Padding(3, 4).Label(locale.T(c, "群聊消息")).FontSize(assets.ReadingSize(c, 14)).Placeholder(locale.T(c, "问问工作组，或用 @ 点名…"))
 			if r.focus {
 				area.Focus()
 				r.focus = false
@@ -226,7 +226,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 					}
 					canSend := err == nil && strings.TrimSpace(r.draft) != "" && !m.overlayOpen()
 					clicked := assets.Send(c, iconSend, locale.T(c, "发送"), locale.T(c, "发送 · Ctrl Enter"), !canSend, 30)
-					if canSend && (clicked || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
+					if canSend && (clicked || pressedOnce(c, ui.Cmd, ui.KeyEnter)) {
 						m.sendRoom()
 					}
 				}

@@ -64,7 +64,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				p.fonts.Monospace(ui.Text(c, branch)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Tooltip(branch)
 			}
 		})
-		ui.Row(c).Gap(4).Center().Children(func() {
+		ui.Row(c).Role(ui.RoleTabList).Gap(4).Center().Children(func() {
 			if m.page == pageResearch || m.repoPath == "" && m.demo == demoNone && m.page == pageDM {
 				return
 			}
@@ -122,7 +122,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				m.commandOpen = false
 				m.projectMenuOpen = false
 			}
-			if toolButton(c, p, iconSearch, "Ctrl K", w >= 1000, m.commandOpen) {
+			if toolButton(c, p, iconSearch, locale.Shortcut("Ctrl K"), w >= 1000, m.commandOpen) {
 				m.commandOpen = !m.commandOpen
 				m.projectMenuOpen = false
 			}
@@ -145,7 +145,7 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 	if selected || b.Hovered() {
 		b.Background(p.active)
 		fg = p.brand
-	} else if label == "Ctrl K" {
+	} else if label == locale.Shortcut("Ctrl K") {
 		b.Background(p.subtle)
 	}
 	b.Children(func() {
@@ -259,7 +259,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, m.page != pageDM, m.opening, m.pickRepo)
 						if width > 700 {
-							p.fonts.Monospace(ui.Text(c, "Ctrl O")).FontSize(12).TextColor(p.ink3)
+							p.fonts.Monospace(ui.Text(c, locale.Shortcut("Ctrl O"))).FontSize(12).TextColor(p.ink3)
 						}
 						ui.Box(c).Grow(1)
 						if !m.opening && m.page == pageDM {

@@ -85,7 +85,7 @@ func ChoiceName(c *ui.Context, choices []Choice, value string) string {
 func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool, window link.ContextUsage, caps modelopts.Controls) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
-	EffortSlider(c, caps, &o.Effort)
+	effortSlider(c, caps, &o.Effort, true)
 	if o.Effort != "" || caps.NoTemperature {
 		o.Temperature = ""
 	}
@@ -93,7 +93,7 @@ func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool
 	if cli != "" {
 		return
 	}
-	const height = 42
+	const height = 48
 	details := Control(c).Label(locale.T(c, "更多参数")).Height(height).Gap(6).Padding(0, 4).AlignItems(ui.Center).Radius(6)
 	if details.Hovered() {
 		details.Background(t.SurfaceHover)
@@ -106,7 +106,10 @@ func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool
 		if *more {
 			angle = 180
 		}
-		Inline(c, dropdown).TextColor(t.TextMuted).Rotate(details.Animate("angle", angle, ChangeTime))
+		if !c.Preferences().ReduceMotion {
+			angle = details.Animate("angle", angle, ChangeTime)
+		}
+		Inline(c, dropdown).TextColor(t.TextMuted).Rotate(angle)
 	})
 	if details.Clicked() {
 		*more = !*more
@@ -154,6 +157,10 @@ func ModelName(id string) string {
 // EffortSlider uses ordinal positions. The value on the wire always comes
 // from the selected model, never from an arbitrary number between ticks.
 func EffortSlider(c *ui.Context, caps modelopts.Controls, value *string) {
+	effortSlider(c, caps, value, c.Preferences().Pointer == ui.PointerCoarse)
+}
+
+func effortSlider(c *ui.Context, caps modelopts.Controls, value *string, touch bool) {
 	if !caps.Supports(*value) {
 		*value = ""
 	}
@@ -176,6 +183,9 @@ func EffortSlider(c *ui.Context, caps modelopts.Controls, value *string) {
 			ui.Text(c, locale.T(c, levels[int(pos)].Label)).SingleLine().FontSize(12).FontWeight(550).TextColor(t.Accent)
 		})
 		slider := ui.StepSlider(c, &pos, 0, float64(len(levels)-1), 1).Label(title)
+		if touch {
+			slider.Height(48)
+		}
 		if slider.Changed() {
 			*value = levels[int(pos)].Value
 		}
@@ -188,6 +198,41 @@ func EffortSlider(c *ui.Context, caps modelopts.Controls, value *string) {
 		available := slider.Bounds().W
 		if available <= 0 {
 			available = 256
+		}
+		if touch {
+			// Keep every supported stop available, including translated names.
+			// Wrap a second row instead of silently hiding the middle levels.
+			cell := float32(48)
+			for _, level := range levels {
+				tw, _ := c.MeasureText(300, ui.Span{Text: locale.T(c, level.Label), Font: t.Font, Size: LabelSize(c, 12)})
+				cell = max(cell, min(tw+10, 108))
+			}
+			// Balance rows so the final option never spans a row by itself
+			// when two equal rows fit.
+			columns := max(1, int(available/cell))
+			rows := (len(levels) + columns - 1) / columns
+			perRow := (len(levels) + rows - 1) / rows
+			ui.Column(c).Role(ui.RoleRadioGroup).Label(title).Gap(2).Children(func() {
+				for start := 0; start < len(levels); start += perRow {
+					ui.Row(c).Children(func() {
+						for _, v := range levels[start:min(start+perRow, len(levels))] {
+							name := locale.T(c, v.Label)
+							on := v.Value == *value
+							b := Control(c).Role(ui.RoleRadio).Checked(on).Label(title + " · " + name).MinHeight(48).Basis(0).Grow(1).Radius(8).Center()
+							fg := t.TextMuted
+							if on {
+								b.Background(t.SurfacePressed)
+								fg = t.Accent
+							}
+							b.Children(func() { ui.Text(c, name).Shrink(1).TextAlign(ui.Center).FontSize(LabelSize(c, 12)).TextColor(fg) })
+							if b.Clicked() {
+								*value = v.Value
+							}
+						}
+					})
+				}
+			})
+			return
 		}
 		full := (width+4)*float32(len(levels)) <= available
 		ui.Row(c).Children(func() {

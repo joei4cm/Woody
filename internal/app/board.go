@@ -123,6 +123,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	if detail == nil {
 		m.boardDetail = ""
 	}
+	list := m.boardLayout == "list" || m.boardLayout == "" && (count < len(boardColumns) || w < 900)
 	if count == 0 {
 		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 			ui.Box(c).Size(50, 50).Radius(14).Center().Background(p.active).Children(func() { assets.Feature(c, iconBoard).TextColor(p.brand) })
@@ -144,8 +145,18 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 				m.actionButton(c, p, locale.T(c, "清除筛选"), iconRetry, false, false, func() { m.boardQuery = ""; m.boardOpenOnly = false })
 			}
 		})
+	} else if list {
+		ui.Scroll(c).Grow(1).Children(func() {
+			assets.Change(c, ui.Column(c).Padding(12, max(16, (w-920)/2)), list).Children(func() {
+				for _, rows := range cols {
+					if len(rows) > 0 {
+						m.activity(c, p, rows)
+					}
+				}
+			})
+		})
 	} else {
-		ui.Row(c).Grow(1).Padding(14).Gap(12).AlignItems(ui.Stretch).Children(func() {
+		assets.Change(c, ui.Row(c), list).Grow(1).Padding(14).Gap(12).AlignItems(ui.Stretch).Children(func() {
 			for i, col := range boardColumns {
 				if m.boardOpenOnly && i >= 3 {
 					continue
@@ -176,6 +187,13 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	}
 	m.footer(c, p, func() {
 		ui.Text(c, fmt.Sprintf(locale.T(c, "显示 %d / %d  ·  协作子任务可并行"), count, len(tasks))).FontSize(12).TextColor(p.ink2).Grow(1)
+		if count > 0 {
+			if list {
+				m.actionButton(c, p, locale.T(c, "协作板"), iconBoard, false, false, func() { m.boardLayout = "columns" })
+			} else {
+				m.actionButton(c, p, locale.T(c, "任务列表"), iconPlan, false, false, func() { m.boardLayout = "list" })
+			}
+		}
 		m.actionButton(c, p, locale.T(c, "返回对话"), iconDM, false, false, func() { m.page = pageDM })
 	})
 }
@@ -216,14 +234,18 @@ func (m *Model) taskCard(c *ui.Context, p paint, t workspace.TaskRecord) {
 		})
 	})
 	if b.Clicked() {
-		if m.boardDetail == t.ID {
-			m.boardDetail = ""
-		} else {
-			m.boardDetail = t.ID
-			m.panels().Output.Hidden = false
-			m.saveLayout()
-		}
+		m.toggleTask(t.ID)
 	}
+}
+
+func (m *Model) toggleTask(id string) {
+	if m.boardDetail == id {
+		m.boardDetail = ""
+		return
+	}
+	m.boardDetail = id
+	m.panels().Output.Hidden = false
+	m.saveLayout()
 }
 
 func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {

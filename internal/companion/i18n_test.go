@@ -40,7 +40,7 @@ func TestLocalizedControls(t *testing.T) {
 			if h.tab != 3 {
 				t.Fatalf("%s: wrong destination", tag)
 			}
-			h.pending = &link.Operation{Kind: "revert"}
+			h.confirm(link.Operation{Kind: "revert"})
 			tt.Frame()
 			cancel := locale.Text(tag, "取消")
 			reachable(cancel)
@@ -63,7 +63,7 @@ func TestLocalizedControls(t *testing.T) {
 				t.Fatalf("%s %d: %v", tag, width, err)
 			}
 			tt.Frame()
-			for _, key := range []string{"界面字体", "中文字体", "等宽字体", "按钮字距"} {
+			for _, key := range []string{"界面字体", "中文字体", "等宽字体", "代码字号", "按钮字距"} {
 				info, ok := tt.AccessByRole(ui.RolePopUpButton, locale.Text(tag, key))
 				r := info.Bounds
 				if !ok || r.W < 44 || r.H < 38 || r.X < 0 || r.X+r.W > float32(width+1) || r.Y < 0 || r.Y+r.H > 701 {

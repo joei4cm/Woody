@@ -38,7 +38,7 @@ func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 		ui.Text(c, rev.Notice).Padding(4, 14).TextColor(p.amber).FontSize(12)
 	}
 	if rev.Answer != "" {
-		ui.Scroll(c).MaxHeight(68).Children(func() { ui.Text(c, rev.Answer).FontSize(13).TextColor(p.ink2).Padding(4, 14) })
+		ui.Scroll(c).MaxHeight(68).Children(func() { ui.Text(c, rev.Answer).FontSize(assets.ReadingSize(c, 13)).TextColor(p.ink2).Padding(4, 14) })
 	}
 }
 func (m *Model) openFeedback(quote string, log bool) {
@@ -93,7 +93,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 			m.dispatchChip(c, p, locale.T(c, "附上测试输出"), m.includeLog, func() { m.includeLog = !m.includeLog })
 			if m.includeLog {
 				ui.Scroll(c).MaxHeight(78).Children(func() {
-					p.fonts.Monospace(ui.Text(c, scrub(r.OutputTail))).TabSize(4).FontSize(12)
+					p.fonts.Monospace(ui.Text(c, scrub(r.OutputTail))).TabSize(4).FontSize(p.fonts.CodeSize(c, 12))
 				})
 			}
 		}

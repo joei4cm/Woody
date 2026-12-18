@@ -92,7 +92,21 @@ func Text(tag, source string) string {
 	return source
 }
 
-func T(c *ui.Context, source string) string { return Text(c.Locale(), source) }
+func T(c *ui.Context, source string) string {
+	text := Text(c.Locale(), source)
+	if strings.Contains(source, "Ctrl ") {
+		return Shortcut(text)
+	}
+	return text
+}
+
+// Shortcut formats application hints only. User text is never rewritten.
+func Shortcut(hint string) string {
+	if ui.Cmd == ui.Super {
+		return strings.ReplaceAll(hint, "Ctrl ", "⌘ ")
+	}
+	return hint
+}
 
 // Confirm builds the display label only. Callers keep the original action ID.
 func Confirm(c *ui.Context, action string) string {

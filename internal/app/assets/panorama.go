@@ -170,7 +170,7 @@ func landscapePhase(c *ui.Context, e ui.Element, active bool) float32 {
 		pose         float32
 	}
 	t := ui.Local(e, "landscape", func() clock { return clock{start: c.Now()} })
-	if !active {
+	if !active || !c.WindowActive() {
 		if t.pause.IsZero() {
 			t.pause = c.Now()
 		}

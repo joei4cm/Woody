@@ -261,10 +261,10 @@ func (m *Model) pushControls(c *ui.Context, h *host) {
 		reason = "请检查推送凭据"
 	}
 	card(c, func() {
-		ui.Row(c).Gap(10).MinHeight(44).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(10).MinHeight(48).AlignItems(ui.Center).Children(func() {
 			disabled := busy || (!enabled && reason != "")
 			label := locale.T(c, "锁屏推送")
-			row := assets.Control(c).Label(label).Grow(1).Basis(0).MinHeight(44).AlignItems(ui.Center).Disabled(disabled)
+			row := assets.Control(c).Label(label).Grow(1).Basis(0).MinHeight(48).AlignItems(ui.Center).Disabled(disabled)
 			row.Children(func() { ui.Text(c, label).FontSize(15).Bold().Grow(1) })
 			on := enabled
 			changed := ui.Switch(c, &on).Label(label).Disabled(disabled).Changed()

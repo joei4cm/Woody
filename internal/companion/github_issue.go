@@ -74,7 +74,7 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 						f.jobs = f.jobs[:i]
 					}
 				})
-				ui.TextInput(c, &j.Scope).Height(42).Label(fmt.Sprintf("Scope %d", i+1)).Placeholder(locale.T(c, "工作范围") + "   ·   src/ui/").Capitalize(ui.CapitalizeNone).Autocorrect(false)
+				ui.TextInput(c, &j.Scope).Height(48).Label(fmt.Sprintf("Scope %d", i+1)).Placeholder(locale.T(c, "工作范围") + "   ·   src/ui/").Capitalize(ui.CapitalizeNone).Autocorrect(false)
 				ui.TextArea(c, &j.Goal).Height(54).Label(fmt.Sprintf("Goal %d", i+1)).Placeholder(locale.T(c, "任务目标"))
 				muted(c, locale.T(c, "验收标准"))
 				ui.TextArea(c, &j.Criteria).Height(54).Label(locale.T(c, "验收标准")).Placeholder(locale.T(c, "验收标准，每行一项"))
