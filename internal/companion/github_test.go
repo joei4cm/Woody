@@ -99,6 +99,9 @@ func TestGitHubTouchFlow(t *testing.T) {
 		}
 		switch q.Action {
 		case "pull":
+			if q.Number != 32 {
+				return v, link.ErrConflict
+			}
 			v = full
 			v.Revision = "selected"
 		case "comment":
@@ -157,6 +160,30 @@ func TestGitHubTouchFlow(t *testing.T) {
 	if !h.hub.detail || h.hub.view.Pull != 32 {
 		t.Fatal("wrong selection")
 	}
+	// The history shortcut must use the same authenticated read path.
+	h.goTo(task)
+	h.history = "协作板"
+	h.focusedTask = "ticket"
+	h.view.Work.Tasks = []link.Task{{ID: "ticket", Issue: 7, Pull: 32, Goal: "Check response", State: "reviewing"}}
+	h.hub = nil
+	tt.Frame()
+	click("PR #32")
+	for range 120 {
+		tt.Frame()
+		m.mu.Lock()
+		loaded := h.hub != nil && !h.hub.sending && h.hub.view.Pull == 32
+		m.mu.Unlock()
+		if loaded {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	m.mu.Lock()
+	if h.hub == nil || h.hub.sending || h.hub.view.Pull != 32 {
+		m.mu.Unlock()
+		t.Fatal("history did not load PR 32")
+	}
+	m.mu.Unlock()
 	h.hub.form().body = "Mobile draft"
 	tt.Frame()
 	click("预览")

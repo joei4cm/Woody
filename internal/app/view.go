@@ -95,7 +95,9 @@ func (m *Model) View(c *ui.Context) {
 	})
 	if m.demo == demoNone {
 		m.confirmDialog(c)
-		if !m.modalOpen() {
+		if m.modalOpen() {
+			m.commandOpen = false
+		} else if !m.commandOpen {
 			m.shortcuts(c)
 		}
 		m.commandPalette(c, p)
@@ -126,9 +128,6 @@ func (m *Model) shortcuts(c *ui.Context) {
 	esc := pressedOnce(c, 0, ui.KeyEscape)
 	if esc {
 		switch {
-		case m.commandOpen:
-			m.commandOpen = false
-			return
 		case m.projectMenuOpen:
 			m.projectMenuOpen = false
 			return
@@ -369,39 +368,6 @@ func (m *Model) deliveryHistory(c *ui.Context, p paint) {
 	m.activity(c, p, closed)
 }
 
-func (m *Model) commandPalette(c *ui.Context, p paint) {
-	if !m.commandOpen {
-		return
-	}
-	ui.Column(c).Width(360).Padding(12, 12).Gap(8).Radius(14).Background(p.elevated).
-		Border(1, p.control).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.16)).Absolute().Right(16).Top(m.currentDensity().headerHeight() + 4).Children(func() {
-		ui.Text(c, locale.T(c, "命令")).Bold()
-		m.commandItem(c, p, locale.T(c, "对话"), "Ctrl 1", func() { m.page = pageDM })
-		m.commandItem(c, p, locale.T(c, "协作板"), "Ctrl 2", func() { m.page = pageBoard })
-		if m.repoPath != "" {
-			m.commandItem(c, p, "GitHub · PR", "", m.openPulls)
-		}
-		m.commandItem(c, p, locale.T(c, "交付物"), "Ctrl 3", func() { m.page = pageDelivery })
-		m.commandItem(c, p, locale.T(c, "跨项目会话"), "Ctrl 4", func() { m.page = pageResearch })
-		m.commandItem(c, p, locale.T(c, "项目概览"), "Ctrl 5", func() { m.page = pageOverview })
-		m.commandItem(c, p, locale.T(c, "布局"), "", func() { m.layout.open = true })
-		m.commandItem(c, p, locale.T(c, "成员与设置"), "Ctrl ,", func() { m.page = pageProvider })
-		toggleLabel := locale.T(c, "切换到深色")
-		if c.Theme().Dark {
-			toggleLabel = locale.T(c, "切换到浅色")
-		}
-		m.commandItem(c, p, toggleLabel, "", func() {
-			mode := "dark"
-			if c.Theme().Dark {
-				mode = "light"
-			}
-			m.setAppearance(appearance{Scene: m.appearance.landscape().ID, Mode: mode})
-		})
-		m.commandItem(c, p, locale.T(c, "自然主题"), "", func() { m.themeOpen = true })
-		p.fonts.Monospace(ui.Text(c, locale.T(c, "Esc 关闭"))).FontSize(11).TextColor(p.ink3)
-	})
-}
-
 func (m *Model) projectMenu(c *ui.Context, p paint) {
 	if !m.projectMenuOpen || !m.canSwitchRepo() {
 		return
@@ -624,22 +590,6 @@ func cliSource(version string) string {
 		return "CLI"
 	}
 	return "CLI · " + version
-}
-
-func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn func()) {
-	btn := assets.Control(c)
-	btn.Height(34).Padding(0, 10).Radius(8).AlignItems(ui.Center)
-	if btn.Hovered() {
-		btn.Background(p.subtle)
-	}
-	btn.Children(func() {
-		ui.Text(c, label).Grow(1).SingleLine()
-		p.fonts.Monospace(ui.Text(c, locale.Shortcut(shortcut))).FontSize(11).TextColor(p.ink3).SingleLine()
-	})
-	if btn.Clicked() {
-		fn()
-		m.commandOpen = false
-	}
 }
 
 func (m *Model) railFooter(c *ui.Context, p paint) {

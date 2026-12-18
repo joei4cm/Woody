@@ -33,7 +33,12 @@ func (m *Model) gitPage(c *ui.Context, h *host) {
 			n := g.jump
 			g.jump = 0
 			g.creating, g.tab = "", ""
-			m.hubAction(h, "issue", n)
+			kind := "issue"
+			if g.jumpPull {
+				kind = "pull"
+			}
+			g.jumpPull = false
+			m.hubAction(h, kind, n)
 		}
 	}
 	detail := g.detail || g.creating != "" || v.Preview != "" || v.Cancelable
@@ -297,6 +302,10 @@ func (m *Model) backGitHub(h *host, split bool) {
 	v := g.view
 	if v.Preview != "" {
 		m.hubAction(h, "dismiss", 0)
+	} else if g.returnHistory != "" && g.creating == "" && !v.Cancelable && !v.Busy {
+		h.leaveGitHub()
+		h.history = g.returnHistory
+		g.returnHistory = ""
 	} else if g.creating != "" || (!split && g.detail && !v.Busy && !v.Cancelable) {
 		g.detail = false
 		g.creating, g.tab = "", ""

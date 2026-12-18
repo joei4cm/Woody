@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -103,7 +102,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 		}
 	})
 	cols := make([][]workspace.TaskRecord, len(boardColumns))
-	query := strings.ToLower(strings.TrimSpace(m.boardQuery))
+	query := assets.SearchTerms(m.boardQuery)
 	count := 0
 	var detail *workspace.TaskRecord
 	for _, t := range tasks {
@@ -111,7 +110,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 		if col < 0 || (m.boardOpenOnly && col >= 3) {
 			continue
 		}
-		if query != "" && !strings.Contains(strings.ToLower(t.Description+" "+m.ownerLabel(c, t)), query) {
+		if !m.matchTask(c, query, t) {
 			continue
 		}
 		cols[col] = append(cols[col], t)
@@ -272,13 +271,23 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 			if live := m.session.Task(); live != nil && (live.ID == t.ID || live.ID == t.ParentID) && !canCompose(m.sessionState()) {
 				m.actionButton(c, p, locale.T(c, "回到当前任务"), iconDM, true, false, func() { m.page = pageDM })
 			} else if canCompose(m.sessionState()) && !m.session.ConflictGate() && m.repoPath != "" {
-				m.actionButton(c, p, locale.T(c, "追加到草稿"), iconPrompt, true, false, func() { m.appendDraft(t.Description); m.page = pageDM })
+				m.actionButton(c, p, locale.T(c, "追加到草稿"), iconPrompt, true, false, func() {
+					m.appendDraft(t.Description)
+					m.page = pageDM
+					m.inRoom = false
+					m.panels().Editor.Hidden = false
+				})
 			}
 			m.actionButton(c, p, locale.T(c, "关闭"), nil, false, false, func() { m.boardDetail = "" })
 		})
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, t.Description).FontSize(15)
+				if t.Pull > 0 {
+					ui.Row(c).Children(func() {
+						m.actionButton(c, p, fmt.Sprintf("PR #%d", t.Pull), iconBranch, false, m.repoPath == "", func() { m.openPulls(); m.github.openPR = t.Pull })
+					})
+				}
+				ui.Text(c, t.Description).FontSize(assets.ReadingSize(c, 15))
 				if t.Note != "" {
 					ui.Text(c, locale.T(c, "交接 · ")+t.Note).TextColor(p.ink2).FontSize(13)
 				}

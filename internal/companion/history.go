@@ -1,0 +1,211 @@
+package companion
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/link"
+	"woody/internal/locale"
+)
+
+func appendGoal(draft, goal string) string {
+	if strings.TrimSpace(draft) == "" {
+		return goal
+	}
+	return draft + "\n" + goal
+}
+
+// Reusing history edits a draft. Preserve the user's mode and destination,
+// including side questions and branches with a saved draft behind them.
+func (h *host) reuseGoal(goal string) {
+	w := h.view.Work
+	if !w.Ready || h.busy || strings.TrimSpace(goal) == "" {
+		return
+	}
+	if w.InRoom {
+		h.goal = appendGoal(h.goal, goal)
+		h.goTo(collab)
+		return
+	}
+	f := h.formFor()
+	f.text = appendGoal(f.text, goal)
+	f.options = ""
+	h.goTo(chat)
+}
+
+func taskMatches(c *ui.Context, q assets.Query, r link.Task) bool {
+	if len(q) == 0 {
+		return true
+	}
+	fields := []string{r.Owner, r.Goal, r.State, locale.T(c, label(r.State)), assets.TaskRefs(r.Issue, r.Pull)}
+	for _, p := range r.Parts {
+		fields = append(fields, p.Member, p.Goal)
+	}
+	return q.Matches(fields...)
+}
+
+func (m *Model) taskHistory(c *ui.Context, h *host) {
+	w, t := h.view.Work, c.Theme()
+	if h.focusedTask != "" {
+		ui.Row(c).Gap(6).Padding(0, 12).AlignItems(ui.Center).Children(func() {
+			if glyph(c, back, locale.T(c, "返回"), false, false) {
+				h.focusedTask = ""
+			}
+			title(c, locale.T(c, "任务详情"))
+		})
+		section(c, "record/"+h.focusedTask, func() {
+			for _, r := range w.Tasks {
+				if r.ID == h.focusedTask {
+					m.historyDetail(c, h, r)
+					return
+				}
+			}
+			muted(c, locale.T(c, "没有匹配的任务"))
+		})
+		return
+	}
+	reset := func() { h.taskScroll = ui.ScrollState{} }
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(0, 14).Children(func() {
+		name := locale.T(c, "搜索任务或负责人")
+		if ui.TextInput(c, &h.filter).Label(name).Placeholder(name).Height(48).Border(1, assets.InputBorder(c)).Basis(0).Grow(1).Changed() {
+			reset()
+		}
+		if h.filter != "" && glyph(c, xmark, locale.T(c, "清除搜索"), false, false) {
+			h.filter = ""
+			reset()
+		}
+	})
+	board := h.history == "协作板"
+	if board {
+		ui.Row(c).Role(ui.RoleRadioGroup).Padding(4, 14).Gap(4).Children(func() {
+			for _, key := range []string{"全部", "未完成", "待验收"} {
+				if choice(c, locale.T(c, key), h.taskFilter == key || key == "全部" && h.taskFilter == "") {
+					h.taskFilter = key
+					reset()
+				}
+			}
+		})
+	}
+	q := assets.SearchTerms(h.filter)
+	ui.Scroll(c).TrackScroll(&h.taskScroll).Grow(1).Children(func() {
+		ui.Column(c).Padding(8, 14).Gap(3).Children(func() {
+			count := 0
+			for _, r := range w.Tasks {
+				review := r.State == "reviewing" || r.State == "assembled"
+				if !board && !review && r.State != "kept" && r.State != "reverted" {
+					continue
+				}
+				if board && h.taskFilter == "待验收" && !review {
+					continue
+				}
+				if board && h.taskFilter == "未完成" {
+					switch r.State {
+					case "kept", "reverted", "cancelled", "failed", "blocked", "done":
+						continue
+					}
+				}
+				if !taskMatches(c, q, r) {
+					continue
+				}
+				if count > 0 {
+					line(c)
+				}
+				count++
+				state := locale.T(c, label(r.State))
+				meta := r.Owner
+				if refs := assets.TaskRefs(r.Issue, r.Pull); refs != "" {
+					meta = strings.TrimSpace(meta + "  " + refs)
+				}
+				b := assets.Control(c).Key(r.ID).Label(r.Goal+" · "+meta+" · "+state).Gap(8).MinHeight(66).Padding(9, 6).Radius(8).AlignItems(ui.Center)
+				if b.Hovered() {
+					b.Background(t.SurfaceHover)
+				}
+				b.Children(func() {
+					col := t.TextMuted
+					switch r.State {
+					case "failed", "blocked":
+						col = t.Danger
+					case "kept":
+						col = t.Success
+					case "reviewing", "assembled", "planned":
+						col = t.Warning
+					case "running", "planning":
+						col = t.Accent
+					}
+					ui.Box(c).Size(7, 7).Radius(4).Background(col)
+					ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
+						ui.Text(c, r.Goal).FontSize(assets.ReadingSize(c, 14)).FontWeight(500).MaxLines(2)
+						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Text(c, state).TextColor(col).FontSize(12).SingleLine()
+							ui.Text(c, meta).TextColor(t.TextMuted).FontSize(12).SingleLine().Basis(0).Grow(1)
+						})
+					})
+					assets.Inline(c, nextIcon).TextColor(t.TextMuted)
+				})
+				if b.Clicked() {
+					h.focusedTask = r.ID
+				}
+			}
+			if count == 0 {
+				ui.Column(c).Gap(12).Padding(22, 0).Center().Children(func() {
+					assets.Feature(c, checks).TextColor(t.TextMuted)
+					if len(w.Tasks) == 0 {
+						muted(c, locale.T(c, "当前项目还没有任务"))
+					} else {
+						muted(c, locale.T(c, "没有匹配的任务"))
+					}
+					if h.filter != "" || board && h.taskFilter != "" && h.taskFilter != "全部" {
+						if m.button(c, locale.T(c, "清除筛选"), false, false) {
+							h.taskFilter = ""
+							h.filter = ""
+							reset()
+						}
+					}
+				})
+			}
+		})
+	})
+}
+
+func (m *Model) historyDetail(c *ui.Context, h *host, r link.Task) {
+	w := h.view.Work
+	assets.Enter(c, ui.Column(c).Gap(12)).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, r.Owner).Bold().Basis(0).Grow(1).SingleLine()
+			tag(c, locale.T(c, label(r.State)), c.Theme().Accent)
+		})
+		ui.Text(c, r.Goal).FontSize(assets.ReadingSize(c, 15)).Selectable()
+		if w.GitHub && (r.Issue > 0 || r.Pull > 0) {
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				for _, ref := range []struct {
+					name   string
+					number int
+				}{{"Issue", r.Issue}, {"PR", r.Pull}} {
+					if ref.number > 0 && m.button(c, fmt.Sprintf("%s #%d", ref.name, ref.number), false, false) {
+						source := h.history
+						h.enterGitHub(ref.number)
+						h.hub.jumpPull = ref.name == "PR"
+						h.hub.returnHistory = source
+					}
+				}
+			})
+		} else if refs := assets.TaskRefs(r.Issue, r.Pull); refs != "" {
+			muted(c, refs)
+		}
+		if m.button(c, locale.T(c, "追加到草稿"), false, !w.Ready || h.busy || strings.TrimSpace(r.Goal) == "") {
+			h.reuseGoal(r.Goal)
+			if h.tab == chat {
+				m.panels.Input.Hidden = false
+			}
+		}
+		if len(r.Parts) > 0 {
+			m.flow(c, r.Parts, w, nil)
+		}
+		for i, p := range r.Parts {
+			muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
+		}
+	})
+}

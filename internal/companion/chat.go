@@ -670,7 +670,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 				}
 				if glyph(c, branch, locale.T(c, "转为任务"), false, false) {
 					if h.view.Work.InRoom {
-						h.goal = msg.Text
+						h.goal = appendGoal(h.goal, msg.Text)
 						h.goTo(collab)
 					} else {
 						f.separate("branch", msg.Member, msg.Text, "")

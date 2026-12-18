@@ -269,6 +269,7 @@ type Model struct {
 
 	// commandOpen shows the command palette. It switches views; it does not run a task.
 	commandOpen bool
+	finder      commandSearch
 
 	// interactiveDone guards the in-interface startup mark: the first frame
 	// that built the open-repository control ends window.interactive, and

@@ -16,6 +16,7 @@ import (
 
 type pullPanel struct {
 	remote *devicePanel
+	openPR int
 	issueFlow
 	drafts                        map[int]string
 	createDraft                   forge.Submission
@@ -123,6 +124,10 @@ func (m *Model) listPulls(d *pullPanel, page int) {
 				n := d.openNumber
 				d.openNumber = 0
 				m.loadIssue(d, n, "")
+			} else if d.openPR > 0 {
+				n := d.openPR
+				d.openPR = 0
+				m.readPull(d, n)
 			}
 		}, e
 	})

@@ -13,6 +13,8 @@ import (
 // Each host owns its drafts. Only status reads are polled, never an action
 // whose receipt might have been lost.
 type hubState struct {
+	jumpPull                                                bool
+	returnHistory                                           string
 	trips                                                   map[string]*trip
 	view                                                    link.GitHubView
 	sending, detail, discard                                bool
@@ -66,6 +68,8 @@ func (h *host) enterGitHub(jump int) {
 	if h.hub == nil {
 		h.hub = &hubState{}
 	}
+	h.hub.jumpPull = false
+	h.hub.returnHistory = ""
 	h.hub.jump = jump
 	h.hub.next = time.Time{}
 }
