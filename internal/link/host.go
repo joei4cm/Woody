@@ -1,6 +1,7 @@
 package link
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -26,6 +27,8 @@ type Device struct {
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
+	Key           ed25519.PrivateKey
+	Pool          PoolHandler
 	lock          sync.Locker
 	serve         *http.Server
 	Address       string
@@ -46,7 +49,10 @@ type Host struct {
 }
 
 func Listen(lock sync.Locker, snapshot func() Snapshot, apply func(Command) bool, notify func()) (*Host, error) {
-	ln, e := net.Listen("tcp4", "127.0.0.1:0")
+	return ListenPort("0", lock, snapshot, apply, notify)
+}
+func ListenPort(port string, lock sync.Locker, snapshot func() Snapshot, apply func(Command) bool, notify func()) (*Host, error) {
+	ln, e := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", port))
 	if e != nil {
 		return nil, e
 	}
@@ -110,6 +116,9 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var input any
 	limit := int64(32 << 10)
 	switch r.Method + " " + r.URL.Path {
+	case "POST " + path + "pool":
+		h.pool(w, r, token)
+		return
 	case "GET " + path + "snapshot":
 	case "POST " + path + "result":
 		input = &gh

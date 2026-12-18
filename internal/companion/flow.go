@@ -65,6 +65,9 @@ func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, select
 				}
 				if p.Node != "" && p.Peer != "" {
 					name = "→ " + peerName(m.destination(p.Node), p.Peer)
+					if p.Node == link.Pool {
+						name = "→ " + locale.T(c, "协作主机")
+					}
 				}
 				if name == "" {
 					name = locale.T(c, "待分配")

@@ -97,6 +97,9 @@ func main() {
 		win.OnReadyToShow(note)
 		win.OnShow(note)
 		if *shot == "" {
+			if *repo == "" && !*fixture {
+				*repo = m.SharedProject()
+			}
 			m.ScanAgents()
 		}
 		if *shot == "stream" {

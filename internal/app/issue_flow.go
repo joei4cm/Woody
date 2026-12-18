@@ -12,6 +12,7 @@ import (
 
 	"woody/internal/agent"
 	"woody/internal/forge"
+	"woody/internal/link"
 	"woody/internal/team"
 	"woody/internal/workspace"
 )
@@ -160,7 +161,13 @@ func (m *Model) issueBatch(d *pullPanel) (*team.Batch, error) {
 			if d.remote == nil {
 				return nil, forge.ErrInvalid
 			}
-			j.Worker = &remoteJob{device: d.remote.device, model: m, local: w, member: j.Member, node: dest.node, peer: dest.member, scope: scope, repo: d.client.Repo}
+			if dest.node == link.Pool {
+				if e := m.poolJob(&j, dest.member, d.client.Repo); e != nil {
+					return nil, e
+				}
+			} else {
+				j.Worker = &remoteJob{device: d.remote.device, model: m, local: w, member: j.Member, node: dest.node, peer: dest.member, scope: scope, repo: d.client.Repo}
+			}
 		} else if d.fallback {
 			if e := m.routeJob(&j, "", ids, true, false); e != nil {
 				return nil, e
@@ -215,6 +222,7 @@ func (m *Model) runIssue(d *pullPanel) {
 		return
 	}
 	tr, client, i, feedback, v := d.track, d.client, d.ticket, d.feedback, d.verify
+	m.journalBatch(b, i.Number, client.Login)
 	previous := tr.Task
 	project := d.path
 	tr.Jobs = slices.Clone(tr.Jobs)

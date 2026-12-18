@@ -440,3 +440,8 @@ func SameRepository(ctx context.Context, path, repo string) bool {
 	name, e := Repository(git(ctx, path, "remote", "get-url", "origin"))
 	return e == nil && strings.EqualFold(name, repo)
 }
+
+// Unchanged gates recovery of an interrupted delivery against its issue.
+func (d Delivery) Unchanged(i Issue) bool {
+	return d.Number == i.Number && i.State == "open" && d.IssueDigest == issueDigest(i)
+}

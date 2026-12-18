@@ -14,6 +14,10 @@ import (
 func (m *Model) settingsPage(c *ui.Context, h *host) {
 	w := h.view.Work
 	section(c, "config"+h.panel, func() {
+		if h.panel == "pool" {
+			m.poolPage(c, h)
+			return
+		}
 		if h.panel == "edit" && h.editor != nil {
 			m.edit(c, h)
 			return
@@ -38,6 +42,22 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		})
 		if theme.Clicked() {
 			m.open = true
+		}
+		if len(m.hosts) > 1 || w.Cluster != nil {
+			line(c)
+			entry := assets.Control(c).Label(locale.T(c, "协作主机")).Height(46).AlignItems(ui.Center).Gap(9)
+			entry.Children(func() {
+				assets.Inline(c, devices).TextColor(c.Theme().Accent)
+				ui.Text(c, locale.T(c, "协作主机")).FontSize(14).Bold().Grow(1)
+				if w.Cluster != nil {
+					muted(c, fmt.Sprint(len(w.Cluster.Nodes)))
+				}
+				assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
+			})
+			if entry.Clicked() {
+				h.panel = "pool"
+				h.armed = ""
+			}
 		}
 		line(c)
 		ui.Row(c).AlignItems(ui.Center).Children(func() {

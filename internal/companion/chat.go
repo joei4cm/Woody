@@ -170,6 +170,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 		if f.route.Node != "" && !w.InRoom && f.mode != "aside" && f.mode != "branch" {
 			name := locale.T(c, "离线")
+			if f.route.Node == link.Pool {
+				name = locale.T(c, "协作主机")
+			}
 			if dst := m.destination(f.route.Node); dst != nil {
 				name = peerName(dst, f.route.Peer)
 			}
@@ -219,7 +222,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		} else if compact && showPalette && glyph(c, palette, locale.T(c, "主题"), false, false) {
 			m.open = true
 		}
-		if !w.InRoom && (len(m.hosts) > 1 || f.route.Node != "") && f.mode != "branch" && f.mode != "aside" {
+		if !w.InRoom && (len(m.hosts) > 1 || hasPool(w) || f.route.Node != "") && f.mode != "branch" && f.mode != "aside" {
 			if glyph(c, devices, locale.T(c, "执行主机"), f.options == "route" || f.route.Node != "", false) {
 				f.toggleOptions("route")
 			}
@@ -231,7 +234,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	line(c)
 	menu := f.options == "model" && w.Ready && !w.Waiting && !m.panels.Input.Hidden
 	if f.options != "" && !menu {
-		section(c, "options/"+f.options, func() {
+		inlineRoute := f.options == "route" && height >= 600
+		render := func() {
 			all := f.options == "all"
 			if all {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
@@ -252,8 +256,14 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				field(c, locale.T(c, "查找消息"), &f.search)
 			}
 			if !w.InRoom {
-				if (all || f.options == "route") && (len(m.hosts) > 1 || f.route.Node != "") && f.mode != "aside" && f.mode != "branch" {
-					title(c, locale.T(c, "执行主机"))
+				if (all || f.options == "route") && (len(m.hosts) > 1 || hasPool(w) || f.route.Node != "") && f.mode != "aside" && f.mode != "branch" {
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						title(c, locale.T(c, "执行主机"))
+						ui.Box(c).Grow(1)
+						if inlineRoute && glyph(c, xmark, locale.T(c, "关闭"), false, false) {
+							f.options = ""
+						}
+					})
 					m.destinationPicker(c, h, &f.route, f.mode != "execute")
 					if f.route.Node != "" {
 						if f.mode == "execute" {
@@ -281,11 +291,16 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			} else if all {
 				muted(c, locale.T(c, "在消息中输入 @名字 可指定发言成员。主持模式会先开场再汇总。"))
 			}
-			if m.button(c, locale.T(c, "完成"), true, false) {
+			if !inlineRoute && m.button(c, locale.T(c, "完成"), true, false) {
 				f.options = ""
 			}
-		})
-		return
+		}
+		if !inlineRoute {
+			section(c, "options/"+f.options, render)
+			return
+		}
+		assets.Enter(c, ui.Column(c).Key("inline-destination").Gap(6).Padding(6, 14, 12).Background(t.Surface)).Children(render)
+		line(c)
 	}
 	pad := assets.ReadingInset(width-m.sideWidth(width), 12)
 	// A rotated display or the soft keyboard changes the message viewport.
@@ -448,7 +463,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					}
 					disabled = tooLong || h.busy || strings.TrimSpace(f.text) == "" || peer.Disabled || f.attachment != ""
 					if f.mode == "execute" {
-						disabled = disabled || !peer.Writer || !w.CanWrite || w.HasDraft || strings.TrimSpace(f.path) == ""
+						disabled = disabled || !peer.Writer && !(f.route.Node == link.Pool && m.routeValid(h, f.route.Node, f.route.Peer)) || !w.CanWrite || w.HasDraft || strings.TrimSpace(f.path) == ""
 					} else {
 						disabled = disabled || !peer.Reader || f.path != "" || f.consult != nil && !f.consult.done()
 					}
@@ -465,6 +480,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					if special {
 						o.Kind = f.mode
 						o.Target = f.target
+					}
+					if f.options == "route" {
+						f.options = ""
 					}
 					if remote && f.mode != "execute" {
 						f.previewConsult()
@@ -521,6 +539,9 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 		if b.Clicked() {
 			if f.route.Node != "" && (f.mode == "execute") != (mode[0] == "execute") {
 				f.options = "route"
+			}
+			if mode[0] != "execute" && f.route.Node == link.Pool {
+				f.route = link.Assignment{}
 			}
 			f.mode = mode[0]
 			f.target = ""

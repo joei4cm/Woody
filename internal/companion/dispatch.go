@@ -33,6 +33,10 @@ func peerName(dst *host, id string) string {
 
 func (m *Model) destinationPicker(c *ui.Context, h *host, j *link.Assignment, reader bool) {
 	ids, names := []string{""}, []string{locale.T(c, "本地工作区")}
+	if !reader && hasPool(h.view.Work) {
+		ids = append(ids, link.Pool)
+		names = append(names, locale.T(c, "协作主机"))
+	}
 	for _, d := range m.hosts {
 		if d == h || !fullAccess(d) || d.view.Work.Node == "" {
 			continue
@@ -48,6 +52,24 @@ func (m *Model) destinationPicker(c *ui.Context, h *host, j *link.Assignment, re
 	pick(c, &j.Node, ids, names, locale.T(c, "离线"))
 	if j.Node != old {
 		j.Peer = ""
+	}
+	if j.Node == link.Pool && !reader && hasPool(h.view.Work) {
+		if j.Peer == "" {
+			j.Peer = link.Auto
+		}
+		ids, names := []string{link.Auto}, []string{locale.T(c, "自动分配")}
+		for _, n := range h.view.Work.Cluster.Nodes {
+			if n.Incoming {
+				continue
+			}
+			for _, a := range n.Writers {
+				ids = append(ids, n.Node+"/"+a.ID)
+				names = append(names, n.Name+" · "+a.Name)
+			}
+		}
+		pick(c, &j.Peer, ids, names, locale.T(c, "离线"))
+		muted(c, locale.T(c, "确认计划后自动派发、接收并验证。验收由你决定。"))
+		return
 	}
 	if dst := m.destination(j.Node); dst != nil {
 		var writers []link.Preset
@@ -119,6 +141,10 @@ func (m *Model) contact(src, dst *host, t *trip, d *link.Dispatch, action string
 }
 
 func (m *Model) dispatchCard(c *ui.Context, h *host, i int, j link.Assignment) {
+	if j.Node == link.Pool {
+		muted(c, locale.T(c, "确认计划后自动派发、接收并验证。验收由你决定。"))
+		return
+	}
 	g, d, dst := h.hub, j.Dispatch, m.destination(j.Node)
 	ordinary := j.Index != 0
 	if ordinary {

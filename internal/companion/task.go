@@ -94,6 +94,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 			m.permissionCard(c, h, req)
 			return
 		}
+		if w.Cluster != nil && (v.State == "running" || w.Cluster.Warning != "") {
+			activities(c, w.Cluster)
+		}
 		if v.Goal == "" && w.Review == nil {
 			title(c, locale.T(c, "准备开始"))
 			muted(c, locale.T(c, "从对话提交个人任务，或在协作中安排模块与依赖。"))
@@ -127,7 +130,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				})
 			}
 		}
-		if len(w.Routes) == 0 && m.handoffPicker(c, h) {
+		if len(w.Routes) == 0 && (w.Cluster == nil || len(w.Cluster.Tasks) == 0 || v.State != "running") && m.handoffPicker(c, h) {
 			return
 		}
 		if w.Review != nil {

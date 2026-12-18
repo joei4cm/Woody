@@ -21,6 +21,7 @@ import (
 var iconDevices = assets.Icon("devices")
 
 type hostPanel struct {
+	pool                            *pool
 	incoming                        map[transferKey]*upload
 	signer                          ed25519.PrivateKey
 	node                            string
@@ -37,7 +38,20 @@ type hostPanel struct {
 
 // The UI and the server hold m.mu. Closing a share invalidates even
 // requests that arrived before a project switch but have not been admitted.
-func (m *Model) stopSharing() {
+func (m *Model) stopSharing() { m.endSharing(false) }
+func (m *Model) endSharing(preserve bool) {
+	if p := m.sharing.pool; p != nil {
+		p.closing = true
+		if !preserve {
+			_ = p.store.Drop("config")
+			_ = p.store.Drop("queue")
+			_ = p.store.Drop("inbox")
+		}
+		p.stop()
+		for _, cancel := range p.active {
+			cancel()
+		}
+	}
 	if m.sharing.host != nil {
 		m.sharing.host.Close()
 	}
@@ -55,18 +69,22 @@ func (m *Model) stopSharing() {
 func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.stopSharing()
+	m.endSharing(true)
 }
 func (m *Model) startSharing() {
 	if m.repoPath == "" || m.opening || m.sharing.host != nil {
 		return
 	}
-	h, e := link.Listen(&m.mu, m.linkView, m.linkAction, m.poke)
+	_, key, _ := ed25519.GenerateKey(nil)
+	m.listen("0", key)
+}
+func (m *Model) listen(port string, key ed25519.PrivateKey) {
+	h, e := link.ListenPort(port, &m.mu, m.linkView, m.linkAction, m.poke)
 	if e != nil {
 		m.sharing.problem = "无法启动本机连接"
 		return
 	}
-	pub, key, _ := ed25519.GenerateKey(nil)
+	pub := key.Public().(ed25519.PublicKey)
 	m.sharing.signer = key
 	m.sharing.node = hex.EncodeToString(pub)
 	m.sharing.peers = map[string]*peerRun{}
@@ -275,6 +293,47 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 						}
 					})
 					ui.Text(c, fmt.Sprintf(locale.T(c, "还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递"), int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
+				}
+				if pool := d.pool; pool != nil {
+					ui.Text(c, locale.T(c, "协作主机")).Bold().FontSize(14)
+					v := pool.view()
+					if v.Warning != "" {
+						ui.Text(c, locale.T(c, v.Warning)).FontSize(12).TextColor(p.amber)
+					}
+					for _, n := range v.Nodes {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, n.Name).SingleLine().Grow(1)
+							state := "离线"
+							if n.Incoming {
+								state = "接收任务"
+							} else if n.Ready {
+								state = "已就绪"
+							} else if n.Online {
+								state = "执行中"
+							}
+							pill(c, locale.T(c, state), p.brand, p.active, p.active)
+							ui.Text(c, n.Until.Local().Format("15:04")).FontSize(12)
+							m.actionButton(c, p, locale.T(c, "撤销"), nil, false, false, func() { _ = m.unlink(pool, n.Node) })
+						})
+					}
+					if len(v.Tasks) > 0 {
+						ui.Text(c, fmt.Sprintf("%s · %.1f / 512 MiB", locale.T(c, "后台任务"), float64(v.Bytes)/(1<<20))).FontSize(13)
+						for _, a := range v.Tasks {
+							if a.Retry {
+								ui.Text(c, locale.T(c, "执行曾中断，请先核对外部操作再重试。")).FontSize(12).TextColor(p.amber)
+								ui.Text(c, a.Member+" · "+a.Goal).FontSize(12)
+							}
+							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, a.Name+" · "+a.Scope).SingleLine().Grow(1).FontSize(12)
+								if a.Retry {
+									m.actionButton(c, p, locale.T(c, "确认执行"), nil, false, false, func() { _ = pool.retry(a.ID) })
+								}
+								if stop := pool.active[a.ID]; stop != nil {
+									m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, stop)
+								}
+							})
+						}
+					}
 				}
 				ui.Text(c, fmt.Sprintf(locale.T(c, "已授权设备   %d / 16"), len(devices))).Bold().FontSize(14)
 				for _, run := range d.peers {

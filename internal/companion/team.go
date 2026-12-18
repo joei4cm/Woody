@@ -158,7 +158,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				h.parts = append(h.parts, link.Part{Kind: "实现"})
 			}
 			invalid := slices.ContainsFunc(h.parts, func(p link.Part) bool {
-				return p.Node != "" && (p.Peer == "" || m.destination(p.Node) == nil || strings.TrimSpace(p.Scope) == "")
+				return p.Node != "" && (!m.routeValid(h, p.Node, p.Peer) || strings.TrimSpace(p.Scope) == "")
 			})
 			if invalid {
 				muted(c, locale.T(c, "请核对执行主机、成员和修改范围"))

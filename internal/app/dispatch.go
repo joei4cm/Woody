@@ -157,6 +157,9 @@ type peerRun struct {
 }
 
 func (m *Model) peerBusy() bool {
+	if m.sharing.pool != nil && len(m.sharing.pool.active) > 0 {
+		return true
+	}
 	for _, r := range m.sharing.peers {
 		if r.result.State == "running" {
 			return true
@@ -335,8 +338,11 @@ func minDeadline(a, b time.Time) time.Time {
 // and undo gates. Only the initiating grant sees a live dispatch ticket.
 func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) error {
 	j.Scope = strings.TrimRight(j.Scope, "/")
-	if device == nil || !device.Full || !nodeKey.MatchString(node) || node == m.sharing.node || peer == "" || len(peer) > 180 || len(j.Goal) > 8500 || len(j.Scope) > 512 || !filepath.IsLocal(j.Scope) || sensitivePath(j.Scope) || strings.ContainsAny(j.Scope, "\n\r\x00") || scrub(j.Goal+j.Scope+peer) != j.Goal+j.Scope+peer || j.Worker == nil {
+	if device == nil || !device.Full || node != link.Pool && !nodeKey.MatchString(node) || node == m.sharing.node || peer == "" || len(peer) > 180 || len(j.Goal) > 8500 || len(j.Scope) > 512 || !filepath.IsLocal(j.Scope) || sensitivePath(j.Scope) || strings.ContainsAny(j.Scope, "\n\r\x00") || scrub(j.Goal+j.Scope+peer) != j.Goal+j.Scope+peer || j.Worker == nil {
 		return changed
+	}
+	if node == link.Pool {
+		return m.poolJob(j, peer, "git")
 	}
 	j.Worker = &remoteJob{model: m, device: device, local: j.Worker, member: j.Member, node: node, peer: peer, scope: j.Scope, repo: "git"}
 	j.Name = fmt.Sprintf("%.8s / %s → %s", node, peer, j.Name)
@@ -344,6 +350,7 @@ func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) er
 	return nil
 }
 func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
+	w.Cluster = m.sharing.pool.view()
 	if m.batch == nil || m.sessionState() != "running" {
 		return
 	}

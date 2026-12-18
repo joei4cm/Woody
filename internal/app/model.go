@@ -974,6 +974,7 @@ func (m *Model) OpenRepo(path string) {
 				m.reloadWorkspace()
 			}
 			m.repoError = ""
+			m.restorePool()
 			if transfer != nil {
 				m.finishTransfer(*transfer)
 			}
@@ -1004,11 +1005,13 @@ func (m *Model) ScanAgents() {
 				}
 				m.switchThread(m.repoPath, "provider:"+a.ID)
 				m.applySelection()
+				m.restorePool()
 				m.mu.Unlock()
 				m.poke()
 				return
 			}
 		}
+		m.restorePool()
 		m.mu.Unlock()
 		m.poke()
 	}()
@@ -1143,6 +1146,7 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 	m.toolError = ""
 	worker, ref := m.workerFor(m.selectedID)
 	if batch != nil {
+		m.journalBatch(batch, 0, "")
 		batch.Leader = worker
 		worker = batch
 	}
@@ -1165,11 +1169,17 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 	m.reviewTools = reviewTools{}
 	m.conflictNote = ""
 	go func() {
-		_ = m.session.Plan(context.Background())
+		planErr := m.session.Plan(context.Background())
 		m.noteAuth()
 		m.mu.Lock()
 		st, _ := m.session.State()
 		m.recordTask(st)
+		if planErr == nil && batch != nil && m.batch == batch && st == core.StatePlanned {
+			if l, ok := batch.Journal.(*journal); ok && l.resuming && m.sharing.pool == l.p {
+				_, phase := m.projectView()
+				m.confirmAt(phase, nil)
+			}
+		}
 		m.mu.Unlock()
 		m.poke()
 	}()

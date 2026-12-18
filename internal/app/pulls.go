@@ -62,6 +62,13 @@ func (m *Model) timedPull(d *pullPanel, write bool, limit time.Duration, work fu
 	parent := context.Background()
 	if d.remote != nil {
 		parent = d.remote.ctx
+		// The separately authorized host link owns unattended work. All other
+		// panel operations still end when the mobile grant closes.
+		if d.working && d.plan != nil {
+			if l, ok := d.plan.Journal.(*journal); ok {
+				parent = l.p.ctx
+			}
+		}
 	}
 	ctx, cancel := context.WithTimeout(parent, limit)
 	d.cancel, d.issue, d.writing = cancel, nil, write

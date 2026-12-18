@@ -61,6 +61,13 @@ func (m *Model) deviceGitHub(device *link.Device, q link.GitHubRequest) (link.Gi
 		return empty, changed
 	}
 	switch q.Action {
+	case "pool-retry":
+		if q.Revision != m.sharing.node || m.sharing.pool == nil {
+			return empty, changed
+		}
+		return empty, m.sharing.pool.retry(q.Body)
+	case "pool-join", "pool-allow", "pool-remove":
+		return empty, m.poolAction(device, q)
 	case "diff-page":
 		if q.Number < 1 || q.Body == "" {
 			return empty, changed
@@ -315,7 +322,7 @@ func (m *Model) prepareDevicePreview(d *pullPanel, q link.GitHubRequest) error {
 		peers := map[int]destination{}
 		for i, j := range q.Jobs {
 			if j.Node != "" {
-				if !nodeKey.MatchString(j.Node) || j.Node == m.sharing.node || j.Peer == "" || len(j.Peer) > 180 || scrub(j.Peer) != j.Peer {
+				if j.Node != link.Pool && !nodeKey.MatchString(j.Node) || j.Node == m.sharing.node || j.Peer == "" || len(j.Peer) > 180 || scrub(j.Peer) != j.Peer {
 					return forge.ErrInvalid
 				}
 				peers[i] = destination{j.Node, j.Peer}
