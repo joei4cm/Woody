@@ -73,6 +73,10 @@ func (m *Model) deviceView(d *pullPanel) link.GitHubView {
 				if w, ok := d.plan.Jobs[k].Worker.(*remoteJob); ok && !w.taken {
 					a.Node, a.Peer, a.Dispatch = w.node, w.peer, w.ticket
 				}
+				if w, ok := d.plan.Jobs[k].Worker.(*poolJob); ok {
+					a.Node = link.Pool
+					a.Peer = w.policy
+				}
 				for _, b := range d.plan.Jobs[k].Backups {
 					a.Backups = append(a.Backups, cut(b.Name, 110))
 				}

@@ -66,7 +66,22 @@ type Contribution struct {
 	Files []string
 }
 
+// Checkpoints are scoped to one approved graph and the exact checkout.
+// Begin must reject a changed base before any predecessor can be replayed.
+type Checkpoint struct {
+	Contribution
+	Note, Route string
+	Patch       []byte
+}
+type Journal interface {
+	Begin(agent.Request, string) error
+	Start(int) (*Checkpoint, error)
+	Save(int, Checkpoint) error
+	Seal() error
+	Finish(bool)
+}
 type Batch struct {
+	Journal       Journal
 	Contributions []Contribution
 	// Issue delivery pins the exact staged tree before tests. Failed tests
 	// leave the dedicated issue checkout clean and ready for another attempt.
@@ -164,6 +179,13 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 	if err != nil || base.ID != req.BaselineID {
 		return agent.Result{}, errors.New("执行前工作区已变化，请重新核对")
 	}
+	completed := false
+	if b.Journal != nil {
+		if err = b.Journal.Begin(req, checkout.head); err != nil {
+			return agent.Result{}, err
+		}
+		defer func() { b.Journal.Finish(completed) }()
+	}
 	dir, err := os.MkdirTemp("", "woody-team-*")
 	if err != nil {
 		return agent.Result{}, err
@@ -233,10 +255,23 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 				return
 			}
 			step(j.Label(i), "started")
-			r, err := runStage(ctx, req, i, j, ancestors, results, worktree, &exhausted, func(id, route string) {
-				member = id
-				report("running", route)
-			})
+			var saved *Checkpoint
+			var r output
+			var err error
+			if b.Journal != nil {
+				saved, err = b.Journal.Start(i)
+			}
+			if saved != nil && err == nil {
+				r = output{Contribution: saved.Contribution, route: saved.Route, note: saved.Note, patch: saved.Patch}
+			} else if err == nil {
+				r, err = runStage(ctx, req, i, j, ancestors, results, worktree, &exhausted, func(id, route string) {
+					member = id
+					report("running", route)
+				})
+				if err == nil && b.Journal != nil {
+					err = b.Journal.Save(i, Checkpoint{Contribution: r.Contribution, Note: r.note, Route: r.route, Patch: r.patch})
+				}
+			}
 			results[i] = r
 			if err != nil {
 				results[i].err = err
@@ -285,6 +320,13 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 		}
 		candidate = strings.TrimSpace(string(tree))
 	}
+	// Tests and publishing can have external side effects. Never replay
+	// those automatically after a crash.
+	if b.Journal != nil {
+		if err = b.Journal.Seal(); err != nil {
+			return agent.Result{}, err
+		}
+	}
 	step(combine, "done")
 	result := agent.Result{AgentOutput: strings.Join(summary, "\n")}
 	if !req.Verification.Skip {
@@ -320,6 +362,7 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 	for _, r := range results {
 		b.Contributions = append(b.Contributions, r.Contribution)
 	}
+	completed = true
 	step(publish, "done")
 	return result, nil
 }

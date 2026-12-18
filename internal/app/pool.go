@@ -1,0 +1,291 @@
+package app
+
+import (
+	"context"
+	"crypto/ed25519"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"woody/internal/fleet"
+	"woody/internal/link"
+)
+
+// This grant belongs to two projects, not to a phone. Only an explicit
+// full-access action on each host creates it. Pairing alone never persists.
+type trust struct {
+	Node, Name, Endpoint string
+	Until                time.Time
+}
+type config struct {
+	Key   ed25519.PrivateKey
+	Port  string
+	Links map[string]trust
+}
+type pool struct {
+	config
+	store    *fleet.Store
+	ctx      context.Context
+	stop     context.CancelFunc
+	closing  bool
+	warning  string
+	status   map[string]link.Machine
+	reserved map[string]string
+	used     map[string]int
+	inbox    map[string]*received
+	active   map[string]context.CancelFunc
+	queue    *journal
+}
+
+func (m *Model) poolDir() string {
+	return fleet.Path(filepath.Dir(m.appearancePath), m.repoPath)
+}
+
+// Resume only an explicitly linked project already in the local registry.
+// An explicit --repo always wins. Never take a checkout path from a peer.
+func (m *Model) SharedProject() string {
+	var newest time.Time
+	var project string
+	for _, entry := range m.projects {
+		path, err := filepath.Abs(entry.RootPath)
+		if err != nil {
+			continue
+		}
+		dir := fleet.Path(filepath.Dir(m.appearancePath), path)
+		stat, e := os.Stat(filepath.Join(dir, "config.json"))
+		if e != nil || !stat.ModTime().After(newest) {
+			continue
+		}
+		store, e := fleet.Open(dir)
+		var c config
+		if e != nil || store.Load("config", &c) != nil {
+			continue
+		}
+		for _, t := range c.Links {
+			if time.Now().Before(t.Until) {
+				project = path
+				newest = stat.ModTime()
+				break
+			}
+		}
+	}
+	return project
+}
+func (m *Model) restorePool() {
+	if m.opening || m.scanning || m.sharing.host != nil || m.repoPath == "" || m.appearancePath == "" {
+		return
+	}
+	dir := m.poolDir()
+	if _, e := os.Stat(filepath.Join(dir, "config.json")); e != nil {
+		return
+	}
+	store, e := fleet.Open(dir)
+	var c config
+	if e != nil || store.Load("config", &c) != nil || len(c.Key) != ed25519.PrivateKeySize || !slices.Equal(ed25519.NewKeyFromSeed(c.Key.Seed()), c.Key) {
+		return
+	}
+	for k, v := range c.Links {
+		if !time.Now().Before(v.Until) {
+			delete(c.Links, k)
+		}
+	}
+	if len(c.Links) == 0 {
+		store.Drop("config")
+		return
+	}
+	m.listen(c.Port, c.Key)
+	if m.sharing.host == nil {
+		return
+	}
+	p := m.newPool(c, store)
+	if e := store.Load("inbox", &p.inbox); e != nil && !os.IsNotExist(e) {
+		p.warning = "请重新核对任务"
+		p.inbox = nil
+	}
+	for _, r := range p.inbox {
+		if r.Result.State == "running" {
+			r.Result.State = "interrupted"
+		}
+	}
+	m.recoverQueue(p)
+}
+func (m *Model) newPool(c config, store *fleet.Store) *pool {
+	ctx, stop := context.WithCancel(context.Background())
+	p := &pool{config: c, store: store, ctx: ctx, stop: stop, status: map[string]link.Machine{}, reserved: map[string]string{}, used: map[string]int{}, inbox: map[string]*received{}, active: map[string]context.CancelFunc{}}
+	m.sharing.pool = p
+	m.sharing.host.Key = c.Key
+	m.sharing.host.Pool = func(ctx context.Context, sender string, q link.Query) (link.Reply, error) {
+		return m.servePeer(ctx, p, sender, q)
+	}
+	go m.discoverPool(p)
+	return p
+}
+func (m *Model) poolAction(d *link.Device, q link.GitHubRequest) error {
+	if q.Revision != m.sharing.node || !nodeKey.MatchString(q.Base) || q.Base == m.sharing.node {
+		return changed
+	}
+	p := m.sharing.pool
+	switch q.Action {
+	case "pool-remove":
+		if p == nil {
+			return changed
+		}
+		return m.unlink(p, q.Base)
+	case "pool-join", "pool-allow":
+	default:
+		return changed
+	}
+	if len(q.Title) > 120 || q.Title == "" || scrub(q.Title) != q.Title || strings.ContainsAny(q.Title, "\n\r") {
+		return changed
+	}
+	t := trust{Node: q.Base, Name: q.Title, Until: d.Expires}
+	if q.Action == "pool-join" {
+		address, e := link.Endpoint(q.Body)
+		if e != nil {
+			return changed
+		}
+		u, _ := url.Parse(address)
+		if u.Hostname() != "127.0.0.1" && !strings.HasSuffix(u.Hostname(), ".ts.net") {
+			return changed
+		}
+		t.Endpoint = address
+	}
+	if p == nil {
+		dir := m.poolDir()
+		if m.appearancePath == "" || strings.HasPrefix(dir, m.repoPath+string(filepath.Separator)) {
+			return changed
+		}
+		s, e := fleet.Open(dir)
+		if e != nil {
+			return fleet.ErrStore
+		}
+		u, _ := url.Parse(m.sharing.host.Address)
+		p = m.newPool(config{Key: m.sharing.signer, Port: u.Port(), Links: map[string]trust{}}, s)
+	}
+	if len(p.Links) >= 16 || p.Links[t.Node].Node != "" {
+		return changed
+	}
+	p.Links[t.Node] = t
+	if e := p.store.Save("config", p.config); e != nil {
+		delete(p.Links, t.Node)
+		return fleet.ErrStore
+	}
+	if t.Endpoint != "" {
+		go m.probe(p, t)
+	}
+	return nil
+}
+func (m *Model) unlink(p *pool, node string) error {
+	t, ok := p.Links[node]
+	if !ok {
+		return changed
+	}
+	delete(p.Links, node)
+	if e := p.store.Save("config", p.config); e != nil {
+		p.Links[node] = t
+		return fleet.ErrStore
+	}
+	delete(p.status, node)
+	if t.Endpoint != "" {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = link.Direct(ctx, t.Endpoint, t.Node, p.Key, link.Query{Op: "unlink"})
+		}()
+	}
+	for id, r := range p.inbox {
+		if r.From == node {
+			if stop := p.active[id]; stop != nil {
+				stop()
+			}
+		}
+	}
+	return nil
+}
+func (m *Model) discoverPool(p *pool) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		m.mu.Lock()
+		if m.sharing.pool != p || p.closing {
+			m.mu.Unlock()
+			return
+		}
+		for k, t := range p.Links {
+			if time.Now().After(t.Until) {
+				_ = m.unlink(p, k)
+				continue
+			}
+			if t.Endpoint != "" {
+				go m.probe(p, t)
+			}
+		}
+		m.mu.Unlock()
+		select {
+		case <-p.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+func (m *Model) probe(p *pool, t trust) {
+	v, e := link.Direct(p.ctx, t.Endpoint, t.Node, p.Key, link.Query{Op: "probe"})
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sharing.pool != p || p.Links[t.Node] != t {
+		return
+	}
+	info := p.status[t.Node]
+	info.Online = false
+	info.Ready = false
+	if e == nil && v.Info != nil && v.Info.Node == t.Node && len(v.Info.Writers) <= 32 {
+		info = *v.Info
+		info.Online = true
+	}
+	p.status[t.Node] = info
+}
+func (p *pool) machines() []link.Machine {
+	var list []link.Machine
+	for k, t := range p.Links {
+		if time.Now().After(t.Until) {
+			continue
+		}
+		v := p.status[k]
+		v.Name = t.Name
+		v.Node = k
+		v.Until = t.Until
+		v.Incoming = t.Endpoint == ""
+		if p.reserved[k] != "" {
+			v.Ready = false
+		}
+		list = append(list, v)
+	}
+	slices.SortFunc(list, func(a, b link.Machine) int { return strings.Compare(a.Node, b.Node) })
+	return list
+}
+func (p *pool) view() *link.Cluster {
+	if p == nil {
+		return nil
+	}
+	v := &link.Cluster{Nodes: p.machines(), Bytes: p.store.Size(), Warning: p.warning}
+	if p.queue != nil {
+		v.Tasks = p.queue.activities()
+	}
+	for _, r := range p.inbox {
+		if (r.Result.State == "running" || r.Result.State == "interrupted") && time.Now().Before(r.Until) && time.Now().Before(p.Links[r.From].Until) {
+			a := link.Activity{ID: r.Job.ID, Name: p.Links[r.From].Name, Scope: r.Job.Scope, Member: r.Job.Member, State: r.Result.State}
+			if r.Result.State == "interrupted" {
+				a.Retry = true
+				a.Goal = limited(r.Job.Goal, 500)
+			}
+			v.Tasks = append(v.Tasks, a)
+		}
+	}
+	return v
+}
+
+var errInterrupted = errors.New("请重新核对任务")

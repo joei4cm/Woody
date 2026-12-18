@@ -12,6 +12,9 @@ import (
 func (m *Model) gitIssue(c *ui.Context, h *host) {
 	g := h.hub
 	v := g.view
+	if v.Busy {
+		activities(c, h.view.Work.Cluster)
+	}
 	f := g.form()
 	if g.tab == "link" {
 		m.gitCreate(c, h, "link")
@@ -121,7 +124,7 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 		default:
 			invalid := len(f.jobs) == 0 || len(v.Writers) == 0
 			for _, j := range f.jobs {
-				if j.Node != "" && (m.destination(j.Node) == nil || j.Peer == "") || j.Member == "" || strings.TrimSpace(j.Goal) == "" || strings.TrimSpace(j.Scope) == "" {
+				if j.Node != "" && (!m.routeValid(h, j.Node, j.Peer)) || j.Member == "" || strings.TrimSpace(j.Goal) == "" || strings.TrimSpace(j.Scope) == "" {
 					invalid = true
 				}
 			}
@@ -181,7 +184,7 @@ func (m *Model) gitPreview(c *ui.Context, h *host) {
 					text += fmt.Sprintf("   ←   %02d", i)
 				}
 				card(c, func() {
-					if j.Node != "" {
+					if j.Node != "" && j.Node != link.Pool {
 						text = locale.T(c, "候补") + "  ·  " + text
 					}
 					ui.Text(c, fmt.Sprintf("%02d   %s", i+1, text)).Bold().FontSize(14)

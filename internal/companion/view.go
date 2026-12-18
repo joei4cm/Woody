@@ -14,6 +14,7 @@ import (
 
 var monitor = assets.Icon("monitor")
 var states = map[string]string{
+	"queued": "等待", "transfer": "传输中", "offline": "离线", "interrupted": "请重新核对任务", "ready": "已完成", "verifying": "进行中",
 	"repo-open": "已就绪", "task-draft": "草稿", "planning": "规划中", "planned": "待确认", "running": "执行中", "reviewing": "待验收",
 	"kept": "已保留", "reverted": "已回退", "cancelled": "已停止", "failed": "失败", "waiting": "等待", "assembled": "已合并", "blocked": "阻塞", "started": "进行中", "done": "完成", "passed": "通过", "idle": "空闲", "none": "未运行",
 }
