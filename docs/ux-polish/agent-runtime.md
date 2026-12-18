@@ -14,7 +14,7 @@
 | 支持 ACP 的 CLI | 本机 CLI → 工具审批 | 以标准输入输出建立 ACP v1 会话，按本次请求处理工具审批 |
 | API 密钥或 Coding Plan | 模型 API → Woody | 内置执行逻辑解析模型的文件替换工具调用，校验后发布 |
 | 既有 API 接入和本机 Pi | 模型 API → Pi CLI | Pi 管理模型与工具的往返，Woody 只提供提交替换建议的工具 |
-| 已运行 Herdr 和本机 Codex、Claude 或 Pi | 本机 CLI → 运行方式 → Herdr · Pane | 新建工作区与窗格，取回结构化建议，由主机验证和写入 |
+| 已运行 Herdr 和本机 Codex、Claude 或 Pi | 本机 CLI → 运行方式 → Herdr · 内置 | 新建工作区与窗格，取回结构化建议，由主机验证和写入 |
 
 ![模型菜单中的推理滑杆与窗口用量](lean-params.png)
 
@@ -24,7 +24,7 @@
 - **ACP** 包括 Antigravity、Grok Build、Codex ACP、Claude Agent ACP、OpenCode、Kimi Code、MiniMax Code 和 Gemini CLI。检查连接会创建临时会话，选择模型并读取 thought_level，不发对话消息。适配器没有公布可识别的档位时，检查后隐藏滑杆。Woody 不提供 ACP 客户端文件与终端 RPC。
 - **API** 通过配置的端点和密钥环境变量接入。提供 MiniMax、Kimi、Z.ai 的 Coding Plan 预设。点击「获取模型」读取端点公开的上下文容量、推理档位与工具声明。明确不支持工具的模型禁用文件工具。能力缓存按来源和模型隔离，重启后可重新获取。若服务只返回名称，使用已知模型或协议默认选项，实际支持情况仍由服务决定。
 - **Pi 执行引擎** 与用 Pi 自己的登录直接运行分开配置。安装支持 JSON 事件、禁用内置工具和扩展加载的 pi。每次会话使用临时配置，密钥通过环境变量传递。推理档位取 Pi 与已知模型能力的交集。询问和规划关闭工具。执行时不提供 shell 或直接写入工具。
-- **Herdr** 需要同一主机的 POSIX shell 和运行中的 Herdr 服务。使用 workspace create 返回的 root_pane.pane_id，只在该窗格运行临时脚本。提示词经私有文件传入，完成、超时或取消时尝试关闭该窗格并清理文件。连接失败会报告错误。现有窗格、历史输出和已有会话均不参与派发。
+- **[多路复用器插件](github-plugins.md)** 可在主机安装。内置的 Herdr 需要同一主机的 POSIX shell 和运行中的 Herdr 服务。使用 workspace create 返回的 root_pane.pane_id，只在该窗格运行临时脚本。提示词经私有文件传入，完成、超时或取消时尝试关闭该窗格并清理文件。连接失败会报告错误。现有窗格、历史输出和已有会话均不参与派发。
 
 ## 谁来批准
 

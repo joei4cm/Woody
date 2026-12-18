@@ -1,14 +1,12 @@
-package runner
+package mux
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -16,13 +14,15 @@ import (
 	"woody/internal/agent"
 )
 
-var paneID = regexp.MustCompile(`^w[0-9]+:p[0-9]+$`)
-
 // RunPane creates its own workspace. Never type into the focused pane or
 // scrape terminal contents. Only the read-only adapters may use this path.
-func RunPane(ctx context.Context, bin string, args []string, prompt string) ([]byte, error) {
-	unavailable := agent.Unavailable.Wrap(errors.New("请检查 Herdr 是否正在运行"))
-	herdr, err := exec.LookPath("herdr")
+func RunPane(ctx context.Context, key, bin string, args []string, prompt string) ([]byte, error) {
+	p, err := Resolve(key)
+	if err != nil {
+		return nil, err
+	}
+	unavailable := agent.Unavailable.Wrap(errors.New(p.Name + " · 请检查 CLI 登录与版本"))
+	command, err := exec.LookPath(p.Command)
 	if err != nil || runtime.GOOS == "windows" {
 		return nil, unavailable
 	}
@@ -65,24 +65,26 @@ func RunPane(ctx context.Context, bin string, args []string, prompt string) ([]b
 	run := func(parent context.Context, args ...string) ([]byte, error) {
 		child, cancel := context.WithTimeout(parent, 8*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(child, herdr, args...)
+		cmd := exec.CommandContext(child, command, args...)
+		cmd.Dir = dir
+		// A multiplexer has no need for the host's GitHub API credentials.
+		cmd.Env = []string{}
+		for _, pair := range os.Environ() {
+			name, _, _ := strings.Cut(pair, "=")
+			if !strings.EqualFold(name, "GH_TOKEN") && !strings.EqualFold(name, "GITHUB_TOKEN") {
+				cmd.Env = append(cmd.Env, pair)
+			}
+		}
 		cmd.WaitDelay = time.Second
 		return cmd.Output()
 	}
-	b, err := run(ctx, "workspace", "create", "--cwd", dir, "--label", "Woody")
-	var reply struct {
-		Result struct {
-			Pane struct {
-				ID string `json:"pane_id"`
-			} `json:"root_pane"`
-		}
-	}
-	if err != nil || json.Unmarshal(b, &reply) != nil || !paneID.MatchString(reply.Result.Pane.ID) {
+	b, err := run(ctx, expand(p.Create, dir, "", "")...)
+	id := p.pane(b)
+	if err != nil || id == "" {
 		return nil, unavailable
 	}
-	id := reply.Result.Pane.ID
-	defer run(context.Background(), "pane", "close", id)
-	if _, err = run(ctx, "pane", "run", id, "sh "+quote(filepath.Join(dir, "run.sh"))); err != nil {
+	defer run(context.Background(), expand(p.Close, dir, id, "")...)
+	if _, err = run(ctx, expand(p.Run, dir, id, "sh "+quote(filepath.Join(dir, "run.sh")))...); err != nil {
 		return nil, unavailable
 	}
 	tick := time.NewTicker(120 * time.Millisecond)

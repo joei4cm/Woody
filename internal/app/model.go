@@ -21,6 +21,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/discover"
+	"woody/internal/extensions/mux"
 	"woody/internal/fakeagent"
 	"woody/internal/locale"
 	"woody/internal/modelopts"
@@ -91,6 +92,9 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	plugins     []mux.Plugin
+	badPlugins  []string
+	github      *pullPanel
 	permissions []*permissionPrompt
 	typePicker  assets.TypePicker
 	sharing     hostPanel
@@ -896,7 +900,7 @@ func (m *Model) rebuildSteps() {
 
 func (m *Model) canSwitchRepo() bool {
 	st := m.sessionState()
-	return m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
+	return (m.github == nil || !m.github.writing) && m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
 }
 
 // Keep unsent text in the same project/member scope as the conversation.
@@ -1048,8 +1052,8 @@ func (m *Model) workerFor(id string) (agent.Agent, core.AgentRef) {
 	}
 	var worker agent.Agent
 	extra := strings.Fields(cfg.CLIArgs)
-	if cfg.Transport == "herdr" {
-		if !herdrCLI(cli) {
+	if cfg.Transport != "" {
+		if !paneCLI(cli) {
 			return nil, core.AgentRef{}
 		}
 		cfg.CLIPath = bin
@@ -1105,7 +1109,7 @@ func (m *Model) submitTo(batch *team.Batch) {
 	refs := m.thread().attachments
 	if batch == nil {
 		cfg, cli := m.selection()
-		toolEdit := (cli == "" || cfg.Transport == "herdr") && cfg.Route.Edit
+		toolEdit := (cli == "" || cfg.Transport != "") && cfg.Route.Edit
 		if toolEdit {
 			count := 0
 			for _, r := range refs {

@@ -13,9 +13,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/agent"
 	"woody/internal/core"
 	"woody/internal/discover"
+	"woody/internal/extensions/mux"
 	"woody/internal/link"
 	"woody/internal/provider"
 	"woody/internal/redact"
@@ -263,8 +265,8 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 	if id == "codex" {
 		args = append(args, "-")
 	}
-	if cfg.Transport == "herdr" {
-		b, err := runner.RunPane(ctx, bin, args, system+"\n"+prompt)
+	if cfg.Transport != "" {
+		b, err := mux.RunPane(ctx, cfg.Transport, bin, args, system+"\n"+prompt)
 		if err != nil {
 			return provider.CallResult{}, err
 		}

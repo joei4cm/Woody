@@ -582,6 +582,7 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 			ui.Text(c, locale.T(c, "当前项目还没有任务")).FontSize(13).TextColor(p.ink2)
 		}
 	case 3:
+		ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() { m.pullButton(c, p); ui.Text(c, locale.T(c, "代码审查")).TextColor(p.ink2).FontSize(12) })
 		ui.Text(c, locale.T(c, "手动记录构建与发布结果。保存只更新本机记录，不会上传产物或触发部署。")).FontSize(13).TextColor(p.ink2)
 		field("版本", "版本号或提交 ID", &b.Version, 50)
 		field("封装产物", "产物路径、校验值或构建记录", &b.Artifact, 62)

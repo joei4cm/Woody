@@ -117,6 +117,7 @@ func (m *Model) View(c *ui.Context) {
 		m.modelDialog(c, p)
 		m.extensionDialog(c, p)
 		m.reviewDialogs(c, p)
+		m.pullDialog(c, p)
 		m.permissionDialog(c, p)
 	}
 }
@@ -273,6 +274,7 @@ func (m *Model) deliveryPage(c *ui.Context, p paint) {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, locale.T(c, "当前交付")).FontSize(16).FontWeight(600).Grow(1)
 				if m.demo == demoNone && m.repoPath != "" {
+					m.pullButton(c, p)
 					m.actionButton(c, p, locale.T(c, "封装与发布"), iconCanvas, false, false, func() { m.brief().tab = 3; m.page = pageOverview })
 				}
 			})
@@ -375,6 +377,9 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 		ui.Text(c, locale.T(c, "命令")).Bold()
 		m.commandItem(c, p, locale.T(c, "对话"), "Ctrl 1", func() { m.page = pageDM })
 		m.commandItem(c, p, locale.T(c, "协作板"), "Ctrl 2", func() { m.page = pageBoard })
+		if m.repoPath != "" {
+			m.commandItem(c, p, "GitHub · PR", "", m.openPulls)
+		}
 		m.commandItem(c, p, locale.T(c, "交付物"), "Ctrl 3", func() { m.page = pageDelivery })
 		m.commandItem(c, p, locale.T(c, "跨项目会话"), "Ctrl 4", func() { m.page = pageResearch })
 		m.commandItem(c, p, locale.T(c, "项目概览"), "Ctrl 5", func() { m.page = pageOverview })

@@ -9,6 +9,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/discover"
+	"woody/internal/extensions/mux"
 	"woody/internal/locale"
 	"woody/internal/provider"
 )
@@ -77,8 +78,8 @@ func tab(c *ui.Context, p paint, ic *ui.SVG, name string, on bool) bool {
 func sourceName(a provider.ConfiguredAgent) string {
 	if a.ExecKind == "cli" {
 		label := a.ExecCLI
-		if a.Transport == "herdr" {
-			label = "Herdr / " + label
+		if a.Transport != "" {
+			label = mux.Label(a.Transport) + " / " + label
 		}
 		if a.CLIModel != "" {
 			label += " / " + a.CLIModel
@@ -301,12 +302,40 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			ui.Row(c).Children(func() {
 				pick(locale.T(c, "工具审批"), m.approval, []option{{"", locale.T(c, "逐次确认")}, {"scope", locale.T(c, "自动批准已授权文件")}, {"deny", locale.T(c, "拒绝额外权限")}}, false, func(v string) { m.approval = v })
 			})
-		} else if herdrCLI(m.editExecCLI) {
-			ui.Row(c).Children(func() {
-				pick(locale.T(c, "运行方式"), m.transport, []option{{"", locale.T(c, "直接运行")}, {"herdr", "Herdr · Pane"}}, false, func(v string) { m.transport = v })
+		} else if paneCLI(m.editExecCLI) {
+			if m.plugins == nil {
+				m.plugins, m.badPlugins = mux.Installed()
+			}
+			options := []option{{"", locale.T(c, "直接运行")}}
+			found := m.transport == ""
+			for _, plugin := range m.plugins {
+				kind := locale.T(c, "内置")
+				if strings.Contains(plugin.Key, "@") {
+					kind = locale.T(c, "社区")
+				}
+				options = append(options, option{plugin.Key, plugin.Name + " · " + kind})
+				if m.transport == plugin.Key {
+					found = true
+				}
+			}
+			if !found {
+				options = append(options, option{m.transport, mux.Label(m.transport) + " · " + locale.T(c, "请重新选择插件")})
+			}
+			ui.Row(c).AlignItems(ui.End).Gap(8).Children(func() {
+				pick(locale.T(c, "运行方式"), m.transport, options, false, func(v string) { m.transport = v; m.checkResult = "" })
+				if glyph(c, p, iconScan, locale.T(c, "重新扫描扩展"), mux.Directory(), false, false, true) {
+					m.plugins, m.badPlugins = mux.Installed()
+				}
 			})
-			if m.transport == "herdr" {
+			if len(m.badPlugins) > 0 || !found {
+				ui.Text(c, locale.T(c, "请重新选择插件")+" · "+strings.Join(m.badPlugins, ", ")).FontSize(12).SingleLine().TextColor(p.amber)
+			}
+			if m.transport != "" {
 				ui.Text(c, locale.T(c, "新建独立窗格，仅提交授权文件的修改建议。")).FontSize(12).TextColor(p.ink2)
+				if strings.Contains(m.transport, "@") {
+					path := mux.Directory() + "/" + mux.Label(m.transport) + ".json"
+					ui.Text(c, path).SingleLine().Tooltip(path + " · " + m.transport).Selectable().FontSize(12).TextColor(p.amber)
+				}
 			}
 		}
 		if m.editExecCLI != "agy" {

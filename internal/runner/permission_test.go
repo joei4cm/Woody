@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
 	"woody/internal/agent"
+	"woody/internal/extensions/mux"
 )
 
 func TestPermissionProtocol(t *testing.T) {
@@ -48,11 +50,14 @@ func TestPermissionProtocol(t *testing.T) {
 
 func TestHerdrWorkspace(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("GH_TOKEN", "dummy")
+	t.Setenv("GITHUB_TOKEN", "dummy")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	log := filepath.Join(dir, "log")
 	t.Setenv("PANE_LOG", log)
 	script := `#!/bin/sh
 set -eu
+test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
 echo "$*" >>"$PANE_LOG"
 case "$1 $2" in
 "workspace create") test "$3" = --cwd; printf '{"result":{"root_pane":{"pane_id":"%s"}}}' "$TEST_PANE";;
@@ -69,13 +74,13 @@ esac
 		t.Fatal(err)
 	}
 	t.Setenv("TEST_PANE", "wrong pane")
-	if _, err := RunPane(t.Context(), bin, nil, ""); err == nil {
+	if _, err := mux.RunPane(t.Context(), "herdr", bin, nil, ""); err == nil {
 		t.Fatal("bad pane ID")
 	}
 	t.Setenv("TEST_PANE", "w4:p2")
 	prompt := "private input $(exit 3)\nmore"
 	arg := "a' ; exit 8; echo '"
-	reply, err := RunPane(t.Context(), bin, []string{arg}, prompt)
+	reply, err := mux.RunPane(t.Context(), "herdr", bin, []string{arg}, prompt)
 	cmds, _ := os.ReadFile(log)
 	if err != nil || string(reply) != arg+" "+prompt || strings.Contains(string(cmds), "private") || strings.Count(string(cmds), "pane close") != 1 || strings.Count(string(cmds), "pane run") != 1 {
 		t.Fatal(err, string(reply), string(cmds))

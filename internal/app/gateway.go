@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"woody/internal/discover"
+	"woody/internal/extensions/mux"
 	"woody/internal/provider"
 )
 
@@ -58,11 +59,14 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 				return a, errors.New("请检查接入设置")
 			}
 			a.Approval = m.approval
-		} else if m.transport == "herdr" {
-			if !herdrCLI(a.ExecCLI) || a.CLIArgs != "" {
+		} else if m.transport != "" {
+			if !paneCLI(a.ExecCLI) || a.CLIArgs != "" {
 				return a, errors.New("请检查接入设置")
 			}
-			a.Transport = "herdr"
+			if _, err := mux.Resolve(m.transport); err != nil {
+				return a, err
+			}
+			a.Transport = m.transport
 		}
 		if !m.controls(a, a.ExecCLI).Supports(a.Effort) {
 			return a, errors.New("请检查接入设置")
@@ -161,4 +165,4 @@ func cliOptions(id string, a provider.ConfiguredAgent) []string {
 	return args
 }
 
-func herdrCLI(id string) bool { return id == "codex" || id == "claude" || id == "pi" }
+func paneCLI(id string) bool { return id == "codex" || id == "claude" || id == "pi" }

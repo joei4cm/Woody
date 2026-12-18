@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"woody/internal/agent"
+	"woody/internal/extensions/mux"
 	"woody/internal/team"
 )
 
@@ -33,8 +34,8 @@ type relayStep struct {
 func (m *Model) harness(id string) string {
 	cfg, cli := m.binding(id)
 	if cli != "" {
-		if cfg.Transport == "herdr" {
-			return "Herdr / " + cli
+		if cfg.Transport != "" {
+			return mux.Label(cfg.Transport) + " / " + cli
 		}
 		return cli
 	}
@@ -253,7 +254,7 @@ func (m *Model) routeJob(j *team.Job, choice string, ids []string, writer, revie
 	for _, id := range ids {
 		c := team.Candidate{Member: id, Name: m.relayName(id), Source: m.relaySource(id)}
 		if writer {
-			if cfg, cli := m.binding(id); cli == "" || cfg.Transport == "herdr" {
+			if cfg, cli := m.binding(id); cli == "" || cfg.Transport != "" {
 				if _, err := editSource(m.repoPath, j.Scope); err != nil {
 					return fmt.Errorf("候补 %s 需要单个可授权文件 · %w", c.Name, err)
 				}
