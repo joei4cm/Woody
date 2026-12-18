@@ -10,6 +10,8 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
+[iOS 和 Android 锁屏通知、审批与任务跳转](docs/ux-polish/mobile-push.md)
+
 [后台运行、登录自启、Linux 服务与长期信任](docs/ux-polish/resident-host.md)
 
 [手机离线后的跨主机协作、自动分配与恢复](docs/ux-polish/host-pool.md)

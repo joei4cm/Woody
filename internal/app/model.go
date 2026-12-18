@@ -1179,11 +1179,19 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 		m.mu.Lock()
 		st, _ := m.session.State()
 		m.recordTask(st)
-		if planErr == nil && batch != nil && m.batch == batch && st == core.StatePlanned {
-			if l, ok := batch.Journal.(*journal); ok && l.resuming && m.sharing.pool == l.p {
+		if planErr == nil && st == core.StatePlanned && m.batch == batch {
+			var l *journal
+			if batch != nil {
+				l, _ = batch.Journal.(*journal)
+			}
+			if l != nil && l.resuming && m.sharing.pool == l.p {
 				_, phase := m.projectView()
 				m.confirmAt(phase, nil)
+			} else {
+				m.alert("planned", 0)
 			}
+		} else if st == core.StateFailed {
+			m.alert("failed", 0)
 		}
 		m.mu.Unlock()
 		m.poke()

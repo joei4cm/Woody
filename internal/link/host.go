@@ -1,6 +1,7 @@
 package link
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -17,6 +18,11 @@ import (
 )
 
 type Device struct {
+	subscription      Subscription
+	route             string
+	ctx               context.Context
+	cancel            context.CancelFunc
+	pushFailed        bool
 	Name              string
 	Control, Full     bool
 	Expires, LastSeen time.Time
@@ -28,6 +34,7 @@ type Device struct {
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
+	Push                   PushStatus
 	Key                    ed25519.PrivateKey
 	Pool                   PoolHandler
 	lock                   sync.Locker
@@ -81,6 +88,7 @@ func (h *Host) Invite(control bool) {
 }
 func (h *Host) InviteFull() { h.Invite(true); h.full = true }
 func (h *Host) release(d *Device) {
+	d.cancelPush()
 	if !d.revoked && h.OnRevoke != nil {
 		h.OnRevoke(d)
 	}
@@ -124,6 +132,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var cmd Command
 	var gh GitHubRequest
 	var pair pairing
+	var sub Subscription
 	var input any
 	limit := int64(32 << 10)
 	switch r.Method + " " + r.URL.Path {
@@ -136,6 +145,8 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 256 << 10
 	case "POST " + path + "github":
 		input = &gh
+	case "POST " + path + "push":
+		input = &sub
 	case "POST " + path + "pair":
 		input = &pair
 	case "POST " + path + "control":
@@ -157,7 +168,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		return
 	}
-	status, data := h.handle(token, r.URL.Path, pair, cmd, gh)
+	status, data := h.handle(token, r.URL.Path, pair, cmd, gh, sub)
 	w.WriteHeader(status)
 	if data != nil {
 		enc := json.NewEncoder(w)
@@ -166,7 +177,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest) (int, any) {
+func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription) (int, any) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if h.closed {
@@ -203,6 +214,8 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 		}
 		device.LastSeen = now
 		switch op {
+		case path + "push":
+			return h.setPush(device, sub, token), nil
 		case path + "result", path + "github":
 			if op == path+"result" && gh.Action != "receive" && gh.Action != "work-receive" && gh.Action != "peer-start" && gh.Action != "transfer" {
 				return 400, nil
@@ -230,6 +243,9 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			view.Control = device.Control
 			if device.Full && h.WorkView != nil {
 				view.Work = h.WorkView(view)
+				if view.Work != nil && Trusted(device.Expires) {
+					view.Work.Push = h.pushStatus(device)
+				}
 				if view.Work != nil && h.DeviceView != nil {
 					h.DeviceView(device, view.Work)
 				}

@@ -97,6 +97,9 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
 	h.SaveTrusted = m.saveTrusted
+	if m.resident.sender != nil {
+		h.Push = m.resident.sender.Status()
+	}
 	h.WorkView = m.workView
 	h.DeviceView = m.deviceRoutes
 	m.sharing.incoming = make(map[transferKey]*upload)
@@ -450,6 +453,19 @@ func (m *Model) residentSettings(c *ui.Context, p paint) {
 			}
 		})
 		ui.Text(c, locale.T(c, "重新打开 Woody 可返回工作台。退出应用或主机休眠会中断执行。")).FontSize(13).TextColor(p.ink2)
+		if r.sender != nil {
+			status := r.sender.Status()
+			var providers []string
+			if status.APNs {
+				providers = append(providers, "APNs")
+			}
+			if status.FCM {
+				providers = append(providers, "FCM")
+			}
+			if len(providers) > 0 {
+				ui.Text(c, locale.T(c, "锁屏推送")+" · "+strings.Join(providers, " / ")).FontSize(13).TextColor(p.brand)
+			}
+		}
 		if m.sharing.host != nil {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 				assets.Inline(c, iconDevices).TextColor(p.brand)

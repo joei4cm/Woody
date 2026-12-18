@@ -327,7 +327,7 @@ func (m *Model) peerCommand(device *link.Device, q link.GitHubRequest) (link.Git
 			if state == "closed" {
 				state = "cancelled"
 			}
-			m.alert(state, 0)
+			m.publishAlert(link.Alert{State: state, Task: job.ID, Peer: true}, nil)
 		}
 		m.mu.Unlock()
 		m.poke()
@@ -357,7 +357,38 @@ func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) er
 	return nil
 }
 func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
+	if t := m.session.Task(); t != nil {
+		w.CurrentTask = t.ID
+	}
+	if p, goal := m.deviceTool(device); p != nil && p.canPreview() {
+		w.Permission = m.toolPreview(p)
+		w.PermissionGoal = goal
+		w.PermissionMillis = max(0, time.Until(p.until).Milliseconds())
+	}
 	w.Alerts = m.alerts()
+	for i := range w.Alerts {
+		a := &w.Alerts[i]
+		if a.State == "approval" && (w.Permission == nil || a.Request != w.Permission.ID) {
+			// Keep the history entry, without exposing another request's IDs.
+			a.Task, a.Request = "", ""
+		}
+		if !a.Peer {
+			continue
+		}
+		var job *link.Dispatch
+		if r := m.sharing.peers[a.Task]; r != nil && r.device == device {
+			job = &r.job
+		}
+		if p := m.sharing.pool; p != nil {
+			if r := p.inbox[a.Task]; r != nil && time.Now().Before(r.Until) && time.Now().Before(p.Links[r.From].Until) {
+				job = &r.Job
+			}
+		}
+		if job != nil {
+			a.Receipt = &link.Activity{ID: job.ID, State: a.State, Scope: limited(scrub(job.Scope), 200), Member: limited(scrub(job.Member), 120), Goal: limited(scrub(job.Goal), 320)}
+		}
+	}
+
 	w.Cluster = m.sharing.pool.view()
 	if m.batch == nil || m.sessionState() != "running" {
 		return

@@ -67,6 +67,7 @@ func (m *Model) View(c *ui.Context) {
 		m.typePicker.Open = false
 	}
 	t := m.applyStyle(c)
+	m.mobile.lang = locale.Tag(c.Locale())
 	defer m.themeDialog(c)
 	// Completed requests refresh the UI. Wake at the next actual poll,
 	// without a separate 1 Hz heartbeat for idle or revoked devices.

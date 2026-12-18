@@ -16,6 +16,9 @@ type ContextUsage struct {
 	Reported   bool
 }
 type Workbench struct {
+	Push                                                                     PushStatus
+	PermissionGoal                                                           string       `json:",omitempty"`
+	CurrentTask                                                              string       `json:",omitempty"`
 	Alerts                                                                   []Alert      `json:",omitempty"`
 	Cluster                                                                  *Cluster     `json:",omitempty"`
 	Routes                                                                   []Assignment `json:",omitempty"`

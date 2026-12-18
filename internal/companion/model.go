@@ -15,6 +15,11 @@ import (
 )
 
 type host struct {
+	disabling                      bool
+	pushEnabled, pushBusy          bool
+	pushError, sentToken, sentLang string
+	tap                            *hint
+	focusedTask                    string
 	desk
 	client                        link.Client
 	view                          link.Snapshot
@@ -24,6 +29,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	mobile      mobilePush
 	credentials credentials
 	readAlerts  []string
 	onlyPending bool
@@ -78,6 +84,7 @@ func (m *Model) pair() {
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
+		m.selected.tap = nil
 		m.selected.leaveGitHub()
 		m.selected.armed = ""
 		m.selected.pending = nil
@@ -113,6 +120,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		return
 	}
 	h.busy = true
+	tap := h.tap
 	cmd := link.Command{Version: h.view.Version, Action: action, Op: op}
 	write := action != "" || op != nil
 	active := h.formFor()
@@ -166,6 +174,17 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			}
 			h.syncDesk(snap)
 			h.view = snap
+			if snap.Work != nil && slices.Contains(m.hosts, h) {
+				m.refreshPush(h)
+				if h.tap != nil && m.selected == h {
+					if tap != h.tap {
+						h.next = time.Time{}
+					} else {
+						h.tap = nil
+						m.followAlert(h, tap.ID)
+					}
+				}
+			}
 		}
 		if sent != nil {
 			h.notice = sent.Error()

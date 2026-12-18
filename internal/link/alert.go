@@ -4,6 +4,11 @@ import "time"
 
 // An alert can reach a lock screen. Keep task text and filenames out of it.
 type Alert struct {
+	// Receipt is projected only for authorized workbench snapshots.
+	Receipt   *Activity `json:",omitempty"`
+	Task      string    `json:",omitempty"`
+	Request   string    `json:",omitempty"`
+	Peer      bool      `json:",omitempty"`
 	ID, State string
 	When      time.Time
 	Issue     int
@@ -11,6 +16,8 @@ type Alert struct {
 
 func (a Alert) Label() string {
 	switch a.State {
+	case "planned":
+		return "待确认"
 	case "approval":
 		return "工具审批"
 	case "reviewing":

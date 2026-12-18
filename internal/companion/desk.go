@@ -100,6 +100,8 @@ func (h *host) goTo(tab int) {
 	h.leaveGitHub()
 	h.tab, h.panel, h.pending, h.armed, h.notice = tab, "", nil, "", ""
 	h.history = ""
+	h.focusedTask = ""
+	h.tap = nil
 }
 
 func (h *host) syncDesk(s link.Snapshot) {
@@ -530,8 +532,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 			}{h.tab, h.panel, w.Member, w.Group, h.history, w.InRoom}).Children(func() {
 				if h.newAlert && len(w.Alerts) > 0 && h.panel != "alerts" {
 					if gitActionRow(c, localIcon, locale.T(c, "任务通知")+" · "+locale.T(c, w.Alerts[0].Label()), false) {
-						h.goTo(settings)
-						h.panel = "alerts"
+						m.followAlert(h, w.Alerts[0].ID)
 					}
 				}
 				if h.notice != "" || w.Problem != "" {
@@ -625,7 +626,11 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 				open = false
 				return
 			}
-			muted(c, h.client.Endpoint+" · "+h.view.Agent)
+			name := h.view.Agent
+			if h.view.Work.PermissionGoal != "" {
+				name = h.view.Work.PermissionGoal
+			}
+			muted(c, h.client.Endpoint+" · "+name)
 			ui.Scroll(c).MaxHeight(max(48, height-296)).Children(func() {
 				ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
 				ui.Text(c, req.Input).FontSize(13).Selectable()
