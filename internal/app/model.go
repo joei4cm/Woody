@@ -92,15 +92,15 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
-	plugins     []mux.Plugin
-	badPlugins  []string
-	github      *pullPanel
-	permissions []*permissionPrompt
-	typePicker  assets.TypePicker
-	sharing     hostPanel
-	layout      workLayout
-	research    researchSpace
-	briefs      map[string]*projectBrief
+	plugins           []mux.Plugin
+	badPlugins        []string
+	github, gitWriter *pullPanel
+	permissions       []*permissionPrompt
+	typePicker        assets.TypePicker
+	sharing           hostPanel
+	layout            workLayout
+	research          researchSpace
+	briefs            map[string]*projectBrief
 	roomsState
 	messageTools
 	gatewayEditor
@@ -900,7 +900,7 @@ func (m *Model) rebuildSteps() {
 
 func (m *Model) canSwitchRepo() bool {
 	st := m.sessionState()
-	return (m.github == nil || !m.github.writing) && m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
+	return m.gitWriter == nil && (m.github == nil || !m.github.writing) && m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
 }
 
 // Keep unsent text in the same project/member scope as the conversation.

@@ -382,6 +382,7 @@
   "只读请求失败，请检查登录与 CLI 版本 · %w": "Die schreibgeschützte Anfrage ist fehlgeschlagen. Überprüfen CLI Version und Anmeldung · %w",
   "可以先写下一条消息…": "Entwerfen Sie Ihre nächste Nachricht..",
   "可以先写草稿。发送前请选择可用成员。": "Entwerfen Sie jetzt und wählen Sie einen Agenten aus, bevor Sie ihn senden.",
+  "可使用主机的 GitHub 账号推送、审批和合并 PR。": "Kann mit dem GitHub-Konto des Hosts Commits pushen sowie PRs freigeben und zusammenführen.",
   "可并行": "Parallel",
   "可执行": "Kann laufen",
   "可直接开始": "Bereit zu starten",

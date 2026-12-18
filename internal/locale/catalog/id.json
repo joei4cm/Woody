@@ -382,6 +382,7 @@
   "只读请求失败，请检查登录与 CLI 版本 · %w": "Bacaan-hanya permintaan gagal. Periksa CLI versi dan sign-in · %w",
   "可以先写下一条消息…": "Menyusun pesan berikutnya..",
   "可以先写草稿。发送前请选择可用成员。": "Draft sekarang dan pilih agen sebelum mengirim.",
+  "可使用主机的 GitHub 账号推送、审批和合并 PR。": "Dapat mendorong commit, menyetujui dan menggabungkan PR melalui akun GitHub host.",
   "可并行": "Paralel",
   "可执行": "Bisa berlari",
   "可直接开始": "Siap untuk memulai",

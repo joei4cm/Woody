@@ -36,7 +36,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		return nil
 	}
 	t := m.thread()
-	w := &link.Workbench{Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
+	w := &link.Workbench{GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
 	// Keep the response bounded even with a large chat or a long task history.
 	red := redact.Environment()
 	remaining := 360000
@@ -189,7 +189,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Truncated = true
 			break
 		}
-		task := link.Task{ID: row.ID, Goal: clean(row.Description, 1800), Owner: clean(m.owner(row), 100), State: row.Status}
+		task := link.Task{Issue: row.Issue, Pull: row.Pull, ID: row.ID, Goal: clean(row.Description, 1800), Owner: clean(m.owner(row), 100), State: row.Status}
 		for _, part := range row.Parts {
 			task.Parts = append(task.Parts, link.Part{Goal: clean(part.Goal, 300), Scope: clean(part.Scope, 200), Status: part.Status, Member: clean(m.agentDisplayName(part.Member), 100), After: slices.Clone(part.After)})
 		}

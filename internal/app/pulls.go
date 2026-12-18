@@ -15,6 +15,7 @@ import (
 )
 
 type pullPanel struct {
+	remote *devicePanel
 	issueFlow
 	drafts                        map[int]string
 	createDraft                   forge.Submission
@@ -46,17 +47,40 @@ func (m *Model) pullRequest(d *pullPanel, write bool, work func(context.Context)
 	m.timedPull(d, write, 40*time.Second, work)
 }
 func (m *Model) timedPull(d *pullPanel, write bool, limit time.Duration, work func(context.Context) (func(), error)) {
-	if d.cancel != nil || !d.open || m.github != d || d.path != m.repoPath {
+	if d.cancel != nil || !m.activePull(d) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	if write && m.gitWriter != nil {
+		d.issue = changed
+		d.working, d.watching = false, false
+		d.confirmation = ""
+		return
+	}
+	if write {
+		m.gitWriter = d
+	}
+	parent := context.Background()
+	if d.remote != nil {
+		parent = d.remote.ctx
+	}
+	ctx, cancel := context.WithTimeout(parent, limit)
 	d.cancel, d.issue, d.writing = cancel, nil, write
 	go func() {
 		defer cancel()
 		apply, e := work(ctx)
 		m.mu.Lock()
-		if m.github == d && d.path == m.repoPath && d.open {
+		if m.gitWriter == d {
+			m.gitWriter = nil
+		}
+		// A revoked run must still finish its local task record. Its result
+		// closure only records the batch outcome and cannot schedule follow-up
+		// GitHub calls. All other callbacks require a live panel.
+		finishBatch := d.remote != nil && d.working && d.path == m.repoPath
+		if m.activePull(d) || finishBatch {
 			d.cancel, d.issue, d.writing = nil, e, false
+			if d.remote != nil {
+				d.remote.rotate()
+			}
 			d.working, d.watching = false, false
 			d.confirmation = ""
 			if e == nil {

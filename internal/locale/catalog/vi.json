@@ -382,6 +382,7 @@
   "只读请求失败，请检查登录与 CLI 版本 · %w": "Yêu cầu chỉ đọc không thành công. Kiểm tra CLI phiên bản và đăng nhập · %w",
   "可以先写下一条消息…": "Soạn thảo thông điệp tiếp theo của bạn..",
   "可以先写草稿。发送前请选择可用成员。": "Sa thảo ngay bây giờ và chọn một đại lý trước khi gửi.",
+  "可使用主机的 GitHub 账号推送、审批和合并 PR。": "Có thể đẩy mã, duyệt và hợp nhất PR bằng tài khoản GitHub của máy chủ.",
   "可并行": "Song song",
   "可执行": "Có thể chạy",
   "可直接开始": "Sẵn sàng bắt đầu",

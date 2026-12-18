@@ -71,6 +71,7 @@ func (m *Model) pair() {
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
+		m.selected.leaveGitHub()
 		m.selected.armed = ""
 		m.selected.pending = nil
 	}

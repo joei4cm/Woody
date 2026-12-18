@@ -40,7 +40,7 @@ type Delivery struct {
 	Number, Pull                                               int
 	Repo, Base, Branch, Head, Tree, Phase, Task, Test, TestDir string
 	Jobs                                                       []Assignment
-	dir                                                        string
+	dir, home                                                  string
 }
 
 func (c *Client) Delivery(home string, n int) (Delivery, error) {
@@ -57,7 +57,7 @@ func (c *Client) Delivery(home string, n int) (Delivery, error) {
 	} else if e != nil || json.Unmarshal(data, &d) != nil || d.Number != n || d.Repo != c.Repo || d.Branch != branch || d.Base != c.Default || len(d.Jobs) > team.MaxJobs {
 		return Delivery{}, ErrTree
 	}
-	d.dir = root
+	d.dir, d.home = root, home
 	if d.Phase == Running {
 		d.Phase = Failed
 	}
@@ -175,10 +175,17 @@ var ErrFetch = errors.New("请先更新本地默认分支")
 var ErrCommit = errors.New("请检查 Git 提交身份和工作树")
 var ErrPushFailed = errors.New("推送失败，请检查权限与远端分支")
 
+// Do not let a stale second panel overwrite a newer task.json, even when
+// the checkout still points to the same uncommitted base.
+func (c *Client) currentTask(d Delivery) bool {
+	live, e := c.Delivery(d.home, d.Number)
+	return e == nil && live.dir == d.dir && live.Task == d.Task && live.Phase == d.Phase && live.Head == d.Head && live.Tree == d.Tree && live.Pull == d.Pull
+}
+
 // Run uses exactly the same isolated DAG as the collaboration canvas.
 // The primary checkout, including its index, is never the delivery target.
 func (c *Client) Run(ctx context.Context, d *Delivery, i Issue, b *team.Batch, v agent.Verification, feedback string) (res agent.Result, err error) {
-	if d.Phase != Plan && d.Phase != Failed && d.Phase != Reverted && d.Phase != Linked {
+	if !c.currentTask(*d) || d.Phase != Plan && d.Phase != Failed && d.Phase != Reverted && d.Phase != Linked {
 		return res, ErrStale
 	}
 	if v.Skip || len(b.Jobs) == 0 || b.Validate() != nil {
@@ -240,7 +247,7 @@ func (c *Client) Run(ctx context.Context, d *Delivery, i Issue, b *team.Batch, v
 }
 
 func (c *Client) Diff(ctx context.Context, d Delivery) (string, error) {
-	if d.Phase != Review || d.check(ctx, c) != nil || !sha.MatchString(d.Tree) || git(ctx, d.Path(), "write-tree") != d.Tree || treeGit(ctx, d.Path(), "diff", "--quiet", "--") != nil {
+	if !c.currentTask(d) || d.Phase != Review || d.check(ctx, c) != nil || !sha.MatchString(d.Tree) || git(ctx, d.Path(), "write-tree") != d.Tree || treeGit(ctx, d.Path(), "diff", "--quiet", "--") != nil {
 		return "", ErrTree
 	}
 	text := git(ctx, d.Path(), "diff", "--no-ext-diff", "--no-textconv", "--no-color", d.Head, d.Tree, "--")
@@ -290,7 +297,7 @@ func (c *Client) Commit(ctx context.Context, d *Delivery) error {
 // Push only the reviewed object. Reject alternate push destinations and
 // never use force. HTTPS credential helpers receive no token in argv.
 func (c *Client) Push(ctx context.Context, d *Delivery) error {
-	if d.Phase != Committed || d.check(ctx, c) != nil || git(ctx, d.Path(), "rev-parse", "HEAD^{tree}") != d.Tree {
+	if !c.currentTask(*d) || d.Phase != Committed || d.check(ctx, c) != nil || git(ctx, d.Path(), "rev-parse", "HEAD^{tree}") != d.Tree {
 		return ErrTree
 	}
 	if e := c.verify(ctx); e != nil {
@@ -329,7 +336,7 @@ func (c *Client) Push(ctx context.Context, d *Delivery) error {
 }
 
 func (c *Client) OpenPull(ctx context.Context, d *Delivery, title, body string, draft bool) (int, error) {
-	if d.Phase != Pushed || d.check(ctx, c) != nil {
+	if !c.currentTask(*d) || d.Phase != Pushed || d.check(ctx, c) != nil {
 		return 0, ErrTree
 	}
 	if e := c.checkPublication(ctx, *d); e != nil {

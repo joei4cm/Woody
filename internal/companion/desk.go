@@ -3,6 +3,7 @@ package companion
 import (
 	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -22,6 +23,7 @@ type compose struct {
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
+	hub                                                                       *hubState
 	details                                                                   bool
 	node                                                                      int
 	tab                                                                       int
@@ -90,12 +92,19 @@ func (h *host) formFor() *compose {
 }
 
 func (h *host) goTo(tab int) {
+	h.leaveGitHub()
 	h.tab, h.panel, h.pending, h.armed, h.notice = tab, "", nil, "", ""
 	h.history = ""
 }
 
 func (h *host) syncDesk(s link.Snapshot) {
 	a, b := h.view.Work, s.Work
+	if b == nil || !b.GitHub {
+		h.hub = nil
+		if h.history == "GitHub" {
+			h.history = ""
+		}
+	}
 	if b == nil {
 		return
 	}
@@ -343,7 +352,7 @@ func (m *Model) nav(c *ui.Context, h *host, wide bool) {
 	strip := ui.Row(c).Gap(2)
 	n, width, bar := len(tabs), float32(0), float32(48)
 	if wide {
-		if !m.panels.Side.Hidden {
+		if !m.panels.Side.Hidden && h.history != "GitHub" {
 			n--
 		}
 		width = 76
@@ -462,11 +471,11 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 		h.panel = ""
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		if !phoneChat(c, h) {
+		if !phoneChat(c, h) && (h.history != "GitHub" || wide || landscapeTabs(c)) {
 			m.header(c, h, wide)
 		}
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
-			if size := m.sideWidth(width); wide && size > 0 {
+			if size := m.sideWidth(width); wide && size > 0 && h.history != "GitHub" {
 				ui.Column(c).Width(size).Children(func() {
 					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(4, 6).Gap(2).Children(func() { m.roster(c, h) }) })
 					line(c)
@@ -487,7 +496,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 			panel := ui.Column(c).Grow(1).Basis(0).Background(t.Surface)
 			if wide {
 				start := float32(0)
-				if m.panels.Side.Hidden {
+				if m.panels.Side.Hidden || h.history == "GitHub" {
 					start = 8
 				}
 				panel.Margin(0, 8, 8, start).Radius(12).Border(1, t.Border).Clip()
@@ -503,6 +512,19 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 						msg = w.Problem
 					}
 					ui.Text(c, locale.T(c, msg)).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
+				}
+				if g := h.hub; g != nil && g.view.Cancelable && h.history != "GitHub" {
+					if !g.sending && time.Now().After(g.next) {
+						m.hubAction(h, "", 0)
+					}
+					label := locale.T(c, "执行中")
+					if g.view.Tool != nil {
+						label = locale.T(c, "工具审批")
+					}
+					if gitActionRow(c, branch, "GitHub  ·  "+label, false) {
+						h.goTo(task)
+						h.enterGitHub(0)
+					}
 				}
 				switch {
 				case h.panel == "roster":

@@ -29,10 +29,11 @@ func New(secrets []string, baseURL string) *Redactor {
 }
 
 var (
-	assign = regexp.MustCompile(`(?i)\b(ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_BASE_URL|OPENAI_API_KEY|AUTHORIZATION)\s*=\s*\S+`)
-	bearer = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._\-]{8,}`)
-	sk     = regexp.MustCompile(`\bsk-[A-Za-z0-9_\-]{8,}\b`)
-	urlPat = regexp.MustCompile(`https?://[^\s"']+`)
+	assign      = regexp.MustCompile(`(?i)\b(ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_BASE_URL|OPENAI_API_KEY|AUTHORIZATION)\s*=\s*\S+`)
+	bearer      = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._\-]{8,}`)
+	sk          = regexp.MustCompile(`\bsk-[A-Za-z0-9_\-]{8,}\b`)
+	githubToken = regexp.MustCompile(`\b(?:gh[pousr]_[a-zA-Z0-9_]{20,}|github_pat_[a-zA-Z0-9_]{20,})\b`)
+	urlPat      = regexp.MustCompile(`https?://[^\s"']+`)
 )
 
 // String returns s with secrets removed.
@@ -61,7 +62,7 @@ func scrubGeneric(s string) string {
 	})
 	s = bearer.ReplaceAllString(s, "Bearer [redacted]")
 	s = sk.ReplaceAllString(s, "[redacted]")
-	return s
+	return githubToken.ReplaceAllString(s, "[redacted]")
 }
 
 // Args redacts each argument. The slice length is unchanged.

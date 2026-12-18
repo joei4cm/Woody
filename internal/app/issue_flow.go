@@ -171,6 +171,7 @@ func (m *Model) runIssue(d *pullPanel) {
 		return
 	}
 	tr, client, i, feedback, v := d.track, d.client, d.ticket, d.feedback, d.verify
+	previous := tr.Task
 	tr.Jobs = slices.Clone(tr.Jobs)
 	i.Body, i.Title = scrub(i.Body), scrub(i.Title)
 	d.stage = make([]string, len(tr.Jobs))
@@ -180,7 +181,7 @@ func (m *Model) runIssue(d *pullPanel) {
 	d.working = true
 	b.Update = func(_ string, k int, member string, status, note string) {
 		m.mu.Lock()
-		if d == m.github && d.open && k >= 0 && k < len(d.stage) {
+		if m.activePull(d) && k >= 0 && k < len(d.stage) {
 			if d.track.Task != tr.Task {
 				d.track = tr
 				m.trackTask(d)
@@ -199,6 +200,7 @@ func (m *Model) runIssue(d *pullPanel) {
 		if err == nil {
 			patch, err = client.Diff(ctx, tr)
 		}
+		cancelled := ctx.Err() != nil
 		return func() {
 			d.track, d.patch = tr, patch
 			d.plan = nil
@@ -209,7 +211,14 @@ func (m *Model) runIssue(d *pullPanel) {
 			if err != nil {
 				d.issue = errors.New(scrub(err.Error()))
 			}
-			m.trackTask(d)
+			if tr.Task != previous {
+				record := *d
+				if cancelled && tr.Phase == forge.Failed {
+					record.track.Phase = "cancelled"
+				}
+				m.trackTask(&record)
+				d.issue = record.issue
+			}
 		}, nil
 	})
 }

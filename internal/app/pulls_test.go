@@ -28,6 +28,7 @@ func githubFixture(t *testing.T) *Model {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("TEST_GH_GREEN", "")
 	t.Setenv("TEST_GH_POST", filepath.Join(dir, "posted"))
 	script := `#!/bin/sh
 set -eu
@@ -36,8 +37,14 @@ issue='{"number":7,"title":"支付回调增加幂等校验","user":{"login":"lin
 case "$4" in
 */issues\?*) printf '[%s,{"number":6,"title":"退款失败时保留重试记录","user":{"login":"kai"}}]' "$issue";;
 */branches/main) printf '{"commit":{"sha":"%s"}}' "$TEST_GH_HEAD";;
+*/issues) cat >> "$TEST_GH_POST";echo "$issue";;
 */issues/7) printf '%s' "$issue";;
-*/commits/*/check-runs\?*) echo '{"total_count":2,"check_runs":[{"name":"Go / Test","status":"completed","conclusion":"success","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"},{"name":"Integration / Payments","status":"in_progress","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}]}';;
+*/commits/*/check-runs\?*)
+if test -n "$TEST_GH_GREEN";then
+echo '{"total_count":1,"check_runs":[{"name":"Go / Test","status":"completed","conclusion":"success","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}]}'
+else
+echo '{"total_count":2,"check_runs":[{"name":"Go / Test","status":"completed","conclusion":"success","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"},{"name":"Integration / Payments","status":"in_progress","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}]}'
+fi;;
 */commits/*/status\?*) echo '{"total_count":0,"sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}';;
 user) echo '{"login":"reviewer"}';;
 repos/woody/payments-api) echo '{"full_name":"woody/payments-api","default_branch":"main"}';;
@@ -46,7 +53,13 @@ repos/woody/payments-api) echo '{"full_name":"woody/payments-api","default_branc
 */pulls/32/files\?*) printf '%s' '[{"filename":"internal/payments/callback.go","patch":"@@ -38,2 +38,5 @@\n-    return db.Save(tx)\n+    if err := db.InsertOnce(tx); err != nil {\n+        return err\n+    }\n+    return nil\n }","additions":4,"deletions":1},{"filename":"internal/payments/callback_test.go","additions":28,"deletions":0}]';;
 */issues/32/comments\?*) echo '[{"user":{"login":"kai"},"body":"并发回调和重复投递都覆盖到了。"}]';;
 */issues/32/comments) cat >> "$TEST_GH_POST";echo '{"id":40}';;
-*/reviews\?*|*/comments\?*) echo '[]';;
+*/pulls/32/reviews) cat >> "$TEST_GH_POST";echo '{"id":41}';;
+*/pulls/32/merge) test "$6" = PUT;cat >> "$TEST_GH_POST";echo '{"merged":true,"sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}';;
+*/reviews\?*)
+if test -n "$TEST_GH_GREEN" && test -s "$TEST_GH_POST";then
+echo '[{"state":"APPROVED","user":{"login":"reviewer"},"commit_id":"127ce412af693ec361d1384b7a66cfcec124ddac"}]'
+else echo '[]';fi;;
+*/comments\?*) echo '[]';;
 *) exit 1;;
 esac
 `
@@ -179,7 +192,7 @@ func TestGitHubIssueUI(t *testing.T) {
 	}
 }
 
-func TestIssueProviderWorkflow(t *testing.T) {
+func issueProviderFixture(t *testing.T) *Model {
 	m := githubFixture(t)
 	head, err := exec.Command("git", "-C", m.repoPath, "rev-parse", "HEAD").Output()
 	if err != nil {
@@ -188,13 +201,25 @@ func TestIssueProviderWorkflow(t *testing.T) {
 	t.Setenv("TEST_GH_HEAD", strings.TrimSpace(string(head)))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "独立代码审查员") {
+			if strings.Contains(string(b), "replace_text") {
+				t.Error("review may not edit")
+			}
+			io.WriteString(w, `{"content":[{"type":"text","text":"Review findings"}]}`)
+			return
+		}
 		if !strings.Contains(string(b), "支付回调") || !strings.Contains(string(b), "回归证据") || !strings.Contains(string(b), "replace_text") {
 			t.Error("missing issue or execution constraints")
 		}
 		io.WriteString(w, `{"content":[{"type":"tool_use","name":"replace_text","input":{"path":"add.go","old":"a + b","new":"b + a"}}]}`)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 	m.own = []provider.ConfiguredAgent{{ID: "dev", DisplayName: "Lin", ProviderID: "anthropic", ModelID: "dev", Route: provider.Route{Base: srv.URL, Protocol: provider.Messages, Edit: true}}}
+	return m
+}
+
+func TestIssueProviderWorkflow(t *testing.T) {
+	m := issueProviderFixture(t)
 	tt := ui.NewTester(m.View, 1140, 760)
 	tt.Frame()
 	clickSave(t, tt, "GitHub · PR")
