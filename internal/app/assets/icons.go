@@ -40,3 +40,6 @@ func BrandMark(c *ui.Context, size float32) {
 	}
 	ui.Image(c, svg).Size(size, size)
 }
+
+//go:embed brand/icon.png
+var TrayIcon []byte

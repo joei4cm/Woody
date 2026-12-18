@@ -16,15 +16,16 @@ import (
 )
 
 // This grant belongs to two projects, not to a phone. Only an explicit
-// full-access action on each host creates it. Pairing alone never persists.
+// full-access action on each host creates it. Pairing alone never links two hosts.
 type trust struct {
 	Node, Name, Endpoint string
 	Until                time.Time
 }
 type config struct {
-	Key   ed25519.PrivateKey
-	Port  string
-	Links map[string]trust
+	Trusted []link.TrustedDevice
+	Key     ed25519.PrivateKey
+	Port    string
+	Links   map[string]trust
 }
 type pool struct {
 	config
@@ -65,6 +66,10 @@ func (m *Model) SharedProject() string {
 		if e != nil || store.Load("config", &c) != nil {
 			continue
 		}
+		if len(c.Trusted) > 0 {
+			project, newest = path, stat.ModTime()
+			continue
+		}
 		for _, t := range c.Links {
 			if time.Now().Before(t.Until) {
 				project = path
@@ -93,7 +98,7 @@ func (m *Model) restorePool() {
 			delete(c.Links, k)
 		}
 	}
-	if len(c.Links) == 0 {
+	if len(c.Links) == 0 && len(c.Trusted) == 0 {
 		store.Drop("config")
 		return
 	}
@@ -101,15 +106,24 @@ func (m *Model) restorePool() {
 	if m.sharing.host == nil {
 		return
 	}
+	m.sharing.host.RestoreTrusted(c.Trusted)
 	p := m.newPool(c, store)
 	if e := store.Load("inbox", &p.inbox); e != nil && !os.IsNotExist(e) {
 		p.warning = "请重新核对任务"
 		p.inbox = nil
 	}
+	interrupted := false
 	for _, r := range p.inbox {
 		if r.Result.State == "running" {
 			r.Result.State = "interrupted"
+			interrupted = true
 		}
+	}
+	if interrupted {
+		if p.store.Save("inbox", p.inbox) != nil {
+			p.warning = errInterrupted.Error()
+		}
+		m.alert("interrupted", 0)
 	}
 	m.recoverQueue(p)
 }
@@ -154,17 +168,10 @@ func (m *Model) poolAction(d *link.Device, q link.GitHubRequest) error {
 		}
 		t.Endpoint = address
 	}
-	if p == nil {
-		dir := m.poolDir()
-		if m.appearancePath == "" || strings.HasPrefix(dir, m.repoPath+string(filepath.Separator)) {
-			return changed
-		}
-		s, e := fleet.Open(dir)
-		if e != nil {
-			return fleet.ErrStore
-		}
-		u, _ := url.Parse(m.sharing.host.Address)
-		p = m.newPool(config{Key: m.sharing.signer, Port: u.Port(), Links: map[string]trust{}}, s)
+	var err error
+	p, err = m.ensurePool()
+	if err != nil {
+		return err
 	}
 	if len(p.Links) >= 16 || p.Links[t.Node].Node != "" {
 		return changed
@@ -289,3 +296,37 @@ func (p *pool) view() *link.Cluster {
 }
 
 var errInterrupted = errors.New("请重新核对任务")
+
+func (m *Model) ensurePool() (*pool, error) {
+	p := m.sharing.pool
+	if p == nil {
+		dir := m.poolDir()
+		if m.appearancePath == "" || strings.HasPrefix(dir, m.repoPath+string(filepath.Separator)) {
+			return nil, changed
+		}
+		s, e := fleet.Open(dir)
+		if e != nil {
+			return nil, fleet.ErrStore
+		}
+		u, _ := url.Parse(m.sharing.host.Address)
+		p = m.newPool(config{Key: m.sharing.signer, Port: u.Port(), Links: map[string]trust{}}, s)
+	}
+
+	return p, nil
+}
+func (m *Model) saveTrusted(records []link.TrustedDevice) error {
+	p, err := m.ensurePool()
+	if err == nil {
+		c := p.config
+		c.Trusted = records
+		if err = p.store.Save("config", c); err == nil {
+			p.config.Trusted = records
+			if m.sharing.problem == "无法保存设置" {
+				m.sharing.problem = ""
+			}
+			return nil
+		}
+	}
+	m.sharing.problem = "无法保存设置"
+	return err
+}

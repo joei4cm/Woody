@@ -171,13 +171,13 @@ func (w *poolJob) Run(parent context.Context, q agent.Request, _ func(agent.Step
 	defer release()
 	// Persist the choice before sending any payload. After an ambiguous
 	// response we can only query this exact worker and ticket.
-	for d.Node == "" {
+	for pause := 2 * time.Second; d.Node == ""; pause = min(30*time.Second, pause*2) {
 		t, d.Member, e = w.pick(ctx, d)
 		if e != nil {
 			return none, e
 		}
 		if t.Node == "" {
-			if !sleepPool(ctx, 2*time.Second) {
+			if !sleepPool(ctx, pause) {
 				return none, ctx.Err()
 			}
 			continue
@@ -322,8 +322,8 @@ func (w *poolJob) collect(ctx context.Context, t trust, d link.Dispatch) (link.P
 	if e = w.save(d, "running"); e != nil {
 		return none, nil, e
 	}
-	for v.State == "running" {
-		if !sleepPool(ctx, time.Second) {
+	for polls := 0; v.State == "running"; polls++ {
+		if !sleepPool(ctx, min(12, 1+time.Duration(polls/30))*time.Second) {
 			return none, nil, ctx.Err()
 		}
 		v, e = call(link.Query{Op: "status"})

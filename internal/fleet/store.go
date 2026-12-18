@@ -45,25 +45,40 @@ func Open(dir string) (*Store, error) {
 		return nil, ErrStore
 	}
 	s := &Store{dir: dir}
+	if err := s.collect(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// A resident service may not reopen this directory for months. Reclaim
+// expired artifacts on quota pressure as well as at startup.
+func (s *Store) collect() error {
+	dir := s.dir
+	var size int64
 	files, e := os.ReadDir(dir)
 	if e != nil {
-		return nil, e
+		return e
 	}
 	for _, f := range files {
 		info, e := f.Info()
 		if e != nil || !info.Mode().IsRegular() {
-			return nil, ErrStore
+			return ErrStore
 		}
-		if f.Name() != "config.json" && time.Since(info.ModTime()) > 24*time.Hour {
+		if f.Name() != "config.json" && time.Since(info.ModTime()) > 7*24*time.Hour {
 			if os.Remove(filepath.Join(dir, f.Name())) == nil {
 				continue
 			}
 		}
 		if filepath.Ext(f.Name()) != ".json" {
-			s.size += info.Size()
+			size += info.Size()
 		}
 	}
-	return s, nil
+	s.size = size
+	return nil
+}
+func (s *Store) fits(n int) bool {
+	return s.size+int64(n) <= Quota || s.collect() == nil && s.size+int64(n) <= Quota
 }
 func (s *Store) Size() int64 { s.mu.Lock(); defer s.mu.Unlock(); return s.size }
 func (s *Store) atomic(name string, p []byte) error {
@@ -151,7 +166,7 @@ func (s *Store) Put(data []byte, files string) (link.Artifact, error) {
 		}
 		return link.Artifact{}, ErrStore
 	}
-	if s.size+int64(len(data)) > Quota || s.atomic(name, data) != nil {
+	if !s.fits(len(data)) || s.atomic(name, data) != nil {
 		return link.Artifact{}, ErrStore
 	}
 	s.size += int64(len(data))
@@ -195,7 +210,7 @@ func (s *Store) Append(owner string, a link.Artifact, off int, b []byte) (int, e
 	path := filepath.Join(s.dir, fmt.Sprintf("%x.part", sha256.Sum256([]byte(owner+a.Digest))))
 	final := filepath.Join(s.dir, a.Digest+".blob")
 	if st, e := os.Stat(final); e == nil && st.Size() == int64(a.Size) {
-		return a.Size, nil
+		return a.Size, os.Chtimes(final, time.Now(), time.Now())
 	}
 	f, e := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
 	if e != nil {
@@ -213,7 +228,7 @@ func (s *Store) Append(owner string, a link.Artifact, off int, b []byte) (int, e
 	if len(b) > 0 {
 		switch {
 		case off == n:
-			if s.size+int64(len(b)) > Quota {
+			if !s.fits(len(b)) {
 				return 0, ErrStore
 			}
 			if _, e = f.WriteAt(b, int64(off)); e != nil || f.Sync() != nil {

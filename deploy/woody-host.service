@@ -1,0 +1,16 @@
+[Unit]
+Description=Woody project host
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/woody-ui --host-service
+UMask=0077
+Restart=on-failure
+RestartSec=30s
+RestartPreventExitStatus=2
+TimeoutStopSec=20s
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

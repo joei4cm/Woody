@@ -89,7 +89,7 @@ func RunPane(ctx context.Context, key, bin string, args []string, prompt string)
 	}
 	tick := time.NewTicker(120 * time.Millisecond)
 	defer tick.Stop()
-	timer := time.NewTimer(10 * time.Minute)
+	timer := time.NewTimer(24 * time.Hour)
 	defer timer.Stop()
 	read := func(path string) ([]byte, error) {
 		f, e := root.Open(path)

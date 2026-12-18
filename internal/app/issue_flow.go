@@ -247,7 +247,7 @@ func (m *Model) runIssue(d *pullPanel) {
 		m.mu.Unlock()
 		m.poke()
 	}
-	m.timedPull(d, true, 35*time.Minute, func(ctx context.Context) (func(), error) {
+	m.timedPull(d, true, link.TaskWindow, func(ctx context.Context) (func(), error) {
 		result, err := client.Run(ctx, &tr, i, b, v, scrub(feedback))
 		var patch string
 		if err == nil {
@@ -256,6 +256,13 @@ func (m *Model) runIssue(d *pullPanel) {
 		}
 		cancelled := ctx.Err() != nil
 		return func() {
+			state := "reviewing"
+			if errors.Is(ctx.Err(), context.Canceled) {
+				state = "cancelled"
+			} else if err != nil {
+				state = "failed"
+			}
+			m.alert(state, i.Number)
 			d.checked = make([]bool, len(tr.Evidence))
 			d.peers = nil
 			d.track, d.patch = tr, patch

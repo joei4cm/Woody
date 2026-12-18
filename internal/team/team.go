@@ -464,7 +464,7 @@ func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, a
 	callCtx := ctx
 	if len(j.Backups) > 0 {
 		var cancel context.CancelFunc
-		callCtx, cancel = context.WithTimeout(ctx, 10*time.Minute)
+		callCtx, cancel = context.WithTimeout(ctx, 24*time.Hour)
 		defer cancel()
 	}
 	res, callErr := j.Worker.Run(callCtx, sub, nil)

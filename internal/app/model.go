@@ -92,6 +92,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	resident          resident
 	plugins           []mux.Plugin
 	badPlugins        []string
 	github, gitWriter *pullPanel
@@ -908,13 +909,17 @@ func (m *Model) switchThread(repo, id string) {
 	if repo == m.repoPath && id == m.selectedID {
 		return
 	}
-	if repo != m.repoPath {
+	changedProject := repo != m.repoPath
+	if changedProject {
 		m.stopSharing()
 	}
 	t := m.thread()
 	t.draft = m.draft
 	unassigned := repo == m.repoPath && !m.fixture && (m.selectedID == "" || m.selectedID == "fake")
 	m.repoPath, m.selectedID = repo, id
+	if changedProject {
+		m.loadAlerts()
+	}
 	m.draft = m.thread().draft
 	if unassigned && m.draft == "" {
 		m.draft, t.draft = t.draft, ""
@@ -1190,13 +1195,15 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 func (m *Model) ConfirmPlan() { m.confirmAt("", nil) }
 func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 	go func() {
+		ran := false
 		err := m.session.ConfirmAt(context.Background(), phase, func() {
+			ran = true
 			if admitted != nil {
 				admitted <- true
 			}
 		})
 		if err != nil {
-			if admitted != nil {
+			if !ran && admitted != nil {
 				admitted <- false
 				return
 			}
@@ -1208,6 +1215,18 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 		m.mu.Lock()
 		st, _ := m.session.State()
 		m.recordTask(st)
+		if ran {
+			switch st {
+			case core.StateReviewing:
+				if review := m.session.Review(); review != nil && review.TestStatus == core.TestFailed {
+					m.alert("failed", 0)
+				} else {
+					m.alert("reviewing", 0)
+				}
+			case core.StateFailed, core.StateCancelled:
+				m.alert(string(st), 0)
+			}
+		}
 		if review := m.session.Review(); !m.independentRun && review != nil && review.Answer != "" {
 			t := m.thread()
 			t.usage = ""

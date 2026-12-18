@@ -22,6 +22,7 @@ func main() {
 		}
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "Woody Companion", Width: 980, Height: 740, Content: ui.View(m.View)})
 		m.Refresh = func() { win.Invalidate() }
+		m.RestoreTrusted(mygo.Secrets.Service("woody-companion"))
 	})
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

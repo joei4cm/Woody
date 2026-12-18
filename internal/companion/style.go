@@ -36,6 +36,9 @@ func (m *Model) LoadAppearance(dir string) {
 	}
 	m.path = filepath.Join(dir, "companion-appearance.json")
 	m.typePicker.Load(m.path)
+	if data, err := os.ReadFile(m.path + ".read"); err == nil {
+		_ = json.Unmarshal(data, &m.readAlerts)
+	}
 	m.panels = panelSizes{}
 	if data, err := os.ReadFile(m.path + ".panels"); err == nil {
 		_ = json.Unmarshal(data, &m.panels)
@@ -261,5 +264,26 @@ func (m *Model) layoutControls(c *ui.Context) {
 	if m.button(c, locale.T(c, "恢复默认布局"), false, false) {
 		m.panels = panelSizes{}
 		m.savePanels()
+	}
+}
+
+// Store only opaque event IDs. No endpoint, credential, or issue content
+// belongs in the device's appearance preferences.
+func (m *Model) acknowledgeAlert(h *host) {
+	if !h.newAlert || h.view.Work == nil || len(h.view.Work.Alerts) == 0 {
+		return
+	}
+	h.newAlert = false
+	id := h.view.Work.Alerts[0].ID
+	if len(id) != 26 {
+		return
+	}
+	m.readAlerts = append([]string{id}, m.readAlerts[:min(len(m.readAlerts), 63)]...)
+	if m.path == "" {
+		return
+	}
+	data, _ := json.Marshal(m.readAlerts)
+	if os.MkdirAll(filepath.Dir(m.path), 0700) == nil {
+		_ = os.WriteFile(m.path+".read", data, 0600)
 	}
 }

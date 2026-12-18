@@ -92,7 +92,7 @@ func (v Verification) Verify(ctx context.Context, repo string) (int, string, err
 			bin = "/snap/bin/go"
 		}
 	}
-	timeout, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	timeout, cancel := context.WithTimeout(ctx, 24*time.Hour)
 	defer cancel()
 	cmd := exec.CommandContext(timeout, bin, args[1:]...)
 	cmd.Dir = dir

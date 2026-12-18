@@ -79,3 +79,45 @@ func TestRejectUnsafeEndpointsAndRedirects(t *testing.T) {
 		t.Fatal("redirect followed")
 	}
 }
+
+func TestTrustedInviteRequiresPersistence(t *testing.T) {
+	var mu sync.Mutex
+	h, e := Listen(&mu, func() Snapshot { return Snapshot{} }, nil, func() {})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer func() { mu.Lock(); defer mu.Unlock(); h.Close() }()
+	invite := func() string { mu.Lock(); defer mu.Unlock(); h.InviteTrusted(true); return h.Code }
+	if _, e = Pair(t.Context(), h.Address, invite(), "pad"); e == nil {
+		t.Fatal("trusted pairing without storage")
+	}
+	mu.Lock()
+	if len(h.Devices()) != 0 {
+		t.Error("grant survived save failure")
+	}
+	h.SaveTrusted = func(d []TrustedDevice) error {
+		if len(d) == 0 {
+			return errors.New("read only disk")
+		}
+		return nil
+	}
+	mu.Unlock()
+	c, e := Pair(t.Context(), h.Address, invite(), "pad")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = c.Disconnect(t.Context()); e == nil {
+		t.Fatal("reported successful durable revoke")
+	}
+	if _, e = c.Fetch(t.Context()); !errors.Is(e, ErrAccess) {
+		t.Fatal("still authorized in memory")
+	}
+	mu.Lock()
+	h.InviteFull()
+	code := h.Code
+	mu.Unlock()
+	temp, e := Pair(t.Context(), h.Address, code, "temporary")
+	if e != nil || len(EncodeCredentials([]Client{temp})) != 0 {
+		t.Fatal("temporary grant persisted", e)
+	}
+}

@@ -33,6 +33,9 @@ func (m *Model) askPermission(ctx context.Context, request runner.Permission) bo
 	p := &permissionPrompt{id: rand.Text(), Permission: request, answer: make(chan bool, 1), until: until, ctx: ctx}
 	m.mu.Lock()
 	m.permissions = append(m.permissions, p)
+	if m.resident.notifications {
+		m.alert("approval", 0)
+	}
 	m.mu.Unlock()
 	m.poke()
 	defer func() {
