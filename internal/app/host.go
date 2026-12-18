@@ -202,7 +202,9 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				if host == nil {
 					ui.Text(c, locale.T(c, "只监听本机。跨设备访问请在两端登录同一 Tailscale 网络，通过 Tailscale Serve 转发。")).FontSize(13).TextColor(p.ink2)
 					if m.repoPath == "" {
-						ui.Text(c, locale.T(c, "请先打开一个项目")).TextColor(p.amber)
+						ui.Text(c, locale.T(c, "请先打开一个项目")).TextColor(p.ink2)
+						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, true, m.opening, func() { d.open = false; m.pickRepo() })
+						return
 					}
 					m.actionButton(c, p, locale.T(c, "开启项目共享"), iconDevices, true, m.repoPath == "" || m.opening, m.startSharing)
 					return

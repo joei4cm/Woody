@@ -125,3 +125,19 @@ func TestProviderSelectKeyboard(t *testing.T) {
 		t.Fatal("duplicate labels lost selection")
 	}
 }
+
+func TestLandscapeRest(t *testing.T) {
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) { builds++; landscapePhase(c, ui.Box(c).Size(30, 30), true) }, 60, 60)
+	tt.Frame()
+	tt.Advance(25 * time.Second)
+	builds = 0
+	tt.Advance(46 * time.Second)
+	if builds != 0 {
+		t.Fatal("background kept building during rest", builds)
+	}
+	tt.Advance(2 * time.Second)
+	if builds < 15 || builds > 26 {
+		t.Fatal("unexpected restart frequency", builds)
+	}
+}

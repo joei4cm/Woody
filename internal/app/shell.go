@@ -65,8 +65,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 			}
 		})
 		ui.Row(c).Gap(4).Center().Children(func() {
-			if m.page == pageResearch {
-
+			if m.page == pageResearch || m.repoPath == "" && m.demo == demoNone && m.page == pageDM {
 				return
 			}
 			for _, item := range []struct {
@@ -219,26 +218,48 @@ func (m *Model) sidebar(c *ui.Context, p paint, left float32) {
 
 func (m *Model) openPage(c *ui.Context, p paint) {
 	ui.Scroll(c).Grow(1).Children(func() {
-		_, height := c.Size()
-		top := max(float32(24), (height-m.currentDensity().headerHeight()-362)/2)
+		width, height := c.Size()
+		size := min(730, width-48)
+		top := max(float32(24), (height-m.currentDensity().headerHeight()-418)*.41)
 		if len(m.projects) > 0 || m.repoError != "" {
 			top = min(48, top)
 		}
 		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(568).Radius(14).Clip().Background(p.elevated).Border(1, p.line).Shadow(0, 12, 36, 0, ui.RGBA(12, 24, 50, .07)).Children(func() {
-				assets.Panorama(c, ui.Column(c).Height(122).Padding(0, 24).Justify(ui.Center).Gap(3).Background(p.active), m.appearance.landscape().ID).Children(func() {
-					brandMark(c, 28)
-					ui.Text(c, "Woody").Bold().FontSize(24)
-					ui.Text(c, locale.T(c, "Agent 开发工作台")).FontSize(14).TextColor(p.ink2)
-				})
-				ui.Column(c).Gap(12).Padding(20, 24).Children(func() {
-					ui.Text(c, locale.T(c, "从一个代码仓库开始")).FontSize(17).Bold()
+			ui.Column(c).Width(size).Gap(16).Children(func() {
+				if m.research.current == nil {
+					m.newNotebook()
+				}
+				n := m.research.current
+				if !m.opening && m.repoError == "" && m.page == pageDM {
+					if len(n.turns) == 0 && len(n.refs) == 0 {
+						m.welcome(c, p, n, size)
+						m.researchComposer(c, p, n, 0, size, height)
+					} else {
+						b := assets.Control(c).Height(64).Gap(12).AlignItems(ui.Center).Padding(0, 16).Label(locale.T(c, "最近会话")).Background(p.canvas).Border(1, p.line).Radius(12)
+						if b.Hovered() {
+							b.Background(p.active)
+						}
+						b.Children(func() {
+							assets.PressIcon(c, b, iconDM).TextColor(p.brand)
+							ui.Text(c, notebookTitle(n, c.Locale())).Grow(1).Basis(0).SingleLine().FontSize(15).FontWeight(500)
+							assets.Symbol(c, iconForward).TextColor(p.brand)
+						})
+						if b.Clicked() {
+							m.page = pageResearch
+						}
+					}
+				} else {
+					ui.Text(c, locale.T(c, "打开项目")).FontSize(23).FontWeight(600)
 					ui.Text(c, locale.T(c, "选定执行成员，确认计划后再改代码。审查差异和测试结果后，由你决定保留或撤销。")).TextColor(p.ink2)
+				}
+				ui.Column(c).Gap(12).Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, true, m.opening, m.pickRepo)
-						p.fonts.Monospace(ui.Text(c, "Ctrl O")).FontSize(12).TextColor(p.ink3)
+						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, m.page != pageDM, m.opening, m.pickRepo)
+						if width > 700 {
+							p.fonts.Monospace(ui.Text(c, "Ctrl O")).FontSize(12).TextColor(p.ink3)
+						}
 						ui.Box(c).Grow(1)
-						m.actionButton(c, p, locale.T(c, "成员与设置"), iconSettings, false, false, func() { m.page = pageProvider })
+						m.actionButton(c, p, locale.T(c, "设备连接"), iconDevices, false, false, func() { m.sharing.open = true })
 					})
 					if m.opening {
 						ui.Text(c, locale.T(c, "正在建立工作区快照…")).TextColor(p.brand)
