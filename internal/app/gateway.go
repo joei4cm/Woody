@@ -14,6 +14,7 @@ import (
 )
 
 type gatewayEditor struct {
+	transport, approval                  string
 	showCompare                          bool
 	advanced, details, palPane, accounts bool
 	palQuery                             string
@@ -31,6 +32,7 @@ func (m *Model) loadRoute(a provider.ConfiguredAgent) {
 	m.expandedSlots = false
 	m.showCompare = false
 	m.routeFocus = "LLM"
+	m.transport, m.approval = a.Transport, a.Approval
 	m.routeEdit = a.Route
 	m.cliPath, m.cliModel, m.cliArgs, m.effort = a.CLIPath, a.CLIModel, a.CLIArgs, a.Effort
 	m.outputLimit, m.priceIn, m.priceOut = "", "", ""
@@ -51,6 +53,20 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 	a := provider.ConfiguredAgent{ModelID: strings.TrimSpace(m.editModel), ProviderID: m.editProvider, Route: m.routeEdit, ExecKind: m.editExecKind, ExecCLI: m.editExecCLI, CLIPath: strings.TrimSpace(m.cliPath), CLIModel: strings.TrimSpace(m.cliModel), CLIArgs: strings.TrimSpace(m.cliArgs), Effort: m.effort}
 	if a.ExecKind == "cli" {
 		a.Route = provider.Route{}
+		if _, ok := discover.ACP(a.ExecCLI); ok {
+			if m.approval != "" && m.approval != "scope" && m.approval != "deny" {
+				return a, errors.New("请检查接入设置")
+			}
+			a.Approval = m.approval
+		} else if m.transport == "herdr" {
+			if !herdrCLI(a.ExecCLI) || a.CLIArgs != "" {
+				return a, errors.New("请检查接入设置")
+			}
+			a.Transport = "herdr"
+		}
+		if !m.controls(a, a.ExecCLI).Supports(a.Effort) {
+			return a, errors.New("请检查接入设置")
+		}
 		if a.ExecCLI == "" {
 			return a, errors.New("请选择本机 CLI")
 		}
@@ -90,6 +106,10 @@ func (m *Model) editorConfig() (provider.ConfiguredAgent, error) {
 		}
 	}
 	if a.ModelID != "" || a.Route.KeyEnv != "" || a.Route.Base != "" {
+		caps := m.controls(a, "")
+		if a.Route.Edit && caps.NoTools || !caps.Supports(a.Route.Reasoning) {
+			return a, errors.New("请检查接入设置")
+		}
 		a.Route.Context = m.modelLimit(a)
 		return a, a.Connection().Validate()
 	}
@@ -132,9 +152,13 @@ func cliOptions(id string, a provider.ConfiguredAgent) []string {
 		switch id {
 		case "codex":
 			args = append(args, "-c", fmt.Sprintf("model_reasoning_effort=%q", a.Effort))
+		case "pi":
+			args = append(args, "--thinking", a.Effort)
 		case "claude":
 			args = append(args, "--effort", a.Effort)
 		}
 	}
 	return args
 }
+
+func herdrCLI(id string) bool { return id == "codex" || id == "claude" || id == "pi" }

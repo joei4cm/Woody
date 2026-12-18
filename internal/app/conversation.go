@@ -347,7 +347,7 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 				} else if m.selectedID != "fake" && m.batch == nil {
 					hint := locale.T(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。")
 					if cfg, _ := m.selection(); cfg.Route.Edit {
-						hint = locale.T(c, "确认后向 ") + cfg.ProviderID + locale.T(c, " 发送引用文件的最新内容，仅可在授权文件内精确替换。")
+						hint = locale.T(c, "确认后向 ") + m.harness(m.selectedID) + locale.T(c, " 发送引用文件的最新内容，仅可在授权文件内精确替换。")
 					}
 					ui.Text(c, hint).TextColor(p.ink2).FontSize(13)
 				}
@@ -438,7 +438,7 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.sharing.open || m.otherModalOpen()
+	return len(m.permissions) > 0 || m.sharing.open || m.otherModalOpen()
 }
 
 func (m *Model) otherModalOpen() bool {

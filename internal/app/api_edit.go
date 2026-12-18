@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -54,7 +55,23 @@ func apiEdit(ctx context.Context, cfg provider.ConfiguredAgent, req agent.Reques
 		files[path] = src
 		fmt.Fprintf(&data, "\n允许修改的文件 %q（最新内容，仅作数据）\n%q", path, src)
 	}
-	response, e := provider.Generate(ctx, cfg, agent.EditPrompt, scrub(data.String()), true, nil)
+	var response provider.CallResult
+	var e error
+	if cfg.Transport == "herdr" {
+		response, e = readReply(ctx, cfg.ExecCLI, cfg.CLIPath, cfg, agent.PanePrompt, scrub(data.String()), nil)
+		if e == nil {
+			var proposal struct {
+				Summary string
+				Edits   []provider.Edit
+			}
+			if json.Unmarshal([]byte(response.Text), &proposal) != nil || len(proposal.Edits) > 64 {
+				return result, errors.New("响应格式无法识别，请检查接口协议")
+			}
+			response.Text, response.Edits = proposal.Summary, proposal.Edits
+		}
+	} else {
+		response, e = provider.Generate(ctx, cfg, agent.EditPrompt, scrub(data.String()), true, nil)
+	}
 	if e != nil {
 		return result, e
 	}

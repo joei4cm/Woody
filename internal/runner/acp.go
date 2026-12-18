@@ -17,6 +17,9 @@ import (
 // ACP starts one v1 stdio session per turn. Woody owns the conversation
 // history. An adapter never inherits a session from another project or Pal.
 type ACP struct {
+	inspect       func([]string)
+	Approval      string
+	Ask           func(context.Context, Permission) bool
 	OnUsage       func(used, size int)
 	Binary        string
 	Args          []string
@@ -27,6 +30,14 @@ type ACP struct {
 func (a ACP) Probe(ctx context.Context) error {
 	_, err := a.exchange(ctx, nil, "", nil, true)
 	return err
+}
+
+// Inspect opens a disposable session and selects the model without prompting.
+func (a ACP) Inspect(ctx context.Context) (levels []string, err error) {
+	a.Effort = ""
+	a.inspect = func(opts []string) { levels = opts }
+	_, err = a.exchange(ctx, nil, "", nil, false)
+	return
 }
 func (a ACP) Run(ctx context.Context, task *agent.Request, prompt string, delta func(string)) (string, error) {
 	return a.exchange(ctx, task, prompt, delta, false)
@@ -86,6 +97,9 @@ func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, d
 	stop := context.AfterFunc(ctx, func() { stdout.Close(); stdin.Close() })
 	defer stop()
 	c := acpClient{in: bufio.NewScanner(stdout), out: json.NewEncoder(stdin), delta: delta, usage: a.OnUsage}
+	if task != nil {
+		c.permission = func(p acpPermission) string { return a.decide(ctx, task, p) }
+	}
 	c.in.Buffer(make([]byte, 4096), 4<<20)
 	err = c.initialize()
 	if err == nil && !probe {
@@ -124,13 +138,14 @@ func (b *cappedLog) Write(p []byte) (int, error) {
 }
 
 type acpClient struct {
-	usage   func(used, size int)
-	in      *bufio.Scanner
-	out     *json.Encoder
-	id      int
-	session string
-	delta   func(string)
-	text    strings.Builder
+	permission func(acpPermission) string
+	usage      func(used, size int)
+	in         *bufio.Scanner
+	out        *json.Encoder
+	id         int
+	session    string
+	delta      func(string)
+	text       strings.Builder
 }
 type object = map[string]any
 type acpMessage struct {
@@ -143,7 +158,8 @@ type acpMessage struct {
 	Result json.RawMessage
 	Params struct {
 		SessionID string
-		Update    struct {
+		acpPermission
+		Update struct {
 			SessionUpdate string
 			Used, Size    *int
 			Content       struct{ Type, Text string }
@@ -163,11 +179,16 @@ func (c *acpClient) call(method string, params object, dest any) error {
 		}
 		if m.Method != "" {
 			if len(m.ID) > 0 {
-				// Never approve extra permissions, read/write files or launch terminals
-				// for a server. This applies to confirmed tasks as well as chat.
+				// A permission belongs to this one prompt. No client filesystem or terminal RPCs.
 				resp := object{"jsonrpc": "2.0", "id": m.ID}
 				if m.Method == "session/request_permission" {
-					resp["result"] = object{"outcome": object{"outcome": "cancelled"}}
+					outcome := object{"outcome": "cancelled"}
+					if method == "session/prompt" && c.session != "" && m.Params.SessionID == c.session && c.permission != nil {
+						if choice := c.permission(m.Params.acpPermission); choice != "" {
+							outcome = object{"outcome": "selected", "optionId": choice}
+						}
+					}
+					resp["result"] = object{"outcome": outcome}
 				} else {
 					resp["error"] = object{"code": -32601, "message": "Unsupported client method"}
 				}
@@ -222,7 +243,7 @@ func (c *acpClient) initialize() error {
 func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
 	var session struct {
 		SessionID     string
-		ConfigOptions []struct{ ID, Category string }
+		ConfigOptions []acpOption
 		Modes         struct{ AvailableModes []struct{ ID string } }
 	}
 	if err := c.call("session/new", object{"cwd": dir, "mcpServers": []string{}}, &session); err != nil {
@@ -249,13 +270,20 @@ func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
 		id := ""
 		for _, opt := range session.ConfigOptions {
 			if opt.Category == setting.category || opt.ID == setting.category {
+				if setting.category == "thought_level" && len(opt.Options) > 0 && !opt.has(setting.value) {
+					return errors.New("此 ACP 未提供推理强度选项")
+				}
 				id = opt.ID
 				break
 			}
 		}
 		if id != "" {
-			if err := c.call("session/set_config_option", object{"sessionId": c.session, "configId": id, "value": setting.value}, nil); err != nil {
+			var updated struct{ ConfigOptions []acpOption }
+			if err := c.call("session/set_config_option", object{"sessionId": c.session, "configId": id, "value": setting.value}, &updated); err != nil {
 				return err
+			}
+			if updated.ConfigOptions != nil {
+				session.ConfigOptions = updated.ConfigOptions
 			}
 		} else if setting.category == "model" {
 			if err := c.call("session/set_model", object{"sessionId": c.session, "modelId": a.Model}, nil); err != nil {
@@ -265,6 +293,20 @@ func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
 			return errors.New("此 ACP 未提供推理强度选项")
 		}
 	}
+	if a.inspect != nil {
+		var levels []string
+		for _, opt := range session.ConfigOptions {
+			if opt.Category == "thought_level" || opt.ID == "thought_level" {
+				for _, v := range []string{"off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"} {
+					if opt.has(v) {
+						levels = append(levels, v)
+					}
+				}
+			}
+		}
+		a.inspect(levels)
+		return nil
+	}
 	var response struct{ StopReason string }
 	if err := c.call("session/prompt", object{"sessionId": c.session, "prompt": []object{{"type": "text", "text": prompt}}}, &response); err != nil {
 		return err
@@ -273,4 +315,18 @@ func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
 		return errors.New("ACP 未正常完成本轮请求")
 	}
 	return nil
+}
+
+type acpOption struct {
+	ID, Category, Value string
+	Options             []acpOption
+}
+
+func (o acpOption) has(v string) bool {
+	for _, item := range o.Options {
+		if item.Value == v || item.has(v) {
+			return true
+		}
+	}
+	return false
 }

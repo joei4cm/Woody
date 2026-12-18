@@ -61,19 +61,56 @@ func (m *Model) withWindow(a provider.ConfiguredAgent, cli string) provider.Conf
 	return a
 }
 
+func (m *Model) rememberProfiles(a provider.ConfiguredAgent, cli string, profiles map[string]modelopts.Controls) {
+	if m.modelProfiles == nil {
+		m.modelProfiles = make(map[string]map[string]modelopts.Controls)
+	}
+	key := modelSource(a, cli)
+	if cli == "" || m.modelProfiles[key] == nil {
+		m.modelProfiles[key] = profiles
+		return
+	}
+	for k, p := range profiles {
+		m.modelProfiles[key][k] = p
+	}
+}
+
 func (m *Model) controls(a provider.ConfiguredAgent, cli string) modelopts.Controls {
 	if cli == "codex" {
 		return m.codexModels[a.CLIModel]
 	}
-	if cli == "" {
-		if id, model := a.CatalogKey(); id == "openai" {
-			return modelopts.OpenAI(model)
+	profile, known := m.modelProfiles[modelSource(a, cli)][contextModel(a, cli)]
+	if cli != "" {
+		if known {
+			return profile
 		}
-		if a.LocalOllama() {
-			return modelopts.Controls{LocalMax: m.localLimits[localKey(a)].limit}
+		return modelopts.CLI(cli)
+	}
+	var base modelopts.Controls
+	if a.Route.Engine == "pi" {
+		base = modelopts.CLI("pi")
+	} else if id, model := a.CatalogKey(); id == "openai" {
+		base = modelopts.OpenAI(model)
+	} else if a.LocalOllama() {
+		base.LocalMax = m.localLimits[localKey(a)].limit
+	}
+	if known {
+		base.NoTools = profile.NoTools
+		if profile.Efforts != "" {
+			if a.Route.Engine == "pi" {
+				var common []string
+				for _, level := range profile.Levels() {
+					if base.Supports(level) {
+						common = append(common, level)
+					}
+				}
+				base.Efforts = modelopts.Efforts(common)
+			} else {
+				base.Efforts = profile.Efforts
+			}
 		}
 	}
-	return modelopts.Controls{}
+	return base
 }
 
 type localProbe struct {

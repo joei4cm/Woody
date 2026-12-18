@@ -15,6 +15,7 @@ type Controls struct {
 	Standard, Extended int    `json:",omitempty"`
 	LocalMax           int    `json:",omitempty"`
 	Efforts            string `json:",omitempty"`
+	NoTools            bool   `json:",omitempty"`
 	NoTemperature      bool   `json:",omitempty"`
 }
 
@@ -31,6 +32,9 @@ func (p Controls) Allows(n int) bool {
 const MinLocal = 1024
 
 func (p Controls) Levels() []string {
+	if p.Efforts == "-" {
+		return nil
+	}
 	if p.Efforts == "" {
 		return []string{"low", "medium", "high"}
 	}
@@ -42,7 +46,13 @@ func (p Controls) Supports(effort string) bool {
 }
 
 func OpenAI(id string) Controls {
-	if id == "gpt-6.3-astra" {
+	if strings.HasPrefix(id, "gpt-4.") || strings.HasPrefix(id, "gpt-4o") {
+		return Controls{Efforts: "-"}
+	}
+	if strings.HasPrefix(id, "gpt-5.") {
+		return Controls{Efforts: "low medium high xhigh"}
+	}
+	if strings.HasPrefix(id, "gpt-6") {
 		return Controls{Efforts: "low medium high xhigh max", NoTemperature: true}
 	}
 	return Controls{}
@@ -128,4 +138,30 @@ func Codex() Catalog {
 		return bundled()
 	}
 	return out
+}
+
+func CLI(id string) Controls {
+	switch id {
+	case "pi":
+		return Controls{NoTemperature: true, Efforts: "off minimal low medium high xhigh"}
+	case "claude":
+		return Controls{Efforts: "low medium high max"}
+	case "agy":
+		return Controls{Efforts: "-"}
+	}
+	return Controls{}
+}
+
+// Efforts accepts protocol identifiers only, in ordinal order.
+func Efforts(values []string) string {
+	var out []string
+	for _, id := range strings.Fields("off none minimal low medium high xhigh max ultra persistent") {
+		if slices.Contains(values, id) {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return "-"
+	}
+	return strings.Join(out, " ")
 }

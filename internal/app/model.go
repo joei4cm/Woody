@@ -91,11 +91,12 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
-	typePicker assets.TypePicker
-	sharing    hostPanel
-	layout     workLayout
-	research   researchSpace
-	briefs     map[string]*projectBrief
+	permissions []*permissionPrompt
+	typePicker  assets.TypePicker
+	sharing     hostPanel
+	layout      workLayout
+	research    researchSpace
+	briefs      map[string]*projectBrief
 	roomsState
 	messageTools
 	gatewayEditor
@@ -186,16 +187,17 @@ type Model struct {
 	saveNotice       string
 
 	// Catalog.
-	catalog      provider.Catalog
-	codexModels  modelopts.Catalog
-	localLimits  map[string]localProbe
-	modelLimits  map[string]map[string]int
-	catalogNote  string
-	modelQuery   string
-	providerPick string
-	models       []modelRow
-	filtered     []modelRow
-	modelState   ui.ListState
+	catalog       provider.Catalog
+	codexModels   modelopts.Catalog
+	localLimits   map[string]localProbe
+	modelProfiles map[string]map[string]modelopts.Controls
+	modelLimits   map[string]map[string]int
+	catalogNote   string
+	modelQuery    string
+	providerPick  string
+	models        []modelRow
+	filtered      []modelRow
+	modelState    ui.ListState
 
 	// Prompt comparison.
 	compareTask string
@@ -991,16 +993,7 @@ func (m *Model) ScanAgents() {
 		m.agents = found
 		m.scanning = false
 		if m.selectedID == "" || m.selectedID == "fake" && !m.fixture {
-			for _, a := range found {
-				if a.Status == discover.Ready || a.Status == discover.InstalledUnverified {
-					m.switchThread(m.repoPath, a.ID)
-					m.applySelection()
-					m.mu.Unlock()
-					m.poke()
-					return
-				}
-			}
-			// No selectable local agent: keep a real configured member if any.
+			// Newly discovered executables need explicit user selection.
 			for _, a := range m.own {
 				if a.Disabled {
 					continue
@@ -1055,8 +1048,14 @@ func (m *Model) workerFor(id string) (agent.Agent, core.AgentRef) {
 	}
 	var worker agent.Agent
 	extra := strings.Fields(cfg.CLIArgs)
-	if args, acp := discover.ACP(cli); acp {
-		worker = &cliAgent{bin: bin, id: cli, acp: &runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort}}
+	if cfg.Transport == "herdr" {
+		if !herdrCLI(cli) {
+			return nil, core.AgentRef{}
+		}
+		cfg.CLIPath = bin
+		worker = &providerAgent{cfg: cfg}
+	} else if args, acp := discover.ACP(cli); acp {
+		worker = &cliAgent{bin: bin, id: cli, acp: &runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort, Approval: cfg.Approval, Ask: m.askPermission}}
 	} else if cli == "claude" {
 		c := runner.New(filepath.Join(filepath.Dir(m.appearancePath), "woody-trace.jsonl"))
 		c.Binary = bin
@@ -1106,7 +1105,7 @@ func (m *Model) submitTo(batch *team.Batch) {
 	refs := m.thread().attachments
 	if batch == nil {
 		cfg, cli := m.selection()
-		toolEdit := cli == "" && cfg.Route.Edit
+		toolEdit := (cli == "" || cfg.Transport == "herdr") && cfg.Route.Edit
 		if toolEdit {
 			count := 0
 			for _, r := range refs {
@@ -1386,7 +1385,7 @@ func (m *Model) SaveProvider() {
 	}
 	skills := splitSkills(m.editSkills)
 	a := provider.ConfiguredAgent{
-		ID: id, Route: cfg.Route, CLIPath: cfg.CLIPath, CLIModel: cfg.CLIModel, CLIArgs: cfg.CLIArgs, Effort: cfg.Effort,
+		ID: id, Route: cfg.Route, Transport: cfg.Transport, Approval: cfg.Approval, CLIPath: cfg.CLIPath, CLIModel: cfg.CLIModel, CLIArgs: cfg.CLIArgs, Effort: cfg.Effort,
 		DisplayName:       strings.TrimSpace(m.editName),
 		Personality:       strings.TrimSpace(m.editPersonality),
 		Specialty:         strings.TrimSpace(m.editSpecialty),
@@ -1636,7 +1635,10 @@ func (a *cliAgent) Run(ctx context.Context, req agent.Request, emit func(agent.S
 	}
 	prompt := agent.WorkPrompt(req)
 	args := append([]string{"-p", prompt}, a.options...)
-	if a.id == "codex" || filepath.Base(a.bin) == "codex" {
+	if a.id == "pi" {
+		args = append([]string{"-p", "--tools", "read,edit,write", "--no-extensions", "--no-session"}, a.options...)
+		args = append(args, prompt)
+	} else if a.id == "codex" || filepath.Base(a.bin) == "codex" {
 		args = append(append([]string{"exec", "--sandbox", "workspace-write"}, a.options...), "--", prompt)
 	}
 	var tail string

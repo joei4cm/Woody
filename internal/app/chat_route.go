@@ -46,20 +46,25 @@ func (m *Model) chatSource(id string) (provider.ConfiguredAgent, string, error) 
 	a.Route.Edit = false
 	a.ExecKind, a.ExecCLI, a.CLIPath, a.CLIModel, a.Effort = source.ExecKind, program, source.CLIPath, source.CLIModel, source.Effort
 	a.CLIArgs = ""
+	a.Transport = source.Transport
 	return a, program, nil
 }
 
 func modelSource(a provider.ConfiguredAgent, cli string) string {
 	if cli != "" {
-		return cli + "/" + a.CLIPath
+		return cli + "/" + a.CLIPath + "/" + a.Transport
 	}
 	r := a.Connection()
-	return fmt.Sprintf("%s/%s/%s/%s", a.ProviderID, r.Protocol, r.Base, r.KeyEnv)
+	return fmt.Sprintf("%s/%s/%s/%s", a.ProviderID, r.Protocol, r.Base, r.KeyEnv+"/"+r.Engine)
 }
 
 func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOptions) (provider.ConfiguredAgent, error) {
 	if id != "" && (!provider.ValidModel(id) || scrub(id) != id) {
 		return a, errors.New("请填写有效的模型 ID")
+	}
+	if id != "" && id != contextModel(a, cli) {
+		a.Effort = ""
+		a.Route.Reasoning = ""
 	}
 	if id != "" {
 		if cli == "" {
@@ -87,7 +92,7 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 		a.Route.MaxOutput = n
 	}
 	if cli != "" {
-		if !discover.Readable(cli) || o.Output != "" || o.Temperature != "" || o.NoStream || cli == "pi" && o.Effort != "" {
+		if !discover.Readable(cli) || o.Output != "" || o.Temperature != "" || o.NoStream {
 			return a, errChatSource
 		}
 		local, _ := m.local(cli)
@@ -101,6 +106,7 @@ func (m *Model) tune(a provider.ConfiguredAgent, cli, id string, o link.ChatOpti
 	}
 	if o.Effort != "" {
 		a.Route.Reasoning = o.Effort
+		a.Route.Temperature = ""
 	}
 	if len(o.Temperature) > 12 {
 		return a, errors.New("温度须在 0 到 1 之间，请关闭推理强度")

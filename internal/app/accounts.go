@@ -19,10 +19,17 @@ var accounts = []struct{ brand, name, program, login string }{
 	{"grok", "xAI · Grok Build", "grok", "grok agent stdio"},
 	{"codex", "Codex · ACP", "codex-acp", "codex-acp"},
 	{"claude", "Claude Code · ACP", "claude-agent-acp", "claude-agent-acp"},
+	{"opencode", "OpenCode", "opencode", "opencode acp"},
+	{"kimi", "Kimi Code", "kimi", "kimi acp"},
+	{"minimax", "MiniMax Code", "mcode", "mcode acp"},
+	{"minimax", "MiniMax Code · ACP", "code-acp", "code-acp acp"},
+	{"google", "Gemini CLI", "gemini", "gemini --acp"},
+	{"pi", "Pi", "pi", "pi"},
 }
 
 func (m *Model) useAccount(id string) {
 	if id != m.editExecCLI || m.editExecKind != "cli" {
+		m.transport, m.approval = "", ""
 		m.cliPath, m.cliArgs, m.cliModel, m.effort = "", "", "", ""
 	}
 	m.editExecKind, m.editExecCLI = "cli", id
@@ -82,4 +89,31 @@ func (m *Model) cliInfo(c *ui.Context, p paint) {
 		p.fonts.Monospace(ui.Text(c, name)).FontSize(12).SingleLine().Selectable()
 		ui.Text(c, locale.T(c, "在终端登录，订阅权限与费用由 CLI 决定。")).FontSize(12).TextColor(p.ink2)
 	})
+}
+
+func (m *Model) newCLI(a discover.Agent) bool {
+	if !discover.Readable(a.ID) || a.Status == discover.Missing {
+		return false
+	}
+	for _, saved := range m.own {
+		if saved.ExecKind == "cli" && saved.ExecCLI == a.ID {
+			return false
+		}
+	}
+	return true
+}
+func (m *Model) offerCLI(c *ui.Context, p paint, a discover.Agent) {
+	if !m.newCLI(a) {
+		return
+	}
+	label := locale.T(c, "添加为成员")
+	if glyph(c, p, iconPlus, label+" · "+a.Name, label+" · "+a.BinaryPath, false, !m.canSwitchRepo(), true) {
+		m.NewProvider()
+		m.useAccount(a.ID)
+		m.editName = a.Name
+		m.cliPath = a.BinaryPath
+		m.page = pageProvider
+		m.accounts = true
+		m.saveNotice = "保存后添加为成员"
+	}
 }

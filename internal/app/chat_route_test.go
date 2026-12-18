@@ -39,7 +39,7 @@ func TestChatRouteUI(t *testing.T) {
 	if d.options.Source != "provider:qa" || d.cfg.ModelID != "original-1" {
 		t.Fatal("wrong source", d)
 	}
-	clickSave(t, tt, "选择 original-1", "高", "更多参数", "关闭流式回复")
+	clickSave(t, tt, "选择 original-1", "推理强度 · 高", "更多参数", "关闭流式回复")
 	field, ok := tt.AccessByRole(ui.RoleTextField, "输出上限")
 	if !ok {
 		t.Fatal("missing output field")
@@ -176,18 +176,13 @@ func TestChatRouteMenu(t *testing.T) {
 		}
 		tt.Move(row.X+20, row.Y+10)
 		tt.Frame()
-		level, ok := tt.Find("高")
+		level, ok := tt.Find("推理强度 · 高")
 		if !ok || level.X < 0 || level.X+level.W > float32(width) || m.thread().source != "" {
 			t.Fatalf("hover changed selection or submenu clipped: %v", level)
 		}
-		clickSave(t, tt, "高")
+		clickSave(t, tt, "选择 original-1", "推理强度 · 高")
 		if m.thread().model != "original-1" || m.thread().options.Effort != "high" {
 			t.Fatal("reasoning menu did not select the model")
-		}
-		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
-		if !m.picker.open {
-			t.Fatal("escape closed both levels")
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
@@ -207,10 +202,11 @@ func TestChatRouteMenuKeyboard(t *testing.T) {
 	tt := ui.NewTester(m.View, 1120, 760)
 	tt.Frame()
 	clickSave(t, tt, "切换私聊模型")
-	for _, key := range []ui.Key{ui.KeyDown, ui.KeyRight, ui.KeyEnd, ui.KeyEnter} {
-		tt.Key(0, key)
-		tt.Frame()
-	}
+	setEffort(t, tt, 1.0/3)
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
 	if m.thread().options.Effort != "high" {
 		t.Fatalf("effort %v", m.thread().options)
 	}
@@ -295,7 +291,9 @@ printf '%s' "$*"
 	m.codexModels = modelopts.Catalog{"gpt-6.3-astra": {Standard: 400000, Extended: 1000000, Efforts: "low medium high xhigh max"}, "gpt-5.5": {Standard: 272000}}
 	tt := ui.NewTester(m.View, 880, 600)
 	tt.Frame()
-	clickSave(t, tt, "切换私聊模型", "选择 gpt-6.3-astra", "极高", "1M")
+	clickSave(t, tt, "切换私聊模型", "选择 gpt-6.3-astra")
+	setEffort(t, tt, 4.0/5)
+	clickSave(t, tt, "1M")
 	if got := m.thread().options; got.Window != 1000000 || got.Effort != "xhigh" {
 		t.Fatal(got, m.picker.notice)
 	}
@@ -404,4 +402,15 @@ func TestChatRoutePairedWindow(t *testing.T) {
 	if snap := fetchWork(t, c).Work; snap.Window != (link.ContextUsage{Used: 400, Size: 1000000, Reported: true}) {
 		t.Fatal(snap.Window, snap.Problem)
 	}
+}
+
+func setEffort(t *testing.T, tt *ui.Tester, frac float32) {
+	t.Helper()
+	slider, ok := tt.AccessByRole(ui.RoleSlider, "推理强度")
+	if !ok {
+		t.Fatal("missing reasoning slider")
+	}
+	r := slider.Bounds
+	tt.ClickAt(r.X+10+(r.W-20)*frac, r.Y+10)
+	tt.Frame()
 }

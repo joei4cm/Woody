@@ -263,6 +263,13 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 	if id == "codex" {
 		args = append(args, "-")
 	}
+	if cfg.Transport == "herdr" {
+		b, err := runner.RunPane(ctx, bin, args, system+"\n"+prompt)
+		if err != nil {
+			return provider.CallResult{}, err
+		}
+		return cliReply(id, b)
+	}
 	dir, err := os.MkdirTemp("", "woody-read-")
 	if err != nil {
 		return provider.CallResult{}, err

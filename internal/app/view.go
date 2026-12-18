@@ -117,6 +117,7 @@ func (m *Model) View(c *ui.Context) {
 		m.modelDialog(c, p)
 		m.extensionDialog(c, p)
 		m.reviewDialogs(c, p)
+		m.permissionDialog(c, p)
 	}
 }
 
@@ -738,12 +739,22 @@ func (m *Model) roster(c *ui.Context, p paint) {
 			}
 			if visible {
 				ui.Row(c).Height(22).Padding(0, columnPadX).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locale.T(c, "本机 CLI")).FontSize(10.5).TextColor(p.ink3).SingleLine()
+					label := locale.T(c, "本机 CLI")
+					for _, a := range m.agents {
+						if m.newCLI(a) {
+							label += " · " + locale.T(c, "添加为成员？")
+							break
+						}
+					}
+					ui.Text(c, label).FontSize(10.5).TextColor(p.ink3).SingleLine().Tooltip(label)
 				})
 			}
 			for _, a := range m.agents {
 				if a.Status != discover.Missing {
-					m.memberRowCLI(c, p, a)
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).Basis(0).Children(func() { m.memberRowCLI(c, p, a) })
+						m.offerCLI(c, p, a)
+					})
 				}
 			}
 			if len(m.agents) == 0 && !m.scanning && !m.fixture && len(m.own) == 0 {

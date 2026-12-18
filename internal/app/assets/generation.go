@@ -1,8 +1,8 @@
 package assets
 
 import (
-	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -51,7 +51,7 @@ func EffortChoices(profile modelopts.Controls) []Choice {
 }
 func effortLabel(v string) string {
 	switch v {
-	case "none":
+	case "off", "none":
 		return "无"
 	case "minimal":
 		return "极低"
@@ -85,26 +85,9 @@ func ChoiceName(c *ui.Context, choices []Choice, value string) string {
 func GenerationFields(c *ui.Context, o *link.ChatOptions, cli string, more *bool, window link.ContextUsage, caps modelopts.Controls) {
 	t := c.Theme()
 	label := func(s string) { ui.Text(c, s).TextColor(t.TextMuted).FontSize(12).SingleLine().Tooltip(s) }
-	pick := func(title string, choices []Choice, value *string) {
-		ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-			ui.Text(c, locale.T(c, title)).Grow(1).Basis(0).FontSize(13).SingleLine().TextColor(t.TextMuted)
-			var labels []string
-			for _, v := range choices {
-				labels = append(labels, locale.T(c, v.Label))
-			}
-			name := ChoiceName(c, choices, *value)
-			if ui.Select(c, &name, labels).Height(42).MaxWidth(132).Changed() {
-				if i := slices.Index(labels, name); i >= 0 {
-					*value = choices[i].Value
-				}
-			}
-		})
-	}
-	if cli != "pi" {
-		pick("推理强度", EffortChoices(caps), &o.Effort)
-		if o.Effort != "" || caps.NoTemperature {
-			o.Temperature = ""
-		}
+	EffortSlider(c, caps, &o.Effort)
+	if o.Effort != "" || caps.NoTemperature {
+		o.Temperature = ""
 	}
 	WindowControls(c, window, caps, &o.Window, true)
 	if cli != "" {
@@ -166,4 +149,72 @@ func ModelName(id string) string {
 		}
 	}
 	return id
+}
+
+// EffortSlider uses ordinal positions. The value on the wire always comes
+// from the selected model, never from an arbitrary number between ticks.
+func EffortSlider(c *ui.Context, caps modelopts.Controls, value *string) {
+	if !caps.Supports(*value) {
+		*value = ""
+	}
+	levels := EffortChoices(caps)
+	if len(levels) < 2 {
+		return
+	}
+	t := c.Theme()
+	title := locale.T(c, "推理强度")
+	pos := float64(0)
+	for i, v := range levels {
+		if *value == v.Value {
+			pos = float64(i)
+		}
+	}
+	ui.Column(c).Shrink(0).Gap(3).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			Inline(c, tuneMark).TextColor(t.TextMuted)
+			ui.Text(c, title).SingleLine().Basis(0).Grow(1).FontWeight(500).FontSize(12)
+			ui.Text(c, locale.T(c, levels[int(pos)].Label)).SingleLine().FontSize(12).FontWeight(550).TextColor(t.Accent)
+		})
+		slider := ui.StepSlider(c, &pos, 0, float64(len(levels)-1), 1).Label(title)
+		if slider.Changed() {
+			*value = levels[int(pos)].Value
+		}
+		// Keep ticks and labels evenly spaced. Narrow translations can
+		// show every stop. Long ones retain the endpoints and live value.
+		width := float32(24)
+		for _, v := range levels {
+			width = max(width, 2+11*float32(utf8.RuneCountInString(locale.T(c, v.Label))))
+		}
+		available := slider.Bounds().W
+		if available <= 0 {
+			available = 256
+		}
+		full := (width+4)*float32(len(levels)) <= available
+		ui.Row(c).Children(func() {
+			for i, v := range levels {
+				if i != 0 && i != len(levels)-1 && !full {
+					continue
+				}
+				if i != 0 {
+					ui.Spacer(c)
+				}
+				name := locale.T(c, v.Label)
+				b := Control(c).Label(title + " · " + name).Center().Height(19).Radius(4).Tooltip(name)
+				if full {
+					b.Width(width)
+				}
+				if b.Hovered() {
+					b.Background(t.SurfaceHover)
+				}
+				fg := t.TextMuted
+				if *value == v.Value {
+					fg = t.Accent
+				}
+				b.Children(func() { ui.Text(c, name).FontSize(11).SingleLine().TextColor(fg) })
+				if b.Clicked() {
+					*value = v.Value
+				}
+			}
+		})
+	})
 }

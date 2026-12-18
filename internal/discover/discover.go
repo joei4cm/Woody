@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -48,15 +49,22 @@ func Known() []Agent {
 		{ID: "antigravity", Name: "Antigravity · ACP"},
 		{ID: "codex-acp", Name: "Codex · ACP"},
 		{ID: "claude-agent-acp", Name: "Claude Code · ACP"},
+		{ID: "opencode", Name: "OpenCode"},
+		{ID: "kimi", Name: "Kimi Code"},
+		{ID: "mcode", Name: "MiniMax Code"},
+		{ID: "code-acp", Name: "MiniMax Code · ACP"},
+		{ID: "gemini", Name: "Gemini CLI"},
 	}
 }
 
 // Discover probes every known CLI. Each probe is capped at two seconds.
 func Discover(ctx context.Context) []Agent {
 	out := Known()
+	var wg sync.WaitGroup
 	for i := range out {
-		out[i] = probe(ctx, out[i])
+		wg.Go(func() { out[i] = probe(ctx, out[i]) })
 	}
+	wg.Wait()
 	return out
 }
 
@@ -166,6 +174,7 @@ func runErr(ctx context.Context, name string, args ...string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = os.Environ()
+	cmd.WaitDelay = 250 * time.Millisecond
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -182,6 +191,10 @@ func firstLine(s string) string {
 // Neither a project nor a paired device can supply an executable or arguments.
 func ACP(id string) ([]string, bool) {
 	switch id {
+	case "opencode", "kimi", "mcode", "code-acp":
+		return []string{"acp"}, true
+	case "gemini":
+		return []string{"--acp"}, true
 	case "grok":
 		return []string{"agent", "stdio"}, true
 	case "antigravity":

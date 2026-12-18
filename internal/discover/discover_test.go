@@ -7,10 +7,10 @@ import (
 
 func TestDiscoverReportsKnownCLIs(t *testing.T) {
 	got := Discover(context.Background())
-	if len(got) != 8 {
+	if len(got) != 13 {
 		t.Fatalf("got %d agents", len(got))
 	}
-	want := []string{"claude", "codex", "agy", "pi", "grok", "antigravity", "codex-acp", "claude-agent-acp"}
+	want := []string{"claude", "codex", "agy", "pi", "grok", "antigravity", "codex-acp", "claude-agent-acp", "opencode", "kimi", "mcode", "code-acp", "gemini"}
 	allowed := map[Status]bool{Missing: true, InstalledUnverified: true, NotLoggedIn: true, Ready: true}
 	for i, a := range got {
 		if a.ID != want[i] {
