@@ -35,6 +35,12 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	for id, r := range m.sharing.peers {
+		if r.device == device {
+			r.cancel()
+			delete(m.sharing.peers, id)
+		}
+	}
 	if d := m.sharing.pulls[device]; d != nil {
 		d.open = false
 		d.remote.close()
@@ -46,6 +52,9 @@ func (m *Model) deviceGitHub(device *link.Device, q link.GitHubRequest) (link.Gi
 	var empty link.GitHubView
 	if m.repoPath == "" || m.opening || !device.Full || !device.Control || !time.Now().Before(device.Expires) {
 		return empty, changed
+	}
+	if strings.HasPrefix(q.Action, "peer-") {
+		return m.peerCommand(device, q)
 	}
 	d := m.sharing.pulls[device]
 	if d == nil {
@@ -94,6 +103,10 @@ func (m *Model) deviceCommand(d *pullPanel, q link.GitHubRequest) error {
 	r := d.remote
 	if d.cancel != nil {
 		switch q.Action {
+		case "takeover", "receive":
+			if e := d.settle(q); e != nil {
+				return e
+			}
 		case "cancel":
 			if !d.working && !d.watching {
 				return changed
@@ -257,22 +270,37 @@ func (m *Model) prepareDevicePreview(d *pullPanel, q link.GitHubRequest) error {
 			return forge.ErrInvalid
 		}
 		tr.Jobs = nil
+		peers := map[int]destination{}
 		for i, j := range q.Jobs {
-			if scrub(j.Goal) != j.Goal || scrub(j.Scope) != j.Scope || strings.ContainsRune(j.Goal+j.Scope, 0) || len(j.Goal) > 4000 || len(j.Scope) > 512 || i == 0 && j.After {
+			if j.Node != "" {
+				if !nodeKey.MatchString(j.Node) || j.Node == m.sharing.node || j.Peer == "" || len(j.Peer) > 180 || j.After || scrub(j.Peer) != j.Peer {
+					return forge.ErrInvalid
+				}
+				peers[i] = destination{j.Node, j.Peer}
+			}
+			if scrub(j.Criteria) != j.Criteria || strings.ContainsRune(j.Criteria, 0) || scrub(j.Goal) != j.Goal || scrub(j.Scope) != j.Scope || strings.ContainsRune(j.Goal+j.Scope, 0) || len(j.Goal) > 4000 || len(j.Scope) > 512 || i == 0 && j.After {
 				return forge.ErrInvalid
 			}
-			tr.Jobs = append(tr.Jobs, forge.Assignment{Goal: j.Goal, Scope: j.Scope, Member: j.Member, AfterPrevious: j.After})
+			tr.Jobs = append(tr.Jobs, forge.Assignment{Criteria: j.Criteria, Goal: j.Goal, Scope: j.Scope, Member: j.Member, AfterPrevious: j.After})
 		}
 		candidate := *d
+		candidate.peers = peers
 		candidate.track, candidate.fallback, candidate.verify = tr, q.Fallback, v
 		b, e := m.issueBatch(&candidate)
 		if e != nil {
 			return e
 		}
+		d.peers = peers
 		d.track, d.fallback, d.verify, d.plan, d.feedback = tr, q.Fallback, v, b, q.Feedback
 	case "push", "shelve":
 		if !ticket || tr.Phase != forge.Review && !(q.Action == "push" && tr.Phase == forge.Committed) || tr.Phase == forge.Review && d.patch == "" {
 			return changed
+		}
+		if q.Action == "push" && tr.Phase == forge.Review {
+			if !tr.Ready(q.Checked) {
+				return forge.ErrReview
+			}
+			d.checked = slices.Clone(q.Checked)
 		}
 		r.text = fmt.Sprintf("origin/%s\n%s", tr.Branch, tr.Tree)
 		if q.Action == "shelve" {

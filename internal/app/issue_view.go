@@ -89,6 +89,13 @@ func (m *Model) issuePlan(c *ui.Context, p paint, d *pullPanel) {
 			})
 			singleInput(c, &j.Scope, m.currentDensity(), p).Placeholder(locale.T(c, "工作范围") + " · src/ui/").Label(fmt.Sprintf("Scope %d", k+1))
 			singleInput(c, &j.Goal, m.currentDensity(), p).Placeholder(locale.T(c, "任务目标")).Label(fmt.Sprintf("Goal %d", k+1))
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, locale.T(c, "验收标准")).FontSize(12).TextColor(p.ink2).Grow(1)
+				if source := strings.TrimSpace(m.brief().Acceptance); source != "" && j.Criteria == "" {
+					m.actionButton(c, p, locale.T(c, "引用")+" · "+locale.T(c, "项目"), iconPlus, false, false, func() { j.Criteria = source })
+				}
+			})
+			ui.TextArea(c, &j.Criteria).Height(54).FontSize(13).Label(locale.T(c, "验收标准")).Placeholder(locale.T(c, "验收标准，每行一项"))
 		})
 	}
 	ui.Row(c).Gap(8).Children(func() {
@@ -149,6 +156,7 @@ func (m *Model) issueDetail(c *ui.Context, p paint, d *pullPanel) {
 				}
 			case "push":
 				ui.Text(c, "✓  "+tr.Test).FontSize(13).TextColor(p.green)
+				evidenceView(c, p, d, tr.Phase == forge.Review)
 				if d.patch != "" {
 					p.fonts.Patch(c, scrub(d.patch))
 				}
@@ -164,7 +172,7 @@ func (m *Model) issueDetail(c *ui.Context, p paint, d *pullPanel) {
 			}
 		})
 	})
-	disabled := busy || (tr.Phase == forge.Review && d.patch == "") || d.issue == forge.ErrUnknown || (!d.newIssue && (tr.Phase == forge.Merged || d.ticket.State != "open")) || ((action == "link" || action == "create") && tr.Pull == 0 && strings.TrimSpace(d.title) == "")
+	disabled := busy || (tr.Phase == forge.Review && (d.patch == "" || !tr.Ready(d.checked))) || d.issue == forge.ErrUnknown || (!d.newIssue && (tr.Phase == forge.Merged || d.ticket.State != "open")) || ((action == "link" || action == "create") && tr.Pull == 0 && strings.TrimSpace(d.title) == "")
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Gap(7).Grow(1).Basis(0).Children(func() {
 			current := map[string]int{"create": 0, "run": 1, "push": 2, "link": 3}[action]
@@ -243,6 +251,9 @@ func (m *Model) deliveryPreview(c *ui.Context, p paint, d *pullPanel) {
 					}
 					ui.Text(c, fmt.Sprintf("%02d   %s   ·   %s%s", k+1, m.relayName(j.Member), j.Scope, state)).FontSize(13).TextColor(p.brand)
 					ui.Text(c, j.Goal).FontSize(14)
+					if j.Criteria != "" {
+						ui.Text(c, j.Criteria).FontSize(12).TextColor(p.ink2)
+					}
 					for _, a := range d.plan.Jobs[k].Backups {
 						ui.Text(c, locale.T(c, "候补")+"  ·  "+a.Name).FontSize(12).TextColor(p.ink2)
 					}
@@ -292,4 +303,39 @@ func (m *Model) deliveryPreview(c *ui.Context, p paint, d *pullPanel) {
 			})
 		})
 	}
+}
+
+func evidenceView(c *ui.Context, p paint, d *pullPanel, editable bool) {
+	tr := d.track
+	if len(tr.Evidence) == 0 {
+		return
+	}
+	ui.Column(c).Gap(8).Padding(12).Radius(10).Background(p.active).Children(func() {
+		ui.Text(c, fmt.Sprintf("%s   ·   %.10s", locale.T(c, "验收标准"), tr.Tree)).FontSize(13).FontWeight(600)
+		ui.Text(c, locale.T(c, "整体验证，单项需人工核对")+"   ·   "+tr.TestDir+"  "+tr.Test).FontSize(12).TextColor(p.ink2)
+		for k, row := range tr.Evidence {
+			ui.Column(c.Key(k)).Gap(5).Children(func() {
+				ui.Box(c).Height(1).Background(p.line)
+				owner := row.Member
+				if row.Host != "" {
+					owner = fmt.Sprintf("%.8s  /  %s", row.Host, owner)
+				}
+				if row.Accepted {
+					owner = "✓   " + owner
+				}
+				ui.Text(c, fmt.Sprintf("%02d   %s   ·   %s", k+1, owner, row.Scope)).FontSize(12).TextColor(p.brand)
+				if editable && row.Required && k < len(d.checked) {
+					ui.Checkbox(c, &d.checked[k], fmt.Sprintf("%s   %02d", locale.T(c, "确认"), k+1))
+				}
+				ui.Text(c, row.Criterion).FontSize(13).Selectable()
+				files := strings.Join(row.Files, "   ·   ")
+				if files == "" {
+					files = locale.T(c, "没有文件差异")
+				}
+				if files != row.Scope {
+					ui.Text(c, files).TextColor(p.ink2).FontSize(12).Selectable()
+				}
+			})
+		}
+	})
 }

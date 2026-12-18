@@ -40,7 +40,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		return nil
 	}
 	t := m.thread()
-	w := &link.Workbench{GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
+	w := &link.Workbench{Node: m.sharing.node, GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
 	// Keep the response bounded even with a large chat or a long task history.
 	red := redact.Environment()
 	remaining := 360000

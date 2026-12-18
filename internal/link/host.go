@@ -107,8 +107,12 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var gh GitHubRequest
 	var pair pairing
 	var input any
+	limit := int64(32 << 10)
 	switch r.Method + " " + r.URL.Path {
 	case "GET " + path + "snapshot":
+	case "POST " + path + "result":
+		input = &gh
+		limit = 256 << 10
 	case "POST " + path + "github":
 		input = &gh
 	case "POST " + path + "pair":
@@ -122,7 +126,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input != nil {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 		d.DisallowUnknownFields()
 		if d.Decode(input) != nil || d.Decode(new(any)) != io.EOF {
 			w.WriteHeader(400)
@@ -170,7 +174,10 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 		}
 		device.LastSeen = now
 		switch op {
-		case path + "github":
+		case path + "result", path + "github":
+			if op == path+"result" && gh.Action != "receive" {
+				return 400, nil
+			}
 			if !device.Control || !device.Full || h.GitHub == nil {
 				return 403, nil
 			}
@@ -178,8 +185,8 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			if err != nil {
 				return 422, err.Error()
 			}
-			if gh.Action != "" {
-				if gh.Action == "confirm" || gh.Action == "allow" || gh.Action == "deny" || gh.Action == "cancel" {
+			if gh.Action != "" && gh.Action != "peer-read" {
+				if gh.Action == "peer-start" || gh.Action == "takeover" || gh.Action == "receive" || gh.Action == "confirm" || gh.Action == "allow" || gh.Action == "deny" || gh.Action == "cancel" {
 					h.LastAction = now.Format("15:04:05") + " · " + device.Name + " · GitHub · " + gh.Action
 				}
 				h.notify()

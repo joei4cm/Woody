@@ -16,6 +16,7 @@ type ContextUsage struct {
 	Reported   bool
 }
 type Workbench struct {
+	Node                                                                     string       `json:",omitempty"`
 	Permission                                                               *ToolRequest `json:",omitempty"`
 	PermissionMillis                                                         int64        `json:",omitempty"`
 	GitHub                                                                   bool         `json:",omitempty"`

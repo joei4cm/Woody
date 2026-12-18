@@ -54,6 +54,7 @@ func (m *Model) deviceView(d *pullPanel) link.GitHubView {
 	}
 	if i := d.ticket; i.Number > 0 {
 		tr := d.track
+		v.RunID = tr.Task
 		v.Item = item(i.Number, i.Title, i.User.Login, false)
 		v.State, v.Body = i.State, cut(i.Body, 16000)
 		v.Issue, v.Pull, v.Phase = tr.Number, tr.Pull, tr.Phase
@@ -66,8 +67,11 @@ func (m *Model) deviceView(d *pullPanel) link.GitHubView {
 		v.Fallback = m.failover
 		v.Writers = people(m.writers())
 		for k, j := range tr.Jobs {
-			a := link.Assignment{Member: j.Member, Scope: cut(j.Scope, 512), Goal: cut(j.Goal, 4000), After: j.AfterPrevious}
+			a := link.Assignment{Criteria: clean(j.Criteria), Member: j.Member, Scope: cut(j.Scope, 512), Goal: cut(j.Goal, 4000), After: j.AfterPrevious}
 			if d.plan != nil && k < len(d.plan.Jobs) {
+				if w, ok := d.plan.Jobs[k].Worker.(*remoteJob); ok && !w.taken {
+					a.Node, a.Peer, a.Dispatch = w.node, w.peer, w.ticket
+				}
 				for _, b := range d.plan.Jobs[k].Backups {
 					a.Backups = append(a.Backups, cut(b.Name, 110))
 				}
@@ -81,6 +85,22 @@ func (m *Model) deviceView(d *pullPanel) link.GitHubView {
 				title = strings.ReplaceAll(title, p.Repo, "<worktree>")
 			}
 			v.Tool = &link.ToolRequest{ID: p.id, Kind: cut(p.Kind, 100), Title: clean(title), Input: clean(input)}
+		}
+	}
+	if d.track.Tree != "" && (d.ticket.Number > 0 && d.track.Phase != forge.Linked || d.canRepair() && d.report.SHA == d.track.Head) {
+		v.Test, v.Tree, v.Directory = clean(d.track.Test), d.track.Tree, clean(d.track.TestDir)
+		v.Passed, v.Reviewed = d.report.Passed, d.report.Reviewed
+		for _, r := range d.track.Evidence {
+			row := link.Evidence{Criterion: clean(r.Criterion), Member: cut(r.Member, 180), Host: r.Host, Scope: cut(r.Scope, 512), Required: r.Required, Accepted: r.Accepted}
+			for _, path := range r.Files[:min(len(r.Files), 8)] {
+				if !sensitivePath(path) {
+					row.Files = append(row.Files, cut(path, 180))
+				}
+			}
+			if len(r.Files) > 8 {
+				row.Files = append(row.Files, "…")
+			}
+			v.Evidence = append(v.Evidence, row)
 		}
 	}
 	if p := d.detail; p.Number > 0 {
