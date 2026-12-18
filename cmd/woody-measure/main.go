@@ -1,4 +1,4 @@
-// Command woody-measure runs the measurement passes of docs/perf.md against
+// Command woody-measure runs the measurement passes of docs/engineering/performance/perf.md against
 // a prebuilt woody-ui binary and merges what they saw into a woody-perf.json.
 //
 //	woody-measure scroll   -bin APP -repo DIR -dir WORK [-label L] [-wheels N]

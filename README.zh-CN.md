@@ -1,0 +1,36 @@
+<h1 align="center"><img src="internal/app/assets/brand/woody-mark-color.svg" width="42" alt=""> Woody</h1>
+
+<p align="center">把问题交给合适的 Agent，把每次修改交给你验收。</p>
+<p align="center"><a href="README.md">English</a> · <a href="docs/README.md">文档</a> · <a href="docs/media/video/project-tour.mp4">项目演示</a> · <a href="docs/engineering/development.md">参与开发</a></p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/tour/night-zh-Hans.png">
+  <img src="docs/media/tour/overview-zh-Hans.png" alt="Woody 项目概览，展示离线同步目标、验收标准、成员和最近任务">
+</picture>
+
+**Woody** 是用 Go 和 [mygo](https://github.com/egoist/mygo) 构建的原生 Agent 工作台。你可以在会话中查阅多个项目，选定仓库后，让本地 CLI 或模型 API 参与分工。变更完成后，对照代码差异和测试结果决定保留、返修或回退。
+
+## 试跑
+
+准备 Go 1.27.3 及以上版本、Git 和图形桌面。主机端已在 Linux X11 验证，通用 CLI 写入追踪需要 `strace`。
+
+```sh
+git clone https://github.com/joei4cm/Woody.git
+cd Woody
+go run ./cmd/woody-ui --fixture
+```
+
+演示使用脚本成员，无需模型密钥。去掉 `--fixture` 即可[接入自己的成员](docs/guides/workbench.md)，也可[在临时仓库验证保留和回退](docs/guides/quickstart.md)。
+
+## 从分工到验收
+
+| [协作画布](docs/collaboration/flow.md) | [代码审查](docs/collaboration/issue-delivery.md) | [手机与平板](docs/devices/devices.md) |
+| --- | --- | --- |
+| ![模块连线与执行顺序](docs/media/collaboration/flow.png) | ![代码差异和测试输出](docs/media/workbench/night.png) | <img src="docs/media/tour/tasks-zh-Hans.png" width="150" alt="手机任务列表"> |
+| 指派不同成员，连接前置依赖。 | 从 Issue 跟进工作树、PR 和 CI。 | 在配对设备上查看、审批和验收。 |
+
+按 **Ctrl K** 或 **⌘ K** [搜索项目和任务](docs/guides/find-tasks.md)。试试 `#42` 或 `Iris 待验收`。搜索在本机完成。
+
+**Alpha 版本。** 共享默认关闭。新配对默认授予完整控制权限，只需查看时请先选择只读。连接外部工具前请了解[数据和权限边界](docs/engineering/development.md#trust-and-storage)。
+
+**许可。** 项目尚未选定许可证，保留所有权利。[第三方许可说明](docs/engineering/development.md#licenses)

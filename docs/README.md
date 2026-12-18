@@ -1,0 +1,24 @@
+# Woody 文档
+
+[English overview](../README.md) · [简体中文首页](../README.zh-CN.md) · [Quick start](guides/quickstart.md) · [开发与验证](engineering/development.md)
+
+## 我想做什么？
+
+| 目标 | 从这里开始 | 进一步了解 |
+| --- | --- | --- |
+| 第一次试用 | [无需密钥的演示](guides/quickstart.md) | [成员配置和项目扩展](guides/workbench.md) |
+| 提问或规划 | [会话、项目与布局](guides/viewsets.md) | [模型、推理强度和上下文](guides/chat-routing.md) |
+| 接入 Agent | [API、CLI、Pi 与 ACP 权限](guides/agent-runtime.md) | [订阅、成员角色和群聊](archive/gateways-and-rooms.md) |
+| 找回任务 | [命令搜索与手机筛选](guides/find-tasks.md) | [保存会话、评审和回退](guides/workflow.md) |
+| 让成员分工 | [工作组与提示词](collaboration/teams.md) | [协作画布](collaboration/flow.md) · [接力与容错](collaboration/pals-and-relay.md) |
+| 交付代码 | [从 Issue 到工作树、PR 和 CI](collaboration/issue-delivery.md) | [GitHub 审查与多路复用器插件](guides/github-plugins.md) |
+| 接入手机或平板 | [配对、权限与客户端构建](devices/devices.md) | [锁屏通知](devices/mobile-push.md) |
+| 让多台主机协作 | [依赖、交接与制品](devices/distributed-delivery.md) | [调度与恢复](devices/host-pool.md) · [后台常驻与信任](devices/resident-host.md) |
+
+## 设计与工程
+
+- [设计索引](design/README.md) 收录品牌、工作台布局、自然动效、国际化和可访问性复检。
+- [开发指南](engineering/development.md) 说明目录、运行边界、测试与许可。[性能测量](engineering/performance/perf.md) 附各版本原始样本。
+- [演示与截图](media/README.md) 按场景查找素材。[历史档案](archive/README.md) 保留历次设计稿、旧版截图与早期评审。
+
+文档中的截图使用示例数据。主机项目共享默认关闭。只需查看时，请在生成配对码前选择只读。
