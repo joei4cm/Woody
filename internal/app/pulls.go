@@ -15,6 +15,7 @@ import (
 )
 
 type pullPanel struct {
+	issueFlow
 	drafts                        map[int]string
 	createDraft                   forge.Submission
 	open, preview, files, writing bool
@@ -42,10 +43,13 @@ func (m *Model) openPulls() {
 
 // Only apply a result to the panel and project that initiated the request.
 func (m *Model) pullRequest(d *pullPanel, write bool, work func(context.Context) (func(), error)) {
+	m.timedPull(d, write, 40*time.Second, work)
+}
+func (m *Model) timedPull(d *pullPanel, write bool, limit time.Duration, work func(context.Context) (func(), error)) {
 	if d.cancel != nil || !d.open || m.github != d || d.path != m.repoPath {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	d.cancel, d.issue, d.writing = cancel, nil, write
 	go func() {
 		defer cancel()
@@ -53,6 +57,8 @@ func (m *Model) pullRequest(d *pullPanel, write bool, work func(context.Context)
 		m.mu.Lock()
 		if m.github == d && d.path == m.repoPath && d.open {
 			d.cancel, d.issue, d.writing = nil, e, false
+			d.working, d.watching = false, false
+			d.confirmation = ""
 			if e == nil {
 				apply()
 			} else if write {
@@ -76,16 +82,24 @@ func (m *Model) listPulls(d *pullPanel, page int) {
 			d.reset()
 			if d.client != nil && (d.client.Repo != c.Repo || d.client.Login != c.Login) {
 				d.drafts = nil
+				d.tickets = nil
+				d.issuePage = 0
 				d.createDraft = forge.Submission{}
 			}
 			d.client, d.rows, d.page = c, rows, page
 			d.query = ""
+			if d.openNumber > 0 {
+				n := d.openNumber
+				d.openNumber = 0
+				m.loadIssue(d, n, "")
+			}
 		}, e
 	})
 }
 
 // Retain text within this panel only. A pending approval is never restored.
 func (d *pullPanel) reset() {
+	d.clearTask()
 	if d.drafts == nil {
 		d.drafts = map[int]string{}
 	}
@@ -106,6 +120,8 @@ func (m *Model) readPull(d *pullPanel, n int) {
 		detail, e := client.Read(ctx, n)
 		return func() {
 			d.reset()
+			d.issues = false
+			d.query = ""
 			d.detail = detail
 			d.form = forge.Submission{Action: forge.Discuss, Target: detail.Pull, Body: d.drafts[n]}
 			if index := slices.IndexFunc(d.rows, func(p forge.Pull) bool { return p.Number == n }); index >= 0 {
@@ -166,12 +182,24 @@ func (m *Model) pullDialog(c *ui.Context, p paint) {
 				label = d.client.Repo + "  ·  @" + d.client.Login + "  /  " + d.client.Source
 			}
 			ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Tooltip(label).Grow(1).Basis(0)
-			if busy {
+			if d.working || d.watching {
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() {
+					if d.cancel != nil {
+						d.cancel()
+					}
+				})
+			} else if busy {
 				ui.Text(c, "…").TextColor(p.brand).FontSize(16)
 			}
-			if glyph(c, p, iconScan, locale.T(c, "刷新"), locale.T(c, "刷新"), false, busy || d.preview, true) {
+			if glyph(c, p, iconScan, locale.T(c, "刷新"), locale.T(c, "刷新"), false, busy || d.preview || d.confirmation != "", true) {
 				d.notice = ""
-				if d.detail.Number > 0 {
+				if d.issues {
+					if d.ticket.Number > 0 {
+						m.loadIssue(d, d.ticket.Number, d.feedback)
+					} else {
+						m.loadIssues(d, 1)
+					}
+				} else if d.detail.Number > 0 {
 					m.readPull(d, d.detail.Number)
 				} else {
 					m.listPulls(d, 1)
@@ -198,7 +226,7 @@ func (m *Model) pullDialog(c *ui.Context, p paint) {
 			return
 		}
 		narrow := w < 790
-		active := d.form.Action != ""
+		active := d.form.Action != "" || d.ticket.Number > 0 || d.newIssue
 		ui.Row(c).Grow(1).Gap(16).AlignItems(ui.Stretch).Children(func() {
 			if !narrow || !active {
 				rail := ui.Column(c).Gap(8)
@@ -215,9 +243,18 @@ func (m *Model) pullDialog(c *ui.Context, p paint) {
 			if !narrow || active {
 				ui.Column(c).Basis(0).Grow(1).Gap(10).Children(func() {
 					if narrow {
-						m.actionButton(c, p, locale.T(c, "返回"), iconBack, false, busy, func() { d.reset() })
+						m.actionButton(c, p, locale.T(c, "返回"), iconBack, false, busy, func() {
+							d.reset()
+							if d.issues && d.issuePage == 0 {
+								m.loadIssues(d, 1)
+							}
+						})
 					}
 					switch {
+					case d.confirmation != "":
+						m.deliveryPreview(c, p, d)
+					case d.newIssue || d.ticket.Number > 0:
+						m.issueDetail(c, p, d)
 					case d.preview:
 						m.pullPreview(c, p, d)
 					case d.form.Action == forge.Create:
@@ -228,7 +265,11 @@ func (m *Model) pullDialog(c *ui.Context, p paint) {
 						ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 							assets.Feature(c, iconBranch).TextColor(p.ink3)
 							ui.Text(c, d.client.Branch+" → "+d.client.Default).FontSize(15).FontWeight(550).TextColor(p.ink2).SingleLine()
-							ui.Text(c, locale.T(c, "选择 PR 或新建 PR")).TextColor(p.ink3).FontSize(13)
+							hint := locale.T(c, "选择 PR 或新建 PR")
+							if d.issues {
+								hint = "Issue → Worktree → PR → CI"
+							}
+							ui.Text(c, hint).TextColor(p.ink3).FontSize(13)
 						})
 					}
 				})
@@ -248,7 +289,26 @@ func (m *Model) pullDialog(c *ui.Context, p paint) {
 }
 
 func (m *Model) pullList(c *ui.Context, p paint, d *pullPanel) {
-	locked := d.cancel != nil || d.preview
+	locked := d.cancel != nil || d.preview || d.confirmation != ""
+	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+		m.dispatchChip(c, p, "Issues", d.issues, func() {
+			if !locked && (!d.issues || d.issuePage == 0) {
+				m.loadIssues(d, 1)
+			}
+		})
+		m.dispatchChip(c, p, "Pull requests", !d.issues, func() {
+			if !locked && d.issues {
+				d.reset()
+				d.issues = false
+				d.query = ""
+				d.notice = ""
+			}
+		})
+	})
+	if d.issues {
+		m.issueList(c, p, d, locked)
+		return
+	}
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "PR").FontSize(14).FontWeight(600).Grow(1)
 		m.actionButton(c, p, locale.T(c, "新建 PR"), iconPlus, false, locked, func() {
@@ -376,9 +436,18 @@ func (m *Model) pullDetail(c *ui.Context, p paint, d *pullPanel) {
 	})
 	ui.Text(c, d.target()).SingleLine().Tooltip(d.target()).FontSize(12).TextColor(p.ink2).Selectable()
 	ui.Row(c).Gap(8).Children(func() {
-		m.dispatchChip(c, p, locale.T(c, "讨论"), !d.files, func() { d.files = false })
-		m.dispatchChip(c, p, fmt.Sprintf("%s · %d", locale.T(c, "文件变更"), pr.Changed), d.files, func() { d.files = true })
+		m.dispatchChip(c, p, locale.T(c, "讨论"), !d.files && !d.ci, func() { d.files, d.ci = false, false })
+		m.dispatchChip(c, p, fmt.Sprintf("%s · %d", locale.T(c, "文件变更"), pr.Changed), d.files, func() { d.files, d.ci = true, false })
+		m.dispatchChip(c, p, "CI", d.ci, func() {
+			if !busy {
+				m.inspectCI(d)
+			}
+		})
 	})
+	if d.ci {
+		m.ciDetail(c, p, d)
+		return
+	}
 	ui.Scroll(c.Key(fmt.Sprint(pr.Number, d.files))).Grow(1).Children(func() {
 		if d.files {
 			for _, file := range pr.Files {

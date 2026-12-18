@@ -96,7 +96,7 @@ func rest(client *http.Client, token string) transport {
 		method := "GET"
 		var reader io.Reader
 		if input != nil {
-			method = "POST"
+			method = writeMethod(input)
 			data, e := json.Marshal(input)
 			if e != nil {
 				return ErrInvalid
@@ -147,7 +147,7 @@ func cli(bin string) transport {
 			if err != nil {
 				return ErrInvalid
 			}
-			args = append(args, "--method", "POST", "--input", "-")
+			args = append(args, "--method", writeMethod(input), "--input", "-")
 		}
 		cmd := exec.CommandContext(ctx, bin, args...)
 		cmd.Stdin = bytes.NewReader(data)
@@ -212,3 +212,10 @@ func Connect(ctx context.Context, path string) (*Client, error) {
 }
 func (c *Client) endpoint(suffix string) string { return "repos/" + c.Repo + suffix }
 func (c *Client) URL(n int) string              { return fmt.Sprintf("https://github.com/%s/pull/%d", c.Repo, n) }
+
+func writeMethod(body any) string {
+	if _, ok := body.(putBody); ok {
+		return "PUT"
+	}
+	return "POST"
+}

@@ -1,12 +1,17 @@
 package app
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"woody/internal/forge"
+	"woody/internal/provider"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -26,8 +31,14 @@ func githubFixture(t *testing.T) *Model {
 	t.Setenv("TEST_GH_POST", filepath.Join(dir, "posted"))
 	script := `#!/bin/sh
 set -eu
-pr='{"number":32,"title":"支付回调增加幂等校验","user":{"login":"lin"},"body":"用交易流水号建立唯一约束。相同回调再次到达时直接返回已有的处理结果。\n\n已补充并发请求和重试场景的回归测试。","state":"open","head":{"ref":"fix/callback","label":"fix/callback","sha":"127ce412af693ec361d1384b7a66cfcec124ddac"},"base":{"ref":"main","sha":"227ce412af693ec361d1384b7a66cfcec124ddac"},"changed_files":2}'
+pr='{"mergeable":true,"number":32,"title":"支付回调增加幂等校验","user":{"login":"lin"},"body":"用交易流水号建立唯一约束。相同回调再次到达时直接返回已有的处理结果。\n\n已补充并发请求和重试场景的回归测试。","state":"open","head":{"ref":"fix/callback","label":"fix/callback","sha":"127ce412af693ec361d1384b7a66cfcec124ddac"},"base":{"ref":"main","sha":"227ce412af693ec361d1384b7a66cfcec124ddac"},"changed_files":2}'
+issue='{"number":7,"title":"支付回调增加幂等校验","user":{"login":"lin"},"state":"open","updated_at":"v1","body":"同一交易的重复回调只写入一次，并补充并发场景的回归测试。"}'
 case "$4" in
+*/issues\?*) printf '[%s,{"number":6,"title":"退款失败时保留重试记录","user":{"login":"kai"}}]' "$issue";;
+*/branches/main) printf '{"commit":{"sha":"%s"}}' "$TEST_GH_HEAD";;
+*/issues/7) printf '%s' "$issue";;
+*/commits/*/check-runs\?*) echo '{"total_count":2,"check_runs":[{"name":"Go / Test","status":"completed","conclusion":"success","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"},{"name":"Integration / Payments","status":"in_progress","head_sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}]}';;
+*/commits/*/status\?*) echo '{"total_count":0,"sha":"127ce412af693ec361d1384b7a66cfcec124ddac"}';;
 user) echo '{"login":"reviewer"}';;
 repos/woody/payments-api) echo '{"full_name":"woody/payments-api","default_branch":"main"}';;
 */pulls\?*) printf '[%s,{"number":29,"title":"精简订单状态查询","user":{"login":"mika"}},{"number":25,"title":"补齐集成测试","draft":true,"user":{"login":"kai"}}]' "$pr";;
@@ -119,5 +130,97 @@ func TestMultiplexerInstallUI(t *testing.T) {
 	cfg, err := m.editorConfig()
 	if err != nil || cfg.Transport != m.transport {
 		t.Fatal(cfg, err)
+	}
+}
+
+func TestGitHubIssueUI(t *testing.T) {
+	m := githubFixture(t)
+	tt := ui.NewTester(m.View, 1140, 760)
+	tt.Frame()
+	clickSave(t, tt, "GitHub · PR")
+	waitPull(t, m, tt)
+	clickSave(t, tt, "Issues")
+	waitPull(t, m, tt)
+	clickSave(t, tt, "Issue #7")
+	waitPull(t, m, tt)
+	d := m.github
+	if d.ticket.Number != 7 || d.track.Branch != "woody/issue-7" || len(d.track.Jobs) != 1 {
+		t.Fatal(d.track)
+	}
+	clickSave(t, tt, "添加子任务")
+	if len(d.track.Jobs) != 2 {
+		t.Fatal("missing job")
+	}
+	if _, e := m.issueBatch(d); e == nil {
+		t.Fatal("blank plan")
+	}
+	clickSave(t, tt, "Pull requests", "#32")
+	waitPull(t, m, tt)
+	clickSave(t, tt, "CI")
+	waitPull(t, m, tt)
+	if !d.report.Pending || len(d.report.Checks) != 2 {
+		t.Fatal(d.report)
+	}
+	d.detail.Files[1].Filename = ".env"
+	d.detail.Files[1].Patch = "PRIVATE"
+	if input := reviewInput(d); strings.Contains(input, "PRIVATE") || !strings.Contains(input, "db.InsertOnce") {
+		t.Fatal("review context")
+	}
+	clickSave(t, tt, "CI 通过后批准此版本")
+	if d.confirmation != "auto" || d.watching {
+		t.Fatal("missing grant preview")
+	}
+	clickSave(t, tt, "取消")
+	if d.confirmation != "" || d.watching {
+		t.Fatal("grant persisted")
+	}
+	if _, err := os.Stat(os.Getenv("TEST_GH_POST")); !os.IsNotExist(err) {
+		t.Fatal("unexpected write")
+	}
+}
+
+func TestIssueProviderWorkflow(t *testing.T) {
+	m := githubFixture(t)
+	head, err := exec.Command("git", "-C", m.repoPath, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TEST_GH_HEAD", strings.TrimSpace(string(head)))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(b), "支付回调") || !strings.Contains(string(b), "回归证据") || !strings.Contains(string(b), "replace_text") {
+			t.Error("missing issue or execution constraints")
+		}
+		io.WriteString(w, `{"content":[{"type":"tool_use","name":"replace_text","input":{"path":"add.go","old":"a + b","new":"b + a"}}]}`)
+	}))
+	defer srv.Close()
+	m.own = []provider.ConfiguredAgent{{ID: "dev", DisplayName: "Lin", ProviderID: "anthropic", ModelID: "dev", Route: provider.Route{Base: srv.URL, Protocol: provider.Messages, Edit: true}}}
+	tt := ui.NewTester(m.View, 1140, 760)
+	tt.Frame()
+	clickSave(t, tt, "GitHub · PR")
+	waitPull(t, m, tt)
+	clickSave(t, tt, "Issues")
+	waitPull(t, m, tt)
+	clickSave(t, tt, "Issue #7")
+	waitPull(t, m, tt)
+	d := m.github
+	d.track.Jobs = []forge.Assignment{{Member: "provider:dev", Goal: "按要求修改", Scope: "add.go"}}
+	d.verify.Command = "go test ."
+	clickSave(t, tt, "预览")
+	if d.confirmation != "run" || d.working {
+		t.Fatal("invalid plan", d.issue)
+	}
+	clickSave(t, tt, "确认并执行")
+	waitPull(t, m, tt)
+	if d.track.Phase != forge.Review || !strings.Contains(d.patch, "b + a") {
+		t.Fatal(d.track, d.summary, d.confirmation, d.working, d.issue)
+	}
+	clickSave(t, tt, "提交并推送", "取消")
+	if d.track.Phase != forge.Review || d.confirmation != "" {
+		t.Fatal("unexpected publication")
+	}
+	src, _ := os.ReadFile(filepath.Join(m.repoPath, "add.go"))
+	if strings.Contains(string(src), "b + a") {
+		t.Fatal("primary checkout modified")
 	}
 }
