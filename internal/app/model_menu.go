@@ -22,7 +22,7 @@ func (m *Model) chatModelMenu(c *ui.Context, p paint, d *modelPicker, box ui.Ele
 	style := func(panel ui.Element, w float32) {
 		assets.Enter(c, panel).Width(w).Padding(7).Radius(13).Background(p.elevated).Border(1, p.line).Shadow(0, 8, 28, 0, ui.RGBA(0, 0, 0, .13))
 	}
-	item := func(b ui.Element, label, name, detail string, arrow, selected bool) {
+	item := func(b ui.Element, label, name, detail string, selected bool) {
 		b.Label(label).Height(30).Shrink(0).AlignItems(ui.Center).Padding(0, 8).Gap(6).Radius(6)
 		fg := p.ink
 		if b.Highlighted() {
@@ -42,37 +42,11 @@ func (m *Model) chatModelMenu(c *ui.Context, p paint, d *modelPicker, box ui.Ele
 			if detail != "" {
 				ui.Text(c, detail).SingleLine().MaxWidth(100).FontSize(12).FontWeight(500).TextColor(fg)
 			}
-			if arrow && (selected || b.Highlighted()) {
-				assets.Inline(c, iconForward).TextColor(p.ink2)
-			}
-		})
-	}
-	var root ui.Element
-	choices := func(parent ui.Element, title string, values []assets.Choice, current string, selectValue func(string)) {
-		menu.Submenu(parent, func(panel ui.Element) {
-			style(panel, 164)
-			if len(values) > 5 {
-				// Keep long effort lists clear of the composer even on a flipped menu.
-				panel.AttachTo(root, ui.AnchorBottomEnd, ui.AnchorBottomStart).MarginLeft(4)
-			}
-			panel.Label(locale.T(c, title))
-			ui.Text(c, locale.T(c, title)).Margin(4, 8).SingleLine().FontSize(11).TextColor(p.ink2)
-			for _, v := range values {
-				if v.Value == "max" || v.Value == "low" && len(values) > 4 {
-					ui.Box(c).Height(1).Margin(4, 6).Background(p.line)
-				}
-				name := locale.T(c, v.Label)
-				b := menu.RadioItem(v.Value == current).KeepOpen()
-				item(b, name, name, "", false, v.Value == current)
-				if b.Clicked() {
-					selectValue(v.Value)
-					m.applyModel(d)
-				}
-			}
+
 		})
 	}
 	menu.Popup(func(panel ui.Element) {
-		root = panel
+
 		style(panel, 326)
 		panel.Label(locale.T(c, "切换私聊模型")).AttachTo(box, ui.AnchorTopEnd, ui.AnchorBottomEnd).
 			MarginBottom(6).MaxHeight(max(90, min(h-20, max(r.Y, h-r.Y-r.H)-20)))
@@ -139,49 +113,17 @@ func (m *Model) chatModelMenu(c *ui.Context, p paint, d *modelPicker, box ui.Ele
 			rows = append([]string{d.id}, rows...)
 		}
 		if len(rows) > 0 {
-			ui.Scroll(c).Height(min(float32(len(rows))*30, 120)).Shrink(0).Children(func() {
+			ui.Scroll(c).Height(min(float32(len(rows))*30, 90)).Shrink(0).Children(func() {
 				for _, id := range rows {
 					name := id
 					if id == "" {
 						name = locale.T(c, "跟随 CLI")
 					}
-					var b ui.Element
-					if d.cli == "pi" {
-						b = menu.Item().KeepOpen()
-					} else {
-						b = menu.SubmenuItem()
-					}
-					detail := ""
-					if id == d.id && d.cli != "pi" {
-						effort := d.options.Effort
-						if effort == "" {
-							effort = d.cfg.Route.Reasoning
-							if d.cli != "" {
-								effort = d.cfg.Effort
-							}
-						}
-						detail = assets.ChoiceName(c, assets.Efforts, effort)
-					}
-					item(b, locale.T(c, "选择 ")+name, assets.ModelName(name), detail, d.cli != "pi", id == d.id)
+					b := menu.RadioItem(id == d.id).KeepOpen()
+					item(b, locale.T(c, "选择 ")+name, assets.ModelName(name), "", id == d.id)
 					if b.Clicked() && d.id != id {
 						d.id = id
 						d.options.Effort = ""
-					}
-					if d.cli != "pi" {
-						current := ""
-						if d.id == id {
-							current = d.options.Effort
-						}
-						choices(b, "推理强度", assets.EffortChoices(m.controls(configFor(id), d.cli)), current, func(value string) {
-							if d.id != id {
-								d.options.Window = 0
-							}
-							d.id = id
-							d.options.Effort = value
-							if value != "" {
-								d.options.Temperature = ""
-							}
-						})
 					}
 				}
 			})
@@ -206,7 +148,13 @@ func (m *Model) chatModelMenu(c *ui.Context, p paint, d *modelPicker, box ui.Ele
 		}
 		cfg.Route.Window = d.options.Window
 		window := m.chatWindow(cfg, d.cli)
-		ui.Column(c).Padding(6, 9, 8, 9).Shrink(0).Children(func() { assets.WindowControls(c, window, caps, &d.options.Window, false) })
+		ui.Column(c).Padding(6, 9, 8, 9).Gap(10).Shrink(0).Children(func() {
+			assets.EffortSlider(c, caps, &d.options.Effort)
+			if d.options.Effort != "" {
+				d.options.Temperature = ""
+			}
+			assets.WindowControls(c, window, caps, &d.options.Window, false)
+		})
 		if d.cli == "" {
 			label := locale.T(c, "更多参数")
 			more := menu.Item().KeepOpen()

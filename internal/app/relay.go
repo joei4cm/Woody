@@ -33,7 +33,13 @@ type relayStep struct {
 func (m *Model) harness(id string) string {
 	cfg, cli := m.binding(id)
 	if cli != "" {
+		if cfg.Transport == "herdr" {
+			return "Herdr / " + cli
+		}
 		return cli
+	}
+	if cfg.Route.Engine == "pi" {
+		return "Pi / " + cfg.ProviderID
 	}
 	if cfg.ProviderID == "" {
 		return "anthropic"
@@ -172,7 +178,7 @@ func (a *readStage) Run(ctx context.Context, req agent.Request, _ func(agent.Ste
 func (m *Model) relaySource(id string) string {
 	cfg, cli := m.binding(id)
 	if cli != "" {
-		return "cli/" + cli
+		return "cli/" + m.harness(id)
 	}
 	return "api/" + m.harness(id) + "/" + cfg.Connection().Base
 }
@@ -247,7 +253,7 @@ func (m *Model) routeJob(j *team.Job, choice string, ids []string, writer, revie
 	for _, id := range ids {
 		c := team.Candidate{Member: id, Name: m.relayName(id), Source: m.relaySource(id)}
 		if writer {
-			if _, cli := m.binding(id); cli == "" {
+			if cfg, cli := m.binding(id); cli == "" || cfg.Transport == "herdr" {
 				if _, err := editSource(m.repoPath, j.Scope); err != nil {
 					return fmt.Errorf("候补 %s 需要单个可授权文件 · %w", c.Name, err)
 				}

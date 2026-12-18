@@ -15,7 +15,7 @@ import (
 
 type option struct{ key, label string }
 
-var sources = []option{{"anthropic", "Anthropic"}, {"openai", "OpenAI"}, {"google", "Gemini"}, {"deepseek", "DeepSeek"}, {"xai", "xAI · Grok"}, {"openrouter", "OpenRouter"}, {"ollama", "Ollama"}, {"lmstudio", "LM Studio"}, {"custom", "自定义端点"}}
+var sources = []option{{"minimax", "MiniMax Coding Plan"}, {"kimi", "Kimi Code"}, {"zai", "Z.ai Coding Plan"}, {"anthropic", "Anthropic"}, {"openai", "OpenAI"}, {"google", "Gemini"}, {"deepseek", "DeepSeek"}, {"xai", "xAI · Grok"}, {"openrouter", "OpenRouter"}, {"ollama", "Ollama"}, {"lmstudio", "LM Studio"}, {"custom", "自定义端点"}}
 var protocols = []option{{provider.Messages, "Messages"}, {provider.Responses, "Responses"}, {provider.Chat, "Chat Completions"}, {provider.Gemini, "Gemini 原生"}}
 
 func sourceOptions(c *ui.Context, list []option) []option {
@@ -77,6 +77,9 @@ func tab(c *ui.Context, p paint, ic *ui.SVG, name string, on bool) bool {
 func sourceName(a provider.ConfiguredAgent) string {
 	if a.ExecKind == "cli" {
 		label := a.ExecCLI
+		if a.Transport == "herdr" {
+			label = "Herdr / " + label
+		}
 		if a.CLIModel != "" {
 			label += " / " + a.CLIModel
 		}
@@ -84,6 +87,9 @@ func sourceName(a provider.ConfiguredAgent) string {
 	}
 	if a.ModelID == "" {
 		return "未选择模型"
+	}
+	if a.Route.Engine == "pi" {
+		return "Pi / " + a.ProviderID + " / " + a.ModelID
 	}
 	return a.ProviderID + " / " + a.ModelID
 }
@@ -106,6 +112,7 @@ func (m *Model) reuseSource(a provider.ConfiguredAgent) {
 	}
 	delete(m.route, "LLM")
 	m.routeEdit.Edit = false
+	m.approval = ""
 	m.cliArgs = ""
 	m.editExecKind, m.editExecCLI = a.ExecKind, a.ExecCLI
 	m.editProvider, m.editModel = a.ProviderID, a.ModelID
@@ -276,7 +283,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			known = append(known, option{a.ID, a.Name})
 		}
 		ui.Row(c).Gap(12).Children(func() {
-			pick(locale.T(c, "本机程序"), m.editExecCLI, known, true, func(id string) { m.editExecCLI = id; m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", "" })
+			pick(locale.T(c, "本机程序"), m.editExecCLI, known, true, func(id string) {
+				m.approval, m.transport = "", ""
+				m.editExecCLI = id
+				m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", ""
+			})
 			field(locale.T(c, "模型 · 选填"), &m.cliModel, locale.T(c, "跟随 CLI 默认值"))
 		})
 		local, _ := m.local(m.editExecCLI)
@@ -286,6 +297,21 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		}
 		ui.Text(c, hint).Tooltip(hint).SingleLine().FontSize(12).TextColor(p.ink2)
 		m.cliInfo(c, p)
+		if _, acp := discover.ACP(m.editExecCLI); acp {
+			ui.Row(c).Children(func() {
+				pick(locale.T(c, "工具审批"), m.approval, []option{{"", locale.T(c, "逐次确认")}, {"scope", locale.T(c, "自动批准已授权文件")}, {"deny", locale.T(c, "拒绝额外权限")}}, false, func(v string) { m.approval = v })
+			})
+		} else if herdrCLI(m.editExecCLI) {
+			ui.Row(c).Children(func() {
+				pick(locale.T(c, "运行方式"), m.transport, []option{{"", locale.T(c, "直接运行")}, {"herdr", "Herdr · Pane"}}, false, func(v string) { m.transport = v })
+			})
+			if m.transport == "herdr" {
+				ui.Text(c, locale.T(c, "新建独立窗格，仅提交授权文件的修改建议。")).FontSize(12).TextColor(p.ink2)
+			}
+		}
+		if m.editExecCLI != "agy" {
+			assets.EffortSlider(c, m.controls(provider.ConfiguredAgent{CLIModel: m.cliModel, CLIPath: m.cliPath, Transport: m.transport}, m.editExecCLI), &m.effort)
+		}
 		if m.cliPath != "" || m.cliArgs != "" {
 			ui.Text(c, locale.T(c, "使用自定义路径或参数，请核对高级设置。")).FontSize(12).TextColor(p.amber)
 		}
@@ -294,10 +320,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			assets.Enter(c, ui.Row(c)).Children(func() { field(locale.T(c, "程序绝对路径"), &m.cliPath, hint) })
 			ui.Row(c).Gap(12).Children(func() {
 				_, acp := discover.ACP(m.editExecCLI)
-				if acp || m.editExecCLI == "claude" || m.editExecCLI == "codex" {
-					pick(locale.T(c, "推理强度"), m.effort, []option{{"", locale.T(c, "跟随 CLI")}, {"low", locale.T(c, "低")}, {"medium", locale.T(c, "中")}, {"high", locale.T(c, "高")}}, false, func(v string) { m.effort = v })
-				}
-				if !acp {
+				if !acp && m.transport == "" {
 					field(locale.T(c, "执行附加参数"), &m.cliArgs, locale.T(c, "按空白分隔，不解析 Shell"))
 				}
 			})
@@ -322,9 +345,13 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			})
 			field(locale.T(c, "模型 ID"), &m.editModel, locale.T(c, "从目录选择或直接填写"))
 		})
+		ui.Row(c).Children(func() {
+			pick(locale.T(c, "执行引擎"), m.routeEdit.Engine, []option{{"", "Woody"}, {"pi", "Pi CLI"}}, false, func(id string) { m.routeEdit.Engine = id; m.routeEdit.Reasoning = "" })
+		})
 		preset := provider.Preset(m.editProvider)
 		cfg, err := m.editorConfig()
 		conn := cfg.Connection()
+		assets.EffortSlider(c, m.controls(cfg, ""), &m.routeEdit.Reasoning)
 		custom := preset.Base == "" || m.routeEdit.Base != ""
 		if err == nil {
 			err = cfg.Ready()
@@ -359,6 +386,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			})
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if m.controls(cfg, "").NoTools {
+				m.routeEdit.Edit = false
+				ui.Text(c, locale.T(c, "仅文本"))
+				return
+			}
 			ui.Checkbox(c, &m.routeEdit.Edit, locale.T(c, "允许文件工具"))
 			ui.Text(c, locale.T(c, "仅在核对执行计划后写入")).FontSize(12).TextColor(p.ink2)
 		})

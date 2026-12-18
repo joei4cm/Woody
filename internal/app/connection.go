@@ -12,6 +12,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/discover"
 	"woody/internal/locale"
+	"woody/internal/modelopts"
 	"woody/internal/provider"
 	"woody/internal/runner"
 )
@@ -42,7 +43,20 @@ func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 	for _, a := range m.own {
 		if "provider:"+a.ID == id {
 			if a.ExecKind == "cli" {
+				if a.Transport == "herdr" {
+					a.Route.Edit = true
+				}
+				if !m.controls(a, a.ExecCLI).Supports(a.Effort) {
+					a.Effort = ""
+				}
 				return a, a.ExecCLI
+			}
+			caps := m.controls(a, "")
+			if !caps.Supports(a.Route.Reasoning) {
+				a.Route.Reasoning = ""
+			}
+			if caps.NoTools {
+				a.Route.Edit = false
 			}
 			a.Route.Context = m.modelLimit(a)
 			return a, ""
@@ -53,7 +67,7 @@ func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 
 func (m *Model) connectionKey() string {
 	if m.editExecKind == "cli" {
-		return "cli/" + m.editExecCLI + "/" + m.cliPath
+		return "cli/" + m.editExecCLI + "/" + m.cliPath + "/" + m.cliModel
 	}
 	return fmt.Sprint(m.editProvider, "/", m.editModel, m.routeEdit, m.outputLimit)
 }
@@ -63,7 +77,7 @@ func (m *Model) connectionPanel(c *ui.Context, p paint) {
 	if m.editExecKind == "cli" {
 		hint = locale.T(c, "仅检查本机命令与登录状态，不发起模型调用。")
 		if _, acp := discover.ACP(m.editExecCLI); acp {
-			hint = locale.T(c, "仅检查 ACP 握手，不验证登录或发送消息。")
+			hint = locale.T(c, "创建临时 ACP 会话读取模型能力，不发送消息。")
 		}
 	}
 	if m.checking {
@@ -100,6 +114,7 @@ func (m *Model) checkConnection() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		var found []discover.Agent
+		var profiles map[string]modelopts.Controls
 		msg := "请先绑定模型"
 		ok := false
 		if configErr != nil {
@@ -109,8 +124,12 @@ func (m *Model) checkConnection() {
 			if bin == "" {
 				bin = id
 			}
-			probe := runner.ACP{Binary: bin, Args: args}
-			ok = probe.Probe(ctx) == nil
+			probe := runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel}
+			levels, err := probe.Inspect(ctx)
+			ok = err == nil
+			if ok {
+				profiles = map[string]modelopts.Controls{cfg.CLIModel: {Efforts: modelopts.Efforts(levels)}}
+			}
 			msg = "请检查 CLI 登录与版本"
 			if ok {
 				msg = "ACP v1 · 连接正常，登录状态未验证"
@@ -141,6 +160,12 @@ func (m *Model) checkConnection() {
 			}
 		}
 		m.mu.Lock()
+		if profiles != nil {
+			m.rememberProfiles(cfg, id, profiles)
+			if m.connectionKey() == key && !m.controls(cfg, id).Supports(m.effort) {
+				m.effort = ""
+			}
+		}
 		if found != nil {
 			m.agents = found
 		}

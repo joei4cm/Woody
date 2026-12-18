@@ -67,7 +67,8 @@ func (c *Claude) Run(ctx context.Context, req agent.Request, emit func(agent.Ste
 		"--output-format", "stream-json",
 		"--verbose",
 		"--session-id", session,
-		"--permission-mode", "acceptEdits",
+		"--permission-mode", "dontAsk",
+		"--tools", "Read,Edit,Write",
 		"--allowedTools", "Read,Edit,Write",
 	}
 	if c.Model != "" {

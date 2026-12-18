@@ -58,6 +58,14 @@ func TestACPFixture(t *testing.T) {
 	} else {
 		reply("session/set_mode", object{})
 	}
+	if mode == "inspect" {
+		reply("session/set_config_option", object{"configOptions": []object{{"category": "thought_level", "id": "depth", "options": []object{{"value": "low"}, {"value": "xhigh"}, {"value": "unknown"}}}}})
+		var extra object
+		if in.Decode(&extra) == nil {
+			os.Exit(12)
+		}
+		os.Exit(0)
+	}
 	for _, want := range []string{"model-choice:m1", "detail:high"} {
 		cfg := reply("session/set_config_option", object{})
 		if fmt.Sprint(cfg["configId"], ":", cfg["value"]) != want {
@@ -135,5 +143,12 @@ func TestACPProbe(t *testing.T) {
 	defer cancel()
 	if err := fixtureACP(t, "probe").Probe(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestACPInspect(t *testing.T) {
+	levels, err := fixtureACP(t, "inspect").Inspect(t.Context())
+	if err != nil || strings.Join(levels, " ") != "low xhigh" {
+		t.Fatal(err, levels)
 	}
 }

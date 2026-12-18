@@ -34,7 +34,7 @@ var providerNames = map[string]string{
 	"minimax-cn": "minimax", "siliconflow": "siliconcloud", "siliconflow-cn": "siliconcloud",
 	"cloudflare-ai-gateway": "cloudflare", "cloudflare-workers-ai": "cloudflare",
 	"fireworks-ai": "fireworks", "togetherai": "together", "opencode-go": "opencode",
-	"agy": "antigravity", "codex-acp": "codex", "claude-agent-acp": "claude",
+	"mcode": "minimax", "code-acp": "minimax", "agy": "antigravity", "codex-acp": "codex", "claude-agent-acp": "claude",
 }
 var providerTints = map[string]string{
 	"anthropic": "#ab4b27", "claude": "#c0542c", "deepseek": "#3563df", "gemini": "#466ae3",

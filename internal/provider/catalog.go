@@ -140,6 +140,8 @@ func Builtin() Catalog {
 // ConfiguredAgent is one provider agent Woody manages. The key itself is
 // never stored; ConfiguredKeyBool only says a credential was found.
 type ConfiguredAgent struct {
+	Transport         string            `json:"transport,omitempty"`
+	Approval          string            `json:"approval,omitempty"`
 	Route             Route             `json:"route,omitempty"`
 	CLIPath           string            `json:"cli_path,omitempty"`
 	CLIModel          string            `json:"cli_model,omitempty"`

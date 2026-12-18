@@ -22,6 +22,7 @@ const (
 // A route is a member's independent connection. Only a credential reference
 // is persisted. Custom hosts never inherit an unrelated provider's secret.
 type Route struct {
+	Engine      string  `json:"engine,omitempty"`
 	Window      int     `json:"-"` // Explicit runtime override for this request only.
 	Protocol    string  `json:"protocol,omitempty"`
 	Base        string  `json:"base_url,omitempty"`
@@ -46,6 +47,12 @@ func Preset(id string) Route {
 		return Route{Protocol: Gemini, Base: "https://generativelanguage.googleapis.com/v1beta", KeyEnv: "GEMINI_API_KEY"}
 	case "xai":
 		return Route{Protocol: Chat, Base: "https://api.x.ai/v1", KeyEnv: "XAI_API_KEY"}
+	case "minimax":
+		return Route{Protocol: Messages, Base: "https://api.minimax.io/anthropic/v1", KeyEnv: "MINIMAX_API_KEY"}
+	case "kimi":
+		return Route{Protocol: Messages, Base: "https://api.kimi.com/coding/v1", KeyEnv: "KIMI_API_KEY"}
+	case "zai":
+		return Route{Protocol: Chat, Base: "https://api.z.ai/api/coding/paas/v4", KeyEnv: "ZAI_API_KEY"}
 	case "deepseek":
 		return Route{Protocol: Chat, Base: "https://api.deepseek.com/v1", KeyEnv: "DEEPSEEK_API_KEY"}
 	case "openrouter":
@@ -100,7 +107,10 @@ func (r Route) Validate() error {
 	default:
 		return errors.New("请选择接口协议")
 	}
-	if r.Reasoning != "" && r.Reasoning != "low" && r.Reasoning != "medium" && r.Reasoning != "high" && r.Reasoning != "xhigh" && r.Reasoning != "max" {
+	if r.Engine != "" && (r.Engine != "pi" || r.Temperature != "" || r.Reasoning == "max" || r.Window != 0) {
+		return errors.New("请检查接入设置")
+	}
+	if r.Reasoning != "" && !(r.Engine == "pi" && (r.Reasoning == "off" || r.Reasoning == "minimal")) && r.Reasoning != "low" && r.Reasoning != "medium" && r.Reasoning != "high" && r.Reasoning != "xhigh" && r.Reasoning != "max" {
 		return errors.New("请检查接入设置")
 	}
 	if r.Temperature != "" {

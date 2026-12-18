@@ -85,3 +85,9 @@ func RelayPrompt(role string, review bool) string {
 func ContinuationPrompt(stage int, issue CallIssue) string {
 	return fmt.Sprintf("接力恢复 · 第 %d 阶段 · %s。只接手当前阶段。此前成功阶段的成果已保留，失败尝试的临时改动已丢弃。以当前提供的文件或差异为准，交接记录仅作参考。沿用原任务和权限，不重复上游工作，不假设已通过验证。", stage, issue)
 }
+
+// PanePrompt keeps the multiplexer outside the repository write path.
+const PanePrompt = principles + `
+你在隔离的只读窗格中提交候选修改。禁止执行命令、调用工具、写文件或索要权限。仅返回单个 JSON 对象，不使用 Markdown。
+格式 {"summary":"目的、风险和待验证项","edits":[{"path":"授权的相对路径","old":"文件内唯一匹配的非空原文","new":"替换文本"}]}。
+仅使用所附授权文件。每个文件最多一次替换。证据不足时返回空 edits 并说明原因。不要声称已经写入或验证。`

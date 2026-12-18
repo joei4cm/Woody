@@ -126,6 +126,9 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	if utf8.RuneCountInString(system+user) > r.Context-r.MaxOutput {
 		return result, errors.New("超过上下文限制，请缩短消息或引用")
 	}
+	if r.Engine == "pi" {
+		return generatePi(ctx, a, system, user, tools, delta)
+	}
 	stream := delta != nil && !r.NoStream && !tools
 	endpoint, payload := request(r, a.ModelID, system, user, stream, tools)
 	// The OpenAI-compatible Ollama endpoint ignores num_ctx. Use its native

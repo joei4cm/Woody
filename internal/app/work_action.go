@@ -231,7 +231,7 @@ func (m *Model) sendWork(o link.Operation) error {
 	if (m.draft != "" && !m.previousGoal()) || t.proposal != "" || len(t.attachments) > 0 || t.reply != "" || t.extraText != "" {
 		return errors.New("请先处理主机的未发送草稿和引用")
 	}
-	_, cli := m.selection()
+	binding, cli := m.selection()
 	var key string
 	if m.selectedID == "fake" && o.Chat != (link.ChatOptions{}) {
 		return changed
@@ -258,14 +258,14 @@ func (m *Model) sendWork(o link.Operation) error {
 		if _, err := fileContext(m.repoPath, name); err != nil {
 			return errors.New("请检查仓库内的相对路径，文件须为 16 KiB 以内的普通文本")
 		}
-		if mode == executeMode && cli == "" {
+		if mode == executeMode && (cli == "" || binding.Transport == "herdr") {
 			if _, err := editSource(m.repoPath, name); err != nil {
 				return errors.New("编辑需要引用可修改的普通文本文件")
 			}
 		}
 		refs = append(refs, core.ContextRef{Kind: "path", ID: name, Label: name})
 	}
-	if mode == executeMode && cli == "" && len(refs) == 0 {
+	if mode == executeMode && (cli == "" || binding.Transport == "herdr") && len(refs) == 0 {
 		return errors.New("请引用允许模型修改的文件")
 	}
 	if o.Target != "" {
@@ -443,6 +443,10 @@ func (m *Model) editWorkMember(o link.Operation) error {
 		}
 		a.ExecKind, a.ExecCLI, a.ProviderID, a.Route = src.ExecKind, src.ExecCLI, src.ProviderID, src.Route
 		a.CLIPath, a.CLIArgs, a.Effort = src.CLIPath, src.CLIArgs, src.Effort
+		a.Transport = src.Transport
+		if o.Mode != o.Target || o.Target == "" {
+			a.Approval = ""
+		}
 		a.ModelID, a.CLIModel = "", ""
 		if cli != "" {
 			a.CLIModel = p.Model

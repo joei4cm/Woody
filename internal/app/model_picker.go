@@ -124,7 +124,7 @@ func (m *Model) fetchModels(d *modelPicker) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		ids, limits, e := provider.DiscoverModels(ctx, cfg)
+		ids, limits, profiles, e := provider.DiscoverProfiles(ctx, cfg)
 		m.mu.Lock()
 		if m.picker == d && d.open {
 			d.loading = false
@@ -135,6 +135,7 @@ func (m *Model) fetchModels(d *modelPicker) {
 					m.modelLimits = make(map[string]map[string]int)
 				}
 				m.modelLimits[modelSource(cfg, "")] = limits
+				m.rememberProfiles(cfg, "", profiles)
 				d.ids = ids
 				d.query = ""
 				d.notice = fmt.Sprintf("此端点返回 %d 个模型", len(ids))
@@ -171,7 +172,13 @@ func (m *Model) pickConnection(c *ui.Context, d *modelPicker) {
 		if cli != "" {
 			brand = cli
 		}
-		items = append(items, assets.SourceOption{ID: id, Label: name + "  ·  " + brand, Provider: brand, CLI: cli != ""})
+		label := brand
+		if a.Transport == "herdr" {
+			label = "Herdr / " + brand
+		} else if cli == "" && a.Route.Engine == "pi" {
+			label = "Pi / " + brand
+		}
+		items = append(items, assets.SourceOption{ID: id, Label: name + "  ·  " + label, Provider: brand, CLI: cli != ""})
 	}
 	a, cli := m.selection()
 	add("", locale.T(c, "跟随成员"), a, cli)
@@ -213,8 +220,14 @@ func (m *Model) applyModel(d *modelPicker) {
 	}
 	if d.editor {
 		if d.cli == "" {
+			if m.editModel != id {
+				m.routeEdit.Reasoning = ""
+			}
 			m.editModel = id
 		} else {
+			if m.cliModel != id {
+				m.effort = ""
+			}
 			m.cliModel = id
 		}
 		m.checkResult = ""
