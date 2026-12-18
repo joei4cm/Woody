@@ -11,9 +11,43 @@ import (
 	"woody/internal/locale"
 )
 
+var alertIcon = assets.Icon("history")
+
 func (m *Model) settingsPage(c *ui.Context, h *host) {
 	w := h.view.Work
 	section(c, "config"+h.panel, func() {
+		if h.panel == "alerts" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if glyph(c, back, locale.T(c, "返回"), false, false) {
+					h.panel = ""
+				}
+				title(c, locale.T(c, "任务通知"))
+			})
+			m.acknowledgeAlert(h)
+			if len(w.Alerts) == 0 {
+				muted(c, locale.T(c, "暂无通知"))
+			}
+			for _, a := range w.Alerts {
+				line(c)
+				ui.Row(c).Gap(8).MinHeight(36).AlignItems(ui.Center).Children(func() {
+					color := c.Theme().Accent
+					if a.State == "failed" || a.State == "interrupted" {
+						color = c.Theme().Danger
+					}
+					if a.State == "cancelled" {
+						color = c.Theme().TextMuted
+					}
+					ui.Box(c).Size(7, 7).Radius(4).Background(color)
+					label := locale.T(c, a.Label())
+					if a.Issue > 0 {
+						label = fmt.Sprintf("GitHub #%d · %s", a.Issue, label)
+					}
+					ui.Text(c, label).Grow(1).Basis(0).FontSize(14)
+					muted(c, a.When.Local().Format("01-02 15:04"))
+				})
+			}
+			return
+		}
 		if h.panel == "pool" {
 			m.poolPage(c, h)
 			return
@@ -42,6 +76,19 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		})
 		if theme.Clicked() {
 			m.open = true
+		}
+		line(c)
+		entry := assets.Control(c).Label(locale.T(c, "任务通知")).Height(46).AlignItems(ui.Center).Gap(9)
+		entry.Children(func() {
+			assets.Inline(c, alertIcon).TextColor(c.Theme().Accent)
+			ui.Text(c, locale.T(c, "任务通知")).FontSize(14).Bold().Grow(1).SingleLine()
+			if len(w.Alerts) > 0 {
+				ui.Text(c, w.Alerts[0].When.Local().Format("01-02 15:04")).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
+		})
+		if entry.Clicked() {
+			h.panel = "alerts"
 		}
 		if len(m.hosts) > 1 || w.Cluster != nil {
 			line(c)
@@ -126,6 +173,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
 				ui.Text(c, locale.T(c, "设备连接")).FontSize(14).Bold()
 				muted(c, h.client.Endpoint)
+				m.showTrust(c, h)
 			})
 			if m.button(c, locale.T(c, "断开连接"), false, h.busy) {
 				m.remove(h)

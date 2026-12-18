@@ -1,0 +1,146 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"woody/internal/fleet"
+	"woody/internal/link"
+)
+
+type resident struct {
+	shuttingDown                     bool
+	background, login, notifications bool
+	setLogin                         func(bool) error
+	notify                           func(link.Alert) error
+	prefs                            *fleet.Store
+	alerts                           []link.Alert
+	ledger                           *fleet.Store
+	problem                          string
+}
+type preferences struct{ Background, Notifications bool }
+
+// ConfigureResident is called once at startup, before opening a project.
+// Login registration is always read from the OS, never inferred from a file.
+func (m *Model) ConfigureResident(login bool, set func(bool) error, notify func(link.Alert) error) {
+	r := &m.resident
+	r.login, r.setLogin, r.notify = login, set, notify
+	store, err := fleet.Open(filepath.Join(filepath.Dir(m.appearancePath), "resident"))
+	if err == nil {
+		r.prefs = store
+		var pref preferences
+		if err = store.Load("config", &pref); err == nil {
+			r.background, r.notifications = pref.Background, pref.Notifications
+		}
+	}
+	if err != nil && !os.IsNotExist(err) {
+		r.problem = "无法保存设置"
+	}
+}
+func (m *Model) Background() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.resident.background
+}
+func (r *resident) update(bg, notify bool) {
+	if r.prefs == nil || r.prefs.Save("config", preferences{bg, notify}) != nil {
+		r.problem = "无法保存设置"
+		return
+	}
+	r.background, r.notifications, r.problem = bg, notify, ""
+}
+func (m *Model) loadAlerts() {
+	r := &m.resident
+	r.alerts, r.ledger = nil, nil
+	if m.repoPath == "" || m.appearancePath == "" || strings.HasPrefix(m.poolDir(), m.repoPath+string(filepath.Separator)) {
+		return
+	}
+	// Separate from the artifact store so opening history never triggers
+	// artifact collection or touches a live task journal.
+	store, err := fleet.Open(fleet.Path(filepath.Join(filepath.Dir(m.appearancePath), "alerts"), m.repoPath))
+	if err == nil {
+		r.ledger = store
+		err = store.Load("config", &r.alerts)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		r.problem = "无法保存设置"
+	}
+}
+func (m *Model) alert(state string, issue int) {
+	// Shutting down cancels the local wait for a durable task. Only the
+	// instance that reconciles that task can report its final outcome.
+	if m.resident.shuttingDown {
+		return
+	}
+	r := &m.resident
+	a := link.Alert{ID: rand.Text(), State: state, When: time.Now(), Issue: issue}
+	r.alerts = append([]link.Alert{a}, r.alerts[:min(19, len(r.alerts))]...)
+	if r.ledger != nil && r.ledger.Save("config", r.alerts) != nil {
+		r.problem = "无法保存设置"
+	}
+	if send := r.notify; r.notifications && send != nil {
+		go func() {
+			if send(a) != nil {
+				m.mu.Lock()
+				r.problem = "无法发送系统通知"
+				m.mu.Unlock()
+				m.poke()
+			}
+		}()
+	}
+}
+func (m *Model) alerts() []link.Alert { return slices.Clone(m.resident.alerts) }
+
+// StartHost restores an existing share without creating an invitation or
+// accepting a project path from an external caller.
+func (m *Model) StartHost(ctx context.Context) error {
+	path := m.SharedProject()
+	if path == "" {
+		return errors.New("no active project grant")
+	}
+	m.Startup(path, true)
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+			m.mu.Lock()
+			ready := !m.opening && !m.scanning
+			running := m.sharing.pool != nil && m.repoPath == path
+			m.mu.Unlock()
+			if ready {
+				if !running {
+					return errors.New("could not restore the authorized project or bind its port")
+				}
+				return nil
+			}
+		}
+	}
+}
+
+func (m *Model) ShowAlerts() {
+	m.mu.Lock()
+	m.sharing.open = len(m.permissions) == 0
+	m.sharing.settings = false
+	m.sharing.history = true
+	m.mu.Unlock()
+	m.poke()
+}
+func (m *Model) Startup(path string, scan bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if scan {
+		m.ScanAgents()
+	}
+	if path != "" {
+		m.OpenRepo(path)
+	}
+}

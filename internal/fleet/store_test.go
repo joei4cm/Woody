@@ -59,7 +59,7 @@ func TestResumeAndVerify(t *testing.T) {
 	if _, e = s.Get(a); e == nil {
 		t.Fatal("corrupt artifact")
 	}
-	past := time.Now().Add(-25 * time.Hour)
+	past := time.Now().Add(-8 * 24 * time.Hour)
 	if e = os.Chtimes(file, past, past); e != nil {
 		t.Fatal(e)
 	}
@@ -80,8 +80,22 @@ func TestRejectInvalidChunk(t *testing.T) {
 	if _, e = s.Append("bad", a, -1, nil); e == nil {
 		t.Fatal("negative offset")
 	}
+	capacity := filepath.Join(s.dir, "capacity.blob")
+	if e = os.WriteFile(capacity, nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Truncate(capacity, Quota); e != nil {
+		t.Fatal(e)
+	}
 	s.size = Quota
 	if _, e = s.Put([]byte("abc"), ""); e == nil {
 		t.Fatal("quota exceeded")
+	}
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	if e = os.Chtimes(capacity, old, old); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Put([]byte("new"), ""); e != nil {
+		t.Fatal("resident store could not reclaim space", e)
 	}
 }

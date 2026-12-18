@@ -21,31 +21,33 @@ type Device struct {
 	Control, Full     bool
 	Expires, LastSeen time.Time
 	digest            [32]byte
+	revoked           bool
 }
 
 // The supplied lock also guards the host project. Authentication, scope
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
-	Key           ed25519.PrivateKey
-	Pool          PoolHandler
-	lock          sync.Locker
-	serve         *http.Server
-	Address       string
-	Code          string
-	Until         time.Time
-	control, full bool
-	GitHub        func(*Device, GitHubRequest) (GitHubView, error)
-	OnRevoke      func(*Device)
-	WorkView      func(Snapshot) *Workbench
-	WorkAction    func(*Device, Operation) error
-	DeviceView    func(*Device, *Workbench)
-	devices       []*Device
-	closed        bool
-	snapshot      func() Snapshot
-	apply         func(Command) bool
-	notify        func()
-	LastAction    string
+	Key                    ed25519.PrivateKey
+	Pool                   PoolHandler
+	lock                   sync.Locker
+	serve                  *http.Server
+	Address                string
+	Code                   string
+	Until                  time.Time
+	control, full, trusted bool
+	SaveTrusted            func([]TrustedDevice) error
+	GitHub                 func(*Device, GitHubRequest) (GitHubView, error)
+	OnRevoke               func(*Device)
+	WorkView               func(Snapshot) *Workbench
+	WorkAction             func(*Device, Operation) error
+	DeviceView             func(*Device, *Workbench)
+	devices                []*Device
+	closed                 bool
+	snapshot               func() Snapshot
+	apply                  func(Command) bool
+	notify                 func()
+	LastAction             string
 }
 
 func Listen(lock sync.Locker, snapshot func() Snapshot, apply func(Command) bool, notify func()) (*Host, error) {
@@ -75,17 +77,26 @@ func (h *Host) Close() {
 func (h *Host) Invite(control bool) {
 	h.Code = rand.Text()
 	h.Until = time.Now().Add(5 * time.Minute)
-	h.control, h.full = control, false
+	h.control, h.full, h.trusted = control, false, false
 }
 func (h *Host) InviteFull() { h.Invite(true); h.full = true }
 func (h *Host) release(d *Device) {
-	if h.OnRevoke != nil {
+	if !d.revoked && h.OnRevoke != nil {
 		h.OnRevoke(d)
 	}
 }
-func (h *Host) Revoke(d *Device) {
+func (h *Host) Revoke(d *Device) error {
+	// Stop access immediately. Keep the row available for retry until
+	// removal has also reached disk.
 	h.release(d)
+	d.revoked = true
+	if Trusted(d.Expires) {
+		if err := h.persist(); err != nil {
+			return err
+		}
+	}
 	h.devices = slices.DeleteFunc(h.devices, func(item *Device) bool { return item == d })
+	return nil
 }
 func (h *Host) Devices() []*Device {
 	now := time.Now()
@@ -172,14 +183,22 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			return 400, nil
 		}
 		h.Code = ""
-		g := grant{rand.Text(), now.Add(8 * time.Hour)}
+		g := grant{rand.Text(), now.Add(TemporaryGrant)}
+		if h.trusted {
+			g.Expires = permanent
+		}
 		h.devices = append(clients, &Device{Name: name, Control: h.control, Full: h.full, Expires: g.Expires, LastSeen: now, digest: sha256.Sum256([]byte(g.Token))})
+		if h.trusted && h.persist() != nil {
+			h.devices = clients
+			h.notify()
+			return 503, nil
+		}
 		h.notify()
 		return 200, g
 	}
 	digest := sha256.Sum256([]byte(token))
 	for _, device := range clients {
-		if subtle.ConstantTimeCompare(digest[:], device.digest[:]) != 1 {
+		if device.revoked || subtle.ConstantTimeCompare(digest[:], device.digest[:]) != 1 {
 			continue
 		}
 		device.LastSeen = now
@@ -220,7 +239,9 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			}
 			return 200, view
 		case path + "disconnect":
-			h.Revoke(device)
+			if h.Revoke(device) != nil {
+				return 503, nil
+			}
 			h.notify()
 			return 204, nil
 		case path + "control":

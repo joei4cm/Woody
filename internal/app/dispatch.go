@@ -70,7 +70,7 @@ func (j *remoteJob) Run(ctx context.Context, q agent.Request, _ func(agent.Step)
 		delete(m.sharing.incoming, transferKey{j.device, t.ID, true})
 		m.mu.Unlock()
 	}()
-	timer := time.NewTimer(time.Until(minDeadline(j.device.Expires, time.Now().Add(35*time.Minute))))
+	timer := time.NewTimer(time.Until(minDeadline(j.device.Expires, time.Now().Add(link.TaskWindow))))
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -270,7 +270,7 @@ func (m *Model) peerCommand(device *link.Device, q link.GitHubRequest) (link.Git
 		worker, _ = m.workerFor(job.Member)
 	}
 	path, key := m.repoPath, m.sharing.signer
-	ctx, cancel := context.WithDeadline(context.Background(), minDeadline(device.Expires, time.Now().Add(30*time.Minute)))
+	ctx, cancel := context.WithDeadline(context.Background(), minDeadline(device.Expires, time.Now().Add(link.TaskWindow)))
 	r = &peerRun{job: job, device: device, cancel: cancel, result: link.PeerResult{ID: job.ID, State: "running"}}
 	r.lease = time.AfterFunc(2*time.Minute, cancel)
 	m.sharing.peers[job.ID] = r
@@ -322,6 +322,13 @@ func (m *Model) peerCommand(device *link.Device, q link.GitHubRequest) (link.Git
 				}
 			}
 		}
+		if m.sharing.peers[job.ID] == r && !consult {
+			state := r.result.State
+			if state == "closed" {
+				state = "cancelled"
+			}
+			m.alert(state, 0)
+		}
 		m.mu.Unlock()
 		m.poke()
 	}()
@@ -350,6 +357,7 @@ func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) er
 	return nil
 }
 func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
+	w.Alerts = m.alerts()
 	w.Cluster = m.sharing.pool.view()
 	if m.batch == nil || m.sessionState() != "running" {
 		return

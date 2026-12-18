@@ -117,6 +117,11 @@ printf '%s\n' '{"type":"assistant"}' '{"type":"result","result":"api v1"}'
 		t.Fatal(e)
 	}
 	untilPool(t, next, func() bool { return next.sessionState() == core.StateReviewing })
+	waitFor(t, func() bool {
+		next.mu.Lock()
+		defer next.mu.Unlock()
+		return len(next.resident.alerts) == 1 && next.resident.alerts[0].State == "reviewing"
+	})
 	if data, _ := os.ReadFile(filepath.Join(dir, "count")); string(data) != expected {
 		t.Fatal("replayed a job", string(data))
 	}
@@ -256,6 +261,11 @@ func issuePool(t *testing.T, restart bool) {
 		})
 	}
 	untilPool(t, a, func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.gitWriter == nil })
+	a.mu.Lock()
+	if len(a.resident.alerts) == 0 || a.resident.alerts[0].Issue != 7 || a.resident.alerts[0].State != "reviewing" {
+		t.Error("missing issue alert", a.resident.alerts)
+	}
+	a.mu.Unlock()
 	current := connectHub(t, a)
 	current.act("issue", 7)
 	if current.Phase != "reviewing" || !strings.Contains(current.Patch, "coverage_test.go") {
@@ -281,7 +291,7 @@ func TestPoolOffline(t *testing.T) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		p := a.sharing.pool
-		return p.queue != nil && p.queue.Jobs[0].Dispatch.ID != ""
+		return p.queue != nil && p.queue.Jobs[0].Dispatch.ID != "" && time.Until(p.queue.Until) > 36*time.Hour
 	})
 	if e := phone.Disconnect(t.Context()); e != nil {
 		t.Fatal(e)

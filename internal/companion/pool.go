@@ -76,7 +76,7 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 		}
 		title(c, locale.T(c, "协作主机"))
 	})
-	muted(c, locale.T(c, "授权后可直接运行 Agent 并传输文件。断开手机后仍有效，最长 8 小时。"))
+	muted(c, locale.T(c, "主机可独立运行 Agent 和传输文件。断开手机不会撤销主机间的授权。"))
 	if x := w.Cluster; x != nil {
 		activities(c, x)
 		for _, a := range x.Tasks {
@@ -116,7 +116,7 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 					ui.Text(c, a.Name).SingleLine().FontSize(13)
 				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					muted(c, fmt.Sprintf("%.8s  ·  %s", n.Node, n.Until.Local().Format("15:04")))
+					muted(c, fmt.Sprintf("%.8s  ·  %s", n.Node, expiry(c, n.Until)))
 					ui.Box(c).Grow(1)
 					if h.armed == "remove"+n.Node {
 						if m.button(c, locale.T(c, "确认"), true, h.busy) {

@@ -52,6 +52,13 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 	if !peerKey.MatchString(q.ID) {
 		return link.Reply{}, changed
 	}
+	// Bound tombstones even on indefinitely linked hosts.
+	now := time.Now()
+	for id, item := range p.inbox {
+		if id != q.ID && p.active[id] == nil && now.After(item.Until) {
+			delete(p.inbox, id)
+		}
+	}
 	r := p.inbox[q.ID]
 	if r != nil && r.From != from {
 		return link.Reply{}, changed
@@ -61,7 +68,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 			if len(p.inbox) >= 128 {
 				return link.Reply{}, changed
 			}
-			r = &received{From: from, Job: link.Dispatch{ID: q.ID}, Until: t.Until}
+			r = &received{From: from, Job: link.Dispatch{ID: q.ID}, Until: minDeadline(t.Until, now.Add(link.TaskWindow))}
 			p.inbox[q.ID] = r
 		}
 		if stop := p.active[q.ID]; stop != nil {
@@ -91,7 +98,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 		if !m.canSwitchRepo() {
 			return link.Reply{State: "busy"}, nil
 		}
-		r = &received{From: from, Job: j, Result: link.PeerResult{ID: j.ID, State: "queued"}, Until: minDeadline(t.Until, time.Now().Add(35*time.Minute))}
+		r = &received{From: from, Job: j, Result: link.PeerResult{ID: j.ID, State: "queued"}, Until: minDeadline(t.Until, time.Now().Add(link.TaskWindow))}
 		p.inbox[q.ID] = r
 		if p.store.Save("inbox", p.inbox) != nil {
 			delete(p.inbox, q.ID)
@@ -135,7 +142,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 			r.Result.State = "queued"
 			return link.Reply{}, changed
 		}
-		run, stop := context.WithDeadline(p.ctx, minDeadline(r.Until, time.Now().Add(30*time.Minute)))
+		run, stop := context.WithDeadline(p.ctx, r.Until)
 		p.active[j.ID] = stop
 		go func() {
 			defer stop()
@@ -163,6 +170,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 				if p.store.Save("inbox", p.inbox) != nil {
 					r.Result.State = "interrupted"
 				}
+				m.alert(r.Result.State, 0)
 			}
 			m.mu.Unlock()
 			m.poke()

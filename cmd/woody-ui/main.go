@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -36,6 +37,7 @@ func main() {
 	fixture := flag.Bool("fixture", false, "show the scripted fake agent (measurement only)")
 	sample := flag.String("sample", "", "record the process at one moment: idle, running or diff")
 	sampleOut := flag.String("sample-out", "", "JSON file the sample is appended to")
+	service := flag.Bool("host-service", false, "run an authorized Linux host without a window")
 	flag.Parse()
 
 	defer func() {
@@ -49,7 +51,34 @@ func main() {
 	// frame that built the open-repository control.
 	perf.MarkStart("window.shown")
 
-	store := filepath.Join(os.Getenv("HOME"), ".woody", "providers.json")
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	store := filepath.Join(home, ".woody", "providers.json")
+	desktop := *shot == "" && !*fixture && os.Getenv("WOODY_FIXTURE") != "1" && *sample == "" && *exitAfter == 0
+	if *service && (runtime.GOOS != "linux" || !desktop || *repo != "") {
+		fmt.Fprintln(os.Stderr, "Use --host-service alone on Linux")
+		os.Exit(2)
+	}
+	if desktop {
+		if !*service {
+			mygo.App.SetName("Woody")
+			if !mygo.App.RequestSingleInstanceLock() {
+				return
+			}
+		}
+		release, e := claimHome(filepath.Dir(store))
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "Cannot own Woody data directory. Check the running host service.", e)
+			os.Exit(2)
+		}
+		defer release()
+	}
+	if *service {
+		os.Exit(hostService(app.NewModel(store)))
+	}
 	m := app.NewModel(store)
 	defer m.CloseSharing()
 	if *shot != "" {
@@ -69,12 +98,19 @@ func main() {
 		if *dark {
 			mygo.Theme.SetSource(mygo.ThemeDark)
 		}
+		if desktop {
+			m.ConfigureResident(mygo.App.OpenAtLogin(), mygo.App.SetOpenAtLogin, notify)
+		}
 		win = mygo.NewWindow(mygo.WindowOptions{
+			Hidden:  desktop && m.Background() && mygo.App.WasOpenedAtLogin(),
 			Title:   "Woody",
 			Width:   *width,
 			Height:  *height,
 			Content: ui.View(m.View),
 		})
+		if desktop {
+			installResident(win, m)
+		}
 		m.OnFrame(func() { win.Invalidate() })
 		shown := false
 		note := func() {
@@ -96,18 +132,13 @@ func main() {
 		}
 		win.OnReadyToShow(note)
 		win.OnShow(note)
-		if *shot == "" {
-			if *repo == "" && !*fixture {
-				*repo = m.SharedProject()
-			}
-			m.ScanAgents()
+		if *shot == "" && *repo == "" && desktop {
+			*repo = m.SharedProject()
 		}
 		if *shot == "stream" {
 			m.SetDemoLong(true)
 		}
-		if *repo != "" {
-			m.OpenRepo(*repo)
-		}
+		m.Startup(*repo, *shot == "")
 		if *exitAfter > 0 {
 			time.AfterFunc(*exitAfter, mygo.App.Quit)
 		}

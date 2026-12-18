@@ -528,6 +528,12 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				Panel, Member, Group, History string
 				Room                          bool
 			}{h.tab, h.panel, w.Member, w.Group, h.history, w.InRoom}).Children(func() {
+				if h.newAlert && len(w.Alerts) > 0 && h.panel != "alerts" {
+					if gitActionRow(c, localIcon, locale.T(c, "任务通知")+" · "+locale.T(c, w.Alerts[0].Label()), false) {
+						h.goTo(settings)
+						h.panel = "alerts"
+					}
+				}
 				if h.notice != "" || w.Problem != "" {
 					msg := h.notice
 					if msg == "" {

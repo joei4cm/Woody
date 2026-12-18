@@ -160,7 +160,7 @@ func (m *Model) form(c *ui.Context) {
 	if m.button(c, title, true, m.waiting || strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.name) == "" || m.endpoint == "") {
 		m.pair()
 	}
-	muted(c, locale.T(c, "仅连接你信任的主机。凭据只留在内存中，8 小时后过期。退出应用后需要重新配对。"))
+	muted(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。"))
 }
 func (m *Model) list(c *ui.Context) {
 	t := c.Theme()
@@ -278,6 +278,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 		tag(c, role, t.TextMuted)
 	})
 	muted(c, h.client.Endpoint)
+	m.showTrust(c, h)
 	if h.problem != "" {
 		ui.Text(c, locale.T(c, h.problem)).TextColor(t.Danger)
 	}

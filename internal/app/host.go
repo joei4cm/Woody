@@ -19,31 +19,37 @@ import (
 )
 
 var iconDevices = assets.Icon("devices")
+var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
-	pool                            *pool
-	incoming                        map[transferKey]*upload
-	signer                          ed25519.PrivateKey
-	node                            string
-	peers                           map[string]*peerRun
-	pulls                           map[*link.Device]*pullPanel
-	open, readOnly, reveal, granted bool
-	serial                          uint64
-	revisionKey                     []byte
-	aside                           *aside
-	tools                           *extensionPanel
-	host                            *link.Host
-	problem                         string
+	trusted, history, settings, longCode bool
+	pool                                 *pool
+	incoming                             map[transferKey]*upload
+	signer                               ed25519.PrivateKey
+	node                                 string
+	peers                                map[string]*peerRun
+	pulls                                map[*link.Device]*pullPanel
+	open, readOnly, reveal, granted      bool
+	serial                               uint64
+	revisionKey                          []byte
+	aside                                *aside
+	tools                                *extensionPanel
+	host                                 *link.Host
+	problem                              string
 }
 
 // The UI and the server hold m.mu. Closing a share invalidates even
 // requests that arrived before a project switch but have not been admitted.
 func (m *Model) stopSharing() { m.endSharing(false) }
 func (m *Model) endSharing(preserve bool) {
+	var problem string
 	if p := m.sharing.pool; p != nil {
 		p.closing = true
 		if !preserve {
-			_ = p.store.Drop("config")
+			if err := p.store.Drop("config"); err != nil {
+				// Keep the failure visible even when switching to a different project.
+				problem = "无法保存设置"
+			}
 			_ = p.store.Drop("queue")
 			_ = p.store.Drop("inbox")
 		}
@@ -64,11 +70,12 @@ func (m *Model) endSharing(preserve bool) {
 	for _, run := range m.sharing.peers {
 		run.cancel()
 	}
-	m.sharing = hostPanel{}
+	m.sharing = hostPanel{problem: problem, open: problem != ""}
 }
 func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.resident.shuttingDown = true
 	m.endSharing(true)
 }
 func (m *Model) startSharing() {
@@ -89,6 +96,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	m.sharing.node = hex.EncodeToString(pub)
 	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
+	h.SaveTrusted = m.saveTrusted
 	h.WorkView = m.workView
 	h.DeviceView = m.deviceRoutes
 	m.sharing.incoming = make(map[transferKey]*upload)
@@ -216,7 +224,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
 		styleToolPanel(back, panel, p, min(w-36, 590))
-		panel.Height(min(h-36, 608))
+		panel.Height(min(h-36, 660))
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			assets.Heading(c, iconDevices).TextColor(p.brand)
 			ui.Text(c, locale.T(c, "设备连接")).FontSize(19).Bold().Grow(1)
@@ -224,10 +232,23 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				d.open = false
 			}
 		})
-		ui.Scroll(c).Grow(1).Children(func() {
+		ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+			m.actionButton(c, p, locale.T(c, "设备连接"), iconDevices, !d.settings && !d.history, false, func() { d.settings, d.history = false, false })
+			m.actionButton(c, p, locale.T(c, "后台运行"), iconResident, d.settings, false, func() { d.settings, d.history = true, false })
+			m.actionButton(c, p, locale.T(c, "任务通知"), iconHistory, d.history, false, func() { d.settings, d.history = false, true })
+		})
+		ui.Scroll(c).Key(fmt.Sprint(d.settings, d.history)).Grow(1).Children(func() {
+			if d.settings {
+				m.residentSettings(c, p)
+				return
+			}
+			if d.history {
+				m.alertHistory(c, p)
+				return
+			}
 			ui.Column(c).Gap(13).Children(func() {
 				ui.Text(c, m.currentProjectName()).Bold().FontSize(15).SingleLine()
-				ui.Text(c, locale.T(c, "仅与可信设备配对。共享当前项目，切换项目或退出后断开。")).FontSize(13).TextColor(p.ink2)
+
 				if d.problem != "" {
 					ui.Text(c, locale.T(c, d.problem)).TextColor(p.red)
 				}
@@ -242,7 +263,11 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					m.actionButton(c, p, locale.T(c, "开启项目共享"), iconDevices, true, m.repoPath == "" || m.opening, m.startSharing)
 					return
 				}
-				c.After(time.Second)
+				if host.Code != "" {
+					c.After(time.Second)
+				} else {
+					c.After(15 * time.Second)
+				}
 				devices := host.Devices()
 				ui.Column(c).Padding(13).Gap(8).Radius(13).Background(p.subtle).Children(func() {
 					ui.Text(c, locale.T(c, "1   在主机终端运行，保持终端开启")).FontSize(13).Bold()
@@ -258,13 +283,18 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				ui.Text(c, locale.T(c, "2   配对新设备")).Bold().FontSize(14)
 				if host.Code == "" {
 					ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
+					ui.Checkbox(c, &d.trusted, locale.T(c, "信任至撤销"))
+					ui.Text(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。")).FontSize(12).TextColor(p.ink2)
 					if !d.readOnly {
 						ui.Text(c, locale.T(c, "可使用主机的 GitHub 账号推送、审批和合并 PR。")).FontSize(12).TextColor(p.amber)
 						ui.Text(c, locale.T(c, "完整工作台 · 可读会话、修改成员、调用工具、运行 Agent、验收及回退。可能产生费用并修改主机文件。")).FontSize(12).TextColor(p.amber)
 					}
 					m.actionButton(c, p, locale.T(c, "生成一次性配对码"), iconPlus, true, len(devices) >= 16, func() {
 						d.granted = !d.readOnly
-						if d.granted {
+						d.longCode, d.trusted = d.trusted, false
+						if d.longCode {
+							host.InviteTrusted(d.granted)
+						} else if d.granted {
 							host.InviteFull()
 						} else {
 							host.Invite(false)
@@ -276,6 +306,9 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					role := locale.T(c, "只读")
 					if d.granted {
 						role = locale.T(c, "完整工作台")
+					}
+					if d.longCode {
+						ui.Text(c, locale.T(c, "信任至撤销")).FontSize(12).Bold().TextColor(p.amber)
 					}
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						pill(c, role, p.brand, p.active, p.active)
@@ -294,7 +327,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					})
 					ui.Text(c, fmt.Sprintf(locale.T(c, "还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递"), int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
 				}
-				if pool := d.pool; pool != nil {
+				if pool := d.pool; pool != nil && (len(pool.Links) > 0 || pool.warning != "") {
 					ui.Text(c, locale.T(c, "协作主机")).Bold().FontSize(14)
 					v := pool.view()
 					if v.Warning != "" {
@@ -312,7 +345,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 								state = "执行中"
 							}
 							pill(c, locale.T(c, state), p.brand, p.active, p.active)
-							ui.Text(c, n.Until.Local().Format("15:04")).FontSize(12)
+							ui.Text(c, trustLabel(c, n.Until)).FontSize(12)
 							m.actionButton(c, p, locale.T(c, "撤销"), nil, false, false, func() { _ = m.unlink(pool, n.Node) })
 						})
 					}
@@ -351,22 +384,107 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				for _, dev := range slices.Clone(devices) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, dev.Name).SingleLine().Grow(1)
-						ui.Text(c, dev.LastSeen.Format("15:04")+locale.T(c, " 活跃")).FontSize(11).TextColor(p.ink2)
+						ui.Text(c, trustLabel(c, dev.Expires)).FontSize(11).TextColor(p.ink2)
 						if dev.Control {
 							pill(c, locale.T(c, "完整工作台"), p.amber, p.amberBg, p.amberBg)
 						} else {
 							pill(c, locale.T(c, "只读"), p.brand, p.active, p.active)
 						}
-						m.actionButton(c, p, locale.T(c, "撤销"), nil, false, false, func() { host.Revoke(dev) })
+						m.actionButton(c, p, locale.T(c, "撤销"), nil, false, false, func() {
+							if host.Revoke(dev) != nil {
+								d.problem = "无法保存设置"
+							}
+						})
 					})
 				}
 			})
 		})
-		if d.host != nil {
+		if d.host != nil && !d.settings && !d.history {
 			m.actionButton(c, p, locale.T(c, "停止共享并断开所有设备"), iconStop, false, false, m.stopSharing)
 		}
 	})
 	if !d.open {
 		d.reveal = false
+		d.trusted = false
 	}
+}
+
+func trustLabel(c *ui.Context, until time.Time) string {
+	if link.Trusted(until) {
+		return locale.T(c, "信任至撤销")
+	}
+	return until.Local().Format("01-02 15:04")
+}
+
+func (m *Model) residentSettings(c *ui.Context, p paint) {
+	r := &m.resident
+	ui.Column(c).Gap(14).Children(func() {
+		option := func(label string, on *bool, disabled bool) bool {
+			changed := false
+			ui.Row(c).Key(label).MinHeight(34).Gap(12).AlignItems(ui.Center).Children(func() {
+				button := assets.Control(c).Label(label).Grow(1).Basis(0).MinHeight(34).AlignItems(ui.Center).Disabled(disabled)
+				button.Children(func() { ui.Text(c, label).Grow(1).FontSize(14) })
+				changed = ui.Switch(c, on).Label(label).Disabled(disabled).Changed()
+				if button.Clicked() && !disabled {
+					*on = !*on
+					changed = true
+				}
+			})
+			return changed
+		}
+		ui.Column(c).Gap(10).Background(p.subtle).Padding(14).Radius(10).Children(func() {
+			bg, login, notify := r.background, r.login, r.notifications
+			if option(locale.T(c, "关闭窗口后继续运行"), &bg, false) {
+				r.update(bg, r.notifications)
+			}
+			if option(locale.T(c, "登录时启动"), &login, r.setLogin == nil) && r.setLogin != nil {
+				if err := r.setLogin(login); err != nil {
+					r.problem = "无法保存设置"
+				} else {
+					r.login = login
+					r.problem = ""
+				}
+			}
+			if option(locale.T(c, "系统通知"), &notify, false) {
+				r.update(r.background, notify)
+			}
+		})
+		ui.Text(c, locale.T(c, "重新打开 Woody 可返回工作台。退出应用或主机休眠会中断执行。")).FontSize(13).TextColor(p.ink2)
+		if m.sharing.host != nil {
+			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+				assets.Inline(c, iconDevices).TextColor(p.brand)
+				ui.Text(c, m.currentProjectName()).Grow(1).SingleLine().FontSize(14).Bold()
+				pill(c, locale.T(c, "已就绪"), p.brand, p.active, p.active)
+			})
+			p.fonts.Monospace(ui.Text(c, m.sharing.host.Address)).FontSize(13).Selectable().TextColor(p.ink2)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "已授权设备   %d / 16"), len(m.sharing.host.Devices()))).FontSize(13).TextColor(p.ink2)
+		}
+		if r.problem != "" {
+			ui.Text(c, locale.T(c, r.problem)).TextColor(p.amber)
+		}
+	})
+}
+
+func (m *Model) alertHistory(c *ui.Context, p paint) {
+	ui.Column(c).Gap(10).Children(func() {
+		ui.Text(c, m.currentProjectName()).Bold().FontSize(15).SingleLine()
+		if len(m.resident.alerts) == 0 {
+			ui.Text(c, locale.T(c, "暂无通知")).TextColor(p.ink2)
+		}
+		for _, a := range m.resident.alerts {
+			ui.Row(c).Padding(10).Gap(9).Background(p.subtle).Radius(8).AlignItems(ui.Center).Children(func() {
+				color := p.brand
+				if a.State == "failed" || a.State == "interrupted" {
+					color = p.amber
+				}
+				ui.Box(c).Size(7, 7).Radius(4).Background(color)
+				title := locale.T(c, a.Label())
+				if a.Issue > 0 {
+					title = fmt.Sprintf("GitHub #%d · %s", a.Issue, title)
+				}
+				ui.Text(c, title).Grow(1).FontSize(14)
+				ui.Text(c, a.When.Local().Format("01-02 15:04")).FontSize(12).TextColor(p.ink2)
+			})
+		}
+	})
 }

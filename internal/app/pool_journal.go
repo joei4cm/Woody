@@ -146,7 +146,7 @@ func (l *journal) Begin(q agent.Request, head string) error {
 		l.Baseline = q.BaselineID
 		l.Verify = q.Verification
 		l.Description = q.Description
-		l.Until = time.Now().Add(35 * time.Minute)
+		l.Until = time.Now().Add(link.TaskWindow)
 	}
 	l.p.warning = ""
 	l.Task = q.TaskID

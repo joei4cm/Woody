@@ -19,10 +19,13 @@ type host struct {
 	client                        link.Client
 	view                          link.Snapshot
 	draft, problem, armed, notice string
+	newAlert                      bool
 	busy, expired                 bool
 	next                          time.Time
 }
 type Model struct {
+	credentials credentials
+	readAlerts  []string
 	onlyPending bool
 	style
 	mu                            sync.Mutex
@@ -65,6 +68,9 @@ func (m *Model) pair() {
 			h := &host{client: client}
 			m.hosts = append(m.hosts, h)
 			m.selectHost(h)
+			if link.Trusted(client.Expires) {
+				m.saveTrusted()
+			}
 		}
 		m.mu.Unlock()
 		m.refresh()
@@ -91,6 +97,9 @@ func (m *Model) remove(h *host) {
 	m.hosts = slices.DeleteFunc(m.hosts, func(item *host) bool { return item == h })
 	m.selectHost(nil)
 	m.pairing = len(m.hosts) == 0
+	if link.Trusted(h.client.Expires) {
+		m.saveTrusted()
+	}
 	go func() { _ = h.client.Disconnect(context.Background()) }()
 }
 
@@ -139,6 +148,9 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			h.armed = ""
 			if errors.Is(err, link.ErrAccess) {
 				h.expired = true
+				if link.Trusted(h.client.Expires) {
+					m.saveTrusted()
+				}
 				h.desk = desk{}
 				h.view = link.Snapshot{}
 			}
@@ -149,6 +161,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			}
 			h.problem = ""
 			if snap.Work != nil {
+				h.newAlert = len(snap.Work.Alerts) > 0 && !slices.Contains(m.readAlerts, snap.Work.Alerts[0].ID)
 				m.cleanupTrips(h.workTrips, snap.Work.Routes)
 			}
 			h.syncDesk(snap)

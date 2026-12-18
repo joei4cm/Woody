@@ -10,6 +10,8 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
+[后台运行、登录自启、Linux 服务与长期信任](docs/ux-polish/resident-host.md)
+
 [手机离线后的跨主机协作、自动分配与恢复](docs/ux-polish/host-pool.md)
 
 [跨主机对话、项目依赖、大文件交付与验收](docs/ux-polish/distributed-delivery.md)
