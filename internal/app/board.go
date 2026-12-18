@@ -237,6 +237,9 @@ func (m *Model) taskDetail(c *ui.Context, p paint, t workspace.TaskRecord) {
 		bar.Grip(c, locale.T(c, "任务详情"), false, -1, size, 100, h*.4, m.saveLayout)
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locale.T(c, "任务详情")).Bold()
+			if t.Issue > 0 {
+				m.actionButton(c, p, fmt.Sprintf("Issue #%d", t.Issue), iconBranch, false, m.repoPath == "", func() { m.openPulls(); m.github.openNumber = t.Issue })
+			}
 			if len(t.Parts) > 0 && glyph(c, p, iconFlow, locale.T(c, "查看画布"), locale.T(c, "查看模块与执行状态"), false, false, true) {
 				m.flowPreview = t.ID
 			}

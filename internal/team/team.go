@@ -54,10 +54,14 @@ func (j Job) Label(i int) string {
 }
 
 type Batch struct {
-	Relay  bool
-	Leader agent.Agent
-	Jobs   []Job
-	Update func(task string, index int, member, status, note string)
+	// Issue delivery pins the exact staged tree before tests. Failed tests
+	// leave the dedicated issue checkout clean and ready for another attempt.
+	RequirePass  bool
+	VerifiedTree string
+	Relay        bool
+	Leader       agent.Agent
+	Jobs         []Job
+	Update       func(task string, index int, member, status, note string)
 }
 
 func (b *Batch) SubprocessRun() bool { return true }
@@ -121,6 +125,7 @@ type output struct {
 }
 
 func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	b.VerifiedTree = ""
 	if req.Revision && b.Leader != nil {
 		for _, j := range b.Jobs {
 			if j.Scope != "" {
@@ -253,6 +258,17 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 	if err != nil {
 		return agent.Result{}, err
 	}
+	var candidate string
+	if b.RequirePass {
+		if req.Verification.Skip || len(changes) == 0 {
+			return agent.Result{}, errors.New("请先通过本地测试")
+		}
+		tree, e := git(ctx, merge, nil, "write-tree")
+		if e != nil {
+			return agent.Result{}, e
+		}
+		candidate = strings.TrimSpace(string(tree))
+	}
 	step(combine, "done")
 	result := agent.Result{AgentOutput: strings.Join(summary, "\n")}
 	if !req.Verification.Skip {
@@ -268,10 +284,14 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 			step("go-test", "failed")
 		}
 	}
+	if b.RequirePass && (result.TestExit == nil || *result.TestExit != 0) {
+		return result, nil
+	}
 	step(publish, "started")
 	if err := deliver(ctx, req, checkout, base, changes); err != nil {
 		return agent.Result{}, err
 	}
+	b.VerifiedTree = candidate
 	step(publish, "done")
 	return result, nil
 }

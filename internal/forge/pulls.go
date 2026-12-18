@@ -10,6 +10,8 @@ import (
 
 type Ref struct{ Ref, SHA, Label string }
 type Pull struct {
+	Mergeable          *bool
+	Merged             bool
 	Number             int
 	Title, Body, State string
 	User               User
@@ -22,6 +24,7 @@ type File struct {
 	Additions, Deletions    int
 }
 type Comment struct {
+	Commit            string `json:"commit_id"`
 	User              User
 	Body, State, Path string
 }

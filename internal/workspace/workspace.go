@@ -48,6 +48,9 @@ type Workgroup struct {
 // TaskRecord is the registry's line about one task: where it belongs, who
 // it was dispatched to, and the last state the session reported.
 type TaskRecord struct {
+	Issue        int    `json:"issue,omitempty"`
+	Pull         int    `json:"pull,omitempty"`
+	Branch       string `json:"branch,omitempty"`
 	Parts        []Part `json:"parts,omitempty"`
 	ParentID     string `json:"-"`
 	Note         string `json:"-"`
