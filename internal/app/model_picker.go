@@ -11,6 +11,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/discover"
+	"woody/internal/extensions/mux"
 	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/provider"
@@ -173,8 +174,8 @@ func (m *Model) pickConnection(c *ui.Context, d *modelPicker) {
 			brand = cli
 		}
 		label := brand
-		if a.Transport == "herdr" {
-			label = "Herdr / " + brand
+		if a.Transport != "" {
+			label = mux.Label(a.Transport) + " / " + brand
 		} else if cli == "" && a.Route.Engine == "pi" {
 			label = "Pi / " + brand
 		}

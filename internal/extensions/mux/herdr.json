@@ -1,0 +1,11 @@
+{
+  "schema": "woody.multiplexer/v1",
+  "id": "herdr",
+  "name": "Herdr",
+  "command": "herdr",
+  "create": ["workspace", "create", "--cwd", "{cwd}", "--label", "Woody"],
+  "result": ["result", "root_pane", "pane_id"],
+  "panePattern": "^w[0-9]+:p[0-9]+$",
+  "run": ["pane", "run", "{pane}", "{command}"],
+  "close": ["pane", "close", "{pane}"]
+}

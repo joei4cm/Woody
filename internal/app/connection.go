@@ -43,7 +43,7 @@ func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 	for _, a := range m.own {
 		if "provider:"+a.ID == id {
 			if a.ExecKind == "cli" {
-				if a.Transport == "herdr" {
+				if a.Transport != "" {
 					a.Route.Edit = true
 				}
 				if !m.controls(a, a.ExecCLI).Supports(a.Effort) {

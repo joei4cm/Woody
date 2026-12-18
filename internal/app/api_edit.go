@@ -57,7 +57,7 @@ func apiEdit(ctx context.Context, cfg provider.ConfiguredAgent, req agent.Reques
 	}
 	var response provider.CallResult
 	var e error
-	if cfg.Transport == "herdr" {
+	if cfg.Transport != "" {
 		response, e = readReply(ctx, cfg.ExecCLI, cfg.CLIPath, cfg, agent.PanePrompt, scrub(data.String()), nil)
 		if e == nil {
 			var proposal struct {

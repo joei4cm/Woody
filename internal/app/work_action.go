@@ -258,14 +258,14 @@ func (m *Model) sendWork(o link.Operation) error {
 		if _, err := fileContext(m.repoPath, name); err != nil {
 			return errors.New("请检查仓库内的相对路径，文件须为 16 KiB 以内的普通文本")
 		}
-		if mode == executeMode && (cli == "" || binding.Transport == "herdr") {
+		if mode == executeMode && (cli == "" || binding.Transport != "") {
 			if _, err := editSource(m.repoPath, name); err != nil {
 				return errors.New("编辑需要引用可修改的普通文本文件")
 			}
 		}
 		refs = append(refs, core.ContextRef{Kind: "path", ID: name, Label: name})
 	}
-	if mode == executeMode && (cli == "" || binding.Transport == "herdr") && len(refs) == 0 {
+	if mode == executeMode && (cli == "" || binding.Transport != "") && len(refs) == 0 {
 		return errors.New("请引用允许模型修改的文件")
 	}
 	if o.Target != "" {

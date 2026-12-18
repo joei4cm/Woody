@@ -1,0 +1,10 @@
+{
+  "schema": "woody.multiplexer/v1",
+  "id": "tmux",
+  "name": "tmux",
+  "command": "tmux",
+  "create": ["new-session", "-d", "-P", "-F", "#{pane_id}", "-c", "{cwd}"],
+  "panePattern": "^%[0-9]+$",
+  "run": ["send-keys", "-t", "{pane}", "{command}", "Enter"],
+  "close": ["kill-pane", "-t", "{pane}"]
+}

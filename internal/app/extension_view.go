@@ -9,12 +9,15 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/extensions"
+	"woody/internal/extensions/mux"
 	"woody/internal/locale"
 )
 
 var iconExtensions = assets.Icon("extensions")
 
 type extensionPanel struct {
+	mux, trustPlugin, pluginError bool
+	manifest                      string
 	open, trust, confirm          bool
 	catalog                       extensions.Catalog
 	search, problem, args, result string
@@ -97,18 +100,40 @@ func (m *Model) extensionDialog(c *ui.Context, p paint) {
 		panel.Height(min(h-48, 644))
 		ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
 			assets.Heading(c, iconExtensions).TextColor(p.brand)
-			ui.Text(c, locale.T(c, "项目扩展")).Bold().FontSize(18)
-			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项"), len(d.catalog.Entries))).Grow(1).TextColor(p.ink2).FontSize(12)
-			if len(d.catalog.Entries) > 0 {
+			title, count := locale.T(c, "项目扩展"), len(d.catalog.Entries)
+			if d.mux {
+				title, count = locale.T(c, "多路复用器"), len(m.plugins)
+			}
+			ui.Text(c, title).Bold().FontSize(18)
+			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 项"), count)).Grow(1).TextColor(p.ink2).FontSize(12)
+			label := locale.T(c, "多路复用器")
+			if d.mux {
+				label = locale.T(c, "返回")
+			}
+			m.actionButton(c, p, label, iconExtensions, false, d.cancel != nil, func() {
+				d.mux = !d.mux
+				if d.mux {
+					m.plugins, m.badPlugins = mux.Installed()
+				}
+			})
+			if !d.mux && len(d.catalog.Entries) > 0 {
 				m.toggleInspector(c, p, "扩展列表")
 			}
 			if glyph(c, p, iconScan, locale.T(c, "重新扫描扩展"), locale.T(c, "重新扫描扩展"), false, d.cancel != nil, true) {
-				m.openExtensions()
+				if d.mux {
+					m.plugins, m.badPlugins = mux.Installed()
+				} else {
+					m.openExtensions()
+				}
 			}
 			if glyph(c, p, iconClose, locale.T(c, "关闭扩展"), locale.T(c, "关闭扩展"), false, false, true) {
 				d.open = false
 			}
 		})
+		if d.mux {
+			m.multiplexerList(c, p, d)
+			return
+		}
 		if len(d.catalog.Entries) == 0 {
 			ui.Column(c).Grow(1).Center().Gap(12).Background(p.subtle).Radius(15).Children(func() {
 				assets.Feature(c, iconExtensions).TextColor(p.brand)
