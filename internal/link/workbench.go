@@ -16,6 +16,7 @@ type ContextUsage struct {
 	Reported   bool
 }
 type Workbench struct {
+	Routes                                                                   []Assignment `json:",omitempty"`
 	Node                                                                     string       `json:",omitempty"`
 	Permission                                                               *ToolRequest `json:",omitempty"`
 	PermissionMillis                                                         int64        `json:",omitempty"`
@@ -67,10 +68,12 @@ type Task struct {
 	Parts                  []Part
 }
 type Part struct {
+	Node, Peer                                string `json:",omitempty"`
 	Member, Goal, Scope, Status, Kind, Backup string
 	After                                     []int
 }
 type Review struct {
+	Pages                                   int `json:",omitempty"`
 	Hunks                                   map[string][]string
 	Round                                   int
 	Diff, RoundDiff, Output, Answer, Notice string
@@ -82,6 +85,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	Node, Peer                                             string `json:",omitempty"`
 	Chat                                                   ChatOptions
 	Revision, Kind, Target, Text, Mode, Quote, Path, Model string
 	Members                                                []string

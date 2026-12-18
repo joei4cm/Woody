@@ -17,6 +17,7 @@ import (
 // Each grant owns an isolated working copy of the panel. A confirmation
 // consumes a single host-generated revision and carries no editable payload.
 type devicePanel struct {
+	device                        *link.Device
 	ctx                           context.Context
 	close                         context.CancelFunc
 	revision, preview, work, text string
@@ -35,6 +36,12 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	for k := range m.sharing.incoming {
+		if k.owner == device {
+			delete(m.sharing.incoming, k)
+		}
+	}
+	m.closeRoutes(device)
 	for id, r := range m.sharing.peers {
 		if r.device == device {
 			r.cancel()
@@ -53,6 +60,38 @@ func (m *Model) deviceGitHub(device *link.Device, q link.GitHubRequest) (link.Gi
 	if m.repoPath == "" || m.opening || !device.Full || !device.Control || !time.Now().Before(device.Expires) {
 		return empty, changed
 	}
+	switch q.Action {
+	case "diff-page":
+		if q.Number < 1 || q.Body == "" {
+			return empty, changed
+		}
+		var text string
+		if q.Base == "work" {
+			r := m.session.Review()
+			if r == nil || m.sessionState() != "reviewing" || m.workRevision(m.linkView()) != q.Body {
+				return empty, changed
+			}
+			text = reviewPatch(r.Diff, "", m.repoPath)
+		} else {
+			panel := m.sharing.pulls[device]
+			if panel == nil || !m.activePull(panel) || panel.track.Tree != q.Body || panel.patch == "" {
+				return empty, changed
+			}
+			text = panel.patch
+		}
+		empty.Patch, empty.DiffPages = link.DiffPage(text, q.Number)
+		if q.Number > empty.DiffPages {
+			return empty, changed
+		}
+		return empty, nil
+	case "transfer":
+		return m.transfer(device, q.Chunk)
+	case "work-receive", "work-takeover":
+		if m.sessionState() != "running" {
+			return empty, changed
+		}
+		return empty, m.settle(device, m.batch, q)
+	}
 	if strings.HasPrefix(q.Action, "peer-") {
 		return m.peerCommand(device, q)
 	}
@@ -62,7 +101,7 @@ func (m *Model) deviceGitHub(device *link.Device, q link.GitHubRequest) (link.Gi
 			return empty, changed
 		}
 		ctx, stop := context.WithDeadline(context.Background(), device.Expires)
-		r := &devicePanel{ctx: ctx, close: stop}
+		r := &devicePanel{device: device, ctx: ctx, close: stop}
 		r.rotate()
 		d = &pullPanel{path: m.repoPath, open: true, remote: r}
 		m.sharing.pulls[device] = d
@@ -104,7 +143,10 @@ func (m *Model) deviceCommand(d *pullPanel, q link.GitHubRequest) error {
 	if d.cancel != nil {
 		switch q.Action {
 		case "takeover", "receive":
-			if e := d.settle(q); e != nil {
+			if !d.working {
+				return changed
+			}
+			if e := m.settle(d.remote.device, d.plan, q); e != nil {
 				return e
 			}
 		case "cancel":
@@ -273,7 +315,7 @@ func (m *Model) prepareDevicePreview(d *pullPanel, q link.GitHubRequest) error {
 		peers := map[int]destination{}
 		for i, j := range q.Jobs {
 			if j.Node != "" {
-				if !nodeKey.MatchString(j.Node) || j.Node == m.sharing.node || j.Peer == "" || len(j.Peer) > 180 || j.After || scrub(j.Peer) != j.Peer {
+				if !nodeKey.MatchString(j.Node) || j.Node == m.sharing.node || j.Peer == "" || len(j.Peer) > 180 || scrub(j.Peer) != j.Peer {
 					return forge.ErrInvalid
 				}
 				peers[i] = destination{j.Node, j.Peer}

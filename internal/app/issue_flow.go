@@ -59,8 +59,21 @@ func (m *Model) loadIssues(d *pullPanel, page int) {
 	})
 }
 
+// Redact once before pagination, outside the UI lock. The real candidate
+// tree is verified separately by forge before committing.
+func reviewPatch(patch, worktree, project string) string {
+	text := scrub(patch)
+	if worktree != "" {
+		text = strings.ReplaceAll(text, worktree, "<worktree>")
+	}
+	if project != "" {
+		text = strings.ReplaceAll(text, project, "<project>")
+	}
+	return text
+}
 func (m *Model) loadIssue(d *pullPanel, n int, feedback string) {
 	client, home := d.client, filepath.Dir(m.appearancePath)
+	project := d.path
 	m.pullRequest(d, false, func(ctx context.Context) (func(), error) {
 		issue, e := client.Issue(ctx, n)
 		if e != nil {
@@ -73,6 +86,7 @@ func (m *Model) loadIssue(d *pullPanel, n int, feedback string) {
 		var patch string
 		if tr.Phase == forge.Review {
 			patch, e = client.Diff(ctx, tr)
+			patch = reviewPatch(patch, tr.Path(), project)
 		}
 		return func() {
 			d.reset()
@@ -143,10 +157,10 @@ func (m *Model) issueBatch(d *pullPanel) (*team.Batch, error) {
 			j.Goal += "\n验收标准\n" + criteria
 		}
 		if dest, ok := d.peers[k]; ok {
-			if len(j.After) != 0 || d.remote == nil {
+			if d.remote == nil {
 				return nil, forge.ErrInvalid
 			}
-			j.Worker = &remoteJob{model: m, local: w, member: j.Member, node: dest.node, peer: dest.member, scope: scope, repo: d.client.Repo}
+			j.Worker = &remoteJob{device: d.remote.device, model: m, local: w, member: j.Member, node: dest.node, peer: dest.member, scope: scope, repo: d.client.Repo}
 		} else if d.fallback {
 			if e := m.routeJob(&j, "", ids, true, false); e != nil {
 				return nil, e
@@ -202,6 +216,7 @@ func (m *Model) runIssue(d *pullPanel) {
 	}
 	tr, client, i, feedback, v := d.track, d.client, d.ticket, d.feedback, d.verify
 	previous := tr.Task
+	project := d.path
 	tr.Jobs = slices.Clone(tr.Jobs)
 	i.Body, i.Title = scrub(i.Body), scrub(i.Title)
 	d.stage = make([]string, len(tr.Jobs))
@@ -229,6 +244,7 @@ func (m *Model) runIssue(d *pullPanel) {
 		var patch string
 		if err == nil {
 			patch, err = client.Diff(ctx, tr)
+			patch = reviewPatch(patch, tr.Path(), project)
 		}
 		cancelled := ctx.Err() != nil
 		return func() {

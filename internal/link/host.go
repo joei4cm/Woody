@@ -35,7 +35,8 @@ type Host struct {
 	GitHub        func(*Device, GitHubRequest) (GitHubView, error)
 	OnRevoke      func(*Device)
 	WorkView      func(Snapshot) *Workbench
-	WorkAction    func(Operation) error
+	WorkAction    func(*Device, Operation) error
+	DeviceView    func(*Device, *Workbench)
 	devices       []*Device
 	closed        bool
 	snapshot      func() Snapshot
@@ -175,7 +176,7 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 		device.LastSeen = now
 		switch op {
 		case path + "result", path + "github":
-			if op == path+"result" && gh.Action != "receive" {
+			if op == path+"result" && gh.Action != "receive" && gh.Action != "work-receive" && gh.Action != "peer-start" && gh.Action != "transfer" {
 				return 400, nil
 			}
 			if !device.Control || !device.Full || h.GitHub == nil {
@@ -185,9 +186,13 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			if err != nil {
 				return 422, err.Error()
 			}
-			if gh.Action != "" && gh.Action != "peer-read" {
-				if gh.Action == "peer-start" || gh.Action == "takeover" || gh.Action == "receive" || gh.Action == "confirm" || gh.Action == "allow" || gh.Action == "deny" || gh.Action == "cancel" {
-					h.LastAction = now.Format("15:04:05") + " · " + device.Name + " · GitHub · " + gh.Action
+			if gh.Action != "" && gh.Action != "peer-read" && gh.Action != "transfer" && gh.Action != "diff-page" {
+				audit := now.Format("15:04:05") + " · " + device.Name + " · "
+				switch gh.Action {
+				case "peer-start", "peer-stop", "peer-allow", "peer-deny", "work-receive", "work-takeover":
+					h.LastAction = audit + "Woody · " + gh.Action
+				case "takeover", "receive", "confirm", "allow", "deny", "cancel":
+					h.LastAction = audit + "GitHub · " + gh.Action
 				}
 				h.notify()
 			}
@@ -197,6 +202,9 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			view.Control = device.Control
 			if device.Full && h.WorkView != nil {
 				view.Work = h.WorkView(view)
+				if view.Work != nil && h.DeviceView != nil {
+					h.DeviceView(device, view.Work)
+				}
 			}
 			if !device.Control {
 				view.CanPlan, view.CanConfirm, view.CanCancel = false, false, false
@@ -218,7 +226,7 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 				if !ok || cmd.Action != "" || cmd.Op.Revision == "" {
 					return 409, nil
 				}
-				if err := h.WorkAction(*cmd.Op); err != nil {
+				if err := h.WorkAction(device, *cmd.Op); err != nil {
 					return 422, err.Error()
 				}
 				h.LastAction = now.Format("15:04:05") + " · " + device.Name + " · " + label

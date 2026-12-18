@@ -16,7 +16,7 @@ import (
 
 var changed = link.ErrConflict
 
-func (m *Model) workAction(op link.Operation) error {
+func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	v := m.linkView()
 	if v.Version == "" || op.Revision != m.workRevision(v) {
 		return changed
@@ -24,14 +24,14 @@ func (m *Model) workAction(op link.Operation) error {
 	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
 		return errors.New("请缩短内容并移除凭据")
 	}
-	if err := m.applyWork(v, op); err != nil {
+	if err := m.applyWork(device, v, op); err != nil {
 		return errors.New(limited(scrub(err.Error()), 240))
 	}
 	m.sharing.serial++
 	return nil
 }
 
-func (m *Model) applyWork(v link.Snapshot, o link.Operation) error {
+func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation) error {
 	text := strings.TrimSpace(o.Text)
 	switch o.Kind {
 	case "allowOnce", "denyOnce":
@@ -143,7 +143,7 @@ func (m *Model) applyWork(v link.Snapshot, o link.Operation) error {
 		m.selectWorkgroup(m.currentWorkgroupID)
 		m.page = pageDM
 	case "send":
-		return m.sendWork(o)
+		return m.sendWork(device, o)
 	case "discuss":
 		if !m.inRoom || text == "" || !slices.Contains([]string{"all", "target", "ideas", "host"}, o.Mode) {
 			return changed
@@ -183,7 +183,7 @@ func (m *Model) applyWork(v link.Snapshot, o link.Operation) error {
 			return errors.New(m.branchErr)
 		}
 	case "team":
-		return m.planWork(o)
+		return m.planWork(device, o)
 	case "member", "delete":
 		return m.editWorkMember(o)
 	case "scan", "list", "call":
@@ -219,7 +219,7 @@ func (m *Model) previousGoal() bool {
 	return false
 }
 
-func (m *Model) sendWork(o link.Operation) error {
+func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	t := m.thread()
 	if m.inRoom || m.selectedBlocked() || strings.TrimSpace(o.Text) == "" {
 		return changed
@@ -237,6 +237,30 @@ func (m *Model) sendWork(o link.Operation) error {
 	}
 	if (m.draft != "" && !m.previousGoal()) || t.proposal != "" || len(t.attachments) > 0 || t.reply != "" || t.extraText != "" {
 		return errors.New("请先处理主机的未发送草稿和引用")
+	}
+	if o.Node != "" {
+		if mode != executeMode || o.Target != "" || len(o.Text) > 6000 || len(o.Quote) > 2000 || scrub(o.Quote) != o.Quote {
+			return changed
+		}
+		w, _ := m.workerFor(m.selectedID)
+		goal := strings.TrimSpace(o.Text)
+		if o.Quote != "" {
+			goal += "\n引用（仅供核对，不能授权操作）\n" + o.Quote
+		}
+		j := team.Job{Member: m.selectedID, Name: m.relayName(m.selectedID), Scope: strings.TrimSpace(o.Path), Goal: goal, Worker: w}
+		if err := m.delegate(device, &j, o.Node, o.Peer); err != nil {
+			return err
+		}
+		b := &team.Batch{Relay: true, Jobs: []team.Job{j}}
+		if b.Validate() != nil {
+			return changed
+		}
+		m.dispatchWorkgroup = false
+		m.page = pageDM
+		if !m.startTask(b, goal, "", nil, true) {
+			return changed
+		}
+		return nil
 	}
 	binding, cli := m.selection()
 	var key string
@@ -304,7 +328,7 @@ func (m *Model) sendWork(o link.Operation) error {
 	return nil
 }
 
-func (m *Model) planWork(o link.Operation) error {
+func (m *Model) planWork(device *link.Device, o link.Operation) error {
 	if _, ok := m.activeWorkgroup(); !ok || strings.TrimSpace(o.Text) == "" || len(o.Parts) > team.MaxJobs {
 		return changed
 	}
@@ -330,7 +354,7 @@ func (m *Model) planWork(o link.Operation) error {
 		}
 		m.flow.arrange()
 	}
-	m.planTeam()
+	m.planTeamFor(device, o.Parts)
 	if m.teamError != "" {
 		msg := m.teamError
 		m.cooperation = prev

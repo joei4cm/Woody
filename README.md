@@ -10,7 +10,7 @@ Woody 以 Agent 为中心：在一个原生桌面窗口里把编码任务交给 
 
 ## Workspace tour
 
-[跨主机分工、接管与逐项验收](docs/ux-polish/distributed-delivery.md)
+[跨主机对话、项目依赖、大文件交付与验收](docs/ux-polish/distributed-delivery.md)
 
 [GitHub Issue、多 Agent 分工、Worktree、PR 与 CI 审查](docs/ux-polish/issue-delivery.md)
 

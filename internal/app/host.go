@@ -21,6 +21,7 @@ import (
 var iconDevices = assets.Icon("devices")
 
 type hostPanel struct {
+	incoming                        map[transferKey]*upload
 	signer                          ed25519.PrivateKey
 	node                            string
 	peers                           map[string]*peerRun
@@ -71,6 +72,8 @@ func (m *Model) startSharing() {
 	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
 	h.WorkView = m.workView
+	h.DeviceView = m.deviceRoutes
+	m.sharing.incoming = make(map[transferKey]*upload)
 	h.WorkAction = m.workAction
 	m.sharing.pulls = map[*link.Device]*pullPanel{}
 	h.GitHub = m.deviceGitHub

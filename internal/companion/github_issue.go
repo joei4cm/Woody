@@ -35,7 +35,7 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 			}
 			showEvidence(c, v, f.checked)
 			if v.Patch != "" {
-				m.diff(c, v.Patch)
+				m.pagedDiff(c, h, "issue", v.Tree, v.Patch, v.DiffPages)
 			}
 			return
 		}
@@ -75,12 +75,10 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 				ui.TextArea(c, &j.Goal).Height(54).Label(fmt.Sprintf("Goal %d", i+1)).Placeholder(locale.T(c, "任务目标"))
 				muted(c, locale.T(c, "验收标准"))
 				ui.TextArea(c, &j.Criteria).Height(54).Label(locale.T(c, "验收标准")).Placeholder(locale.T(c, "验收标准，每行一项"))
-				if i > 0 && j.Node == "" {
+				if i > 0 {
 					ui.Checkbox(c, &j.After, locale.T(c, "依赖上一步"))
 				}
-				if !j.After {
-					m.destinationPicker(c, h, j)
-				}
+				m.destinationPicker(c, h, j, false)
 			})
 		}
 		if v.Fallback {
@@ -214,7 +212,7 @@ func (m *Model) gitPreview(c *ui.Context, h *host) {
 			}
 		}
 		if (v.Preview == "push" || v.Preview == "shelve") && v.Patch != "" {
-			m.diff(c, v.Patch)
+			m.pagedDiff(c, h, "issue", v.Tree, v.Patch, v.DiffPages)
 		}
 		if v.Preview == "auto" || v.Preview == "merge" || v.Cancelable && !v.Issues {
 			checkRows(c, v)

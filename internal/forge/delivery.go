@@ -292,8 +292,8 @@ func (c *Client) Diff(ctx context.Context, d Delivery) (string, error) {
 	if !c.currentTask(d) || d.Phase != Review || d.check(ctx, c) != nil || !sha.MatchString(d.Tree) || git(ctx, d.Path(), "write-tree") != d.Tree || treeGit(ctx, d.Path(), "diff", "--quiet", "--") != nil {
 		return "", ErrTree
 	}
-	text := git(ctx, d.Path(), "diff", "--no-ext-diff", "--no-textconv", "--no-color", d.Head, d.Tree, "--")
-	if len(text) == 0 || len(text) > 512<<10 || strings.Contains(text, "Binary files ") {
+	text := git(ctx, d.Path(), "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--full-index", d.Head, d.Tree, "--")
+	if len(text) == 0 || len(text) > 64<<20 {
 		return "", ErrTree
 	}
 	return text, nil

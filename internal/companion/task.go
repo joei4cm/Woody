@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -53,7 +54,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 					})
 					ui.Text(c, r.Goal).Selectable()
 					if len(r.Parts) > 0 {
-						flow(c, r.Parts, w, nil)
+						m.flow(c, r.Parts, w, nil)
 					}
 					for i, p := range r.Parts {
 						muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
@@ -117,7 +118,16 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				muted(c, locale.T(c, "引用 · ")+strings.Join(v.Scope, "，"))
 			}
 		})
-		if m.handoffPicker(c, h) {
+		for _, j := range w.Routes {
+			if j.Dispatch != nil {
+				card(c, func() {
+					title(c, fmt.Sprintf("%02d  ·  %s", j.Index, j.Dispatch.Scope))
+					ui.Text(c, j.Dispatch.Goal).FontSize(14)
+					m.dispatchCard(c, h, j.Index-1, j)
+				})
+			}
+		}
+		if len(w.Routes) == 0 && m.handoffPicker(c, h) {
 			return
 		}
 		if w.Review != nil {
@@ -207,10 +217,14 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	if len(r.Files) > 0 {
 		muted(c, strings.Join(r.Files, "\n"))
 		if diff != "" {
-			m.diff(c, diff)
+			if h.round {
+				m.diff(c, diff)
+			} else {
+				m.pagedDiff(c, h, "work", h.view.Work.Revision, diff, r.Pages)
+			}
 		}
 		if !r.Partial && !h.round {
-			if m.button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
+			if r.Pages <= 1 && m.button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
 				if h.file == "" {
 					h.file = r.Files[0]
 					h.hunk = "-1"
@@ -218,7 +232,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 					h.file = ""
 				}
 			}
-			if h.file != "" {
+			if r.Pages <= 1 && h.file != "" {
 				old := h.file
 				pick(c, &h.file, r.Files, r.Files, locale.T(c, "选择文件"))
 				if old != h.file {
@@ -293,4 +307,55 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest) {
 			}
 		})
 	})
+}
+
+type pageView struct {
+	key, body, problem string
+	page               int
+	loading            bool
+}
+
+func (m *Model) pagedDiff(c *ui.Context, h *host, source, key, first string, pages int) {
+	if pages <= 1 {
+		m.diff(c, first)
+		return
+	}
+	p := &h.diffView
+	if p.key != key {
+		*p = pageView{key: key, body: first, page: 1}
+	}
+	request := func(n int) {
+		if p.loading || n < 1 || n > pages {
+			return
+		}
+		p.loading = true
+		client := h.client
+		go func() {
+			v, e := client.GitHub(context.Background(), link.GitHubRequest{Action: "diff-page", Base: source, Body: key, Number: n})
+			m.mu.Lock()
+			defer func() { m.mu.Unlock(); m.refresh() }()
+			if p.key != key {
+				return
+			}
+			p.loading = false
+			if e != nil || v.DiffPages != pages {
+				p.problem = "主机状态已更新，请重新核对"
+				return
+			}
+			p.body, p.page, p.problem = v.Patch, n, ""
+		}()
+	}
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		if glyph(c, back, locale.T(c, "上一页"), false, p.loading || p.page <= 1) {
+			request(p.page - 1)
+		}
+		ui.Text(c, fmt.Sprintf("%d / %d", p.page, pages)).FontSize(13)
+		if m.button(c, locale.T(c, "下一页"), false, p.loading || p.page >= pages) {
+			request(p.page + 1)
+		}
+	})
+	if p.problem != "" {
+		muted(c, locale.T(c, p.problem))
+	}
+	m.diff(c, p.body)
 }

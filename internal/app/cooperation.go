@@ -9,6 +9,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/core"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/team"
 	"woody/internal/workspace"
@@ -89,7 +90,8 @@ func (m *Model) splitGoal() {
 	}
 }
 
-func (m *Model) planTeam() {
+func (m *Model) planTeam() { m.planTeamFor(nil, nil) }
+func (m *Model) planTeamFor(device *link.Device, parts []link.Part) {
 	if !m.canSwitchRepo() || strings.TrimSpace(m.goal) == "" {
 		m.teamError = "请先填写工作组目标"
 		return
@@ -133,6 +135,16 @@ func (m *Model) planTeam() {
 		}
 		if len(jobs) > 0 {
 			leaderID = jobs[0].Member
+		}
+	}
+	for i, p := range parts {
+		if p.Node == "" {
+			continue
+		}
+		k := slices.Index(m.flow.order, i)
+		if p.Kind != "实现" || k < 0 || k >= len(b.Jobs) || m.delegate(device, &b.Jobs[k], p.Node, p.Peer) != nil {
+			m.teamError = "请核对执行主机、成员和修改范围"
+			return
 		}
 	}
 	if err := b.Validate(); err != nil {

@@ -168,7 +168,13 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				h.panel = "roster"
 			}
 		}
-		if !w.InRoom && f.mode != "branch" && f.mode != "aside" && f.mode != "execute" && w.CanChat {
+		if f.route.Node != "" && !w.InRoom && f.mode != "aside" && f.mode != "branch" {
+			name := locale.T(c, "离线")
+			if dst := m.destination(f.route.Node); dst != nil {
+				name = peerName(dst, f.route.Peer)
+			}
+			ui.Text(c, "→  "+name).FontSize(12).SingleLine().MaxWidth(max(66, width*.28)).TextColor(t.Accent).Shrink(1)
+		} else if !w.InRoom && f.mode != "branch" && f.mode != "aside" && f.mode != "execute" && w.CanChat {
 			source := member
 			if f.chat.Source != "" {
 				source = findMember(w, f.chat.Source)
@@ -213,6 +219,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		} else if compact && showPalette && glyph(c, palette, locale.T(c, "主题"), false, false) {
 			m.open = true
 		}
+		if !w.InRoom && (len(m.hosts) > 1 || f.route.Node != "") && f.mode != "branch" && f.mode != "aside" {
+			if glyph(c, devices, locale.T(c, "执行主机"), f.options == "route" || f.route.Node != "", false) {
+				f.toggleOptions("route")
+			}
+		}
 		if glyph(c, tune, locale.T(c, "对话选项"), f.options == "all", false) {
 			f.toggleOptions("all")
 		}
@@ -241,10 +252,21 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				field(c, locale.T(c, "查找消息"), &f.search)
 			}
 			if !w.InRoom {
-				if w.CanChat && (all || f.options == "model") {
+				if (all || f.options == "route") && (len(m.hosts) > 1 || f.route.Node != "") && f.mode != "aside" && f.mode != "branch" {
+					title(c, locale.T(c, "执行主机"))
+					m.destinationPicker(c, h, &f.route, f.mode != "execute")
+					if f.route.Node != "" {
+						if f.mode == "execute" {
+							field(c, locale.T(c, "修改范围 · 仓库相对路径"), &f.path)
+						} else {
+							muted(c, locale.T(c, "只发送问题和选中的引用"))
+						}
+					}
+				}
+				if f.route.Node == "" && w.CanChat && (all || f.options == "model") {
 					f.connection(c, w)
 				}
-				if all || f.options == "files" {
+				if f.route.Node == "" && (all || f.options == "files") {
 					muted(c, locale.T(c, "文件引用 · 仓库相对路径，每行一个"))
 					ui.TextArea(c, &f.path).Height(90).Placeholder("internal/app/model.go")
 				}
@@ -288,7 +310,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			if w.Truncated {
 				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
 			}
-			if len(w.Messages) == 0 {
+			if len(w.Messages) == 0 && f.consult == nil {
 				m.landscapeBanner(c, locale.T(c, "开始对话"))
 				card(c, func() {
 					if w.InRoom {
@@ -317,6 +339,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			}
 			for _, i := range visible {
 				m.message(c, h, f, w.Messages[i], i+1, i == latest && height >= 490)
+			}
+			if f.consult != nil {
+				m.consultCard(c, h, f)
 			}
 			if w.Usage != "" {
 				muted(c, w.Usage)
@@ -387,6 +412,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 			})
 		}
+		remote := !w.InRoom && !special && f.route.Node != ""
+		tooLong := remote && (len(f.text) > 8500 || len(f.quote) > 24000 || f.mode == "execute" && (len(f.text) > 6000 || len(f.quote) > 2000))
+		if tooLong {
+			muted(c, locale.T(c, "请缩短内容并移除凭据"))
+		}
 		placeholder := map[string]string{"ask": locale.T(c, "向成员提问…"), "execute": locale.T(c, "描述目标和验收条件…"), "plan": locale.T(c, "想解决什么问题？"), "aside": locale.T(c, "仅围绕引用提问…"), "branch": locale.T(c, "编辑分支任务…")}[f.mode]
 		if placeholder == "" {
 			placeholder = locale.T(c, "和团队讨论，@ 指定成员…")
@@ -410,6 +440,19 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 				blocked := !w.InRoom && !special && ((f.mode == "execute" && !w.CanWrite) || (f.mode != "execute" && !w.CanChat))
 				disabled := h.busy || blocked || (w.HasDraft && !special) || strings.TrimSpace(f.text) == "" || special && f.target == ""
+				if remote {
+					dst := m.destination(f.route.Node)
+					var peer link.Member
+					if dst != nil {
+						peer = findMember(dst.view.Work, f.route.Peer)
+					}
+					disabled = tooLong || h.busy || strings.TrimSpace(f.text) == "" || peer.Disabled || f.attachment != ""
+					if f.mode == "execute" {
+						disabled = disabled || !peer.Writer || !w.CanWrite || w.HasDraft || strings.TrimSpace(f.path) == ""
+					} else {
+						disabled = disabled || !peer.Reader || f.path != "" || f.consult != nil && !f.consult.done()
+					}
+				}
 				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 42) {
 					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment}
 					if w.InRoom {
@@ -423,7 +466,14 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						o.Kind = f.mode
 						o.Target = f.target
 					}
-					m.issue(h, o)
+					if remote && f.mode != "execute" {
+						f.previewConsult()
+					} else {
+						if remote {
+							o.Node, o.Peer = f.route.Node, f.route.Peer
+						}
+						m.issue(h, o)
+					}
 				}
 			})
 			if menu {
@@ -469,6 +519,9 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 			})
 		})
 		if b.Clicked() {
+			if f.route.Node != "" && (f.mode == "execute") != (mode[0] == "execute") {
+				f.options = "route"
+			}
 			f.mode = mode[0]
 			f.target = ""
 		}
@@ -476,7 +529,7 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 	if !inline {
 		ui.Box(c).Grow(1)
 	}
-	if !w.InRoom && glyph(c, attach, locale.T(c, "引用文件"), f.path != "", false) {
+	if !w.InRoom && f.route.Node == "" && glyph(c, attach, locale.T(c, "引用文件"), f.path != "", false) {
 		f.options = "files"
 	}
 	if glyph(c, historyIcon, locale.T(c, "查找消息"), f.search != "", false) {

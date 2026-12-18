@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
 	"woody/internal/forge"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/team"
 )
@@ -158,7 +159,7 @@ func (m *Model) issueDetail(c *ui.Context, p paint, d *pullPanel) {
 				ui.Text(c, "✓  "+tr.Test).FontSize(13).TextColor(p.green)
 				evidenceView(c, p, d, tr.Phase == forge.Review)
 				if d.patch != "" {
-					p.fonts.Patch(c, scrub(d.patch))
+					issuePatch(c, p, d)
 				}
 			case "run":
 				if d.ticket.Body != "" {
@@ -273,7 +274,7 @@ func (m *Model) deliveryPreview(c *ui.Context, p paint, d *pullPanel) {
 			case "push", "shelve":
 				ui.Text(c, "✓  "+tr.Test).TextColor(p.green)
 				if d.patch != "" {
-					p.fonts.Patch(c, scrub(d.patch))
+					issuePatch(c, p, d)
 				}
 			case "auto", "merge":
 				ui.Text(c, d.detail.Title).FontWeight(550)
@@ -337,5 +338,25 @@ func evidenceView(c *ui.Context, p paint, d *pullPanel, editable bool) {
 				}
 			})
 		}
+	})
+}
+
+func issuePatch(c *ui.Context, p paint, d *pullPanel) {
+	panel := ui.Column(c).Key(d.track.Tree).Gap(6)
+	page := ui.Local(panel, "patch-page", func() int { return 1 })
+	excerpt, pages := link.DiffPage(d.patch, *page)
+	panel.Children(func() {
+		if pages > 1 {
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				if glyph(c, p, iconBack, "‹", locale.T(c, "上一页"), false, *page == 1, true) {
+					*page--
+				}
+				ui.Text(c, fmt.Sprintf("%d / %d", *page, pages)).FontSize(12)
+				if glyph(c, p, iconForward, "›", locale.T(c, "下一页"), false, *page >= pages, true) {
+					*page++
+				}
+			})
+		}
+		p.fonts.Patch(c, excerpt)
 	})
 }

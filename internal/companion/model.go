@@ -148,6 +148,9 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				h.notice = ""
 			}
 			h.problem = ""
+			if snap.Work != nil {
+				m.cleanupTrips(h.workTrips, snap.Work.Routes)
+			}
 			h.syncDesk(snap)
 			h.view = snap
 		}
