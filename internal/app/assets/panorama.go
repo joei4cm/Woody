@@ -24,7 +24,7 @@ func (s Scene) Preview(c *ui.Context, e ui.Element, active bool) {
 
 func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, thumbnail bool) ui.Element {
 	rtl, dark := c.Direction() == ui.RightToLeft, t.Dark
-	phase := Cycle(c, e, 24*time.Second, active)
+	phase := landscapePhase(c, e, active)
 	wave := func(speed, offset float64) float32 {
 		return float32(math.Sin(2 * math.Pi * (speed*float64(phase) + offset)))
 	}
@@ -98,13 +98,12 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 				for j := 0; j <= 180; j++ {
 					u := float64(j) / 180
 					z := float64(i)
-					h := .61 + z*.105 + .09*math.Sin(14*u+z*2.3) + .04*math.Cos(24*u+z) - .19*math.Exp(-120*(u-.98)*(u-.98))
-					if scene == "dunes" {
-						h += .038 * float64(wave(2, u+z*.32))
-					} else {
-						h += .024*math.Sin(u*63+z) + .011*math.Cos(u*145-z) + .008*math.Cos(350*u)
-					}
-					if scene == "ocean" && i >= 2 {
+					pt := ridges[i][j]
+					h := pt.forest
+					switch {
+					case scene == "dunes":
+						h = pt.sand + .038*float64(wave(2, u+z*.32))
+					case scene == "ocean" && i >= 2:
 						h = .645 + (z-2)*.145 + .026*math.Sin(14*u-z+float64(phase)*4*math.Pi) + .011*math.Cos(u*30+z-float64(phase)*8*math.Pi)
 					}
 					ridge.LineTo(x(float32(u)), y(min(1, float32(h))))
@@ -153,3 +152,35 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 		})
 	})
 }
+
+// The scene is periodic. Let it settle on the first frame between flights
+// without keeping the whole window's render loop alive.
+func landscapePhase(c *ui.Context, e ui.Element, active bool) float32 {
+	if !active || c.Preferences().ReduceMotion || !e.InView() {
+		return 0
+	}
+	const flight, interval = 24 * time.Second, 72 * time.Second
+	start := ui.Local(e, "landscape", c.Now)
+	elapsed := c.Now().Sub(*start) % interval
+	if elapsed >= flight {
+		c.After(interval - elapsed)
+		return 0
+	}
+	c.After(time.Second / 24)
+	return float32(elapsed) / float32(flight)
+}
+
+// Normalized positions are shared across themes, window sizes and DPI.
+type ridgePoint struct{ sand, forest float64 }
+
+var ridges = func() (out [5][181]ridgePoint) {
+	for i := range out {
+		z := float64(i)
+		for j := range out[i] {
+			u := float64(j) / 180
+			h := .61 + z*.105 + .09*math.Sin(14*u+z*2.3) + .04*math.Cos(24*u+z) - .19*math.Exp(-120*(u-.98)*(u-.98))
+			out[i][j] = ridgePoint{h, h + .024*math.Sin(u*63+z) + .011*math.Cos(u*145-z) + .008*math.Cos(350*u)}
+		}
+	}
+	return
+}()

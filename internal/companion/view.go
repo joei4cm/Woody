@@ -67,13 +67,18 @@ func (m *Model) View(c *ui.Context) {
 	}
 	t := m.applyStyle(c)
 	defer m.themeDialog(c)
+	// Completed requests refresh the UI. Wake at the next actual poll,
+	// without a separate 1 Hz heartbeat for idle or revoked devices.
+	now := time.Now()
 	for _, h := range m.hosts {
-		if time.Now().After(h.next) {
+		if h.expired || h.busy {
+			continue
+		}
+		if wait := h.next.Sub(now); wait > 0 {
+			c.After(wait)
+		} else {
 			m.poll(h, "")
 		}
-	}
-	if len(m.hosts) > 0 {
-		c.After(time.Second)
 	}
 	if !m.pairing && m.selected != nil && m.selected.view.Work != nil && m.selected.problem == "" {
 		m.workspace(c, m.selected, wide)
@@ -159,7 +164,7 @@ func (m *Model) form(c *ui.Context) {
 func (m *Model) list(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Padding(15).Gap(10).Children(func() {
-		muted(c, fmt.Sprintf(locale.T(c, "我的主机   %d"), len(m.hosts)))
+		m.landscapeBanner(c, fmt.Sprintf(locale.T(c, "我的主机   %d"), len(m.hosts)))
 		if len(m.hosts) == 0 {
 			muted(c, locale.T(c, "连接后可在这里切换项目和查看各台主机的状态。"))
 		}
@@ -168,30 +173,62 @@ func (m *Model) list(c *ui.Context) {
 			if title == "" {
 				title = locale.T(c, "等待主机")
 			}
-			status, col := locale.T(c, label(h.view.State)), t.Success
-			if h.problem != "" {
-				status, col = locale.T(c, "离线"), t.Danger
-			} else if status == "" {
+			status, col := locale.T(c, label(h.view.State)), t.TextMuted
+			live := h.view.State == "running" || h.view.State == "planning"
+			needsAction := h.view.CanConfirm || h.view.Work != nil && (h.view.Work.Review != nil || h.view.Work.Conflict)
+			switch {
+			case h.problem != "" || h.expired:
+				status, col, live = locale.T(c, "离线"), t.Danger, false
+			case status == "":
 				status = locale.T(c, "连接中")
+			case h.view.State == "failed" || h.view.State == "blocked":
+				col = t.Danger
+			case live || needsAction:
+				col = t.Accent
+			case h.view.State == "kept":
+				col = t.Success
 			}
-			b := assets.Control(c).Label(h.client.Endpoint).Padding(13).Radius(16).Border(1, t.Border).Disabled(m.waiting)
-			if m.selected == h {
-				b.Background(t.Accent.Alpha(.1)).Border(1, t.Accent)
-			} else if b.Hovered() {
+			b := assets.Control(c).Key(h).Label(h.client.Endpoint).Padding(14).Radius(13).Background(t.Surface).Border(1, t.Border).Disabled(m.waiting)
+			if m.selected == h || needsAction && h.problem == "" {
+				b.Border(1, t.Accent.Alpha(.52))
+			}
+			if b.Hovered() {
 				b.Background(t.SurfaceHover)
 			}
 			b.Children(func() {
-				ui.Column(c).Grow(1).Gap(7).Children(func() {
-					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(8, 8).Radius(4).Background(col)
-						ui.Text(c, title).SingleLine().Bold().Grow(1)
-						ui.Text(c, status).FontSize(12).TextColor(t.TextMuted)
+				ui.Column(c).Grow(1).Basis(0).Gap(11).Children(func() {
+					ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
+						ui.Box(c).Size(32, 32).Radius(9).Background(col.Alpha(.095)).Center().Children(func() { assets.PressIcon(c, b, monitor).TextColor(col) })
+						ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
+							ui.Text(c, title).SingleLine().FontWeight(600).FontSize(15)
+							ui.Text(c, strings.TrimPrefix(h.client.Endpoint, "https://")).SingleLine().TextColor(t.TextMuted).FontSize(12)
+						})
+						assets.Change(c, ui.Column(c), status).Children(func() { tag(c, status, col) })
 					})
-					ui.Text(c, strings.TrimPrefix(h.client.Endpoint, "https://")).FontSize(12).SingleLine().TextColor(t.TextMuted)
+					if h.problem != "" || h.expired {
+						return
+					}
+					if h.view.Goal != "" {
+						ui.Text(c, h.view.Goal).FontSize(14).LineHeight(1.4).MaxLines(2)
+					}
+					if h.view.Agent != "" || !h.view.Control {
+						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Text(c, h.view.Agent).SingleLine().FontSize(12).TextColor(t.TextMuted).Grow(1).Basis(0)
+							if !h.view.Control {
+								tag(c, locale.T(c, "只读"), t.TextMuted)
+							}
+						})
+					}
+					if live {
+						assets.Activity(c, t.Accent)
+					}
 				})
 			})
 			if b.Clicked() && !m.waiting {
 				m.selectHost(h)
+				if fullAccess(h) && needsAction {
+					h.goTo(task)
+				}
 			}
 		}
 	})

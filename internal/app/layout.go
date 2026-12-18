@@ -197,7 +197,7 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 		}{{locale.T(c, "会话"), pageResearch, locale.T(c, "跨项目会话 · Ctrl 4")}, {locale.T(c, "项目"), pageOverview, locale.T(c, "项目概览 · Ctrl 5")}} {
 			b := assets.Control(c).Label(v.title+locale.T(c, "视图")).Height(26).MinWidth(45).Padding(0, 6).Radius(5).Center().Tooltip(v.hint)
 			col := p.ink2
-			if (v.dest == pageResearch) == (m.page == pageResearch) {
+			if (v.dest == pageResearch) == (m.page == pageResearch) && !(m.page == pageDM && m.repoPath == "") {
 				b.Background(p.canvas).Shadow(0, 1, 3, 0, ui.RGBA(15, 18, 34, .1))
 				col = p.ink
 			} else if b.Hovered() {

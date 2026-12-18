@@ -1,5 +1,7 @@
 # Woody 工作台 UX 变更
 
+[个人助理体验审查与改进优先级](personal-agent-review.md) · [观看 21 秒桌面与手机演示](personal-agent.mp4)
+
 [观看 14 秒切换演示](route-tour.mp4) · [云端窗口档位、本地滑杆、私聊参数与 1080p 布局对照](chat-routing.md)
 
 [观看 28 秒动效演示](motion-tour.mp4) · [主题、切页、接入动效与图标复审](motion.md)

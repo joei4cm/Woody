@@ -124,3 +124,17 @@ func WirePhase(c *ui.Context, canvas ui.Element, live bool) float32 {
 	}
 	return Cycle(c, canvas, 1500*time.Millisecond, live)
 }
+
+// Activity marks indeterminate work without implying a completion percentage.
+func Activity(c *ui.Context, color ui.Color) {
+	e := ui.Box(c).Height(3).Radius(2).Background(color.Alpha(.12))
+	phase := WirePhase(c, e, true)
+	rtl := c.Direction() == ui.RightToLeft
+	if rtl {
+		phase = 1 - phase
+	}
+	e.Draw(func(g *ui.Painter, r ui.Rect) {
+		from, to := max(float32(0), phase*1.32-.32), min(float32(1), phase*1.32)
+		g.Fill(ui.Rect{X: r.X + from*r.W, Y: r.Y, W: (to - from) * r.W, H: r.H}, color, 2)
+	})
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/core"
 	"woody/internal/locale"
 	"woody/internal/workspace"
 )
@@ -87,22 +88,18 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 			state := ui.Local(scroll, "project-scroll", func() position { return position{stage: current} })
 			if state.stage != current {
 				state.stage = current
-				state.ScrollTo(0, 0, ui.Animation{Duration: assets.ChangeTime})
+				if c.Preferences().ReduceMotion {
+					state.ScrollTo(0, 0, ui.Animation{})
+				} else {
+					state.ScrollTo(0, 0, ui.Animation{Duration: assets.ChangeTime})
+				}
 			}
 			scroll.TrackScroll(&state.ScrollState).Children(func() {
 				m.projectCover(c, p, available, h, pad, len(tasks))
 				m.projectTabs(c, p, b, pad, width == 0, side)
 				assets.Change(c, ui.Column(c).Padding(23, pad, 30, pad).Gap(20), current).Children(func() {
-					if !ready {
-						ui.Row(c).Gap(10).Padding(9, 12).Radius(8).Background(p.amberBg).AlignItems(ui.Center).Children(func() {
-							assets.Symbol(c, iconUnverified).TextColor(p.amber)
-							ui.Text(c, locale.T(c, "本轮尚未验收")).FontSize(13).TextColor(p.amber).Grow(1)
-							text := "回到当前任务"
-							if m.session.Review() != nil {
-								text = "查看审查"
-							}
-							m.actionButton(c, p, locale.T(c, text), iconPlay, true, false, m.resumeProjectTask)
-						})
+					if !ready || m.sessionState() == core.StateFailed {
+						m.currentWork(c, p)
 					}
 					if split && sideWidth > 0 {
 						ui.Row(c).AlignItems(ui.Stretch).Gap(24).Children(func() {
@@ -654,4 +651,49 @@ func (m *Model) openBriefFlow(goal, brief string) {
 	warning := m.teamError
 	m.openFlow()
 	m.teamError = warning
+}
+
+// Switching projects can be blocked by several different operations. Only
+// a live review can lead to acceptance, never a historical board entry.
+func (m *Model) currentWork(c *ui.Context, p paint) {
+	st := m.sessionState()
+	status, action, live := locale.T(c, "当前任务"), locale.T(c, "回到当前任务"), false
+	tone, icon := p.brand, iconPrompt
+	jump := m.resumeProjectTask
+	switch {
+	case m.session.ConflictGate():
+		status, tone, icon = locale.T(c, "工作区存在冲突，请先核对并处理文件。"), p.red, iconUnverified
+	case m.gitWriter != nil || m.github != nil && m.github.writing:
+		status, live, icon = "GitHub · "+locale.T(c, "执行中"), true, iconBranch
+		jump = nil
+	case m.waiting != nil:
+		status, live, icon = locale.T(c, "正在回复…"), true, iconDM
+	case st == core.StatePlanning:
+		status, live, icon = locale.T(c, "正在生成计划…"), true, iconPlan
+	case st == core.StatePlanned:
+		status, icon = locale.T(c, "计划已就绪。请核对步骤，确认后开始执行。"), iconPlan
+	case st == core.StateRunning:
+		status, live, icon = locale.T(c, "正在执行计划，可以随时取消。"), true, iconPlay
+	case st == core.StateReviewing && m.session.Review() != nil:
+		status, action, icon = locale.T(c, "待验收"), locale.T(c, "查看审查"), iconDiff
+	case st == core.StateFailed:
+		status, tone, icon = locale.T(c, "失败"), p.red, iconUnverified
+	}
+	assets.Change(c, ui.Column(c).Radius(10).Clip().Background(tone.Alpha(.065)), status).Children(func() {
+		ui.Row(c).Gap(10).Padding(11, 14).AlignItems(ui.Center).Children(func() {
+			assets.Symbol(c, icon).TextColor(tone)
+			ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
+				ui.Text(c, status).FontSize(13).FontWeight(600).TextColor(tone)
+				if job := m.session.Task(); job != nil && jump != nil && m.waiting == nil && job.Description != "" {
+					ui.Text(c, job.Description).FontSize(13).SingleLine().TextColor(p.ink2)
+				}
+			})
+			if jump != nil {
+				m.actionButton(c, p, action, iconForward, true, false, jump)
+			}
+		})
+		if live {
+			assets.Activity(c, tone)
+		}
+	})
 }

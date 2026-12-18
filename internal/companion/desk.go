@@ -502,10 +502,10 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				panel.Margin(0, 8, 8, start).Radius(12).Border(1, t.Border).Clip()
 			}
 			assets.Change(c, panel, struct {
-				Tab                  int
-				Panel, Member, Group string
-				Room                 bool
-			}{h.tab, h.panel, w.Member, w.Group, w.InRoom}).Children(func() {
+				Tab                           int
+				Panel, Member, Group, History string
+				Room                          bool
+			}{h.tab, h.panel, w.Member, w.Group, h.history, w.InRoom}).Children(func() {
 				if h.notice != "" || w.Problem != "" {
 					msg := h.notice
 					if msg == "" {

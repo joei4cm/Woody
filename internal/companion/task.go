@@ -105,11 +105,16 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				tag(c, locale.T(c, label(v.State)), t.Accent)
 			})
 			ui.Text(c, v.Goal).LineHeight(1.4).Selectable()
-			muted(c, locale.T(c, "验证 · ")+v.Verification)
+			if v.Verification != "" {
+				muted(c, locale.T(c, "验证 · ")+v.Verification)
+			}
 			if len(v.Scope) > 0 {
 				muted(c, locale.T(c, "引用 · ")+strings.Join(v.Scope, "，"))
 			}
 		})
+		if m.handoffPicker(c, h) {
+			return
+		}
 		if w.Review != nil {
 			m.review(c, h, w.Review)
 			return

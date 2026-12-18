@@ -1,8 +1,10 @@
 package app
 
 import (
+	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -139,7 +141,11 @@ func (m *Model) synthesisBody(c *ui.Context, p paint, body string) {
 func responding(c *ui.Context, p paint, name, text string) {
 	ui.Column(c).Gap(6).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
-			assets.Symbol(c, iconAgentWoody).TextColor(p.brand)
+			mark := assets.Symbol(c, iconAgentWoody).TextColor(p.brand)
+			phase := assets.Cycle(c, mark, 1600*time.Millisecond, text == "")
+			if phase > 0 {
+				mark.Translate(0, -1.6*float32(math.Sin(math.Pi*float64(phase))))
+			}
 			ui.Text(c, name).Bold().FontSize(13).TextColor(p.brand).SingleLine().Grow(1)
 
 		})
