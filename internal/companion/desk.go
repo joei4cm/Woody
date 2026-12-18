@@ -25,6 +25,8 @@ type compose struct {
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
+	taskFilter                                                                string
+	taskScroll                                                                ui.ScrollState
 	diffView                                                                  pageView
 	workTrips                                                                 map[string]*trip
 	permissionUntil                                                           time.Time

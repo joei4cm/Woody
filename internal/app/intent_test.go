@@ -120,6 +120,14 @@ func TestPanoramaSleeps(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) { n++; m.View(c) }, 960, 640)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: mode == "reduced"})
 		tt.Frame()
+		if mode == "command" {
+			// Move off the search field so the caret blink isn't counted as landscape motion.
+			tt.Key(0, ui.KeyTab)
+			tt.Frame()
+			if !m.commandOpen {
+				t.Fatal("expected palette to remain open")
+			}
+		}
 		if mode == "inactive" {
 			tt.SetWindowActive(false)
 		}

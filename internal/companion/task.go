@@ -29,6 +29,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
 			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
 				h.focusedTask = ""
+				if h.history != s {
+					h.taskScroll = ui.ScrollState{}
+				}
 				h.history = s
 				h.armed = ""
 			}
@@ -42,58 +45,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		}
 	})
 	if h.history != "" && h.history != "当前任务" {
-		section(c, h.history, func() {
-			if h.focusedTask != "" {
-				if m.button(c, locale.T(c, "返回"), false, false) {
-					h.focusedTask = ""
-				}
-			} else {
-				ui.TextInput(c, &h.filter).Height(48).Placeholder(locale.T(c, "搜索任务或负责人"))
-			}
-			count := 0
-			for _, r := range w.Tasks {
-				if h.focusedTask != "" && h.focusedTask != r.ID {
-					continue
-				}
-				if h.history == "交付物" && r.State != "kept" && r.State != "reviewing" && r.State != "reverted" {
-					continue
-				}
-				if !strings.Contains(strings.ToLower(r.Goal+" "+r.Owner), strings.ToLower(h.filter)) {
-					continue
-				}
-				count++
-				card(c, func() {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, r.Owner).Bold().Grow(1).SingleLine()
-						tag(c, locale.T(c, label(r.State)), t.Accent)
-					})
-					ui.Text(c, r.Goal).Selectable()
-					if len(r.Parts) > 0 {
-						m.flow(c, r.Parts, w, nil)
-					}
-					for i, p := range r.Parts {
-						muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
-					}
-					if r.Issue > 0 && w.GitHub && m.button(c, fmt.Sprintf("Issue #%d", r.Issue), false, false) {
-						h.enterGitHub(r.Issue)
-					}
-					if m.button(c, locale.T(c, "复用任务"), false, !w.Ready) {
-						if w.InRoom {
-							h.goal = r.Goal
-							h.goTo(collab)
-						} else {
-							f := h.formFor()
-							f.text = r.Goal
-							f.mode = "execute"
-							h.goTo(chat)
-						}
-					}
-				})
-			}
-			if count == 0 {
-				muted(c, locale.T(c, "没有匹配的任务"))
-			}
-		})
+		m.taskHistory(c, h)
 		return
 	}
 	section(c, "run/"+v.State, func() {
