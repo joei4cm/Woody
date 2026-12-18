@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
 )
@@ -16,6 +17,9 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	section(c, "groups"+h.panel, func() {
 		if h.panel == "group" {
 			title(c, locale.T(c, "新建工作组"))
+			if h.groupGoal != "" {
+				muted(c, h.groupGoal)
+			}
 			field(c, locale.T(c, "组名"), &h.groupName)
 			for _, p := range w.Members {
 				if p.Disabled {
@@ -33,6 +37,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			ui.Row(c).Gap(8).Children(func() {
 				if m.button(c, locale.T(c, "取消"), false, false) {
 					h.panel = ""
+					h.groupGoal = ""
 				}
 				if m.button(c, locale.T(c, "创建并进入群聊"), true, h.busy || !w.Ready || len(h.groupMembers) == 0 || strings.TrimSpace(h.groupName) == "") {
 					m.issue(h, link.Operation{Kind: "group", Text: h.groupName, Members: slices.Clone(h.groupMembers)})
@@ -44,7 +49,8 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				title(c, locale.T(c, "协作空间"))
 				ui.Box(c).Grow(1)
-				if glyph(c, add, locale.T(c, "新建工作组"), false, false) {
+				if w.Group != "" && glyph(c, add, locale.T(c, "新建工作组"), false, false) {
+					h.groupGoal = ""
 					h.panel = "group"
 				}
 			})
@@ -59,14 +65,41 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			}
 		}
 		if active == nil {
-			muted(c, locale.T(c, "选择或新建工作组。进入群聊可以讨论、主持和头脑风暴。"))
+			t := c.Theme()
+			assets.Enter(c, ui.Column(c).Padding(18).Radius(14).Gap(12).Background(t.Surface)).Children(func() {
+				ui.Box(c).Size(44, 44).Radius(12).Background(t.SurfacePressed).Center().Children(func() { assets.Feature(c, people).TextColor(t.Accent) })
+				muted(c, locale.T(c, "选择或新建工作组。进入群聊可以讨论、主持和头脑风暴。"))
+				available := slices.ContainsFunc(w.Members, func(p link.Member) bool { return !p.Disabled })
+				if !available {
+					muted(c, locale.T(c, "从会话列表选择可用成员，或在设置中配置成员。"))
+				} else if !w.Ready {
+					muted(c, locale.T(c, "先处理当前任务"))
+				}
+				if m.button(c, locale.T(c, "新建工作组"), true, !available || !w.Ready || h.busy) {
+					h.groupGoal = ""
+					h.panel = "group"
+				}
+				if goal := strings.TrimSpace(h.view.Goal); goal != "" && available && w.Ready && h.goal == "" && len(h.parts) == 0 {
+					line(c)
+					ui.Text(c, goal).MaxLines(3).FontSize(assets.ReadingSize(c, 14))
+					if m.button(c, locale.T(c, "拆分任务"), false, h.busy) {
+						h.groupGoal = goal
+						h.panel = "group"
+					}
+				}
+			})
 			return
 		}
 		if !wide {
 			line(c)
 		}
 		title(c, active.Name+locale.T(c, " · 模块分工"))
-		ui.TextArea(c, &h.goal).Height(64).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
+		if goal := strings.TrimSpace(h.view.Goal); goal != "" && h.goal == "" && len(h.parts) == 0 {
+			if m.button(c, locale.T(c, "复用任务"), false, h.busy) {
+				h.goal = goal
+			}
+		}
+		ui.TextArea(c, &h.goal).Height(80).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
 		ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
 		if len(h.parts) == 0 {
 			muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))

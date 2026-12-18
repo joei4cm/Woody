@@ -18,6 +18,15 @@ func (m *Model) providerPage(c *ui.Context, p paint) {
 	ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 		bar := &m.panels().Left
 		width := bar.Extent(min(416, w*ratio), 300, w-418)
+		if w < 740 || bar.Hidden {
+			if m.compactCatalog {
+				ui.Column(c).Grow(1).Background(p.canvas).Children(func() { m.catalogPane(c, p, w) })
+				return
+			}
+			width = 0
+		} else {
+			m.compactCatalog = false
+		}
 		if width > 0 {
 			ui.Column(c).Width(width).Background(p.canvas).
 				BorderWidth(0, 1, 0, 0).Border(1, p.line).Children(func() {
@@ -25,14 +34,18 @@ func (m *Model) providerPage(c *ui.Context, p paint) {
 				bar.Grip(c, locale.T(c, "成员与目录"), true, 1, width, 300, w-418, m.saveLayout)
 			})
 		}
-		ui.Column(c).Grow(1).Basis(0).Background(p.canvas).Padding(0, max(0, (w-width-820)/2)).Children(func() { m.promptPane(c, p) })
+		ui.Column(c).Grow(1).Basis(0).Background(p.canvas).Padding(0, max(0, (w-width-820)/2)).Children(func() { m.promptPane(c, p, min(820, w-width), width == 0) })
 	})
 }
 
 func (m *Model) catalogPane(c *ui.Context, p paint, width float32) {
 	modelCount := fmt.Sprintf(locale.T(c, "共 %d 个模型"), len(m.filtered))
 	m.subHeader(c, p, false, func() {
-		if glyph(c, p, iconBack, locale.T(c, "返回工作区"), locale.T(c, "返回工作区 · Esc"), false, false, true) {
+		if m.compactCatalog {
+			if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回")+" · Esc", false, false, true) {
+				m.compactCatalog = false
+			}
+		} else if glyph(c, p, iconBack, locale.T(c, "返回工作区"), locale.T(c, "返回工作区 · Esc"), false, false, true) {
 			m.page = pageDM
 		}
 		pickTab := func(ic *ui.SVG, key string, active bool) bool {
@@ -161,17 +174,39 @@ func (m *Model) modelList(c *ui.Context, p paint) {
 		})
 		if line.Clicked() {
 			m.PickModel(r)
+			m.compactCatalog = false
 		}
 	})
 }
 
-func (m *Model) promptPane(c *ui.Context, p paint) {
+func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) {
 	m.subHeader(c, p, false, func() {
-		for i, item := range []struct {
+		if compact {
+			name := locale.T(c, "成员与目录")
+			if tab(c, p, iconRepo, name, false) {
+				m.compactCatalog = true
+			}
+			tw, _ := c.MeasureText(640, ui.Span{Font: c.Theme().Font, Size: 12, Text: name})
+			width -= tw + 44
+		}
+		tabs := []struct {
 			title string
 			ic    *ui.SVG
-		}{{locale.T(c, "成员资料"), iconGroup}, {locale.T(c, "接入"), iconKey}, {locale.T(c, "提示词"), iconPrompt}, {locale.T(c, "外观"), iconPalette}} {
-			if tab(c, p, item.ic, item.title, m.settingsTab == i) {
+		}{{locale.T(c, "成员资料"), iconGroup}, {locale.T(c, "接入"), iconKey}, {locale.T(c, "提示词"), iconPrompt}, {locale.T(c, "外观"), iconPalette}}
+		needed := float32(2*columnPadX + 40)
+		for _, item := range tabs {
+			tw, _ := c.MeasureText(640, ui.Span{Font: c.Theme().Font, Size: 12, Text: item.title})
+			needed += tw + 44
+		}
+		for i, item := range tabs {
+			active := m.settingsTab == i
+			clicked := false
+			if needed > width && !active {
+				clicked = glyph(c, p, item.ic, item.title, item.title, false, false, true)
+			} else {
+				clicked = tab(c, p, item.ic, item.title, active)
+			}
+			if clicked {
 				m.settingsTab = i
 			}
 		}

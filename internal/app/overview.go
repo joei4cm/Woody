@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -130,7 +131,7 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 
 func (m *Model) projectCover(c *ui.Context, p paint, available, windowHeight, pad float32, total int) {
 	height := min(float32(150), max(106, windowHeight*.185))
-	assets.PanoramaActive(c, ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8), m.appearance.landscape().ID, !m.modalOpen()).Children(func() {
+	assets.PanoramaActive(c, ui.Column(c).Height(height).Clip().Padding(0, pad).Justify(ui.Center).Gap(8), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 			assets.Symbol(c, iconRepo).TextColor(p.ink2)
 			ui.Text(c, locale.T(c, "项目概览")).FontSize(12).FontWeight(500).TextColor(p.ink2)
@@ -453,7 +454,9 @@ func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 	ui.Column(c).Gap(3).Children(func() {
 		for _, t := range tasks {
 			btn := assets.Control(c).Height(53).Padding(0, 5).Gap(9).Radius(7).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
-			if btn.Hovered() {
+			if m.page == pageBoard && m.boardDetail == t.ID {
+				btn.Background(p.active)
+			} else if btn.Hovered() {
 				btn.Background(p.hover)
 			}
 			btn.Children(func() {
@@ -482,8 +485,12 @@ func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 				statusPill(c, p, t.Status)
 			})
 			if btn.Clicked() {
-				m.showRecord(t.ID)
-				m.panels().Output.Hidden = false
+				if m.page == pageBoard {
+					m.toggleTask(t.ID)
+				} else {
+					m.showRecord(t.ID)
+					m.panels().Output.Hidden = false
+				}
 			}
 		}
 	})
@@ -509,11 +516,11 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 				assets.Symbol(c, icon).TextColor(p.brand)
 				ui.Text(c, locale.T(c, name)).FontSize(14).FontWeight(600)
 			})
-			area := ui.TextAreaBase(c, value).Padding(12, 14).Radius(8).Background(p.canvas.Mix(p.chrome, .45)).Border(1, p.line).FontSize(14).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
+			area := ui.TextAreaBase(c, value).Padding(12, 14).Radius(8).Background(p.canvas.Mix(p.chrome, .45)).Border(1, p.control).FontSize(assets.ReadingSize(c, 14)).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
 			if area.FocusWithin() || c.Preferences().HighContrast {
 				area.Background(p.canvas).Border(1, p.brand)
 			} else if area.Hovered() {
-				area.Border(1, p.control)
+				area.Border(1, p.ink2)
 			}
 			if area.Changed() {
 				b.note = "有未保存的修改"
@@ -587,6 +594,11 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 		save(func() {
 			m.actionButton(c, p, locale.T(c, "查看交付物"), iconCanvas, false, false, func() { m.page = pageDelivery })
 		})
+	}
+	if !ready || m.sessionState() == core.StateFailed {
+		if live := m.session.Task(); live != nil {
+			tasks = slices.DeleteFunc(slices.Clone(tasks), func(r workspace.TaskRecord) bool { return r.ID == live.ID })
+		}
 	}
 	if len(tasks) > 0 && (b.tab == 0 || b.tab == 1) {
 		m.recentActivity(c, p, tasks, 3)
@@ -685,9 +697,16 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 		ui.Row(c).Gap(10).Padding(11, 14).AlignItems(ui.Center).Children(func() {
 			assets.Symbol(c, icon).TextColor(tone)
 			ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
-				ui.Text(c, status).FontSize(13).FontWeight(600).TextColor(tone)
+				ui.Text(c, status).FontSize(assets.LabelSize(c, 13)).FontWeight(600).TextColor(tone)
 				if job := m.session.Task(); job != nil && jump != nil && m.waiting == nil && job.Description != "" {
-					ui.Text(c, job.Description).FontSize(13).SingleLine().TextColor(p.ink2)
+					summary := job.Description
+					for _, record := range m.projectTasks() {
+						if record.ID == job.ID {
+							summary = m.ownerLabel(c, record) + "  ·  " + summary
+							break
+						}
+					}
+					ui.Text(c, summary).Tooltip(summary).FontSize(assets.LabelSize(c, 13)).MaxLines(2).TextColor(p.ink2)
 				}
 			})
 			if jump != nil {

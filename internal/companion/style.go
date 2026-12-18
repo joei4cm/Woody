@@ -17,6 +17,7 @@ type appearance struct{ Scene, Mode string }
 
 type panelSizes struct{ Side, Input, Nav assets.Pane }
 type style struct {
+	split           bool
 	typePicker      assets.TypePicker
 	panels          panelSizes
 	preference      appearance
@@ -109,7 +110,7 @@ func (m *Model) appearancePanel(c *ui.Context) {
 		title(c, locale.T(c, "自然主题"))
 		ui.Box(c).Grow(1)
 		if m.selected != nil && m.selected.view.Work != nil {
-			b := assets.Control(c).Center().Height(42).Padding(0, 6).Label(locale.T(c, "跟随主机"))
+			b := assets.Control(c).Center().Height(48).Padding(0, 6).Label(locale.T(c, "跟随主机"))
 			b.Children(func() {
 				col := t.TextMuted
 				if m.preference.Scene == "" {
@@ -169,8 +170,12 @@ func (m *Model) themeDialog(c *ui.Context) {
 		return
 	}
 	ui.DialogBase(c, &m.open, func(bg, panel ui.Element) {
+		if bg.OverlayShortcut(0, ui.KeyBack) {
+			m.open = false
+			return
+		}
 		assets.Enter(c, panel)
-		width, height := c.Size()
+		width, height := dialogArea(c, bg)
 		bg.Background(ui.RGBA(8, 20, 24, .36))
 		target := float32(502)
 		if m.selected != nil && m.selected.view.Work != nil {
@@ -243,7 +248,7 @@ func (m *Model) savePanels() {
 	}
 }
 func (m *Model) sideWidth(w float32) float32 {
-	if w < 760 {
+	if w < 728 {
 		return 0
 	}
 	return m.panels.Side.Extent(sidebarWidth(w), 168, min(400, w-508))
@@ -252,15 +257,15 @@ func (m *Model) layoutControls(c *ui.Context) {
 	if m.selected == nil || m.selected.view.Work == nil {
 		return
 	}
-	w, h := c.Size()
+	w, h := viewport(c)
 	line(c)
 	title(c, locale.T(c, "工作台布局"))
-	if w >= 760 {
+	if m.split {
 		m.panels.Side.Controls(c, locale.T(c, "会话栏"), sidebarWidth(w), 168, min(400, w-508), 24, m.savePanels)
 	} else if !landscapeTabs(c) {
-		m.panels.Nav.Controls(c, locale.T(c, "导航栏"), 48, 44, 84, 8, m.savePanels)
+		m.panels.Nav.Controls(c, locale.T(c, "导航栏"), 48, 48, 84, 8, m.savePanels)
 	}
-	m.panels.Input.Controls(c, locale.T(c, "输入区"), 36, 32, min(h*.24, 230), 20, m.savePanels)
+	m.panels.Input.Controls(c, locale.T(c, "输入区"), 48, 48, min(h*.24, 230), 20, m.savePanels)
 	if m.button(c, locale.T(c, "恢复默认布局"), false, false) {
 		m.panels = panelSizes{}
 		m.savePanels()

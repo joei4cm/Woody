@@ -245,7 +245,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		left, _ := m.paneWidths(width)
 		available := width - left
 		textWidth := available - 2*assets.ReadingInset(available, 16) - 30
-		height = max(height, 48+assets.DraftHeight(c, m.draft, textWidth, 14, min(125, h*.17)))
+		height = max(height, 48+assets.DraftHeight(c, m.draft, textWidth, assets.ReadingSize(c, 14), min(125, h*.17)))
 	}
 	if tools {
 		if !m.showEditor(c, p) {
@@ -265,7 +265,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		if m.waiting != nil {
 			hint = locale.T(c, "可以先写下一条消息…")
 		}
-		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(3, 4).FontSize(14).Placeholder(hint).Label(locale.T(c, "任务描述"))
+		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(3, 4).FontSize(assets.ReadingSize(c, 14)).Placeholder(hint).Label(locale.T(c, "任务描述"))
 		if m.focusDraft {
 			area.Focus()
 			m.focusDraft = false
@@ -290,7 +290,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				hint = locale.T(c, "拆分协作 · Ctrl Enter")
 			}
 			clicked := assets.Send(c, iconSend, locale.T(c, "发送任务"), hint, !send, 30)
-			if send && (clicked || c.Shortcut(ui.Cmd, ui.KeyEnter)) {
+			if send && (clicked || pressedOnce(c, ui.Cmd, ui.KeyEnter)) {
 				m.submitMessage()
 			}
 		})
@@ -301,10 +301,10 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 }
 
 func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
-	assets.PanoramaActive(c, ui.Column(c).MinHeight(94).Radius(10).Clip(), m.appearance.landscape().ID, !m.modalOpen()).Padding(14, 20).Justify(ui.Center).Children(func() {
+	assets.PanoramaActive(c, ui.Column(c).MinHeight(94).Radius(10).Clip(), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Padding(14, 20).Justify(ui.Center).Children(func() {
 		ui.Column(c).MaxWidthPercent(62).Gap(6).Children(func() {
-			ui.Text(c, title).FontWeight(600).FontSize(19)
-			ui.Text(c, caption).FontSize(13).TextColor(p.ink2).LineHeight(1.38)
+			ui.Text(c, title).FontWeight(600).FontSize(assets.LabelSize(c, 19))
+			ui.Text(c, caption).FontSize(assets.ReadingSize(c, 13)).TextColor(p.ink2).LineHeight(1.38)
 		})
 	})
 }
@@ -383,15 +383,15 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				colorIcon(c, protectedColor, 20)
-				ui.Text(c, locale.T(c, "执行前会保存工作区快照。遇到同文件冲突时，Woody 会保留你的编辑并暂停重试。")).Grow(1).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "执行前会保存工作区快照。遇到同文件冲突时，Woody 会保留你的编辑并暂停重试。")).Grow(1).FontSize(assets.ReadingSize(c, 12)).TextColor(p.ink2)
 			})
 		})
 	})
 	m.footer(c, p, func() {
-		p.fonts.Monospace(ui.Text(c, "Ctrl Enter")).FontSize(12).TextColor(p.ink3).Grow(1)
+		p.fonts.Monospace(ui.Text(c, locale.Shortcut("Ctrl Shift Enter"))).FontSize(12).TextColor(p.ink3).Grow(1)
 		m.actionButton(c, p, locale.T(c, "返回修改描述"), iconRetry, false, false, m.BackToDraft)
 		m.actionButton(c, p, locale.T(c, "确认并执行"), iconPlay, true, false, m.ConfirmPlan)
-		if !m.overlayOpen() && c.Shortcut(ui.Cmd, ui.KeyEnter) {
+		if !m.overlayOpen() && pressedOnce(c, ui.Cmd|ui.Shift, ui.KeyEnter) {
 			m.ConfirmPlan()
 		}
 	})

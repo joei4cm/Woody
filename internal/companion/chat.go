@@ -23,7 +23,7 @@ func initial(c *ui.Context, s string) {
 
 func rowItem(c *ui.Context, name, detail string, active, disabled bool, member ...link.Member) bool {
 	t := c.Theme()
-	b := assets.Control(c).Label(name).MinHeight(44).Radius(7).Padding(6, 8).Gap(8).AlignItems(ui.Center).Disabled(disabled)
+	b := assets.Control(c).Label(name).MinHeight(48).Radius(7).Padding(6, 8).Gap(8).AlignItems(ui.Center).Disabled(disabled)
 	if active {
 		b.Background(t.SurfacePressed)
 	} else if b.Hovered() {
@@ -53,7 +53,8 @@ func (m *Model) roster(c *ui.Context, h *host) {
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(0, 6).Children(func() {
 		assets.Symbol(c, people).TextColor(c.Theme().Accent)
 		ui.Text(c, locale.T(c, "工作组")).FontSize(12).Bold().Grow(1)
-		if glyph(c, add, locale.T(c, "新建工作组"), false, false) {
+		if !(h.tab == collab && w.Group == "") && glyph(c, add, locale.T(c, "新建工作组"), false, false) {
+			h.groupGoal = ""
 			h.goTo(collab)
 			h.panel = "group"
 		}
@@ -126,12 +127,12 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	if !w.InRoom && member.Name != "" {
 		name = member.Name
 	}
-	width, height := c.Size()
+	width, height := viewport(c)
 	compact := phoneChat(c, h)
-	showPalette := width >= 360 && w.AsideQuestion == ""
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(44).Background(t.Background).Children(func() {
+	showPalette := width >= 384 && w.AsideQuestion == ""
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(48).Background(t.Background).Children(func() {
 		if compact {
-			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Size(42, 42).Center()
+			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Size(48, 48).Center()
 			host.Children(func() { assets.BrandMark(c, 22) })
 			if host.Clicked() {
 				m.selectHost(nil)
@@ -145,7 +146,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			assets.Symbol(c, ic).TextColor(t.Accent).Margin(0, 7)
 			ui.Text(c, name).FontSize(13).Bold().SingleLine().Shrink(1)
 		} else {
-			switcher := assets.Control(c).Label(locale.T(c, "切换会话")).Height(44).Basis(0).Grow(1).AlignItems(ui.Center)
+			switcher := assets.Control(c).Label(locale.T(c, "切换会话")).Height(48).Basis(0).Grow(1).AlignItems(ui.Center)
 			switcher.Children(func() {
 				ui.Column(c).Grow(1).Basis(0).Gap(1).Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -153,10 +154,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						assets.Inline(c, down).TextColor(t.TextMuted)
 					})
 					if compact {
-						subtitle := h.view.Project
-						if h.view.State == "repo-open" && h.view.Branch != "" {
-							subtitle += " · " + h.view.Branch
-						}
+						subtitle := hostIdentity(h)
 						if h.view.State != "repo-open" && h.view.State != "" {
 							subtitle += " · " + locale.T(c, label(h.view.State))
 						}
@@ -196,9 +194,12 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				model += " · " + assets.ChoiceName(c, assets.Efforts, f.chat.Effort)
 			}
 			if model != "" {
-				b := assets.Control(c).Label(locale.T(c, "当前模型")).Height(42).Padding(0, 6).Gap(4).Center().Tooltip(model)
+				b := assets.Control(c).Label(locale.T(c, "当前模型")).MinWidth(48).Height(48).Padding(0, 6).Gap(4).Center().Tooltip(model)
 				b.Children(func() {
 					maxWidth := min(float32(165), width*.26)
+					if compact && width < 410 {
+						maxWidth = min(maxWidth, max(38, width-330))
+					}
 					ui.Text(c, model).SingleLine().MaxWidth(maxWidth).FontSize(12).TextColor(t.TextMuted)
 					assets.Inline(c, down).TextColor(t.TextMuted)
 				})
@@ -302,7 +303,14 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		assets.Enter(c, ui.Column(c).Key("inline-destination").Gap(6).Padding(6, 14, 12).Background(t.Surface)).Children(render)
 		line(c)
 	}
-	pad := assets.ReadingInset(width-m.sideWidth(width), 12)
+	content := width
+	if wide {
+		content -= m.sideWidth(width) + 16
+	}
+	pad := assets.ReadingInset(content, 12)
+	if content < 340 {
+		pad = 7
+	}
 	// A rotated display or the soft keyboard changes the message viewport.
 	// Follow the newest reply only if the reader was already at the bottom.
 	if width != f.width || height != f.height {
@@ -380,7 +388,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	}
 	if m.panels.Input.Hidden {
 		ui.Row(c).Center().Children(func() {
-			b := assets.Control(c).Height(42).Label(locale.T(c, "展开输入区")).Padding(0, 12).Gap(6).Center()
+			b := assets.Control(c).Height(48).Label(locale.T(c, "展开输入区")).Padding(0, 12).Gap(6).Center()
 			b.Children(func() {
 				assets.Symbol(c, dm).TextColor(t.Accent)
 				ui.Text(c, locale.T(c, "展开输入区")).FontSize(13).TextColor(t.Accent)
@@ -429,6 +437,12 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 		remote := !w.InRoom && !special && f.route.Node != ""
 		tooLong := remote && (len(f.text) > 8500 || len(f.quote) > 24000 || f.mode == "execute" && (len(f.text) > 6000 || len(f.quote) > 2000))
+		if f.mode == "execute" && !remote {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
+				assets.Inline(c, repo).TextColor(t.Accent)
+				ui.Text(c, hostIdentity(h)).TextColor(t.TextMuted).FontSize(12).MaxLines(2).Basis(0).Grow(1)
+			})
+		}
 		if tooLong {
 			muted(c, locale.T(c, "请缩短内容并移除凭据"))
 		}
@@ -436,19 +450,27 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		if placeholder == "" {
 			placeholder = locale.T(c, "和团队讨论，@ 指定成员…")
 		}
+
+		available := content - 2*pad - 28
+		size := m.panels.Input.Extent(assets.DraftHeight(c, f.text, available, assets.ReadingSize(c, 15), min(94, height*.14)), 48, min(height*.24, 230))
+		size = max(48, size, assets.ReadingSize(c, 15)*1.5+8)
+		if height >= 490 {
+			ui.Box(c).Height(7).Center().Children(func() {
+				ui.Box(c).Size(30, 2).Radius(1).Background(t.TextMuted.Alpha(.32))
+				m.panels.Input.Grip(c, locale.T(c, "输入区"), false, -1, size, 48, min(height*.24, 230), m.savePanels)
+			})
+		}
 		box := assets.Composer(c).Padding(5, 6, 4, 6)
 		box.Children(func() {
-			available := width - m.sideWidth(width) - 2*pad - 28
-			size := m.panels.Input.Extent(assets.DraftHeight(c, f.text, available, 15, min(94, height*.14)), 32, min(height*.24, 230))
-			area := ui.TextAreaBase(c, &f.text).Label(locale.T(c, "输入消息")).FontSize(15).Padding(3, 6).Placeholder(placeholder).Height(size)
-			inline := height < 490 && width-m.sideWidth(width) >= 520
+			area := ui.TextAreaBase(c, &f.text).Label(locale.T(c, "输入消息")).FontSize(assets.ReadingSize(c, 15)).Padding(3, 6).Placeholder(placeholder).Height(size)
+			inline := height < 490 && content >= 520
 			if inline {
 				box.Row().AlignItems(ui.Center)
 				area.Grow(1).Basis(0).Height(max(36, size))
 			}
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				if !special {
-					composeTools(c, w, f, width, inline)
+					composeTools(c, w, f, content-2*pad-14, inline)
 				}
 				if !inline && special {
 					ui.Box(c).Grow(1)
@@ -468,7 +490,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						disabled = disabled || !peer.Reader || f.path != "" || f.consult != nil && !f.consult.done()
 					}
 				}
-				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 42) {
+				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 48) {
 					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment}
 					if w.InRoom {
 						o.Kind = "discuss"
@@ -505,7 +527,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					f.options = ""
 				}
 			}
-			m.panels.Input.Grip(c, locale.T(c, "输入区"), false, -1, size, 32, min(height*.24, 230), m.savePanels)
+
 		})
 	})
 }
@@ -516,24 +538,42 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 	if w.InRoom {
 		modes = [][2]string{{"all", locale.T(c, "讨论")}, {"host", locale.T(c, "主持")}, {"ideas", locale.T(c, "头脑风暴")}}
 	}
+	// Reserve full hit targets for send, search and attachment, plus
+	// a text area in the short landscape layout.
+	budget := width - 3*48
+	if w.InRoom {
+		budget += 48
+	}
+	if inline {
+		budget -= 148
+	}
+	slot := max(48, budget/3)
+	icons := map[string]*ui.SVG{"execute": play, "ask": dm, "plan": checks, "all": people, "ideas": nodes, "host": localIcon}
 	for _, mode := range modes {
 		if !w.InRoom && ((mode[0] == "execute" && !w.CanWrite) || (mode[0] != "execute" && !w.CanChat)) {
 			continue
 		}
 		active := f.mode == mode[0]
-		b := assets.Control(c).Label(mode[1]).Height(42).Center()
+		b := assets.Control(c).Role(ui.RoleRadio).Checked(active).Label(mode[1]).Height(48).MinWidth(48).Center()
+		tw, _ := c.MeasureText(600, ui.Span{Text: mode[1], Size: 12, Font: t.Font})
+		withIcon := active && !w.InRoom && tw+28 <= slot
+		iconOnly := tw+9 > slot
+		b.MaxWidth(slot).Tooltip(mode[1])
 		b.Children(func() {
-			bg := ui.Row(c).Height(28).MinWidth(44).Padding(0, 7).Radius(6).Gap(4).Center()
+			bg := ui.Row(c).Height(30).MinWidth(42).Padding(0, 4).Radius(6).Gap(4).Center()
 			fg := t.TextMuted
 			if active {
 				bg.Background(t.SurfacePressed)
 				fg = t.Accent
 			}
 			bg.Children(func() {
-				if active && !w.InRoom && width >= 360 {
-					assets.Inline(c, map[string]*ui.SVG{"execute": play, "ask": dm, "plan": checks}[mode[0]]).TextColor(fg)
+				if iconOnly || withIcon {
+					assets.Symbol(c, icons[mode[0]]).TextColor(fg)
+					if iconOnly {
+						return
+					}
 				}
-				ui.Text(c, mode[1]).FontSize(12).TextColor(fg).SingleLine()
+				ui.Text(c, mode[1]).FontSize(12).Shrink(1).TextColor(fg).SingleLine()
 			})
 		})
 		if b.Clicked() {
@@ -570,7 +610,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 	ui.Row(c).AlignItems(ui.Start).Gap(9).Children(func() {
 		headingHeight := float32(26)
 		if !showActions && !msg.Pending {
-			headingHeight = 42
+			headingHeight = 48
 		}
 		portrait := ui.Box(c).Size(24, headingHeight).Center()
 		portrait.Children(func() { avatar(c, findMember(h.view.Work, msg.Member), 24) })
@@ -647,10 +687,16 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 
 func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	member := findMember(w, w.Member)
-	options := []assets.SourceOption{{ID: "", Label: locale.T(c, "跟随成员") + " · " + member.Source, Provider: member.Source, CLI: member.CLI}}
+	sourceLabel := func(label, source string) string {
+		if source == "" {
+			return label
+		}
+		return label + " · " + source
+	}
+	options := []assets.SourceOption{{ID: "", Label: sourceLabel(locale.T(c, "跟随成员"), member.Source), Provider: member.Source, CLI: member.CLI}}
 	for _, v := range w.Members {
 		if v.ID != w.Member && v.Reader && v.ID != "fake" && !v.Disabled {
-			options = append(options, assets.SourceOption{ID: v.ID, Label: v.Name + " · " + v.Source, Provider: v.Source, CLI: v.CLI})
+			options = append(options, assets.SourceOption{ID: v.ID, Label: sourceLabel(v.Name, v.Source), Provider: v.Source, CLI: v.CLI})
 		}
 	}
 	for _, v := range w.Presets {
@@ -659,7 +705,7 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	source := f.chat.Source
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Basis(0).Grow(1).Children(func() {
-			if assets.SourceSelect(c, &source, options, locale.T(c, "接入已变更，请重新选择"), 44).Changed() && source != f.chat.Source {
+			if assets.SourceSelect(c, &source, options, locale.T(c, "接入已变更，请重新选择"), 48).Changed() && source != f.chat.Source {
 				f.chat = link.ChatOptions{Source: source}
 				f.model = ""
 			}
@@ -697,7 +743,7 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	} else {
 		entry = ui.TextInput(c, &f.model)
 	}
-	entry.Label(locale.T(c, "临时模型 · 仅用于询问和规划")).Placeholder(hintModel).Height(44).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+	entry.Label(locale.T(c, "临时模型 · 仅用于询问和规划")).Placeholder(hintModel).Height(48).Capitalize(ui.CapitalizeNone).Autocorrect(false)
 	if before != f.model {
 		f.chat.Window = 0
 		f.chat.Effort = ""

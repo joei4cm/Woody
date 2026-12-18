@@ -23,6 +23,18 @@ import (
 type Typefaces struct {
 	Latin, CJK, Code string
 	Tracking         int
+	CodePercent      int
+}
+
+func (f Typefaces) codeScale() float32 {
+	switch f.CodePercent {
+	case 90, 110, 125, 150:
+		return float32(f.CodePercent) / 100
+	}
+	return 1
+}
+func (f Typefaces) CodeSize(c *ui.Context, base float32) float32 {
+	return ReadingSize(c, base) * f.codeScale()
 }
 
 func (f Typefaces) Sans() string {
@@ -288,7 +300,7 @@ var typeBack = Icon("back")
 
 func (p *TypePicker) Entry(c *ui.Context) {
 	label := locale.T(c, "字体与间距")
-	b := Control(c).Label(label).Tooltip(label).Center().Padding(0, 10).Gap(8).Radius(8).Height(38).Background(c.Theme().SurfaceHover)
+	b := Control(c).Label(label).Tooltip(label).Center().Padding(0, 10).Gap(8).Radius(8).Height(48).Background(c.Theme().SurfaceHover)
 	b.Children(func() {
 		ui.Text(c, "Aa").Font(FontUI).FontSize(16).FontWeight(500)
 		ui.Text(c, label).FontSize(13).Shrink(1).SingleLine()
@@ -303,31 +315,31 @@ func (p *TypePicker) View(c *ui.Context) {
 	t := c.Theme()
 	f := p.Active
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		b := Control(c).Label(locale.T(c, "返回")).Size(40, 40).Center().Radius(8).Background(t.SurfaceHover)
+		b := Control(c).Label(locale.T(c, "返回")).Size(48, 48).Center().Radius(8).Background(t.SurfaceHover)
 		b.Children(func() { PressIcon(c, b, typeBack) })
 		if b.Clicked() {
 			p.Open = false
 		}
 		ui.Text(c, locale.T(c, "字体与间距")).FontSize(16).Bold().Basis(0).Grow(1)
-		if ui.Button(c, locale.T(c, "重置")).Height(40).Clicked() {
+		if ui.Button(c, locale.T(c, "重置")).Height(48).Clicked() {
 			p.Active = Typefaces{}
 		}
 	})
 	ui.Column(c).Padding(12).Gap(8).Radius(10).Background(t.SurfaceHover).Children(func() {
 		ui.Text(c, "Brainstorm   ·   Review changes").FontSize(13.5).LetterSpacing(f.Spacing("Brainstorm")).FontWeight(500).SingleLine()
 		ui.Text(c, "项目协作   "+locale.T(c, "验收标准")).FontSize(15).SingleLine()
-		f.Monospace(ui.Text(c, "if id1 != list[0]")).Direction(ui.LeftToRight).FontSize(13).SingleLine()
+		f.Monospace(ui.Text(c, "if id1 != list[0]")).Direction(ui.LeftToRight).FontSize(f.CodeSize(c, 13)).SingleLine()
 	})
-	row := func(label string, selected *string, names []string) {
+	row := func(label string, selected *string, names []string, resetFirst bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, label).FontSize(13).Basis(0).Grow(1)
 			item := names[0]
 			if *selected != "" {
 				item = *selected
 			}
-			if ui.Select(c, &item, names).Label(label).Tooltip(item).WidthPercent(62).FontSize(13).Clip().Height(42).Changed() {
+			if ui.Select(c, &item, names).Label(label).Tooltip(item).WidthPercent(62).FontSize(13).Clip().Height(48).Changed() {
 				*selected = item
-				if item == names[0] {
+				if item == names[0] && resetFirst {
 					*selected = ""
 				}
 			}
@@ -348,12 +360,18 @@ func (p *TypePicker) View(c *ui.Context) {
 			cjk = append(cjk, name)
 		}
 	}
-	row(locale.T(c, "界面字体"), &p.Active.Latin, latin)
-	row(locale.T(c, "中文字体"), &p.Active.CJK, cjk)
-	row(locale.T(c, "等宽字体"), &p.Active.Code, mono)
+	row(locale.T(c, "界面字体"), &p.Active.Latin, latin, true)
+	row(locale.T(c, "中文字体"), &p.Active.CJK, cjk, true)
+	row(locale.T(c, "等宽字体"), &p.Active.Code, mono, true)
+	sizes := []string{"90%", "100%", "110%", "125%", "150%"}
+	selected := fmt.Sprintf("%.0f%%", p.Active.codeScale()*100)
+	row(locale.T(c, "代码字号"), &selected, sizes, false)
+	if i := slices.Index(sizes, selected); i >= 0 {
+		p.Active.CodePercent = []int{90, 0, 110, 125, 150}[i]
+	}
 	spacing := []string{locale.T(c, "标准"), locale.T(c, "紧凑"), locale.T(c, "宽松")}
 	choice := spacing[p.Active.Tracking]
-	row(locale.T(c, "按钮字距"), &choice, spacing)
+	row(locale.T(c, "按钮字距"), &choice, spacing, true)
 	p.Active.Tracking = max(0, slices.Index(spacing, choice))
 	if p.Active != f {
 		p.save()

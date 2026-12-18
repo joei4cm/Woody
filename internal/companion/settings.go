@@ -63,7 +63,15 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			}
 			for _, a := range w.Alerts {
 				line(c)
-				entry := assets.Control(c).Key(a.ID).Label(locale.T(c, a.Label())).Gap(8).MinHeight(46).AlignItems(ui.Center)
+				label := locale.T(c, a.Label())
+				if a.Issue > 0 {
+					label = fmt.Sprintf("GitHub #%d · %s", a.Issue, label)
+				}
+				// A short event reference disambiguates simultaneous attempts. This
+				// detail stays in the authenticated inbox, never on the lock screen.
+				stamp := a.When.Local().Format("01-02 15:04:05")
+				ref := a.ID[:min(6, len(a.ID))]
+				entry := assets.Control(c).Key(a.ID).Label(label + " · " + stamp + " · " + ref).Gap(8).MinHeight(48).AlignItems(ui.Center)
 				entry.Children(func() {
 					color := c.Theme().Accent
 					if a.State == "failed" || a.State == "interrupted" {
@@ -76,12 +84,10 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 						color = c.Theme().TextMuted
 					}
 					ui.Box(c).Size(7, 7).Radius(4).Background(color)
-					label := locale.T(c, a.Label())
-					if a.Issue > 0 {
-						label = fmt.Sprintf("GitHub #%d · %s", a.Issue, label)
-					}
-					ui.Text(c, label).Grow(1).Basis(0).FontSize(14)
-					muted(c, a.When.Local().Format("01-02 15:04"))
+					ui.Column(c).Basis(0).Grow(1).Gap(2).Children(func() {
+						ui.Text(c, label).FontSize(assets.LabelSize(c, 14)).FontWeight(500)
+						ui.Text(c, stamp+"  ·  "+ref).FontFeatures("tnum").FontSize(12).TextColor(c.Theme().TextMuted)
+					})
 					assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
 				})
 				if entry.Clicked() {
@@ -103,7 +109,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			return
 		}
 		scene := assets.Scenes[m.landscape]
-		theme := assets.Control(c).Label(locale.T(c, "主题")).Height(46).AlignItems(ui.Center).Gap(9)
+		theme := assets.Control(c).Label(locale.T(c, "主题")).Height(48).AlignItems(ui.Center).Gap(9)
 		theme.Children(func() {
 			ui.Box(c).Size(62, 32).Radius(6).Clip().Background(c.Theme().SurfaceHover).Children(func() {
 				ui.Image(c, scene.Art).Size(94, 32).Absolute().Right(0).Bottom(0)
@@ -120,7 +126,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			m.open = true
 		}
 		line(c)
-		entry := assets.Control(c).Label(locale.T(c, "任务通知")).Height(46).AlignItems(ui.Center).Gap(9)
+		entry := assets.Control(c).Label(locale.T(c, "任务通知")).Height(48).AlignItems(ui.Center).Gap(9)
 		entry.Children(func() {
 			assets.Inline(c, alertIcon).TextColor(c.Theme().Accent)
 			ui.Text(c, locale.T(c, "任务通知")).FontSize(14).Bold().Grow(1).SingleLine()
@@ -134,7 +140,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		}
 		if len(m.hosts) > 1 || w.Cluster != nil {
 			line(c)
-			entry := assets.Control(c).Label(locale.T(c, "协作主机")).Height(46).AlignItems(ui.Center).Gap(9)
+			entry := assets.Control(c).Label(locale.T(c, "协作主机")).Height(48).AlignItems(ui.Center).Gap(9)
 			entry.Children(func() {
 				assets.Inline(c, devices).TextColor(c.Theme().Accent)
 				ui.Text(c, locale.T(c, "协作主机")).FontSize(14).Bold().Grow(1)
@@ -198,7 +204,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			}
 		})
 		line(c)
-		ext := assets.Control(c).Label(locale.T(c, "插件、Skill 与 MCP")).Height(42).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
+		ext := assets.Control(c).Label(locale.T(c, "插件、Skill 与 MCP")).Height(48).AlignItems(ui.Center).Gap(9).Disabled(h.busy)
 		ext.Children(func() {
 			assets.Symbol(c, localIcon).TextColor(c.Theme().TextMuted)
 			ui.Text(c, locale.T(c, "插件、Skill 与 MCP")).Grow(1).Bold().FontSize(14)
@@ -274,7 +280,7 @@ func (m *Model) edit(c *ui.Context, h *host) {
 		ui.Checkbox(c, &p.NoStream, locale.T(c, "关闭流式回复"))
 	}
 	line(c)
-	b := assets.Control(c).Label(locale.T(c, "角色与提示词")).Height(42).AlignItems(ui.Center).Gap(8)
+	b := assets.Control(c).Label(locale.T(c, "角色与提示词")).Height(48).AlignItems(ui.Center).Gap(8)
 	b.Children(func() {
 		ui.Text(c, locale.T(c, "角色与提示词")).FontSize(14).Bold().Grow(1)
 		if h.details {

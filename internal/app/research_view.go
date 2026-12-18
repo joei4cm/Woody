@@ -247,13 +247,13 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		if n.inspect && n.cancel == nil {
 			m.noteContext(c, p, n, h)
 		}
-		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, 14, h*.21))
+		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
 		assets.Composer(c).Height(height).Children(func() {
 			hint := locale.T(c, "写下想法，或粘贴材料…")
 			if len(n.refs) > 0 {
 				hint = locale.T(c, "询问成员，或对照引用的项目资料…")
 			}
-			field := ui.TextAreaBase(c, &n.draft).Label(locale.T(c, "会话草稿")).Grow(1).FontSize(14).Padding(3, 4).Placeholder(hint)
+			field := ui.TextAreaBase(c, &n.draft).Label(locale.T(c, "会话草稿")).Grow(1).FontSize(assets.ReadingSize(c, 14)).Padding(3, 4).Placeholder(hint)
 			if n.focus {
 				field.Focus()
 				n.focus = false
@@ -333,7 +333,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 					m.actionButton(c, p, locale.T(c, "停止分析"), iconStop, false, false, n.cancel)
 				} else {
 					disabled := !ready || strings.TrimSpace(n.draft) == "" || m.overlayOpen()
-					if assets.Send(c, iconSend, locale.T(c, "发送问题"), locale.T(c, "发送问题 · Ctrl Enter"), disabled, 30) || !disabled && c.Shortcut(ui.Cmd, ui.KeyEnter) {
+					if assets.Send(c, iconSend, locale.T(c, "发送问题"), locale.T(c, "发送问题 · Ctrl Enter"), disabled, 30) || !disabled && pressedOnce(c, ui.Cmd, ui.KeyEnter) {
 						m.askResearch(n)
 						if n.cancel != nil {
 							m.page = pageResearch
@@ -542,12 +542,12 @@ func matchesNotebook(n *notebook, query string) bool {
 func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
 	ui.Column(c).Gap(16).Children(func() {
 		ui.Column(c).Radius(16).Clip().Children(func() {
-			assets.PanoramaActive(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen()).Children(func() {
+			assets.PanoramaActive(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					brandMark(c, 22)
 					ui.Text(c, "Woody").FontSize(15).FontWeight(600).TextColor(p.ink2)
 				})
-				ui.Text(c, locale.T(c, "今天想做点什么？")).FontSize(24).FontWeight(600).LineHeight(1.25)
+				ui.Text(c, locale.T(c, "今天想做点什么？")).FontSize(assets.LabelSize(c, 24)).FontWeight(600).LineHeight(1.25)
 			})
 		})
 		var items ui.Element

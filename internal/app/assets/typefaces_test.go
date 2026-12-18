@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestTypeStacksAndTracking(t *testing.T) {
@@ -60,5 +62,31 @@ func TestTypeCacheVerification(t *testing.T) {
 	p.Load(path)
 	if p.Active != (Typefaces{}) || p.result != nil {
 		t.Fatalf("did not fall back offline: %+v", p.Active)
+	}
+}
+
+func TestCodeScale(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "appearance")
+	var p TypePicker
+	p.Load(path)
+	p.Active.CodePercent = 125
+	p.save()
+	p.Load(path)
+	var body, code float32
+	tt := ui.NewTester(func(c *ui.Context) {
+		body = ReadingSize(c, 14)
+		code = p.Active.CodeSize(c, 14)
+	}, 320, 640)
+	for _, scale := range []float32{1, 1.3, 1.6, 2} {
+		tt.SetPreferences(ui.Preferences{TextScale: scale})
+		tt.Frame()
+		if body != 14*scale || code != body*1.25 {
+			t.Errorf("scale=%v body=%v code=%v", scale, body, code)
+		}
+	}
+	p.Active.CodePercent = -1
+	tt.Frame()
+	if body != code {
+		t.Fatal("invalid code setting changed size")
 	}
 }

@@ -402,6 +402,11 @@ func TestV5Keyboard(t *testing.T) {
 	if tt.HasText("Esc 关闭") {
 		t.Fatal("escape left the command palette open")
 	}
+	if m.page != pageProvider || !tt.HasText("模型目录") {
+		t.Fatal("Escape also closed the underlying settings")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	if !tt.HasText("选择仓库目录…") && !tt.HasText("仓库已就绪") {
 		t.Fatalf("escape did not leave settings: %v", tt.Texts())
 	}

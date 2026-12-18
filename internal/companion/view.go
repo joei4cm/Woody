@@ -27,7 +27,7 @@ func label(s string) string {
 }
 func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool {
 	t := c.Theme()
-	b := assets.Control(c).Label(text).Radius(8).Center().MinHeight(42).Shrink(1).Padding(6, 9).Disabled(disabled)
+	b := assets.Control(c).Label(text).Radius(8).Center().MinHeight(48).MinWidth(48).Shrink(1).Padding(6, 9).Disabled(disabled)
 	fg := t.Text
 	if primary {
 		b.Background(t.Accent)
@@ -47,12 +47,12 @@ func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool 
 			assets.PressIcon(c, b, add).TextColor(fg)
 			text = strings.TrimSpace(strings.TrimLeft(text, "＋+"))
 		}
-		ui.Text(c, text).LetterSpacing(m.typePicker.Active.Spacing(text)).FontWeight(500).FontSize(13.5).TextAlign(ui.Center).Shrink(1).TextColor(fg)
+		ui.Text(c, text).LetterSpacing(m.typePicker.Active.Spacing(text)).FontWeight(500).FontSize(assets.LabelSize(c, 13.5)).TextAlign(ui.Center).Shrink(1).TextColor(fg)
 	})
 	return b.Clicked() && !disabled
 }
 func muted(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.35)
+	ui.Text(c, text).FontSize(assets.LabelSize(c, 13)).TextColor(c.Theme().TextMuted).LineHeight(1.35)
 }
 func tag(c *ui.Context, text string, col ui.Color) {
 	ui.Box(c).Radius(6).Padding(3, 7).Background(col.Alpha(.12)).Center().Children(func() { ui.Text(c, text).FontSize(12).TextColor(col).Bold().SingleLine() })
@@ -60,8 +60,12 @@ func tag(c *ui.Context, text string, col ui.Color) {
 func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	w, _ := c.Size()
-	wide := sidebarWidth(w) > 0
+	w, height := viewport(c)
+	// Preserve the split across small resizes, but reclaim the transcript
+	// when rotation or a keyboard leaves too little vertical room.
+	m.split = w >= 760 && height >= 500 || m.split && w >= 728 && height >= 470
+	wide := m.split
+	m.back(c)
 	m.typePicker.Poll(c)
 	if !m.open {
 		m.typePicker.Open = false
@@ -146,11 +150,11 @@ func (m *Model) form(c *ui.Context) {
 	m.landscapeBanner(c, locale.T(c, "连接一台主机"))
 	muted(c, locale.T(c, "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。"))
 	ui.Text(c, locale.T(c, "主机地址")).Bold()
-	ui.TextInput(c, &m.endpoint).Height(46).Placeholder("https://studio.example.ts.net").Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
+	ui.TextInput(c, &m.endpoint).Height(48).Placeholder("https://studio.example.ts.net").Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
 	ui.Text(c, locale.T(c, "本机设备名")).Bold()
-	ui.TextInput(c, &m.name).Height(46).Placeholder(locale.T(c, "我的平板")).Disabled(m.waiting)
+	ui.TextInput(c, &m.name).Height(48).Placeholder(locale.T(c, "我的平板")).Disabled(m.waiting)
 	ui.Text(c, locale.T(c, "一次性配对码")).Bold()
-	ui.TextInput(c, &m.code).Height(46).Password().Placeholder(locale.T(c, "粘贴主机生成的配对码")).Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
+	ui.TextInput(c, &m.code).Height(48).Password().Placeholder(locale.T(c, "粘贴主机生成的配对码")).Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
 	if m.problem != "" {
 		ui.Text(c, locale.T(c, m.problem)).TextColor(c.Theme().Danger)
 	}
@@ -373,4 +377,46 @@ func (h *host) attention() bool {
 	}
 	w := h.view.Work
 	return h.view.CanConfirm || w != nil && (w.Review != nil || w.Conflict || w.Permission != nil)
+}
+
+// Android delivers Back and Escape together. Consume at most one level,
+// and leave the system back action unclaimed on the host list.
+func (m *Model) back(c *ui.Context) {
+	h := m.selected
+	if m.open || m.waiting || h == nil && (!m.pairing || len(m.hosts) == 0) {
+		return
+	}
+	// The modal owns Escape and Back while a decision is pending.
+	if h != nil && h.pending != nil {
+		return
+	}
+	if !(c.Shortcut(0, ui.KeyBack) || c.Shortcut(0, ui.KeyEscape)) || c.ShortcutRepeated() {
+		return
+	}
+	switch {
+	case m.pairing || h == nil:
+		m.selectHost(nil)
+	case h.armed != "":
+		h.armed = ""
+	case h.panel == "receipt":
+		h.panel = "alerts"
+		h.focusedTask = ""
+	case h.panel != "":
+		h.panel = ""
+		h.tap = nil
+	case h.history == "GitHub":
+		m.backGitHub(h, m.split)
+	case h.focusedTask != "":
+		h.focusedTask = ""
+	case h.history != "":
+		h.history = ""
+	case h.tab == chat && h.formFor().options != "":
+		h.formFor().options = ""
+	case h.tab == chat && h.formFor().saved != nil:
+		h.formFor().resume()
+	case h.tab != chat && h.view.Work != nil:
+		h.goTo(chat)
+	default:
+		m.selectHost(nil)
+	}
 }

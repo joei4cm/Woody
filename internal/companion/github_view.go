@@ -18,8 +18,8 @@ func (m *Model) gitPage(c *ui.Context, h *host) {
 		g = h.hub
 	}
 	v, t := g.view, c.Theme()
-	width, _ := c.Size()
-	split := width >= 760
+	width, _ := viewport(c)
+	split := m.split
 	if !g.sending {
 		switch {
 		case v.Busy || v.Revision == "" || g.next.IsZero():
@@ -39,15 +39,7 @@ func (m *Model) gitPage(c *ui.Context, h *host) {
 	detail := g.detail || g.creating != "" || v.Preview != "" || v.Cancelable
 	ui.Row(c).Height(50).Padding(0, 6).Gap(6).AlignItems(ui.Center).Children(func() {
 		if glyph(c, back, locale.T(c, "返回"), false, false) {
-			if v.Preview != "" {
-				m.hubAction(h, "dismiss", 0)
-			} else if g.creating != "" || (!split && detail && !v.Busy) {
-				g.detail = false
-				g.creating = ""
-				g.tab = ""
-			} else {
-				h.goTo(task)
-			}
+			m.backGitHub(h, split)
 		}
 		assets.ProviderMark(c, "github", m.dark, 21)
 		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
@@ -294,4 +286,21 @@ func (m *Model) gitCreate(c *ui.Context, h *host, act string) {
 			m.exchange(h, link.GitHubRequest{Action: act, Title: f.title, Body: f.body, Base: f.base, Draft: f.draft})
 		}
 	})
+}
+
+func (m *Model) backGitHub(h *host, split bool) {
+	g := h.hub
+	if g == nil {
+		h.goTo(task)
+		return
+	}
+	v := g.view
+	if v.Preview != "" {
+		m.hubAction(h, "dismiss", 0)
+	} else if g.creating != "" || (!split && g.detail && !v.Busy && !v.Cancelable) {
+		g.detail = false
+		g.creating, g.tab = "", ""
+	} else {
+		h.goTo(task)
+	}
 }

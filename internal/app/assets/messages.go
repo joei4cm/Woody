@@ -13,7 +13,7 @@ func QuoteStrip(c *ui.Context, text string, color ui.Color) {
 	}
 	ui.Row(c).Gap(9).AlignItems(ui.Stretch).Children(func() {
 		ui.Box(c).Width(3).Radius(2).Background(color.Alpha(.55))
-		ui.Text(c, text).FontSize(13).LineHeight(1.35).TextColor(color).Tooltip(text).SingleLine().Shrink(1)
+		ui.Text(c, text).FontSize(ReadingSize(c, 13)).LineHeight(1.35).TextColor(color).Tooltip(text).SingleLine().Shrink(1)
 	})
 }
 
@@ -33,7 +33,7 @@ func (fonts Typefaces) Answer(c *ui.Context, text string, stream bool) {
 		return
 	}
 	theme := markdown.Theme{
-		Font: c.Theme().Font, CodeFont: fonts.Mono(), FontSize: proseSize(c), LineHeight: 1.52, CodeSize: .87, InlineCodeSize: .9, CodeLineHeight: 1.55, BlockSpacing: .55,
+		Font: c.Theme().Font, CodeFont: fonts.Mono(), FontSize: proseSize(c), LineHeight: 1.52, CodeSize: .87 * fonts.codeScale(), InlineCodeSize: .9 * fonts.codeScale(), CodeLineHeight: 1.55, BlockSpacing: .55,
 		Text: t.Text, Strong: t.Text, Muted: t.TextMuted, Link: t.Accent, QuoteBar: t.Accent, QuoteText: t.TextMuted,
 		Code: t.Accent, CodeBackground: t.SurfacePressed, CodeBlockBackground: t.Background, CodeBlockBorder: t.Border, CodeBlockRadius: 9,
 	}
@@ -51,7 +51,18 @@ func (fonts Typefaces) Answer(c *ui.Context, text string, stream bool) {
 func proseSize(c *ui.Context) float32 {
 	w, _ := c.Size()
 	if w >= 960 && !c.Preferences().HighContrast {
-		return 14
+		return ReadingSize(c, 14)
 	}
-	return 15
+	return ReadingSize(c, 15)
+}
+
+// Explicit font sizes bypass the theme's TextScale. Let reading surfaces
+// reflow independently of toolbar geometry and the display's DPI.
+func ReadingSize(c *ui.Context, base float32) float32 {
+	return base * max(1, min(2, c.Preferences().TextScale))
+}
+
+// Chrome labels remain compact. Their complete names are exposed to AT.
+func LabelSize(c *ui.Context, base float32) float32 {
+	return min(base*1.25, ReadingSize(c, base))
 }

@@ -123,14 +123,11 @@ func (m *Model) View(c *ui.Context) {
 }
 
 func (m *Model) shortcuts(c *ui.Context) {
-	esc := c.Shortcut(0, ui.KeyEscape)
+	esc := pressedOnce(c, 0, ui.KeyEscape)
 	if esc {
 		switch {
 		case m.commandOpen:
 			m.commandOpen = false
-			if m.page == pageProvider {
-				m.page = pageDM
-			}
 			return
 		case m.projectMenuOpen:
 			m.projectMenuOpen = false
@@ -153,41 +150,45 @@ func (m *Model) shortcuts(c *ui.Context) {
 		return
 	}
 	if !m.overlayOpen() {
-		if c.Shortcut(ui.Cmd, ui.KeyB) {
+		if pressedOnce(c, ui.Cmd, ui.KeyB) {
 			m.toggleBar(true)
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyJ) {
+		if pressedOnce(c, ui.Cmd, ui.KeyJ) {
 			m.toggleBar(false)
 		}
-		if c.Shortcut(ui.Cmd, ui.Key4) {
+		if pressedOnce(c, ui.Cmd, ui.Key4) {
 			m.page = pageResearch
 		}
-		if c.Shortcut(ui.Cmd, ui.Key5) {
+		if pressedOnce(c, ui.Cmd, ui.Key5) {
 			m.page = pageOverview
 		}
 	}
-	if c.Shortcut(ui.Cmd, ui.KeyO) && m.canSwitchRepo() {
+	if pressedOnce(c, ui.Cmd, ui.KeyO) && m.canSwitchRepo() {
 		m.pickRepo()
 	}
-	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+	if pressedOnce(c, ui.Cmd, ui.KeyComma) {
 		m.page = pageProvider
 	}
-	if c.Shortcut(ui.Cmd, ui.Key1) {
+	if pressedOnce(c, ui.Cmd, ui.Key1) {
 		m.page = pageDM
 	}
-	if c.Shortcut(ui.Cmd, ui.Key2) {
+	if pressedOnce(c, ui.Cmd, ui.Key2) {
 		m.page = pageBoard
 	}
-	if c.Shortcut(ui.Cmd, ui.Key3) {
+	if pressedOnce(c, ui.Cmd, ui.Key3) {
 		m.page = pageDelivery
 	}
-	if c.Shortcut(ui.Cmd, ui.KeyK) {
+	if pressedOnce(c, ui.Cmd, ui.KeyK) {
 		m.commandOpen = !m.commandOpen
 		m.projectMenuOpen = false
 	}
 	st, _ := m.session.State()
 	if esc {
 		if m.page == pageProvider {
+			if m.compactCatalog {
+				m.compactCatalog = false
+				return
+			}
 			m.page = pageDM
 			m.commandOpen = false
 			return
@@ -260,7 +261,7 @@ func (m *Model) deliveryPage(c *ui.Context, p paint) {
 	})
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).Padding(24, pad, 30, pad).Gap(16).Children(func() {
-			assets.PanoramaActive(c, ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen()).Children(func() {
+			assets.PanoramaActive(c, ui.Column(c).Height(100).Radius(11).Clip().Padding(0, 22).Gap(7).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					assets.Symbol(c, iconCanvas).TextColor(p.brand)
 					ui.Text(c, locale.T(c, "交付物")).TextColor(p.ink2).FontSize(13)
@@ -633,7 +634,7 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 	}
 	btn.Children(func() {
 		ui.Text(c, label).Grow(1).SingleLine()
-		p.fonts.Monospace(ui.Text(c, shortcut)).FontSize(11).TextColor(p.ink3).SingleLine()
+		p.fonts.Monospace(ui.Text(c, locale.Shortcut(shortcut))).FontSize(11).TextColor(p.ink3).SingleLine()
 	})
 	if btn.Clicked() {
 		fn()
@@ -644,7 +645,7 @@ func (m *Model) commandItem(c *ui.Context, p paint, label, shortcut string, fn f
 func (m *Model) railFooter(c *ui.Context, p paint) {
 	label := locale.T(c, "成员与设置")
 	m.footer(c, p, func() {
-		btn := assets.Control(c).Label(label).Tooltip(label + " · Ctrl ,")
+		btn := assets.Control(c).Label(label).Tooltip(label + locale.Shortcut(" · Ctrl ,"))
 		btn.Grow(1).Height(m.currentDensity().controlHeight()).Padding(0, 8).Radius(8).Gap(6).AlignItems(ui.Center)
 		if m.page == pageProvider {
 			btn.Background(p.active)
@@ -659,7 +660,7 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 			}
 			ui.Text(c, caption).FontSize(12).SingleLine().Basis(0).Grow(1)
 			if width+49 <= available {
-				p.fonts.Monospace(ui.Text(c, "Ctrl ,")).FontSize(11).TextColor(p.ink3).SingleLine()
+				p.fonts.Monospace(ui.Text(c, locale.Shortcut("Ctrl ,"))).FontSize(11).TextColor(p.ink3).SingleLine()
 			}
 		})
 		if btn.Clicked() {
@@ -1609,12 +1610,11 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 	if m.panels().Footer.Hidden || m.overlayOpen() || rev != nil && rev.TestStatus == core.TestRunning {
 		return
 	}
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyR) {
+	if pressedOnce(c, ui.Cmd|ui.Shift, ui.KeyR) {
 		m.AskRevert()
 	}
-	if c.Shortcut(ui.Cmd, ui.KeyEnter) {
-		m.AskKeep()
-	}
+	// Keeping changes requires activating the review button. An Enter event
+	// from the preceding phase must never accept the result.
 }
 
 // emptyReviewView is a finished run that changed no file. Keep and revert are
@@ -1757,10 +1757,10 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 				if num > 0 {
 					label = fmt.Sprint(num)
 				}
-				p.fonts.Monospace(ui.Text(row.Context, label).Width(diffLineNumWidth).TextAlign(ui.End)).FontSize(12).LineHeight(1.6).TextColor(p.ink3)
+				p.fonts.Monospace(ui.Text(row.Context, label).Width(p.fonts.CodeSize(c, diffLineNumWidth)).TextAlign(ui.End)).FontSize(p.fonts.CodeSize(c, 12)).LineHeight(1.6).TextColor(p.ink3)
 			}
-			p.fonts.Monospace(ui.Text(row.Context, marker).Width(diffSignWidth).TextAlign(ui.Center)).FontSize(12).TextColor(fg)
-			p.fonts.Monospace(ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad)).FontSize(13).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
+			p.fonts.Monospace(ui.Text(row.Context, marker).Width(p.fonts.CodeSize(c, diffSignWidth)).TextAlign(ui.Center)).FontSize(p.fonts.CodeSize(c, 12)).TextColor(fg)
+			p.fonts.Monospace(ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad)).FontSize(p.fonts.CodeSize(c, 13)).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
 		})
 	})
 }
@@ -1806,7 +1806,7 @@ func (m *Model) testDrawer(c *ui.Context, p paint, rev *core.Review) {
 		ui.Scroll(c).Grow(1).Children(func() {
 			banner(c, p, tone, title, "")
 			if rev.OutputTail != "" {
-				p.fonts.Monospace(ui.Text(c, scrub(rev.OutputTail)).Padding(6, 0)).FontSize(12).TabSize(4).Selectable()
+				p.fonts.Monospace(ui.Text(c, scrub(rev.OutputTail)).Padding(6, 0)).FontSize(p.fonts.CodeSize(c, 12)).TabSize(4).Selectable()
 			}
 		})
 		bar.Grip(c, locale.T(c, "测试输出"), false, -1, size, 80, h*.4, m.saveLayout)
@@ -2030,4 +2030,9 @@ func (m *Model) confirmDialog(c *ui.Context) {
 	case 0:
 		m.DismissConfirm()
 	}
+}
+
+// One physical key press can only act on one state, even for very fast runs.
+func pressedOnce(c *ui.Context, mods ui.Modifiers, key ui.Key) bool {
+	return c.Shortcut(mods, key) && !c.ShortcutRepeated()
 }

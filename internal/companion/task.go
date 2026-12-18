@@ -20,6 +20,11 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		m.gitPage(c, h)
 		return
 	}
+	_, height := viewport(c)
+	if w.Permission != nil && height < 410 && (h.history == "" || h.history == "当前任务") {
+		section(c, "permission", func() { m.permissionCard(c, h, w.Permission) })
+		return
+	}
 	ui.Row(c).Gap(5).Padding(10, 14).Children(func() {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
 			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
@@ -29,7 +34,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 			}
 		}
 		if w.GitHub {
-			b := assets.Control(c).Label("GitHub").Tooltip("GitHub").Center().Size(44, 44).Radius(9).Background(t.Background)
+			b := assets.Control(c).Label("GitHub").Tooltip("GitHub").Center().Size(48, 48).Radius(9).Background(t.Background)
 			b.Children(func() { assets.ProviderMark(c, "github", false, 22) })
 			if b.Clicked() {
 				h.enterGitHub(0)
@@ -43,7 +48,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 					h.focusedTask = ""
 				}
 			} else {
-				ui.TextInput(c, &h.filter).Height(44).Placeholder(locale.T(c, "搜索任务或负责人"))
+				ui.TextInput(c, &h.filter).Height(48).Placeholder(locale.T(c, "搜索任务或负责人"))
 			}
 			count := 0
 			for _, r := range w.Tasks {
@@ -135,7 +140,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 			if j.Dispatch != nil {
 				card(c, func() {
 					title(c, fmt.Sprintf("%02d  ·  %s", j.Index, j.Dispatch.Scope))
-					ui.Text(c, j.Dispatch.Goal).FontSize(14)
+					ui.Text(c, j.Dispatch.Goal).FontSize(assets.ReadingSize(c, 14))
 					m.dispatchCard(c, h, j.Index-1, j)
 				})
 			}
@@ -150,7 +155,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		for i, s := range v.Steps {
 			ui.Row(c).Gap(9).AlignItems(ui.Start).Children(func() {
 				tag(c, fmt.Sprintf("%02d", i+1), t.Accent)
-				ui.Text(c, s.Title).Grow(1).FontSize(14)
+				ui.Text(c, s.Title).Grow(1).FontSize(assets.ReadingSize(c, 14))
 				if s.Status != "" {
 					muted(c, locale.T(c, label(s.Status)))
 				}
@@ -196,7 +201,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	}
 	if r.Output != "" {
 		card(c, func() {
-			m.typePicker.Active.Monospace(ui.Text(c, r.Output).FontSize(12)).Selectable()
+			m.typePicker.Active.Monospace(ui.Text(c, r.Output).FontSize(m.typePicker.Active.CodeSize(c, 12))).Selectable()
 		})
 	}
 	ui.Row(c).Gap(8).Children(func() {
@@ -306,15 +311,15 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest) {
 		})
 		if goal := h.view.Work.PermissionGoal; goal != "" {
 			muted(c, req.Kind)
-			ui.Text(c, goal).FontSize(13).MaxLines(3)
+			ui.Text(c, goal).FontSize(assets.ReadingSize(c, 13)).MaxLines(3)
 		} else {
 			muted(c, h.view.Agent+" · "+req.Kind)
-			ui.Text(c, h.view.Goal).FontSize(13).MaxLines(3)
+			ui.Text(c, h.view.Goal).FontSize(assets.ReadingSize(c, 13)).MaxLines(3)
 		}
 		line(c)
-		ui.Text(c, req.Title).FontSize(15).FontWeight(600).Selectable()
+		ui.Text(c, req.Title).FontSize(assets.ReadingSize(c, 15)).FontWeight(600).Selectable()
 		ui.Column(c).Padding(12).Radius(9).Background(t.Surface).Children(func() {
-			m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(13).Selectable()
+			m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
 		})
 		ui.Row(c).Gap(10).Wrap().Children(func() {
 			locked := !fullAccess(h) || h.busy || !time.Now().Before(h.permissionUntil)

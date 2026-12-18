@@ -29,7 +29,7 @@ func (p Pane) Extent(auto, low, high float32) float32 {
 // direction is for the top or left edge of a bottom or right pane.
 func (p *Pane) Grip(c *ui.Context, name string, vertical bool, direction, current, low, high float32, save func()) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Absolute().Label(locale.T(c, "调整") + name).Tooltip(locale.T(c, "拖动调整") + name).Center()
+	b := ui.ButtonBase(c).TabStop(false).AccessHidden(true).Absolute().Label(locale.T(c, "调整") + name).Tooltip(locale.T(c, "拖动调整") + name).Center()
 	if vertical && c.Direction() == ui.RightToLeft {
 		direction = -direction
 	}
@@ -82,7 +82,7 @@ func (p *Pane) Controls(c *ui.Context, name string, auto, low, high, step float3
 		}
 		ui.Text(c, name).FontSize(13).Basis(0).Grow(1)
 		adjust := func(symbol, desc string, disabled bool, action func()) {
-			b := Control(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(44, 42).Radius(7).Center().Background(t.SurfaceHover)
+			b := Control(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(48, 48).Radius(7).Center().Background(t.SurfaceHover)
 			b.Children(func() {
 				if symbol != "" {
 					ui.Text(c, symbol).FontSize(16).TextColor(t.Text)

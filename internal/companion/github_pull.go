@@ -34,7 +34,7 @@ func (m *Model) gitPull(c *ui.Context, h *host) {
 	case "files":
 		section(c, "files"+g.key(), func() {
 			for i, file := range v.Files {
-				b := assets.Control(c.Key(i)).Label(file.Path).MinHeight(44).AlignItems(ui.Center).Gap(7)
+				b := assets.Control(c.Key(i)).Label(file.Path).MinHeight(48).AlignItems(ui.Center).Gap(7)
 				b.Children(func() {
 					assets.Inline(c, branch).TextColor(c.Theme().TextMuted)
 					ui.Text(c, file.Path).FontSize(13).Basis(0).Grow(1).Selectable()
@@ -198,7 +198,7 @@ func checkColor(c *ui.Context, state string) ui.Color {
 }
 func gitActionRow(c *ui.Context, icon *ui.SVG, name string, disabled bool) bool {
 	t := c.Theme()
-	b := assets.Control(c).Label(name).Gap(10).Padding(7, 12).MinHeight(44).Radius(8).Background(t.Background).AlignItems(ui.Center).Disabled(disabled)
+	b := assets.Control(c).Label(name).Gap(10).Padding(7, 12).MinHeight(48).Radius(8).Background(t.Background).AlignItems(ui.Center).Disabled(disabled)
 	fg := t.Accent
 	if disabled {
 		fg = t.TextMuted

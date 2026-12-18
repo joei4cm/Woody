@@ -210,6 +210,7 @@ func (m *Model) palList(c *ui.Context, p paint) {
 				})
 				if b.Clicked() {
 					m.loadEdit(a.ID)
+					m.compactCatalog = false
 					m.settingsTab = 0
 				}
 			}

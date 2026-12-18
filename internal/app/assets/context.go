@@ -81,7 +81,7 @@ func WindowControls(c *ui.Context, w link.ContextUsage, caps modelopts.Controls,
 	t := c.Theme()
 	h := float32(26)
 	if touch {
-		h = 40
+		h = 48
 	}
 	if *value > 0 && !w.Reported {
 		w.Size = *value
@@ -89,7 +89,7 @@ func WindowControls(c *ui.Context, w link.ContextUsage, caps modelopts.Controls,
 	label := locale.T(c, "上下文窗口")
 	auto := locale.T(c, "自动")
 	button := func(name string, n int) {
-		b := Control(c).Height(h).Radius(6).Grow(1).Basis(0).Center().Label(name)
+		b := Control(c).Checked(*value == n).Height(h).Radius(6).Grow(1).Basis(0).Center().Label(name)
 		fg := t.TextMuted
 		if n > 0 {
 			b.Tooltip(WindowSize(c, n))

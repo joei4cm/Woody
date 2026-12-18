@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"woody/internal/locale"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -77,8 +78,12 @@ func TestToolbarGeometry(t *testing.T) {
 		tt := ui.NewTester(m.View, width, 720)
 		tt.Frame()
 		var prev float32
-		for _, name := range []string{"对话", "协作板", "交付物", "专注", "主题", "Ctrl K"} {
-			item, ok := tt.AccessByRole(ui.RoleButton, name)
+		for _, name := range []string{"对话", "协作板", "交付物", "专注", "主题", locale.Shortcut("Ctrl K")} {
+			role := ui.RoleButton
+			if name == "对话" || name == "协作板" || name == "交付物" {
+				role = ui.RoleTab
+			}
+			item, ok := tt.AccessByRole(role, name)
 			r := item.Bounds
 			centerY := r.Y + r.H/2
 			if !ok || r.X < prev || r.X+r.W > float32(width) || centerY < 19 || centerY > 21 || r.W < 32 || r.H < 32 {

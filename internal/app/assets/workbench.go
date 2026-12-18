@@ -9,7 +9,7 @@ import (
 // SectionTab keeps the visual selection inside the full hit target.
 func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool, width, height float32) bool {
 	t := c.Theme()
-	b := Control(c).Center().Gap(5).Height(height).Label(label).Tooltip(label)
+	b := Control(c).Role(ui.RoleTab).AccessSelected(active).Center().Gap(5).Height(height).Label(label).Tooltip(label)
 	if width == 0 {
 		b.Basis(0).Grow(1)
 	} else {
@@ -27,13 +27,13 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 					dot.Background(t.SurfacePressed)
 				}
 				dot.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
-				ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
+				ui.Text(c, label).FontSize(LabelSize(c, 11)).TextColor(fg).SingleLine()
 			})
 			return
 		}
 		compact := false
 		if width > 0 {
-			tw, _ := c.MeasureText(600, ui.Span{Font: c.Theme().Font, Size: 13, Weight: 500, Text: label, LetterSpacing: fonts.Spacing(label)})
+			tw, _ := c.MeasureText(600, ui.Span{Font: c.Theme().Font, Size: LabelSize(c, 13), Weight: 500, Text: label, LetterSpacing: fonts.Spacing(label)})
 			compact = tw+35 > width
 		}
 		item := Feedback(c, ui.Row(c)).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
@@ -47,7 +47,7 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 			if compact {
 				return
 			}
-			text := ui.Text(c, label).LetterSpacing(fonts.Spacing(label)).Shrink(1).FontSize(13).TextColor(fg).SingleLine()
+			text := ui.Text(c, label).LetterSpacing(fonts.Spacing(label)).Shrink(1).FontSize(LabelSize(c, 13)).TextColor(fg).SingleLine()
 			if active {
 				text.FontWeight(500)
 			}
@@ -72,9 +72,17 @@ func (fonts Typefaces) Prompt(c *ui.Context, body, quote string, width float32) 
 	})
 }
 
+func InputBorder(c *ui.Context) ui.Color {
+	t := c.Theme()
+	if c.Preferences().HighContrast {
+		return t.Border
+	}
+	return t.TextMuted.Mix(t.Surface, .28)
+}
+
 func Composer(c *ui.Context) ui.Element {
 	t := c.Theme()
-	box := ui.Column(c).Padding(7, 10, 6, 10).Gap(2).Radius(11).Background(t.Surface).Border(1, t.Border.Mix(t.TextMuted, .16)).Shadow(0, 2, 6, 0, ui.RGBA(14, 24, 36, .045))
+	box := ui.Column(c).Padding(7, 10, 6, 10).Gap(2).Radius(11).Background(t.Surface).Border(1, InputBorder(c)).Shadow(0, 2, 6, 0, ui.RGBA(14, 24, 36, .045))
 	if box.FocusWithin() || c.Preferences().HighContrast {
 		box.Border(1, t.Accent)
 	}

@@ -116,6 +116,8 @@ type Model struct {
 	themeOpen                                  bool
 
 	focusMode, focusDraft   bool
+	compactCatalog          bool
+	boardLayout             string
 	boardQuery, boardDetail string
 	boardOpenOnly           bool
 

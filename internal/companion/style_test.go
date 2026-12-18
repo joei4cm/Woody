@@ -123,16 +123,20 @@ func TestCompactChatControls(t *testing.T) {
 		tt.Frame()
 		var previous float32
 		for _, label := range []string{"执行", "询问", "规划", "引用文件", "查找消息", "发送"} {
-			btn, ok := tt.AccessByRole(ui.RoleButton, label)
+			role := ui.RoleButton
+			if label == "执行" || label == "询问" || label == "规划" {
+				role = ui.RoleRadio
+			}
+			btn, ok := tt.AccessByRole(role, label)
 			b := btn.Bounds
-			if !ok || b.W < 42 || b.H < 42 || b.X < previous || b.X+b.W > float32(width) || b.Y+b.H > 658 {
+			if !ok || b.W < 48 || b.H < 48 || b.X < previous || b.X+b.W > float32(width) || b.Y+b.H > 658 {
 				t.Fatalf("width %d: %s, misplaced touch target %+v", width, label, b)
 			}
 			previous = b.X + b.W
 		}
 		if width < 760 {
 			b, ok := tt.AccessByRole(ui.RoleButton, "切换会话")
-			if !ok || b.Bounds.Y+b.Bounds.H > 46 {
+			if !ok || b.Bounds.Y+b.Bounds.H > 48 {
 				t.Fatalf("expected one header row: %v", b.Bounds)
 			}
 		}
