@@ -76,7 +76,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 		}
 		if len(h.parts) > 0 {
 			h.node = min(h.node, len(h.parts)-1)
-			flow(c, h.parts, w, &h.node)
+			m.flow(c, h.parts, w, &h.node)
 		}
 		remove := -1
 		for i := range h.parts {
@@ -98,6 +98,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 							p.Kind = role
 							p.Member = ""
 							p.Backup = ""
+							p.Node, p.Peer = "", ""
 						}
 					}
 				})
@@ -108,8 +109,11 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				ui.TextArea(c, &p.Goal).Height(54).Placeholder(locale.T(c, "模块目标"))
 				if p.Kind == "实现" {
 					field(c, locale.T(c, "修改范围 · 仓库相对路径"), &p.Scope)
+					route := link.Assignment{Node: p.Node, Peer: p.Peer}
+					m.destinationPicker(c, h, &route, false)
+					p.Node, p.Peer = route.Node, route.Peer
 				}
-				if h.failover {
+				if h.failover && p.Node == "" {
 					muted(c, locale.T(c, "候补 · 留空自动选择"))
 					memberPick(c, &p.Backup, w, func(a link.Member) bool { return eligible(a) && a.ID != p.Member })
 					if p.Backup != "" && m.button(c, locale.T(c, "恢复自动选择"), false, false) {
@@ -153,7 +157,13 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 				h.node = len(h.parts)
 				h.parts = append(h.parts, link.Part{Kind: "实现"})
 			}
-			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			invalid := slices.ContainsFunc(h.parts, func(p link.Part) bool {
+				return p.Node != "" && (p.Peer == "" || m.destination(p.Node) == nil || strings.TrimSpace(p.Scope) == "")
+			})
+			if invalid {
+				muted(c, locale.T(c, "请核对执行主机、成员和修改范围"))
+			}
+			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, invalid || !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
 				parts := slices.Clone(h.parts)
 				for i := range parts {
 					parts[i].After = slices.Clone(parts[i].After)

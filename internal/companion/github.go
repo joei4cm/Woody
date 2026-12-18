@@ -120,15 +120,7 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 			}
 			return
 		}
-		for id, t := range g.trips {
-			if !slices.ContainsFunc(v.Jobs, func(j link.Assignment) bool { return j.Dispatch != nil && j.Dispatch.ID == id }) {
-				delete(g.trips, id)
-				if dst := m.destination(t.node); dst != nil {
-					client := dst.client
-					go client.GitHub(context.Background(), link.GitHubRequest{Action: "peer-stop", Dispatch: &link.Dispatch{ID: id}})
-				}
-			}
-		}
+		m.cleanupTrips(g.trips, v.Jobs)
 		if v.Busy || q.Action != "" && q.Action != "dismiss" {
 			g.problem = ""
 		}

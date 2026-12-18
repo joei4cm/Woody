@@ -13,6 +13,8 @@ import (
 )
 
 type compose struct {
+	route                                                      link.Assignment
+	consult                                                    *consultation
 	more                                                       bool
 	chat                                                       link.ChatOptions
 	expanded                                                   int
@@ -23,6 +25,8 @@ type compose struct {
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
+	diffView                                                                  pageView
+	workTrips                                                                 map[string]*trip
 	permissionUntil                                                           time.Time
 	hub                                                                       *hubState
 	details                                                                   bool
@@ -225,6 +229,7 @@ var (
 	nextIcon  = assets.Icon("forward")
 	play      = assets.Icon("play")
 	localIcon = assets.Icon("agent-local")
+	devices   = assets.Icon("devices")
 
 	historyIcon = assets.Icon("history")
 	gear        = assets.Icon("settings-providers")

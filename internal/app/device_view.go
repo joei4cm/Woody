@@ -60,7 +60,8 @@ func (m *Model) deviceView(d *pullPanel) link.GitHubView {
 		v.Issue, v.Pull, v.Phase = tr.Number, tr.Pull, tr.Phase
 		v.Head, v.Target, v.Commit, v.Tree = tr.Branch, tr.Base, tr.Head, tr.Tree
 		v.Test, v.Directory = clean(d.verify.Label()), cut(d.verify.Directory, 300)
-		v.Patch, v.Summary, v.Feedback = clean(d.patch), cut(d.summary, 6000), cut(d.feedback, 8500)
+		v.Patch, v.DiffPages = link.DiffPage(d.patch, 1)
+		v.Summary, v.Feedback = cut(d.summary, 6000), cut(d.feedback, 8500)
 		for _, stage := range d.stage {
 			v.Stages = append(v.Stages, cut(stage, 160))
 		}

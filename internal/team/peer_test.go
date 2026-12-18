@@ -30,7 +30,7 @@ func TestPeerBoundaries(t *testing.T) {
 		{strings.Repeat("0", 40), "source", "new"},
 		{base, "out", "new"},
 		{base, ".env", "secret"},
-		{base, "source", "binary\x00"},
+		{base, "source", "binary\x00ghp_abcdefghijklmnopqrstuvwxyz1234567890"},
 		{base, "source", "ghp_abcdefghijklmnopqrstuvwxyz1234567890"},
 		{base, "source", strings.Repeat("x", PeerLimit)},
 	} {

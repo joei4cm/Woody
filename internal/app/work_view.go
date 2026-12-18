@@ -71,8 +71,10 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	if r := m.session.Review(); r != nil && v.State == "reviewing" {
 		review := &link.Review{Round: r.Round, Answer: clean(r.Answer, 8000), Notice: clean(r.Notice, 500), Output: clean(r.OutputTail, 5000), CanRetest: r.TestCommand != ""}
-		review.Diff = clean(r.Diff, 60000)
-		review.Partial = review.Diff != red.String(r.Diff) || len(r.Files) > 256
+		full := red.String(r.Diff)
+		review.Diff, review.Pages = link.DiffPage(strings.ReplaceAll(full, m.repoPath, "<project>"), 1)
+		review.Partial = len(r.Files) > 256 || strings.Contains(full, m.repoPath)
+		review.Diff = clean(review.Diff, 60000)
 		for _, file := range r.Files[:min(256, len(r.Files))] {
 			name := clean(file, 512)
 			review.Partial = review.Partial || file != name
@@ -82,7 +84,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			review.RoundDiff = clean(r.RoundDiff, 24000)
 		}
 		review.Hunks = map[string][]string{}
-		if !review.Partial {
+		if !review.Partial && review.Pages == 1 {
 			for name, section := range splitDiff(review.Diff) {
 				for _, l := range section.lines {
 					if strings.HasPrefix(l, "@@ ") {

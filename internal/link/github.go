@@ -4,13 +4,19 @@ import "context"
 
 // GitHub is requested on demand. Neither the common snapshot nor pairing
 // grants include a repository client, host paths or GitHub credentials.
-// Dispatch contains only the assignment approved for transfer. A grant's
-// GitHub panel owns the coordinator ticket. A worker never sees its token.
+// Dispatch carries the approved task, a manifest of its dependencies and
+// an optional handoff. A worker never receives the coordinator credential.
 type Dispatch struct {
+	Mode                                      string
+	Input                                     Artifact
+	Context                                   string
 	ID, Node, Member, Repo, Base, Scope, Goal string
 }
 
 type PeerResult struct {
+	Output             Artifact
+	Note               string
+	Preview            string
 	Signature          []byte `json:",omitempty"`
 	ID, State, Problem string
 	Patch              []byte
@@ -23,6 +29,7 @@ type Evidence struct {
 }
 
 type GitHubRequest struct {
+	Chunk                                     *Chunk      `json:",omitempty"`
 	Dispatch                                  *Dispatch   `json:",omitempty"`
 	Result                                    *PeerResult `json:",omitempty"`
 	Checked                                   []bool      `json:",omitempty"`
@@ -33,6 +40,7 @@ type GitHubRequest struct {
 	Fallback, Draft                           bool
 }
 type Assignment struct {
+	Index                int       `json:",omitempty"`
 	Criteria, Node, Peer string    `json:",omitempty"`
 	Dispatch             *Dispatch `json:",omitempty"`
 	Member, Scope, Goal  string
@@ -51,6 +59,8 @@ type Change struct {
 }
 type ToolRequest struct{ ID, Kind, Title, Input string }
 type GitHubView struct {
+	DiffPages                                                       int         `json:",omitempty"`
+	Chunk                                                           *Chunk      `json:",omitempty"`
 	RunID                                                           string      `json:",omitempty"`
 	Result                                                          *PeerResult `json:",omitempty"`
 	Evidence                                                        []Evidence  `json:",omitempty"`
@@ -76,7 +86,7 @@ type GitHubView struct {
 
 func (c Client) GitHub(ctx context.Context, cmd GitHubRequest) (v GitHubView, err error) {
 	path := "github"
-	if cmd.Action == "receive" {
+	if cmd.Action == "transfer" || cmd.Action == "peer-start" || cmd.Action == "work-receive" || cmd.Action == "receive" {
 		path = "result"
 	}
 	err = request(ctx, c.Endpoint, path, c.token, cmd, &v)

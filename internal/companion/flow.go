@@ -13,7 +13,7 @@ import (
 
 // The touch editor numbers modules in dependency order. Independent modules
 // share a column. Pick a card to edit it, leaving room for the keyboard.
-func flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
+func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
 	if len(parts) == 0 || len(parts) > 6 {
 		return
 	}
@@ -62,6 +62,9 @@ func flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
 							name = a.Name
 						}
 					}
+				}
+				if p.Node != "" && p.Peer != "" {
+					name = "→ " + peerName(m.destination(p.Node), p.Peer)
 				}
 				if name == "" {
 					name = locale.T(c, "待分配")
