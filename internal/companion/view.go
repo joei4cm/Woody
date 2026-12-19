@@ -316,7 +316,7 @@ func (m *Model) list(c *ui.Context) {
 						ui.Box(c).Size(32, 32).Radius(9).Background(col.Alpha(.095)).Center().Children(func() { assets.PressIcon(c, b, monitor).TextColor(col) })
 						ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
 							ui.Text(c, title).SingleLine().FontWeight(600).FontSize(15)
-							ui.Text(c, strings.TrimPrefix(h.client.Endpoint, "https://")).SingleLine().TextColor(t.TextMuted).FontSize(12)
+							h.connectionLine(c, routeLabel(h.client.ActiveEndpoint()), 12)
 						})
 						assets.Change(c, ui.Column(c).MaxWidth(105).Clip(), status).Children(func() { tag(c, status, col) })
 					})
@@ -377,7 +377,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 		}
 		tag(c, role, t.TextMuted)
 	})
-	muted(c, h.client.Endpoint)
+	h.connectionDetails(c)
 	m.showTrust(c, h)
 	if h.problem != "" {
 		ui.Text(c, locale.T(c, h.problem)).TextColor(t.Danger)

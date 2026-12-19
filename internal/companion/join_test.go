@@ -15,13 +15,15 @@ import (
 func TestJoinFromNearby(t *testing.T) {
 	m := New()
 	done := make(chan struct{})
-	m.join.search = func(ctx context.Context, found func(string)) {
+	m.join.search = func(ctx context.Context, _ []link.Client, report func(link.Peer)) bool {
+		found := func(addr string) { report(link.Peer{Address: addr}) }
 		found("http://example.org")
 		found("https://192.168.0.8:47731")
 		found("https://192.168.0.8:47731")
 		close(done)
 		<-ctx.Done()
 		found("https://192.168.0.9:47731")
+		return true
 	}
 	tt := ui.NewTester(m.View, 390, 844)
 	tt.Frame()
@@ -86,5 +88,30 @@ func TestScanReviewAndSuspend(t *testing.T) {
 	defer mu.Unlock()
 	if len(server.Devices()) != 0 || server.Code != code {
 		t.Fatal("preview paired a device")
+	}
+}
+
+func TestNamedTailnetHosts(t *testing.T) {
+	m := New()
+	done := make(chan struct{})
+	m.join.search = func(ctx context.Context, _ []link.Client, found func(link.Peer)) bool {
+		found(link.Peer{Address: "https://100.82.0.1:47731", Name: "studio", Pin: "one"})
+		found(link.Peer{Address: "https://192.168.1.2:47731", Pin: "one"})
+		found(link.Peer{Address: "https://192.168.1.3:47731", Pin: "two"})
+		found(link.Peer{Address: "https://100.82.0.2:47731", Name: "studio", Pin: "two"})
+		close(done)
+		return true
+	}
+	m.discover()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("missing hosts")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	hits := m.join.results
+	if len(hits) != 2 || hits[0].Name != "studio" || hits[1].Name != "studio" || hits[0].Address != "https://192.168.1.2:47731" || hits[1].Address != "https://192.168.1.3:47731" {
+		t.Fatalf("lost host identity: %+v", hits)
 	}
 }

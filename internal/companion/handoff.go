@@ -104,7 +104,7 @@ func (m *Model) handoffPicker(c *ui.Context, h *host, record string) bool {
 					if dst == h {
 						continue
 					}
-					name := dst.view.Project + " · " + strings.TrimPrefix(dst.client.Endpoint, "https://")
+					name := dst.view.Project + " · " + strings.TrimPrefix(dst.client.ActiveEndpoint(), "https://")
 					if !canReceive(dst) {
 						why := locale.T(c, "会话草稿")
 						switch {
@@ -128,7 +128,7 @@ func (m *Model) handoffPicker(c *ui.Context, h *host, record string) bool {
 				muted(c, locale.T(c, "主机状态已更新，请重新核对"))
 			} else {
 				ui.Text(c, state.project+" · "+state.member).FontWeight(600)
-				muted(c, state.to.client.Endpoint)
+				muted(c, state.to.client.ActiveEndpoint())
 				ui.Text(c, state.goal).LineHeight(1.4)
 				if m.button(c, locale.T(c, "前往对话"), true, m.waiting) {
 					m.stageHandoff(*state)

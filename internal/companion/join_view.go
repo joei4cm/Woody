@@ -98,20 +98,34 @@ func (m *Model) joinChoices(c *ui.Context) {
 				m.discover()
 			}
 		})
-	} else if m.joinRow(c, devices, locale.T(c, "附近的主机"), "LAN  ·  Tailscale MagicDNS (woody)", false) {
+	} else if m.joinRow(c, devices, locale.T(c, "附近的主机"), "LAN  ·  Tailscale", false) {
 		m.discover()
 	}
 	if j.searched && j.stopSearch == nil && len(j.results) == 0 {
 		muted(c, locale.T(c, "未发现主机，请在 Woody 开启网络直连或扫码"))
 	}
-	for _, addr := range j.results {
+	if j.searched && j.stopSearch == nil && !j.tailReady {
+		if j.window != nil {
+			muted(c, locale.T(c, "查找 Tailnet 时，请先扫码配对一台已开启主机查找的 Woody，选择完整权限。"))
+		} else {
+			muted(c, locale.T(c, "查找 Tailnet 需要本机 Tailscale CLI 或已配对的完整权限主机"))
+		}
+	}
+	for _, peer := range j.results {
+		addr := peer.Address
 		ap, _ := netip.ParseAddrPort(strings.TrimPrefix(addr, "https://"))
 		network := "LAN"
 		if link.TailIP(ap.Addr()) {
 			network = "Tailscale"
 		}
-		if m.joinRow(c, monitor, "Woody  ·  "+ap.Addr().String(), network+"  ·  TLS", false) {
+		title, subtitle := "Woody  ·  "+ap.Addr().String(), network+"  ·  TLS"
+		if peer.Name != "" {
+			title = peer.Name
+			subtitle = network + "  ·  " + ap.Addr().String() + "  ·  TLS"
+		}
+		if m.joinRow(c, monitor, title, subtitle, false) {
 			m.cancelJoin()
+			j.selectedPeer = peer
 			m.endpoint = addr
 			j.manual = true
 			return
@@ -131,6 +145,9 @@ func (m *Model) joinReview(c *ui.Context, p *link.Preview) {
 			ui.Text(c, locale.T(c, "核对权限")).FontSize(15).FontWeight(600).Basis(0).Grow(1)
 			assets.TimeLeft(c, p.Until)
 		})
+		if peer := m.join.selectedPeer; peer.Address == p.Address() && peer.Name != "" {
+			ui.Text(c, peer.Name).FontWeight(600).FontSize(16)
+		}
 		ui.Text(c, p.Address()).FontSize(15).FontWeight(600).LineHeight(1.35)
 		role := locale.T(c, "只读")
 		if p.Full {
