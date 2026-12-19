@@ -1,25 +1,23 @@
 name: Companion
+
 on:
+  push:
+    branches: [main]
   pull_request:
-    paths:
-      - 'cmd/woody-companion/**'
-      - 'internal/companion/**'
-      - 'internal/app/assets/**'
-      - 'internal/flowui/**'
-      - 'internal/link/**'
-      - 'mygo.json'
-      - 'go.mod'
-      - 'go.sum'
-      - '.github/workflows/companion.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   native:
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -29,11 +27,10 @@ jobs:
           - os: macos-latest
             platform: ios/simulator
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          go-version-file: go.mod
-      - uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: runner.os == 'Linux'
         with:
           distribution: temurin
@@ -41,5 +38,6 @@ jobs:
       - name: Install Android platform
         if: runner.os == 'Linux'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
-      - run: go install github.com/egoist/mygo/cmd/mygo@v0.11.1
-      - run: mygo build -platform ${{ matrix.platform }}
+      - uses: ./.github/actions/package
+        with:
+          platform: ${{ matrix.platform }}

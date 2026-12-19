@@ -1,29 +1,30 @@
-# Continuous checks for Woody.
-#
-# Linux is the tested platform: the native UI builds on the Linux backend
-# and the run tracer is strace-based (internal/runner/strace_linux.go), so
-# checks run on ubuntu-latest and the toolchain comes from go.mod (the
-# pinned 1.27 line) — the same gofmt/go vet/go test/go build as in the
-# README's Verify section.
-
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-
-      - name: Format (gofmt, toolchain from go.mod)
+      - name: Format
         run: |
           bad=$(gofmt -l .)
           if [ -n "$bad" ]; then
@@ -31,12 +32,35 @@ jobs:
             gofmt -d .
             exit 1
           fi
-
       - name: Vet
         run: go vet ./...
-
       - name: Test
         run: go test ./... -count=1
-
       - name: Build
         run: go build ./...
+
+  desktop:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux/amd64
+          - os: ubuntu-latest
+            platform: linux/arm64
+          - os: windows-latest
+            platform: windows/amd64
+          - os: windows-latest
+            platform: windows/arm64
+          - os: macos-latest
+            platform: darwin/universal
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/package
+        with:
+          platform: ${{ matrix.platform }}

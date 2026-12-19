@@ -3,8 +3,8 @@
 <p align="center">A native workspace for coding agents, from the first question to a reviewed diff.</p>
 
 <p align="center">
-  <a href="https://github.com/joei4cm/Woody/actions/workflows/ci.yml"><img alt="Linux CI" src="https://github.com/joei4cm/Woody/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/joei4cm/Woody/actions/workflows/companion.yml"><img alt="Companion builds" src="https://github.com/joei4cm/Woody/actions/workflows/companion.yml/badge.svg?event=pull_request"></a>
+  <a href="https://github.com/joei4cm/Woody/actions/workflows/ci.yml"><img alt="CI and desktop packages" src="https://github.com/joei4cm/Woody/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/joei4cm/Woody/actions/workflows/companion.yml"><img alt="Companion builds" src="https://github.com/joei4cm/Woody/actions/workflows/companion.yml/badge.svg"></a>
 </p>
 
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/README.md">Docs</a> · <a href="docs/media/video/project-tour.mp4">Project tour</a> · <a href="docs/engineering/development.md">Contributing</a></p>
@@ -17,6 +17,8 @@
 **Woody** brings local agent CLIs and model APIs into one desktop app built with Go and [mygo](https://github.com/egoist/mygo). Ask a question across projects, choose a repository for changes, then review the diff and test results before keeping or reverting the work.
 
 ## Try it locally
+
+[Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
 
 Use **Go 1.27.3+**, Git and a desktop display. Linux with X11 is the tested host. Install `strace` for generic CLI write tracking.
 

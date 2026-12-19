@@ -12,6 +12,8 @@
 
 ## 试跑
 
+可从 GitHub Actions [下载测试包](docs/devices/devices.md#构建与验证)，支持 Windows、macOS、Linux、Android 和 iOS 模拟器。
+
 准备 Go 1.27.3 及以上版本、Git 和图形桌面。主机端已在 Linux X11 验证，通用 CLI 写入追踪需要 `strace`。
 
 ```sh
