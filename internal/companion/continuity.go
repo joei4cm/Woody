@@ -231,6 +231,8 @@ func (m *Model) Suspend() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.suspended = true
+	m.join.results = nil
+	m.join.searched = false
 	if m.pairing && !m.join.asking {
 		m.cancelJoin()
 	}

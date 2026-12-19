@@ -23,6 +23,7 @@ type trust struct {
 	Until                time.Time
 }
 type config struct {
+	Direct    [2]*directRoute
 	ResumeKey []byte `json:",omitempty"`
 	Trusted   []link.TrustedDevice
 	Key       ed25519.PrivateKey
@@ -68,7 +69,7 @@ func (m *Model) SharedProject() string {
 		if e != nil || store.Load("config", &c) != nil {
 			continue
 		}
-		if len(c.Trusted) > 0 {
+		if len(c.Trusted) > 0 || c.hasDirect() {
 			project, newest = path, stat.ModTime()
 			continue
 		}
@@ -100,7 +101,7 @@ func (m *Model) restorePool() {
 			delete(c.Links, k)
 		}
 	}
-	if len(c.Links) == 0 && len(c.Trusted) == 0 {
+	if len(c.Links) == 0 && len(c.Trusted) == 0 && !c.hasDirect() {
 		store.Drop("config")
 		return
 	}
@@ -136,6 +137,7 @@ func (m *Model) restorePool() {
 		}
 	}
 	m.loadContinuity(p)
+	m.restoreDirect(p)
 }
 func (m *Model) newPool(c config, store *fleet.Store) *pool {
 	ctx, stop := context.WithCancel(context.Background())

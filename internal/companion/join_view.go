@@ -91,6 +91,9 @@ func (m *Model) joinChoices(c *ui.Context) {
 			}
 		})
 		assets.Activity(c, c.Theme().Accent)
+		if j.window != nil {
+			muted(c, locale.T(c, "正在查找局域网和 Tailnet 主机，无需预先配对"))
+		}
 	} else if j.searched {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locale.T(c, "附近的主机")).FontSize(14).FontWeight(600).Basis(0).Grow(1)
@@ -101,12 +104,12 @@ func (m *Model) joinChoices(c *ui.Context) {
 	} else if m.joinRow(c, devices, locale.T(c, "附近的主机"), "LAN  ·  Tailscale", false) {
 		m.discover()
 	}
-	if j.searched && j.stopSearch == nil && len(j.results) == 0 {
+	if j.searched && j.stopSearch == nil && len(j.results) == 0 && j.window == nil {
 		muted(c, locale.T(c, "未发现主机，请在 Woody 开启网络直连或扫码"))
 	}
-	if j.searched && j.stopSearch == nil && !j.tailReady {
+	if j.searched && j.stopSearch == nil && (!j.tailReady || j.window != nil && len(j.results) == 0) {
 		if j.window != nil {
-			muted(c, locale.T(c, "查找 Tailnet 时，请先扫码配对一台已开启主机查找的 Woody，选择完整权限。"))
+			muted(c, locale.T(c, "请连接 Tailscale，并在 Woody 开启手机发现。也可以直接扫码。"))
 		} else {
 			muted(c, locale.T(c, "查找 Tailnet 需要本机 Tailscale CLI 或已配对的完整权限主机"))
 		}

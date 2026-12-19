@@ -23,11 +23,12 @@ func serviceAddress(name string) string {
 	return link.LocalAddress(ip)
 }
 
-// On mobile the Tailscale app owns its peer list. A paired Woody can
-// provide a filtered directory. Require the client to reach the marker
-// itself, so the directory neither proxies traffic nor bypasses ACLs.
+// Listen alongside LAN discovery. Neither mobile announcements nor the
+// optional paired directory can grant access or proxy a connection.
 func Search(ctx context.Context, hosts []link.Client, found func(link.Peer)) bool {
 	var wg sync.WaitGroup
+	var listening bool
+	wg.Go(func() { listening = listenMobile(ctx, found) })
 	wg.Go(func() {
 		lan, stop := context.WithTimeout(ctx, 5*time.Second)
 		defer stop()
@@ -103,5 +104,5 @@ func Search(ctx context.Context, hosts []link.Client, found func(link.Peer)) boo
 		}
 	}
 	wg.Wait()
-	return ok
+	return ok || listening
 }
