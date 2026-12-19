@@ -220,7 +220,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
 				ui.Text(c, locale.T(c, "设备连接")).FontSize(14).Bold()
-				muted(c, h.client.Endpoint)
+				h.connectionDetails(c)
 				if w.DeviceLabel != "" {
 					muted(c, w.DeviceLabel)
 				}

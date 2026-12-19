@@ -42,7 +42,7 @@ func (m *Model) cameraContent(c *ui.Context) {
 			ui.Box(c).Grow(1)
 		}
 		ui.Column(c).Padding(16).Background(t.Surface).Gap(8).Children(func() {
-			muted(c, "Woody  ·  "+locale.T(c, "设备连接")+"  ›  "+locale.T(c, "配对二维码"))
+			muted(c, locale.T(c, "配对二维码")+"  /  "+locale.T(c, "一次性查找码"))
 			if m.problem != "" {
 				ui.Text(c, locale.T(c, m.problem)).FontSize(13).TextColor(t.Danger)
 			}
@@ -79,7 +79,7 @@ func (m *Model) joinRow(c *ui.Context, icon *ui.SVG, title, subtitle string, pri
 
 func (m *Model) joinChoices(c *ui.Context) {
 	j := &m.join
-	if j.window != nil && m.joinRow(c, qrIcon, locale.T(c, "扫描配对码"), "Woody  ·  "+locale.T(c, "设备连接"), true) {
+	if j.window != nil && m.joinRow(c, qrIcon, locale.T(c, "扫描配对码"), locale.T(c, "配对二维码")+"  /  "+locale.T(c, "一次性查找码"), true) {
 		m.scan()
 		return
 	}
@@ -91,6 +91,9 @@ func (m *Model) joinChoices(c *ui.Context) {
 			}
 		})
 		assets.Activity(c, c.Theme().Accent)
+		if j.window != nil {
+			muted(c, locale.T(c, "正在查找局域网和 Tailnet 主机，无需预先配对"))
+		}
 	} else if j.searched {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locale.T(c, "附近的主机")).FontSize(14).FontWeight(600).Basis(0).Grow(1)
@@ -98,20 +101,38 @@ func (m *Model) joinChoices(c *ui.Context) {
 				m.discover()
 			}
 		})
-	} else if m.joinRow(c, devices, locale.T(c, "附近的主机"), "LAN  ·  Tailscale MagicDNS (woody)", false) {
+	} else if m.joinRow(c, devices, locale.T(c, "附近的主机"), "LAN  ·  Tailscale", false) {
 		m.discover()
 	}
-	if j.searched && j.stopSearch == nil && len(j.results) == 0 {
-		muted(c, locale.T(c, "未发现主机，请在 Woody 开启网络直连或扫码"))
+	if j.searched {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &j.query).Basis(0).Grow(1).Height(46).Label("MagicDNS").Placeholder("MagicDNS  ·  studio-mac").Autocorrect(false).Capitalize(ui.CapitalizeNone)
+			if m.button(c, locale.T(c, "查找"), false, strings.TrimSpace(j.query) == "") {
+				m.findHost()
+			}
+		})
+		if j.stopSearch == nil && len(j.results) == 0 && m.problem == "" {
+			muted(c, locale.T(c, "未发现主机，请在 Woody 开启网络直连或扫码"))
+		}
+		if !j.tailReady && j.stopSearch == nil && m.problem == "" {
+			muted(c, locale.T(c, "输入主机名，或扫描 Woody 的一次性查找码以查找多台主机。"))
+		}
 	}
-	for _, addr := range j.results {
+	for _, peer := range j.results {
+		addr := peer.Address
 		ap, _ := netip.ParseAddrPort(strings.TrimPrefix(addr, "https://"))
 		network := "LAN"
 		if link.TailIP(ap.Addr()) {
 			network = "Tailscale"
 		}
-		if m.joinRow(c, monitor, "Woody  ·  "+ap.Addr().String(), network+"  ·  TLS", false) {
+		title, subtitle := "Woody  ·  "+ap.Addr().String(), network+"  ·  TLS"
+		if peer.Name != "" {
+			title = peer.Name
+			subtitle = network + "  ·  " + ap.Addr().String() + "  ·  TLS"
+		}
+		if m.joinRow(c, monitor, title, subtitle, false) {
 			m.cancelJoin()
+			j.selectedPeer = peer
 			m.endpoint = addr
 			j.manual = true
 			return
@@ -131,6 +152,9 @@ func (m *Model) joinReview(c *ui.Context, p *link.Preview) {
 			ui.Text(c, locale.T(c, "核对权限")).FontSize(15).FontWeight(600).Basis(0).Grow(1)
 			assets.TimeLeft(c, p.Until)
 		})
+		if peer := m.join.selectedPeer; peer.Address == p.Address() && peer.Name != "" {
+			ui.Text(c, peer.Name).FontWeight(600).FontSize(16)
+		}
 		ui.Text(c, p.Address()).FontSize(15).FontWeight(600).LineHeight(1.35)
 		role := locale.T(c, "只读")
 		if p.Full {

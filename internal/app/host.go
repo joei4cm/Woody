@@ -16,16 +16,18 @@ import (
 	"woody/internal/core"
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/nearby"
 )
 
 var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
-	networks            []link.Network
-	serveHelp, adFailed bool
-	resume              hostRecovery
-	moreNotes           []*deviceNote
+	directPanel
+	networks                    []link.Network
+	serveHelp, adFailed, qrTail bool
+	resume                      hostRecovery
+	moreNotes                   []*deviceNote
 	positions
 	outgoing                                *outgoingDraft
 	choosing                                bool
@@ -51,6 +53,7 @@ type hostPanel struct {
 // requests that arrived before a project switch but have not been admitted.
 func (m *Model) stopSharing() { m.endSharing(false) }
 func (m *Model) endSharing(preserve bool) {
+	m.sharing.stopNetworking()
 	m.closeContinuity(preserve)
 	var problem string
 	if p := m.sharing.pool; p != nil {
@@ -103,10 +106,12 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	}
 	pub := key.Public().(ed25519.PublicKey)
 	m.sharing.signer = key
+	m.sharing.autoRestore = true
 	m.sharing.node = hex.EncodeToString(pub)
 	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
 	h.SaveTrusted = m.saveTrusted
+	h.Discover = nearby.Directory
 	if m.resident.sender != nil {
 		h.Push = m.resident.sender.Status()
 	}
@@ -233,12 +238,21 @@ func (m *Model) linkAction(cmd link.Command) bool {
 
 func (m *Model) hostDialog(c *ui.Context, p paint) {
 	d := &m.sharing
+	if d.lookup != "" && (!d.open || d.host == nil || !d.host.LookupActive()) {
+		m.closeLookup()
+	}
 	if !d.open {
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
+		if d.lookup != "" {
+			styleToolPanel(back, panel, p, min(w-36, 440))
+			panel.MaxHeight(h - 36)
+			m.lookupQR(c, p)
+			return
+		}
 		if d.showQR {
 			if d.host != nil && d.host.Code != "" && time.Now().Before(d.host.Until) {
 				styleToolPanel(back, panel, p, min(w-36, 540))
@@ -266,7 +280,8 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 			d.preview = nil
 		}
 		styleToolPanel(back, panel, p, min(w-36, 590))
-		panel.Height(min(h-36, 660))
+		// Keep the tabs and footer stationary while network options change.
+		panel.Height(min(h-36, 700))
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			assets.Heading(c, iconDevices).TextColor(p.brand)
 			ui.Text(c, locale.T(c, "设备连接")).FontSize(19).Bold().Grow(1)
@@ -325,8 +340,10 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				ui.Text(c, locale.T(c, "配对新设备")).Bold().FontSize(14)
 				if host.Code == "" {
 					d.showQR = false
-					ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
-					ui.Checkbox(c, &d.trusted, locale.T(c, "信任至撤销"))
+					ui.Row(c).AlignItems(ui.Center).Wrap().Gap(12).Children(func() {
+						ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
+						ui.Checkbox(c, &d.trusted, locale.T(c, "信任至撤销"))
+					})
 					ui.Text(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。")).FontSize(12).TextColor(p.ink2)
 					if !d.readOnly {
 						if d.trusted {

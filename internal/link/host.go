@@ -53,7 +53,9 @@ type Host struct {
 	Pool                   PoolHandler
 	lock                   sync.Locker
 	serve                  *http.Server
-	nearby                 *nearbyServer
+	nearby, tailnet        *nearbyServer
+	directory              directoryState
+	Discover               func(context.Context) ([]Peer, bool)
 	Address                string
 	Code                   string
 	Until                  time.Time
@@ -162,6 +164,9 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	case "POST " + path + "pool":
 		h.pool(w, r, token)
 		return
+	case "GET " + path + "directory":
+		h.directoryRequest(w, r, token, pin)
+		return
 	case "GET " + path + "snapshot":
 	case "POST " + path + "result":
 		input = &gh
@@ -220,7 +225,10 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			return 400, nil
 		}
 		h.Code = ""
-		g := grant{rand.Text(), now.Add(TemporaryGrant)}
+		g := grant{Token: rand.Text(), Expires: now.Add(TemporaryGrant), Paths: h.paths()}
+		if g.Paths != nil && (!h.control || !h.full) {
+			g.Paths.Directory = false
+		}
 		if h.trusted {
 			g.Expires = permanent
 		}
@@ -266,6 +274,10 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			return 200, view
 		case path + "snapshot":
 			view := h.snapshot()
+			view.Paths = h.paths()
+			if view.Paths != nil && !device.CanReceiveDraft() {
+				view.Paths.Directory = false
+			}
 			view.Control = device.Control
 			if device.Full && h.WorkView != nil {
 				view.Work = h.WorkView(view)

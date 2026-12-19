@@ -56,7 +56,7 @@ func (m *Model) gitPage(c *ui.Context, h *host) {
 			if v.Login != "" {
 				caption := "@" + v.Login + "   ·   " + v.Base
 				if !split {
-					caption += "   ·   " + strings.TrimPrefix(h.client.Endpoint, "https://")
+					caption += "   ·   " + strings.TrimPrefix(h.client.ActiveEndpoint(), "https://")
 				}
 				ui.Text(c, caption).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
 			}

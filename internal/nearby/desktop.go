@@ -30,3 +30,6 @@ func browse(ctx context.Context, found func(string)) {
 		}
 	}
 }
+
+func tunnelPeers(context.Context) []link.Peer { return nil }
+func WatchNetwork(func())                     {}

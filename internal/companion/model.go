@@ -16,6 +16,10 @@ import (
 )
 
 type host struct {
+	failures                       int
+	readCancel                     context.CancelFunc
+	switchedFrom                   string
+	switchedUntil                  time.Time
 	rechecking                     bool
 	recovery                       phoneRecovery
 	disabling                      bool
@@ -32,13 +36,15 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
-	join        pairingFlow
-	suspended   bool
-	activation  uint64
-	mobile      mobilePush
-	credentials credentials
-	readAlerts  []string
-	onlyPending bool
+	networkTimer *time.Timer
+	networkEpoch uint64
+	join         pairingFlow
+	suspended    bool
+	activation   uint64
+	mobile       mobilePush
+	credentials  credentials
+	readAlerts   []string
+	onlyPending  bool
 	style
 	mu                            sync.Mutex
 	hosts                         []*host
@@ -71,6 +77,7 @@ func (m *Model) selectHost(h *host) {
 		m.cancelJoin()
 		m.join.results = nil
 		m.join.manual, m.join.searched = false, false
+		m.join.query = ""
 		m.endpoint = ""
 		m.problem = ""
 	}
@@ -85,6 +92,7 @@ func (m *Model) selectHost(h *host) {
 	}
 }
 func (m *Model) remove(h *host) {
+	h.cancelRead()
 	m.forgetPhone(h)
 	if m.credentials.preferred == h {
 		m.credentials.preferred = nil
@@ -104,7 +112,7 @@ func (m *Model) poll(h *host, action string) {
 	m.request(h, action, nil)
 }
 func (m *Model) request(h *host, action string, op *link.Operation) {
-	if h.busy || h.expired || m.suspended || h.rechecking && (action != "" || op != nil) {
+	if h.busy || h.expired || m.suspended || (h.rechecking || h.problem != "") && (action != "" || op != nil) {
 		return
 	}
 	if op != nil && op.Kind == "takeDraft" {
@@ -139,8 +147,16 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		h.armed = ""
 		h.notice = ""
 	}
+	// A path change may cancel an obsolete read. Never cancel or replay
+	// a mutation just because the interface changed underneath it.
+	ctx, cancel := context.WithCancel(context.Background())
+	if !write {
+		h.readCancel = cancel
+	}
+	epoch := m.networkEpoch
 	go func() {
-		ctx := context.Background()
+		defer cancel()
+		previous, paths := h.client.ActiveEndpoint(), h.client.Routes()
 		var sent error
 		if write {
 			sent = h.client.Send(ctx, cmd)
@@ -148,13 +164,34 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		snap, err := h.client.Fetch(ctx)
 		m.mu.Lock()
 		h.busy = false
-		h.next = time.Now().Add(4 * time.Second)
+		h.readCancel = nil
+		if !write && ctx.Err() != nil && !errors.Is(err, link.ErrAccess) {
+			h.next = time.Time{}
+			m.mu.Unlock()
+			m.refresh()
+			return
+		}
+		interval := 4 * time.Second
+		if m.selected != nil && m.selected != h {
+			interval = 20 * time.Second
+		}
+		h.next = time.Now().Add(interval)
 		if m.selected == h && snap.Work != nil && (snap.Work.Waiting || snap.Work.Asking || snap.Work.Calling || snap.CanCancel) {
 			h.next = time.Now().Add(time.Second)
 		}
 		// A response to a pre-lock request can settle a receipt, but may
 		// never unlock the old workspace after a suspend/resume boundary.
-		if activation != m.activation {
+		if errors.Is(err, link.ErrNetwork) {
+			h.failures = min(h.failures+1, 7)
+			h.next = time.Now().Add(retryDelay(h.failures))
+		} else if err == nil {
+			if h.failures > 0 {
+				h.switchedFrom = ""
+				h.switchedUntil = time.Now().Add(4 * time.Second)
+			}
+			h.failures = 0
+		}
+		if activation != m.activation || epoch != m.networkEpoch {
 			h.next = time.Time{}
 		} else if err == nil {
 			h.rechecking = false
@@ -178,9 +215,22 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		} else {
 			if h.view.Version != snap.Version {
 				h.armed = ""
-				h.notice = ""
+				if h.notice != "请求结果未知，请核对最新状态后再操作" {
+					h.notice = ""
+				}
 			}
 			h.problem = ""
+			if active := h.client.ActiveEndpoint(); previous != active {
+				h.switchedFrom, h.switchedUntil = networkName(previous), time.Now().Add(4*time.Second)
+				h.armed = ""
+				if h.pending != nil {
+					h.pending = nil
+					h.notice = "主机状态已更新，请重新核对"
+				}
+			}
+			if paths != h.client.Routes() && link.Trusted(h.client.Expires) && slices.Contains(m.hosts, h) {
+				m.saveTrusted()
+			}
 			if snap.Work != nil {
 				h.newAlert = len(snap.Work.Alerts) > 0 && !slices.Contains(m.readAlerts, snap.Work.Alerts[0].ID)
 				m.cleanupTrips(h.workTrips, snap.Work.Routes)
