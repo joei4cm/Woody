@@ -231,6 +231,9 @@ func (m *Model) Suspend() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.suspended = true
+	if m.pairing && !m.join.asking {
+		m.cancelJoin()
+	}
 	m.activation++
 	for _, h := range m.hosts {
 		h.leaveGitHub()

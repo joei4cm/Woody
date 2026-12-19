@@ -84,6 +84,10 @@ func (m *Model) View(c *ui.Context) {
 	}
 	t := m.applyStyle(c)
 	m.mobile.lang = locale.Tag(c.Locale())
+	if m.join.scanning {
+		m.cameraPage(c)
+		return
+	}
 	defer m.themeDialog(c)
 	// Completed requests refresh the UI. Wake at the next actual poll,
 	// without a separate 1 Hz heartbeat for idle or revoked devices.
@@ -117,7 +121,11 @@ func (m *Model) View(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		windowframe.Header(c, 50, 16).AlignItems(ui.Center).Gap(10).Children(func() {
-			if !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0) {
+			if m.pairing && m.joinPageOpen() {
+				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
+					m.joinBack()
+				}
+			} else if !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0) {
 				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
 					m.selectHost(nil)
 				}
@@ -156,7 +164,11 @@ func (m *Model) View(c *ui.Context) {
 					available -= 269
 				}
 				pad := max(float32(16), (available-660)/2)
-				ui.Scroll(c).Grow(1).Background(t.Surface).Key(m.selected).Children(func() {
+				scroll := ui.Scroll(c).Grow(1).Background(t.Surface).Key(m.selected)
+				if m.pairing {
+					scroll.Key(fmt.Sprint("join-", m.join.manual, m.join.preview != nil, m.join.stopCheck != nil))
+				}
+				scroll.Children(func() {
 					ui.Column(c).Padding(16, pad, 24, pad).Gap(11).Children(func() {
 						if m.pairing || m.selected == nil {
 							m.form(c)
@@ -179,9 +191,25 @@ func (m *Model) form(c *ui.Context) {
 			})
 		})
 	})
-	muted(c, locale.T(c, "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。"))
-	if m.waiting {
+	j := &m.join
+	if m.waiting || j.stopCheck != nil {
+		muted(c, locale.T(c, "正在连接…"))
 		assets.Activity(c, c.Theme().Accent)
+		if !m.waiting && m.button(c, locale.T(c, "取消"), false, false) {
+			m.cancelJoin()
+		}
+		return
+	}
+	if j.preview != nil {
+		m.joinReview(c, j.preview)
+		return
+	}
+	if m.problem != "" {
+		ui.Text(c, locale.T(c, m.problem)).FontSize(13).TextColor(c.Theme().Danger)
+	}
+	if !j.manual {
+		m.joinChoices(c)
+		return
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, locale.T(c, "主机地址")).FontSize(13).FontWeight(600).Grow(1).Basis(0)
@@ -202,21 +230,23 @@ func (m *Model) form(c *ui.Context) {
 	if address.Changed() && m.inviteAddress != "" && m.endpoint != m.inviteAddress {
 		m.inviteAddress, m.code = "", ""
 	}
-	ui.Text(c, locale.T(c, "本机设备名")).FontSize(13).FontWeight(600)
-	ui.TextInput(c, &m.name).Height(48).Placeholder(locale.T(c, "我的平板")).Disabled(m.waiting)
 	ui.Text(c, locale.T(c, "一次性配对码")).FontSize(13).FontWeight(600)
 	ui.TextInput(c, &m.code).Height(48).Password().Placeholder(locale.T(c, "粘贴主机生成的配对码")).Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
-	if m.problem != "" {
-		ui.Text(c, locale.T(c, m.problem)).TextColor(c.Theme().Danger)
-	}
-	title := locale.T(c, "配对并连接")
-	if m.waiting {
-		title = locale.T(c, "正在连接…")
-	}
-	if m.button(c, title, true, m.waiting || strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.name) == "" || strings.TrimSpace(m.endpoint) == "") {
+	if m.button(c, locale.T(c, "核对权限"), true, strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.endpoint) == "") {
 		m.pair()
 	}
-	muted(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。"))
+}
+func (m *Model) joinPageOpen() bool {
+	j := &m.join
+	return j.scanning || j.preview != nil || j.stopCheck != nil || j.manual
+}
+func (m *Model) joinBack() {
+	manual := m.join.manual && (m.join.preview != nil || m.join.stopCheck != nil)
+	m.cancelJoin()
+	m.join.manual = manual
+	if !manual {
+		m.endpoint = ""
+	}
 }
 func (m *Model) list(c *ui.Context) {
 	t := c.Theme()
@@ -475,7 +505,7 @@ func (h *host) attention() bool {
 // and leave the system back action unclaimed on the host list.
 func (m *Model) back(c *ui.Context) {
 	h := m.selected
-	if m.open || m.waiting || h == nil && (!m.pairing || len(m.hosts) == 0) {
+	if m.open || m.waiting || h == nil && (!m.pairing || len(m.hosts) == 0 && !m.joinPageOpen()) {
 		return
 	}
 	// The modal owns Escape and Back while a decision is pending.
@@ -486,6 +516,8 @@ func (m *Model) back(c *ui.Context) {
 		return
 	}
 	switch {
+	case m.pairing && m.joinPageOpen():
+		m.joinBack()
 	case m.pairing || h == nil:
 		m.selectHost(nil)
 	case h.armed != "":

@@ -34,6 +34,10 @@ func TestPhoneAndTablet(t *testing.T) {
 		}
 		tt.Frame()
 	}
+	click("手动输入")
+	click("核对权限")
+	waitPreview(t, m)
+	tt.Frame()
 	click("配对并连接")
 	wait := func() {
 		t.Helper()
@@ -98,6 +102,10 @@ func TestPhoneAndTablet(t *testing.T) {
 	m.mu.Lock()
 	m.endpoint, m.code = other.Address, code
 	m.mu.Unlock()
+	tt.Frame()
+	click("手动输入")
+	click("核对权限")
+	waitPreview(t, m)
 	tt.Frame()
 	click("配对并连接")
 	wait()
@@ -230,10 +238,27 @@ func TestFirstPairingLayout(t *testing.T) {
 		if tt.HasText("我的主机   0") {
 			t.Errorf("empty rail on first launch at %d", width)
 		}
-		b, ok := tt.AccessByRole(ui.RoleButton, "配对并连接")
+		b, ok := tt.AccessByRole(ui.RoleButton, "附近的主机")
 		if !ok || b.Bounds.H < 48 || b.Bounds.W > 661 || b.Bounds.X < 15 ||
 			b.Bounds.X*2+b.Bounds.W < float32(width)-1 || b.Bounds.X*2+b.Bounds.W > float32(width)+1 {
 			t.Errorf("first pairing action at %d: %+v", width, b.Bounds)
 		}
 	}
+}
+
+func waitPreview(t *testing.T, m *Model) {
+	t.Helper()
+	for range 200 {
+		m.mu.Lock()
+		ok, problem := m.join.preview != nil, m.problem
+		m.mu.Unlock()
+		if problem != "" {
+			t.Fatal(problem)
+		}
+		if ok {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("preview timed out")
 }

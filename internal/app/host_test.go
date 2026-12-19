@@ -171,7 +171,7 @@ func TestQRRequiresExplicitReveal(t *testing.T) {
 	m.sharing.open = true
 	tt := ui.NewTester(m.View, 1180, 820)
 	tt.Frame()
-	hint := "用系统相机扫码，复制文字后在 Bullseye 粘贴。请勿分享截图。"
+	hint := "打开 Bullseye 扫描配对码，核对主机与权限。请勿分享截图。"
 	if tt.HasText(host.Code) || tt.HasText(hint) {
 		t.Fatal("visible on open")
 	}

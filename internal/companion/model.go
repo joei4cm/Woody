@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"woody/internal/link"
+	"woody/internal/nearby"
 )
 
 type host struct {
@@ -31,6 +32,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	join        pairingFlow
 	suspended   bool
 	activation  uint64
 	mobile      mobilePush
@@ -47,47 +49,13 @@ type Model struct {
 	Refresh                       func()
 }
 
-func New() *Model { return &Model{pairing: true, name: runtime.GOOS} }
+func New() *Model {
+	return &Model{pairing: true, name: runtime.GOOS, join: pairingFlow{search: nearby.Search}}
+}
 func (m *Model) refresh() {
 	if m.Refresh != nil {
 		m.Refresh()
 	}
-}
-func (m *Model) pair() {
-	base, e := link.Endpoint(m.endpoint)
-	if m.inviteAddress != "" && base != m.inviteAddress {
-		m.inviteAddress, m.code, m.problem = "", "", "配对信息无效或主机地址不匹配"
-		return
-	}
-	if e != nil {
-		m.problem = e.Error()
-		return
-	}
-	for _, h := range m.hosts {
-		if h.client.Endpoint == base {
-			m.problem = "已添加此主机，请先断开旧连接"
-			return
-		}
-	}
-	m.waiting = true
-	m.problem = ""
-	code, name := m.code, m.name
-	m.inviteAddress = ""
-	go func() {
-		client, err := link.Pair(context.Background(), base, code, name)
-		m.mu.Lock()
-		m.waiting = false
-		m.code = ""
-		if err != nil {
-			m.problem = err.Error()
-		} else {
-			h := &host{client: client}
-			m.hosts = append(m.hosts, h)
-			m.selectHost(h)
-		}
-		m.mu.Unlock()
-		m.refresh()
-	}()
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
@@ -100,8 +68,9 @@ func (m *Model) selectHost(h *host) {
 		m.selected.pending = nil
 	}
 	if m.pairing {
-		m.inviteAddress = ""
-		m.code = ""
+		m.cancelJoin()
+		m.join.results = nil
+		m.join.manual, m.join.searched = false, false
 		m.endpoint = ""
 		m.problem = ""
 	}
@@ -282,7 +251,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 // Only an explicit paste reads the clipboard. Never send an older code to
 // an address from a different invitation or initiate pairing on paste.
 func (m *Model) pasteInvitation(text string) {
-	if m.waiting || !m.pairing {
+	if m.waiting || !m.pairing || m.join.preview != nil || m.join.stopCheck != nil {
 		return
 	}
 	base, code, ok := link.ParseInvitation(text)
