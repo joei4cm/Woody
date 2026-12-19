@@ -47,6 +47,12 @@ func (m *Model) View(c *ui.Context) {
 	}
 	c.SetTheme(m.cachedTheme)
 	m.refresh()
+	if m.page != pageProvider {
+		m.settingsFromResearch = m.page == pageResearch
+		if m.page != pageResearch && m.repoPath != "" && !m.opening {
+			m.projectRepo, m.projectPage = m.repoPath, m.page
+		}
+	}
 	if d := m.picker; d != nil && d.open && !d.editor && (m.page != pageDM || m.inRoom || d.owner != m.thread() || d.owner.mode == executeMode || m.waiting != nil) {
 		d.open = false
 	}
@@ -189,6 +195,9 @@ func (m *Model) shortcuts(c *ui.Context) {
 				return
 			}
 			m.page = pageDM
+			if m.settingsFromResearch {
+				m.page = pageResearch
+			}
 			m.commandOpen = false
 			return
 		}

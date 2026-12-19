@@ -253,6 +253,21 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					muted(c, h.view.Project+" · "+h.view.Branch+" · "+strings.TrimPrefix(h.client.Endpoint, "https://"))
 				}
 			}
+			if all && !w.InRoom && f.saved == nil && w.DraftInbox != "" {
+				switch w.DraftInbox {
+				case "pending", "occupied":
+					muted(c, locale.T(c, "桌面有待处理的设备草稿"))
+				case "ready":
+					if strings.TrimSpace(f.text) != "" {
+						if gitActionRow(c, monitor, locale.T(c, "交给桌面继续"), !h.canOfferDraft(f)) {
+							h.confirm(link.Operation{Kind: "handoff", Target: w.Member, Text: f.text})
+						}
+						if len(f.text) > link.DraftLimit {
+							muted(c, locale.T(c, "请缩短内容并移除凭据"))
+						}
+					}
+				}
+			}
 			if all || f.options == "search" {
 				field(c, locale.T(c, "查找消息"), &f.search)
 			}
@@ -328,12 +343,28 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			}
 		})
 	}
+	// A task started on the desktop can have no local chat transcript.
+	// Show the real work instead of onboarding a user in the middle of it.
+	summary := !w.Ready && !w.Waiting && w.Permission == nil && len(w.Messages) == 0 && f.consult == nil && f.search == "" && h.view.Goal != "" && height >= 490
 	ui.Scroll(c).Key(f).TrackScroll(&f.scroll).Grow(1).Children(func() {
 		ui.Column(c).Gap(12).Padding(14, pad).Children(func() {
 			if w.Truncated {
 				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
 			}
-			if len(w.Messages) == 0 && f.consult == nil {
+			if summary {
+				m.landscapeBanner(c, h.view.Project)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, h.view.Agent).FontSize(14).Bold().SingleLine().Basis(0).Grow(1)
+					tag(c, locale.T(c, label(h.view.State)), t.Accent)
+				})
+				ui.Text(c, h.view.Goal).FontSize(assets.ReadingSize(c, 15)).LineHeight(1.4).MaxLines(5)
+				if h.view.Verification != "" {
+					muted(c, locale.T(c, "验证 · ")+h.view.Verification)
+				}
+				if gitActionRow(c, checks, locale.T(c, "查看当前任务"), false) {
+					h.goTo(task)
+				}
+			} else if len(w.Messages) == 0 && f.consult == nil && w.Ready {
 				m.landscapeBanner(c, locale.T(c, "开始对话"))
 				card(c, func() {
 					if w.InRoom {
@@ -381,8 +412,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		return
 	}
 	if !w.Ready {
-		if m.button(c, locale.T(c, "查看当前任务"), true, false) {
-			h.goTo(task)
+		if w.Permission == nil && !summary {
+			m.taskShortcut(c, h)
 		}
 		return
 	}

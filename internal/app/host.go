@@ -22,6 +22,7 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
+	note                                 *deviceNote
 	trusted, history, settings, longCode bool
 	pool                                 *pool
 	incoming                             map[transferKey]*upload
@@ -201,7 +202,9 @@ func (m *Model) linkAction(cmd link.Command) bool {
 		if !v.CanPlan || goal == "" || scrub(goal) != goal || strings.ContainsRune(goal, 0) {
 			return false
 		}
-		m.page = pageDM
+		if m.page != pageResearch {
+			m.page = pageDM
+		}
 		m.draft = goal
 		m.thread().mode = executeMode
 		return m.startTask(nil, goal, "", nil, false)
@@ -272,6 +275,9 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					c.After(15 * time.Second)
 				}
 				devices := host.Devices()
+				if note := d.note; note != nil {
+					m.noteCard(c, p, note)
+				}
 				ui.Column(c).Padding(13).Gap(8).Radius(13).Background(p.subtle).Children(func() {
 					ui.Text(c, locale.T(c, "1   在主机终端运行，保持终端开启")).FontSize(13).Bold()
 					cmd := "tailscale serve " + host.Address

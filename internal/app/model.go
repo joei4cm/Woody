@@ -125,7 +125,10 @@ type Model struct {
 
 	session *core.Session
 
-	page page
+	page                 page
+	projectPage          page
+	projectRepo          string
+	settingsFromResearch bool
 
 	// Workspace registry: projects, workgroups, and the recorded task lines.
 	ws               *workspace.Store
@@ -914,6 +917,7 @@ func (m *Model) switchThread(repo, id string) {
 	}
 	changedProject := repo != m.repoPath
 	if changedProject {
+		m.projectRepo = ""
 		m.stopSharing()
 	}
 	t := m.thread()

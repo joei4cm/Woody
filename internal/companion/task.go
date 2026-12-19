@@ -29,6 +29,12 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
 			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
 				h.focusedTask = ""
+				if h.resumeHistory == s && (h.history == "" || h.history == "当前任务") {
+					h.restoreHistory()
+					h.armed = ""
+					continue
+				}
+				h.resumeHistory, h.resumeRecord = "", ""
 				if h.history != s {
 					h.taskScroll = ui.ScrollState{}
 				}
@@ -97,7 +103,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				})
 			}
 		}
-		if len(w.Routes) == 0 && (w.Cluster == nil || len(w.Cluster.Tasks) == 0 || v.State != "running") && m.handoffPicker(c, h) {
+		if len(w.Routes) == 0 && (w.Cluster == nil || len(w.Cluster.Tasks) == 0 || v.State != "running") && m.handoffPicker(c, h, "") {
 			return
 		}
 		if w.Review != nil {
@@ -333,4 +339,33 @@ func (m *Model) pagedDiff(c *ui.Context, h *host, source, key, first string, pag
 		muted(c, locale.T(c, p.problem))
 	}
 	m.diff(c, p.body)
+}
+
+// Show what is running on this host without putting a confirmation in chat.
+func (m *Model) taskShortcut(c *ui.Context, h *host) {
+	t := c.Theme()
+	title := locale.T(c, "查看当前任务")
+	state := locale.T(c, label(h.view.State))
+	goal := h.view.Goal
+	if goal == "" {
+		goal = title
+	}
+	col := t.Accent
+	if h.attention() {
+		col = t.Warning
+	}
+	row := assets.Control(c).Label(title).MinHeight(52).Padding(6, 12).Margin(4, 12, 8).AlignItems(ui.Center).Radius(10).Gap(10).Background(col.Alpha(.08))
+	row.Children(func() {
+		assets.PressIcon(c, row, checks).TextColor(col)
+		ui.Column(c).Basis(0).Grow(1).Gap(2).Children(func() {
+			if state != "" {
+				ui.Text(c, state).FontSize(12).SingleLine().TextColor(t.TextMuted)
+			}
+			ui.Text(c, goal).FontWeight(500).FontSize(14).SingleLine()
+		})
+		assets.Inline(c, nextIcon).TextColor(t.TextMuted)
+	})
+	if row.Clicked() {
+		h.goTo(task)
+	}
 }

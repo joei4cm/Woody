@@ -235,3 +235,40 @@ func TestStaleConfirmation(t *testing.T) {
 		t.Fatal("stale decision should be dismissed without sending")
 	}
 }
+
+func TestDeviceDraftLanguages(t *testing.T) {
+	for _, tag := range locale.Tags() {
+		m, _, h := pairedTask()
+		m.selected = h
+		h.view.Work.DraftInbox = "ready"
+		f := h.formFor()
+		f.text = strings.Repeat("a long note ", 150)
+		h.confirm(link.Operation{Kind: "handoff", Target: h.view.Work.Member, Text: f.text})
+		tt := ui.NewTester(m.View, 320, 672)
+		tt.SetLocale(tag)
+		if tag == "ar" {
+			tt.SetDirection(ui.RightToLeft)
+		}
+		tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, TextScale: 1.5})
+		for _, size := range [][3]int{{320, 672, 300}, {750, 350, 155}} {
+			tt.SetSize(size[0], size[1])
+			tt.SetInsets(12, 0, float32(size[2]), 0)
+			tt.Frame()
+			tt.Advance(300 * time.Millisecond)
+			n := 0
+			for _, a := range tt.AccessAll() {
+				if a.Role != ui.RoleButton || a.Offscreen {
+					continue
+				}
+				r := a.Bounds
+				if r.H < 48 || r.Y < 12 || r.Y+r.H > float32(size[1]-size[2])+.5 || r.X < 0 || r.X+r.W > float32(size[0])+.5 {
+					t.Errorf("%s %s %v outside viewport %v", tag, a.Name, r, size)
+				}
+				n++
+			}
+			if n != 2 {
+				t.Errorf("%s expected two decisions in %v, got %d", tag, size, n)
+			}
+		}
+	}
+}

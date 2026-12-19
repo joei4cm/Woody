@@ -172,12 +172,20 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 
 func (m *Model) historyDetail(c *ui.Context, h *host, r link.Task) {
 	w := h.view.Work
-	assets.Enter(c, ui.Column(c).Gap(12)).Children(func() {
+	ui.Column(c).Gap(12).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, r.Owner).Bold().Basis(0).Grow(1).SingleLine()
 			tag(c, locale.T(c, label(r.State)), c.Theme().Accent)
 		})
 		ui.Text(c, r.Goal).FontSize(assets.ReadingSize(c, 15)).Selectable()
+		if r.ID != "" && r.ID == w.CurrentTask && h.view.Goal != "" {
+			if m.button(c, locale.T(c, "继续当前任务"), true, false) {
+				history, record := h.history, h.focusedTask
+				h.goTo(task)
+				h.resumeHistory, h.resumeRecord = history, record
+				return
+			}
+		}
 		if w.GitHub && (r.Issue > 0 || r.Pull > 0) {
 			ui.Row(c).Gap(8).Wrap().Children(func() {
 				for _, ref := range []struct {
@@ -195,11 +203,14 @@ func (m *Model) historyDetail(c *ui.Context, h *host, r link.Task) {
 		} else if refs := assets.TaskRefs(r.Issue, r.Pull); refs != "" {
 			muted(c, refs)
 		}
-		if m.button(c, locale.T(c, "追加到草稿"), false, !w.Ready || h.busy || strings.TrimSpace(r.Goal) == "") {
+		if w.Ready && strings.TrimSpace(r.Goal) != "" && gitActionRow(c, dm, locale.T(c, "追加到草稿"), h.busy) {
 			h.reuseGoal(r.Goal)
 			if h.tab == chat {
 				m.panels.Input.Hidden = false
 			}
+		}
+		if r.ID != "" && strings.TrimSpace(r.Goal) != "" && m.handoffPicker(c, h, r.ID) {
+			return
 		}
 		if len(r.Parts) > 0 {
 			m.flow(c, r.Parts, w, nil)

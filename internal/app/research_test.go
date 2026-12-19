@@ -141,8 +141,9 @@ func TestViewLayoutAndProjectStages(t *testing.T) {
 	if !m.panels().Secondary.Hidden || !m.panels().Editor.Hidden || m.panels().Left.Size == 0 {
 		t.Fatal("layout was not saved")
 	}
-	clickSave(t, tt, "项目视图")
-	if m.panels().Left.Size != 0 || m.panels().Editor.Hidden {
+	tt.Key(ui.Cmd, ui.Key5)
+	tt.Frame()
+	if m.page != pageOverview || m.panels().Left.Size != 0 || m.panels().Editor.Hidden {
 		t.Fatal("layout leaked to another view")
 	}
 	b := m.brief()
