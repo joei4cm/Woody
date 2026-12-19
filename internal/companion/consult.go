@@ -3,7 +3,6 @@ package companion
 import (
 	"context"
 	"crypto/rand"
-	"math"
 	"strings"
 	"time"
 
@@ -35,7 +34,7 @@ func (f *compose) previewConsult() {
 	if rd.String(f.text) != f.text || rd.String(f.quote) != f.quote {
 		f.consult.state.problem = "请缩短内容并移除凭据"
 	}
-	f.scroll.Y = math.MaxFloat32
+	f.jumpToTail = true
 }
 func (m *Model) consultCard(c *ui.Context, h *host, f *compose) {
 	q := f.consult

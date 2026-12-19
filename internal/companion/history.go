@@ -67,7 +67,7 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 		})
 		return
 	}
-	reset := func() { h.taskScroll = ui.ScrollState{} }
+	reset := func() { h.taskScroll = nil }
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(0, 14).Children(func() {
 		name := locale.T(c, "搜索任务或负责人")
 		if ui.TextInput(c, &h.filter).Label(name).Placeholder(name).Height(48).Border(1, assets.InputBorder(c)).Basis(0).Grow(1).Changed() {
@@ -90,7 +90,10 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 		})
 	}
 	q := assets.SearchTerms(h.filter)
-	ui.Scroll(c).TrackScroll(&h.taskScroll).Grow(1).Children(func() {
+	if h.taskScroll == nil {
+		h.taskScroll = &ui.ScrollState{}
+	}
+	ui.Scroll(c).TrackScroll(h.taskScroll).Grow(1).Children(func() {
 		ui.Column(c).Padding(8, 14).Gap(3).Children(func() {
 			count := 0
 			for _, r := range w.Tasks {

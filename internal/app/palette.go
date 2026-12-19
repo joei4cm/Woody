@@ -49,6 +49,9 @@ func (m *Model) destinations(c *ui.Context, query string) []paletteItem {
 	}
 	add(iconSettings, "成员与设置", "Ctrl ,", func() { m.page = pageProvider })
 	add(iconDevices, "设备连接", "", func() { m.sharing.open = true })
+	if d := &m.sharing; d.host != nil && m.canChooseDevice(d.host.Devices()) {
+		add(iconDevices, "交给设备继续", "", func() { d.open, d.choosing, d.settings, d.history = true, true, false, false })
+	}
 	add(iconPanels, "布局", "", func() { m.layout.open = true })
 	add(iconPalette, "自然主题", "", func() { m.themeOpen = true })
 	mode, key := "dark", "切换到深色"

@@ -1,7 +1,6 @@
 package companion
 
 import (
-	"math"
 	"strings"
 	"time"
 
@@ -22,12 +21,16 @@ type compose struct {
 	saved                                                      *compose
 	text, mode, quote, target, path, model, attachment, search string
 	options                                                    string
-	scroll                                                     ui.ScrollState
+	// TrackScroll writes after View releases the model lock. Keep its state
+	// separate from the form copied by background completion callbacks.
+	scroll                 *ui.ScrollState
+	followTail, jumpToTail bool
 }
 type desk struct {
+	claim                                                                     *draftClaim
 	resumeHistory, resumeRecord                                               string
 	taskFilter                                                                string
-	taskScroll                                                                ui.ScrollState
+	taskScroll                                                                *ui.ScrollState
 	diffView                                                                  pageView
 	workTrips                                                                 map[string]*trip
 	permissionUntil                                                           time.Time
@@ -85,8 +88,7 @@ func (h *host) formFor() *compose {
 	}
 	k := scope(h.view.Work)
 	if h.forms[k] == nil {
-		f := &compose{mode: "ask"}
-		f.scroll.Y = math.MaxFloat32
+		f := &compose{mode: "ask", scroll: &ui.ScrollState{}, jumpToTail: true}
 		if w := h.view.Work; w != nil {
 			f.model, f.chat = w.Model, w.Chat
 			if w.InRoom {
@@ -196,9 +198,8 @@ func (h *host) syncDesk(s link.Snapshot) {
 			h.round = false
 		}
 	}
-	f := h.formFor()
-	if f.scroll.MaxY-f.scroll.Y < 48 && (a.Waiting || len(a.Messages) != len(b.Messages)) {
-		f.scroll.Y = math.MaxFloat32
+	if a.Waiting || len(a.Messages) != len(b.Messages) {
+		h.formFor().followTail = true
 	}
 }
 
@@ -215,7 +216,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 			f.options = ""
 			f.target = ""
 		}
-		f.scroll.Y = math.MaxFloat32
+		f.jumpToTail = true
 		if o.Kind == "branch" || o.Kind == "aside" {
 			f.resume()
 		}
@@ -686,7 +687,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			}
 		})
 		identity := hostIdentity(h)
-		if o.Kind != "handoff" {
+		if o.Kind != "handoff" && o.Kind != "takeDraft" {
 			ui.Text(c, identity).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(identity)
 		}
 		// Only the review content scrolls. A long tool invocation can never
@@ -701,6 +702,10 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					muted(c, h.client.Endpoint+" · "+name)
 					ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
 					m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
+					return
+				}
+				if o.Kind == "takeDraft" {
+					m.previewIncoming(c, h)
 					return
 				}
 				if o.Kind == "handoff" {
@@ -763,6 +768,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			if o.Kind == "handoff" {
 				f := h.formFor()
 				disabled = !h.canOfferDraft(f) || o.Text != f.text || o.Target != h.view.Work.Member
+			}
+			if o.Kind == "takeDraft" {
+				disabled = !h.canTakeDraft(o.Target)
 			}
 			if m.button(c, locale.Confirm(c, link.Actions[o.Kind]), true, disabled) {
 				m.issue(h, *o)

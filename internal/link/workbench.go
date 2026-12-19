@@ -19,7 +19,15 @@ type ContextUsage struct {
 // DraftLimit bounds plain text copied from a device, in UTF-8 bytes.
 const DraftLimit = 6000
 
+// DraftOffer is projected only into the recipient's authenticated snapshot.
+type DraftOffer struct {
+	ID, Member, Text string
+}
+
 type Workbench struct {
+	DeviceLabel string      `json:",omitempty"`
+	Offer       *DraftOffer `json:",omitempty"`
+	TakenDraft  string      `json:",omitempty"`
 	// Empty for older hosts. The pending text stays on the receiving desktop.
 	DraftInbox                                                               string `json:",omitempty"`
 	Push                                                                     PushStatus
@@ -107,6 +115,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"takeDraft": "接收桌面草稿",
 	"handoff":   "交给桌面继续",
 	"allowOnce": "仅允许一次", "denyOnce": "拒绝",
 	"resolve": "标记冲突已处理", "tests": "更新项目测试",

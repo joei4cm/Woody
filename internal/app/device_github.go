@@ -36,6 +36,12 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	if p := m.sharing.preview; p != nil && p.to == device {
+		m.sharing.preview = nil
+	}
+	if p := m.sharing.outgoing; p != nil && p.to == device {
+		m.cancelDelivery()
+	}
 	if n := m.sharing.note; n != nil && n.from == device {
 		m.clearNote()
 	}

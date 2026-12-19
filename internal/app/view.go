@@ -47,6 +47,7 @@ func (m *Model) View(c *ui.Context) {
 	}
 	c.SetTheme(m.cachedTheme)
 	m.refresh()
+	m.checkDelivery()
 	if m.page != pageProvider {
 		m.settingsFromResearch = m.page == pageResearch
 		if m.page != pageResearch && m.repoPath != "" && !m.opening {

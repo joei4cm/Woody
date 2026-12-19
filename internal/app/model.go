@@ -915,6 +915,7 @@ func (m *Model) switchThread(repo, id string) {
 	if repo == m.repoPath && id == m.selectedID {
 		return
 	}
+	m.invalidateDelivery()
 	changedProject := repo != m.repoPath
 	if changedProject {
 		m.projectRepo = ""

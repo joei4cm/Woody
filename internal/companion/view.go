@@ -238,6 +238,12 @@ func (m *Model) list(c *ui.Context) {
 					if h.problem != "" || h.expired {
 						return
 					}
+					if h.view.Work != nil && h.view.Work.Offer != nil {
+						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+							assets.Symbol(c, monitor).TextColor(t.Accent)
+							ui.Text(c, locale.T(c, "接收桌面草稿")).TextColor(t.Accent).FontSize(13).SingleLine().Shrink(1)
+						})
+					}
 					if h.view.Goal != "" {
 						ui.Text(c, h.view.Goal).FontSize(14).LineHeight(1.4).MaxLines(2)
 					}
@@ -264,6 +270,9 @@ func (m *Model) list(c *ui.Context) {
 				m.selectHost(h)
 				if fullAccess(h) && needsAction {
 					h.goTo(task)
+				} else if fullAccess(h) && h.view.Work.Offer != nil {
+					h.goTo(chat)
+					h.formFor().options = ""
 				}
 			}
 		}

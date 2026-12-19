@@ -357,6 +357,7 @@ func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) er
 	return nil
 }
 func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
+	m.offerToDevice(device, w)
 	w.DraftInbox = "ready"
 	if n := m.sharing.note; n != nil {
 		w.DraftInbox = "occupied"

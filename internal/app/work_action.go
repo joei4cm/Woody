@@ -97,6 +97,8 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		return errors.New("请等待工具执行完成")
 	}
 	switch o.Kind {
+	case "takeDraft":
+		return m.takeDraft(device, o)
 	case "handoff":
 		// A handoff is a reviewable note, never a send, file grant or routing request.
 		if device == nil || !device.Full || !o.Confirmed || m.sharing.note != nil || m.inRoom || o.Target != m.selectedID || o.Target == "" {

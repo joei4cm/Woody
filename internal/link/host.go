@@ -18,6 +18,7 @@ import (
 )
 
 type Device struct {
+	displayID         string
 	subscription      Subscription
 	route             string
 	ctx               context.Context
@@ -28,6 +29,19 @@ type Device struct {
 	Expires, LastSeen time.Time
 	digest            [32]byte
 	revoked           bool
+}
+
+// DisplayID is an ephemeral label to tell equally named devices apart.
+// Generated independently of credentials, accessed under the host lock.
+func (d *Device) DisplayID() string {
+	if d.displayID == "" {
+		d.displayID = rand.Text()[:6]
+	}
+	return d.displayID
+}
+
+func (d *Device) CanReceiveDraft() bool {
+	return d != nil && d.Control && d.Full && !d.revoked && time.Now().Before(d.Expires)
 }
 
 // The supplied lock also guards the host project. Authentication, scope
