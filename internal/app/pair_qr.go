@@ -36,13 +36,19 @@ func (m *Model) pairingQR(c *ui.Context, p paint, host *link.Host) {
 	ui.Scroll(c).MaxHeight(max(140, height-232)).Children(func() {
 		panel := ui.Column(c).Gap(8).Padding(12).Radius(10).Background(p.subtle)
 		assets.Enter(c, panel).Children(func() {
-			prompt := locale.T(c, "主机地址")
-			ui.Text(c, "Tailscale Serve · "+prompt).FontSize(13).FontWeight(600)
-			address := ui.Local(panel, "serve-url", func() string { return "" })
-			singleInput(c, address, m.currentDensity(), p).Height(34).Label(prompt).Placeholder("https://studio.example.ts.net")
-			payload := link.Invitation(*address, host.Code)
+			target := host.NearbyAddress()
+			if target != "" {
+				ui.Text(c, target).FontSize(14).FontWeight(600)
+			} else {
+				prompt := locale.T(c, "主机地址")
+				ui.Text(c, "Tailscale Serve · "+prompt).FontSize(13).FontWeight(600)
+				address := ui.Local(panel, "serve-url", func() string { return "" })
+				singleInput(c, address, m.currentDensity(), p).Height(34).Label(prompt).Placeholder("https://studio.example.ts.net")
+				target = *address
+			}
+			payload := link.Invitation(target, host.Code)
 			if payload == "" {
-				if *address != "" {
+				if target != "" {
 					ui.Text(c, locale.T(c, "服务地址无效")+" · https://studio.example.ts.net").TextColor(p.amber).FontSize(12)
 				}
 				return
@@ -66,7 +72,7 @@ func (m *Model) pairingQR(c *ui.Context, p paint, host *link.Host) {
 				ui.Image(c, cached.image).Size(206, 206)
 				ui.Column(c).Basis(0).Grow(1).Gap(10).Children(func() {
 					assets.Heading(c, iconDevices).TextColor(p.brand)
-					ui.Text(c, locale.T(c, "用系统相机扫码，复制文字后在 Bullseye 粘贴。请勿分享截图。")).FontSize(13).LineHeight(1.5)
+					ui.Text(c, locale.T(c, "打开 Bullseye 扫描配对码，核对主机与权限。请勿分享截图。")).FontSize(13).LineHeight(1.5)
 				})
 			})
 		})

@@ -26,18 +26,29 @@ Bullseye 是独立的 mygo 原生客户端。仓库、Agent 和测试都留在�
 
 ## 第一次连接
 
-1. 在主机上运行 `go run ./cmd/woody-ui -repo /path/to/repo`。点击顶部的设备图标，选择 **开启项目共享**。默认关闭共享。开启后仅监听 `127.0.0.1` 的随机端口。
-2. 让两台设备加入同一 Tailscale 网络，确认访问策略允许客户端连接主机。在主机终端执行面板中的 `tailscale serve http://127.0.0.1:<端口>`，使用实际端口。首次启用 HTTPS 时按 [Serve 提示](https://tailscale.com/kb/1312/serve)操作。保持终端开启，核对它显示的 HTTPS 域名。已有 Serve 服务时先确认根路径和端口空闲。**请勿启用 Funnel 或将端口暴露到公网。**
-3. 在主机生成一次性配对码。确认权限标签为「完整工作台」或「只读」。通过可信渠道传递配对码，注意共享剪贴板。配对码 5 分钟内有效，可随时作废。
-4. 打开 Bullseye，填写 Serve 给出的 HTTPS 地址、可辨认的设备名和配对码。桌面可用 `go run ./cmd/woody-companion` 启动。在同一台电脑上试用时，可跳过 Tailscale，直接填面板显示的 `http://127.0.0.1:<端口>`。客户端拒绝其他明文地址和 HTTP 重定向。
-5. 点左上角主机图标切换机器或添加连接。只读手机用 **返回** 查看列表。前台空闲时约四秒刷新一次，查看运行中任务或流式回复时约一秒刷新一次。断线时暂停控制，恢复后重新拉取状态。请求结果不明时先核对主机，不自动重发。
-6. 结束时先在终端按 Ctrl+C 关闭本次 Serve 转发，再在主机停止共享。切换仓库会使授权失效，退出 Woody 后长期授权保留，但外部 Serve 进程需单独关闭，以免端口复用。下次开启请复制新的命令。
+两端请先更新到支持权限核对的版本。主机运行 `go run ./cmd/woody-ui -repo /path/to/repo`，打开「设备连接 → 开启项目共享」。初始仅监听本机回环地址。
 
-**用系统相机扫码填写**　如果使用标准 Tailscale Serve 域名，可在第 3 步生成配对码后点「配对二维码」，填入 Serve 显示的地址（如 `https://studio.example.ts.net`）。核对项目、权限和有效期。二维码由 Woody 在本机生成，包含一次性配对码，请勿分享截图。
+### 用 Bullseye 扫码
 
-用手机系统相机扫码并复制整段文字。在 Bullseye 点「粘贴配对信息」，核对主机地址，填好设备名再点「配对并连接」。粘贴不会发起连接，修改主机地址会清除导入的配对码。如果相机不支持复制文字或不希望经过系统剪贴板，请按第 4 步手动输入。
+1. 在 Woody 选「网络直连」，点选一张可信的局域网或 Tailscale 网卡。直连只在所选 IPv4 地址的 TCP 47731 端口提供 TLS 服务。每次仅能选择一个地址。
+2. 核对项目、只读或完整权限，以及是否信任至撤销。点「生成一次性配对码」，直连模式会显示二维码。邀请只限一台设备，5 分钟有效，可随时作废。**不要分享二维码或截图。**
+3. 在手机或平板上打开 Bullseye，已有主机时先点「＋ 主机」。点「扫描配对码」，允许相机访问并对准二维码。画面在本机识别，无需剪贴板。识别成功后关闭相机，向主机核对邀请。
+4. 比对两端地址、权限和信任期限，给设备起一个可辨认的名字，点「配对并连接」。右上角是邀请剩余时间，临时设备授权为 48 小时。点击取消不会消耗配对码。
 
-![主机上的配对、权限和撤销](../media/devices/device-host.png)
+| 选择附近主机 | 扫码或手动输入后的权限核对 |
+| --- | --- |
+| <img width="300" src="../media/devices/device-nearby.png" alt="局域网和 Tailscale 示例主机"> | <img width="300" src="../media/devices/device-pair-review.png" alt="主机地址、有效期、设备名和配对确认"> |
+
+### 找不到主机或不能使用相机
+
+- **同一局域网**　点「附近的主机」启动一次 5 秒查找，允许本地网络访问。Woody 通过 DNS-SD（`_woody._tcp`）公布直连地址，不广播项目、配对码或凭据。选择结果仅填入地址，请输入一次性配对码并点「核对权限」。访客网络隔离或禁用组播时可以扫码或手动输入，但两端仍需能够互访。
+- **同一 Tailscale 网络**　主机需选择 Tailscale 网卡，并允许访问 TCP 47731。查找会检查 MagicDNS 名称 `woody` 对应的 Tailscale IPv4 地址。其他名称可扫码或手动输入直连地址。Bullseye 不枚举整张网络。
+- **Tailscale Serve**　也可以保留原有的 HTTPS 路径。在设备面板选「Tailscale Serve」，运行显示的 `tailscale serve http://127.0.0.1:<端口>`，保持终端开启。按 [Serve 提示](https://tailscale.com/kb/1312/serve)启用 HTTPS。生成配对码后点「配对二维码」，填入 Serve 显示的地址（如 `https://studio.example.ts.net`）。已有 Serve 服务时请先核对根路径和端口。请勿开启 Funnel 或把服务暴露到公网。
+- **手动输入**　点「手动输入」填写地址与一次性配对码，或主动粘贴整段邀请。本机调试可运行 `go run ./cmd/woody-companion` 并使用 `http://127.0.0.1:<端口>`。客户端拒绝其他明文地址和 HTTP 重定向。
+
+查找结果只提供地址。核对阶段使用随机挑战验证一次性配对码对应的权限，直连还会校验主机公钥。仅在确认时提交配对码及设备名。主机撤销、更换配对码或授权到期后，需要重新核对。
+
+**结束与重连**　停止直连会关闭对应监听和局域网公告，保留项目共享及设备授权。Woody 重启后直连默认关闭，重新选中原地址后，长期可信设备可继续连接。要撤销访问，请在设备面板撤销设备或停止项目共享。使用外部 Serve 时还需在终端按 Ctrl+C 停止转发，避免端口复用。
 
 ## 手机和平板上的工作流
 
@@ -196,7 +207,7 @@ Android 需要 JDK、Android SDK 和 NDK，开发包使用调试签名。iOS 模
 主机执行与文件写入追踪的回归测试环境是 Linux。跨平台构建不能保证宿主系统支持全部 CLI 执行方式。
 
 ```sh
-go test -race ./internal/link ./internal/companion ./internal/app -run 'TestPairAccess|TestRejectUnsafeEndpoints|TestPhoneAndTablet|TestNativeWorkbench|TestCompanionAppearance|TestAppearanceFallback|TestHost|TestDevicePanel|TestRemote'
+go test -race ./internal/link ./internal/nearby ./internal/companion ./internal/app -run 'TestPreview|TestDirectPin|TestPrivateInvite|TestJoinFromNearby|TestScanReview|TestServiceAddress|TestPairAccess|TestRejectUnsafeEndpoints|TestPhoneAndTablet|TestNativeWorkbench|TestCompanionAppearance|TestAppearanceFallback|TestHost|TestDevicePanel|TestRemote'
 ```
 
 本地测试使用回环 HTTP、临时仓库和脚本 Agent。跨网络验收时，建议先用只读手机和可执行平板连接同一台主机，核对权限，再用平板连接第二台主机。检查修改计划后旧确认失效、主机撤销后客户端停止展示内容，以及平板可完成验收、只读手机无法控制任务。本版使用 Tailscale 的直连或中继能力，未部署独立 Woody Relay。

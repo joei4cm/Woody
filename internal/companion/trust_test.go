@@ -63,6 +63,10 @@ func TestTrustedVault(t *testing.T) {
 	m.endpoint, m.code = server.Address, server.Code
 	m.pair()
 	m.mu.Unlock()
+	waitPreview(t, m)
+	m.mu.Lock()
+	m.confirmPair()
+	m.mu.Unlock()
 	wait(func() bool { _, e := v.Get(hostKey); return e == nil })
 	next := restore()
 	if next.selected == nil {

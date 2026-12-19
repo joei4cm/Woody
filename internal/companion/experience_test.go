@@ -18,6 +18,10 @@ func TestPasteInvitation(t *testing.T) {
 	if m.endpoint != "" || m.code != "" {
 		t.Fatal("implicit clipboard import")
 	}
+	if err := tt.Click("手动输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("粘贴配对信息"); err != nil {
 		t.Fatal(err)
 	}

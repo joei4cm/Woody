@@ -22,8 +22,10 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
-	resume    hostRecovery
-	moreNotes []*deviceNote
+	networks            []link.Network
+	serveHelp, adFailed bool
+	resume              hostRecovery
+	moreNotes           []*deviceNote
 	positions
 	outgoing                                *outgoingDraft
 	choosing                                bool
@@ -294,7 +296,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				}
 				host := d.host
 				if host == nil {
-					ui.Text(c, locale.T(c, "只监听本机。跨设备访问请在两端登录同一 Tailscale 网络，通过 Tailscale Serve 转发。")).FontSize(13).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "默认仅限本机。共享后可选择网络直连或 Tailscale Serve。")).FontSize(13).TextColor(p.ink2)
 					if m.repoPath == "" {
 						ui.Text(c, locale.T(c, "请先打开一个项目")).TextColor(p.ink2)
 						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, true, m.opening, func() { d.open = false; m.pickRepo() })
@@ -319,18 +321,8 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				for _, note := range d.notes() {
 					m.noteCard(c, p, note)
 				}
-				ui.Column(c).Padding(13).Gap(8).Radius(13).Background(p.subtle).Children(func() {
-					ui.Text(c, locale.T(c, "1   在主机终端运行，保持终端开启")).FontSize(13).Bold()
-					cmd := "tailscale serve " + host.Address
-					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						p.fonts.Monospace(ui.Text(c, cmd)).FontSize(13).Grow(1).Selectable()
-						if glyph(c, p, iconDuplicate, locale.T(c, "复制连接命令"), locale.T(c, "复制命令"), false, false, true) {
-							c.WriteClipboard(cmd)
-						}
-					})
-					ui.Text(c, locale.T(c, "在 Bullseye 中输入终端显示的 HTTPS 地址。本机测试可使用 ")+host.Address).FontSize(12).TextColor(p.ink2)
-				})
-				ui.Text(c, locale.T(c, "2   配对新设备")).Bold().FontSize(14)
+				m.connectionOptions(c, p, host)
+				ui.Text(c, locale.T(c, "配对新设备")).Bold().FontSize(14)
 				if host.Code == "" {
 					d.showQR = false
 					ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
@@ -355,6 +347,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 						}
 						d.readOnly = false
 						d.reveal = false
+						d.showQR = host.NearbyAddress() != ""
 					})
 				} else {
 					role := locale.T(c, "只读")

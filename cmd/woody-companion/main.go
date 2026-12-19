@@ -37,6 +37,7 @@ func main() {
 		windowframe.Configure(&opts, 48)
 		win := mygo.NewWindow(opts)
 		m.Refresh = func() { win.Invalidate() }
+		m.EnableJoining(win)
 		m.RestoreTrusted(mygo.Secrets.Service("woody-companion"))
 		setupPush(m)
 	})
