@@ -1,4 +1,4 @@
-// Package flowui draws dependency edges in the native workspace and Companion.
+// Package flowui draws dependency edges in the native workspace and Bullseye.
 package flowui
 
 import (

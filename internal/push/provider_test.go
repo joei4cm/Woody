@@ -101,7 +101,7 @@ func TestPushProviders(t *testing.T) {
 				t.Fatal("leaked private context")
 			}
 		}
-		for _, word := range []string{a.ID, sub.Route, "Woody", "Tool approval"} {
+		for _, word := range []string{a.ID, sub.Route, "Bullseye", "Tool approval"} {
 			if !strings.Contains(txt, word) {
 				t.Fatal("missing notification field", word)
 			}

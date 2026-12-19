@@ -1,8 +1,8 @@
 # 锁屏通知与任务处理
 
-在手机的「设置 → 任务通知」里为当前主机开启「锁屏推送」，按系统提示允许通知。每台手机、每个主机授权单独选择，默认关闭。需要[完整权限和信任至撤销](resident-host.md)，手机需要可用的系统凭据库。临时设备、只读设备不能订阅。桌面系统通知开关独立生效。
+在 Bullseye 的「设置 → 任务通知」里为当前主机开启「锁屏推送」，按系统提示允许通知。每台手机、每个主机授权单独选择，默认关闭。需要[完整权限和信任至撤销](resident-host.md)，手机需要可用的系统凭据库。临时设备、只读设备不能订阅。桌面系统通知开关独立生效。
 
-![Companion 原生界面测试器，依次为通知记录、一次性审批和权限拒绝后的重试](../media/devices/mobile-push.png)
+![Bullseye 原生界面测试器，依次为通知记录、一次性审批和权限拒绝后的重试](../media/devices/mobile-push.png)
 
 - **完成或失败**　点通知后自动选择原主机，刷新后进入当前任务、协作板记录、对应 Issue 或执行端回执。待确认和待验收也会提醒，仍需在应用内处理。
 - **工具审批**　点开后核对主机、任务、工具输入和倒计时，再决定拒绝或仅允许一次。只有有权处理当前请求的设备才能收到对应审批推送。并发请求按可操作顺序提示。已处理、超时或找不到原记录时回到通知列表，旧通知不会打开新的审批。
@@ -14,7 +14,7 @@
 
 ### iPhone 和 iPad
 
-1. 在 Apple Developer 为 Companion 的明确 App ID 启用 Push Notifications，重新生成描述文件。默认 Bundle ID 为 `dev.woody.companion`。在 macOS 用匹配的签名和描述文件运行 `mygo build -platform ios`。核对签名中的 `aps-environment`。
+1. 在 Apple Developer 为 Bullseye 的明确 App ID 启用 Push Notifications，重新生成描述文件。默认 Bundle ID 为 `dev.woody.companion`。在 macOS 用匹配的签名和描述文件运行 `mygo build -platform ios`。核对签名中的 `aps-environment`。
 2. 在主机保存 Apple APNs 签名密钥 `~/.woody/push/apns.p8`，另建 `~/.woody/push/apns.json`，填入该密钥 ID、团队 ID 和实际 Bundle ID。开发签名用 `sandbox`，TestFlight 和正式包用 `production`。同一实例只支持一个 Apple 环境。
 
 ```json

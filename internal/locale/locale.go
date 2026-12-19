@@ -34,7 +34,7 @@ func Tags() []string {
 }
 
 // Configure lets MyGo match OS preferences and remember overrides in the
-// app's user data directory. Companion never inherits the host's language.
+// app's user data directory. Bullseye never inherits the host's language.
 func Configure() {
 	configured = true
 	mygo.App.SetLanguages(Tags()...)

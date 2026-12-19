@@ -9,11 +9,13 @@ import (
 	"woody/internal/core"
 	"woody/internal/locale"
 	"woody/internal/perf"
+	"woody/internal/windowframe"
 	"woody/internal/workspace"
 )
 
 func (m *Model) header(c *ui.Context, p paint) {
 	w, _ := c.Size()
+	w = windowframe.Width(c, w)
 	_, info := m.session.Repo()
 	branch, dirty := info.Branch, info.DirtyFilesCount
 	name := m.currentProjectName()
@@ -27,7 +29,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 	st, cancelling := m.session.State()
 	busy := st == core.StatePlanning || st == core.StateRunning || cancelling
 	// Keep the three navigation controls centered even when the path changes.
-	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
+	windowframe.Header(c, m.currentDensity().headerHeight(), 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
 			brandMark(c, 22)
 			if m.demo == demoNone && (w >= 1160 || m.page == pageResearch && w >= 760) {

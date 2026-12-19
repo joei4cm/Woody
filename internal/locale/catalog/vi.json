@@ -445,7 +445,7 @@
   "团队协作": "Nhóm",
   "图像与视频交付暂未开放": "Giao hàng hình ảnh và video không có sẵn",
   "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。": "Thêm một kỹ năng trong .agents/kỹ năng/<tên>/SKILL.md hoặc cấu hình công cụ trong .mcp.json.",
-  "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 ": "Vào terminal HTTPS địa chỉ trong Woody Đồng hành. Đối với một bài kiểm tra địa phương, sử dụng ",
+  "在 Bullseye 中输入终端显示的 HTTPS 地址。本机测试可使用 ": "Nhập địa chỉ HTTPS hiển thị trong cửa sổ dòng lệnh vào Bullseye. Để kiểm thử cục bộ, hãy dùng ",
   "在 add_test.go 中补充测试": "Thêm các bài kiểm tra trong add_test.go",
   "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。": "Bật chia sẻ trong các thiết bị trên máy chủ. Tham gia cùng một Tailscale mạng và sử dụng các HTTPS địa chỉ từ Serve.",
   "在主机保存当前进度，将覆盖之前的存档。": "Ghi đè lên phần lưu trước đó trên máy chủ.",

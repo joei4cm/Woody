@@ -319,7 +319,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 							c.WriteClipboard(cmd)
 						}
 					})
-					ui.Text(c, locale.T(c, "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 ")+host.Address).FontSize(12).TextColor(p.ink2)
+					ui.Text(c, locale.T(c, "在 Bullseye 中输入终端显示的 HTTPS 地址。本机测试可使用 ")+host.Address).FontSize(12).TextColor(p.ink2)
 				})
 				ui.Text(c, locale.T(c, "2   配对新设备")).Bold().FontSize(14)
 				if host.Code == "" {
