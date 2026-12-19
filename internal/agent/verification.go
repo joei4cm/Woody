@@ -105,6 +105,14 @@ func NoTests(out string) bool {
 	return strings.Contains(out, "[no test files]") && !strings.Contains(out, "ok  ") || strings.Contains(out, "no tests ran")
 }
 
+type verificationEnvKey struct{}
+
+// WithVerificationEnv limits the environment of verification subprocesses
+// without changing normal project settings or model authentication.
+func WithVerificationEnv(ctx context.Context, env []string) context.Context {
+	return context.WithValue(ctx, verificationEnvKey{}, append([]string{}, env...))
+}
+
 func verifyOne(ctx context.Context, dir, command string) (int, string, error) {
 	var err error
 	args := strings.Fields(command)
@@ -123,6 +131,9 @@ func verifyOne(ctx context.Context, dir, command string) (int, string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(timeout, bin, args[1:]...)
 	cmd.Dir = dir
+	if env, ok := ctx.Value(verificationEnvKey{}).([]string); ok {
+		cmd.Env = env
+	}
 	cmd.WaitDelay = 2 * time.Second
 	var tail tailBuffer
 	cmd.Stdout = &tail

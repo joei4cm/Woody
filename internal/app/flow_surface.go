@@ -141,11 +141,15 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 			link = f.linking
 		}
 		pointer, drag := f.pointer, f.dragging
+		preview := f.preview
 		plane.Draw(func(g *ui.Painter, r ui.Rect) {
 			for x := r.X + 12; x < r.X+r.W; x += 20 {
 				for y := r.Y + 12; y < r.Y+r.H; y += 20 {
 					g.Fill(ui.Rect{X: x, Y: y, W: 1.8, H: 1.8}, p.lineStrong.Alpha(.68), 1)
 				}
+			}
+			if edit && link == 0 && preview[0] > 0 && preview[1] > 0 && preview[0] <= len(boxes) && preview[1] <= len(boxes) {
+				flowui.Suggestion(g, r, boxes[preview[0]-1], boxes[preview[1]-1], p.brand)
 			}
 			for i, n := range nodes {
 				b := boxes[i]

@@ -51,6 +51,7 @@ func (m *Model) flowPanel(c *ui.Context, p paint, back, panel ui.Element) {
 			singleInput(c, &m.goal, m.currentDensity(), p).Grow(1).Placeholder(locale.T(c, "这次协作要交付什么？"))
 		}
 	})
+	m.dependencyBar(c, p)
 	ui.Row(c).Grow(1).Gap(14).AlignItems(ui.Stretch).Children(func() {
 		m.flowSurface(c, p, f.nodes, true)
 		bar := &m.panelSet("模块设置").Secondary

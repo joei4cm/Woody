@@ -22,6 +22,7 @@ func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, select
 	levels, counts := [6]int{}, [6]int{}
 	rows, cols := 1, 1
 	rects := make([]ui.Rect, len(parts))
+	hint, show := partGraph(parts).First()
 	moving := false
 	for i, p := range parts {
 		for _, k := range p.After {
@@ -44,6 +45,9 @@ func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, select
 		plane := ui.Box(c).Size(float32(cols*dx-15), float32(rows*dy+6)).Shrink(0)
 		phase := assets.WirePhase(c, plane, moving)
 		plane.Draw(func(g *ui.Painter, r ui.Rect) {
+			if selected != nil && show {
+				flowui.Suggestion(g, r, rects[hint.From], rects[hint.To], t.Accent)
+			}
 			for i, p := range parts {
 				b := rects[i]
 				for _, k := range p.After {

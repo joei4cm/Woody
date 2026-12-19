@@ -74,9 +74,16 @@ func codingRun(parent context.Context, cfg provider.ConfiguredAgent, q agent.Req
 			case "create_file", "move_file", "apply_patch":
 				writes = append(writes, a)
 			default:
+				semanticQuery := a.Name == "inspect_symbol" || a.Name == "find_references" || a.Name == "find_symbol" || a.Name == "diagnostics"
+				if semanticQuery {
+					step("symbols", "started")
+				}
 				value, e := v.query(ctx, a)
 				if e != nil {
 					return stop(e)
+				}
+				if semanticQuery {
+					step("symbols", "done")
 				}
 				note := fmt.Sprintf("%s %q %q L%d → %q", a.Name, a.Path, a.Query, a.Line, scrub(value))
 				if !queries[note] {

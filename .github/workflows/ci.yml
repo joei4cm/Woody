@@ -36,6 +36,14 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test ./... -count=1
+      - name: Replay coding tasks against pinned Woody sources
+        run: go run ./cmd/woody-bench > coding-report.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always() && hashFiles('coding-report.json') != ''
+        with:
+          name: coding-report
+          path: coding-report.json
+          retention-days: 7
       - name: Build
         run: go build ./...
 

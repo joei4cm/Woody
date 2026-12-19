@@ -5,10 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go/parser"
 	"go/token"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,6 +19,7 @@ import (
 	"woody/internal/agent"
 	"woody/internal/baseline"
 	"woody/internal/provider"
+	"woody/internal/semantic"
 	"woody/internal/team"
 )
 
@@ -104,10 +105,11 @@ func checkCodeGrant(repo, grant string) error {
 }
 
 type codeView struct {
-	base  baseline.Baseline
-	paths []string
-	dirs  []string
-	read  map[string]bool
+	goIndex *semantic.Index
+	base    baseline.Baseline
+	paths   []string
+	dirs    []string
+	read    map[string]bool
 }
 
 func openCode(ctx context.Context, q agent.Request) (*codeView, error) {
@@ -172,21 +174,62 @@ func (v *codeView) source(name string) (string, bool) {
 
 var definition = regexp.MustCompile(`\b(func|type|var|const|class|interface|enum|def|function|struct|fn|trait|let|export|module)\b`)
 
+// Index only approved, exportable text. A repair creates a fresh codeView.
+func (v *codeView) index(ctx context.Context) (*semantic.Index, error) {
+	if v.goIndex != nil {
+		return v.goIndex, nil
+	}
+	files := map[string][]byte{}
+	total := 0
+	partial := false
+	for _, p := range v.paths {
+		if !strings.HasSuffix(p, ".go") && path.Base(p) != "go.mod" {
+			continue
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		data := v.base.Files[p].Content
+		if total+len(data) > semantic.MaxBytes || len(files) >= semantic.MaxFiles {
+			partial = true
+			break
+		}
+		if _, ok := v.source(p); !ok {
+			partial = true
+			continue
+		}
+		total += len(data)
+		files[p] = data
+	}
+	idx, e := semantic.Build(ctx, files, partial)
+	if e == nil {
+		v.goIndex = idx
+	}
+	return idx, e
+}
+
 func (v *codeView) query(ctx context.Context, a provider.Action) (string, error) {
 	switch a.Name {
-	case "read_file", "diagnostics":
+	case "read_file", "diagnostics", "inspect_symbol":
 		text, ok := v.source(a.Path)
 		if !ok {
 			return "", outsideCode
 		}
-		if a.Name == "diagnostics" {
+		if a.Name != "read_file" {
 			if !strings.HasSuffix(a.Path, ".go") {
-				return "Go syntax diagnostics only", nil
+				return "Go only. Use search_code for other languages.", nil
 			}
-			if _, e := parser.ParseFile(token.NewFileSet(), a.Path, text, parser.AllErrors); e != nil {
-				return e.Error(), nil
+			idx, e := v.index(ctx)
+			if e != nil {
+				return "", e
 			}
-			return "Go syntax OK (not compiled)", nil
+			if a.Name == "inspect_symbol" {
+				if a.Line < 1 || !token.IsIdentifier(a.Query) || len(a.Query) > 200 {
+					return "", outsideCode
+				}
+				return limited(idx.Lookup(a.Query, a.Path, a.Line, true), 5400), nil
+			}
+			return limited(idx.Diagnostics(a.Path), 3500), nil
 		}
 		lines := strings.Split(text, "\n")
 		if a.Line <= 0 || a.Line > len(lines) {
@@ -220,6 +263,19 @@ func (v *codeView) query(ctx context.Context, a provider.Action) (string, error)
 	if len(q) > 200 || a.Name != "list_directory" && strings.TrimSpace(q) == "" {
 		return "", outsideCode
 	}
+	typed := (a.Name == "find_symbol" || a.Name == "find_references") && token.IsIdentifier(q)
+	if typed {
+		idx, e := v.index(ctx)
+		if e != nil {
+			return "", e
+		}
+		if idx.HasFiles() {
+			out.WriteString(limited(idx.Lookup(q, "", 0, a.Name == "find_references"), 3800))
+		}
+	}
+	if a.Name == "find_symbol" || a.Name == "find_references" {
+		out.WriteString("Lexical candidates (other languages, unverified):\n")
+	}
 	exact := regexp.MustCompile(`\b` + regexp.QuoteMeta(q) + `\b`)
 	scanned := 0
 	for _, p := range v.paths {
@@ -234,6 +290,9 @@ func (v *codeView) query(ctx context.Context, a provider.Action) (string, error)
 			if a.Path == "." || strings.HasPrefix(p, strings.TrimSuffix(a.Path, "/")+"/") {
 				fmt.Fprintln(&out, p)
 			}
+			continue
+		}
+		if typed && strings.HasSuffix(p, ".go") {
 			continue
 		}
 		data := v.base.Files[p].Content

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/deps"
 	"woody/internal/link"
 	"woody/internal/locale"
 )
@@ -110,6 +111,18 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 		if len(h.parts) > 0 {
 			h.node = min(h.node, len(h.parts)-1)
 			m.flow(c, h.parts, w, &h.node)
+			if len(h.parts) > 1 {
+				a := partGraph(h.parts)
+				muted(c, locale.T(c, "执行顺序")+"   "+a.Sequence())
+				if s, ok := a.First(); ok {
+					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+						ui.Text(c, locale.T(c, "建议连接")+" · "+locale.T(c, s.Reason)).FontSize(13).Grow(1).TextColor(c.Theme().Accent)
+						if m.button(c, fmt.Sprintf("＋ %02d → %02d", s.From+1, s.To+1), false, false) {
+							linkParts(h, s)
+						}
+					})
+				}
+			}
 		}
 		remove := -1
 		for i := range h.parts {
@@ -196,7 +209,9 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			if invalid {
 				muted(c, locale.T(c, "请核对执行主机、成员和修改范围"))
 			}
-			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, invalid || !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			s, ok := partGraph(h.parts).First()
+			conflict := ok && s.Reason == deps.Overlap
+			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, conflict || invalid || !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
 				parts := slices.Clone(h.parts)
 				for i := range parts {
 					parts[i].After = slices.Clone(parts[i].After)
@@ -205,4 +220,43 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			}
 		})
 	})
+}
+
+func partGraph(parts []link.Part) deps.Analysis {
+	nodes := make([]deps.Node, len(parts))
+	for i, p := range parts {
+		role := deps.Write
+		switch p.Kind {
+		case "规划":
+			role = deps.Plan
+		case "复核":
+			role = deps.Review
+		}
+		nodes[i] = deps.Node{Role: role, Scope: p.Scope, After: p.After}
+	}
+	return deps.Analyze(nodes, nil)
+}
+
+// Touch cards are displayed in topological order. Remap the full assignment,
+// including remote destination and fallback, when linking a later prerequisite.
+func linkParts(h *host, s deps.Suggestion) {
+	p := &h.parts[s.To]
+	p.After = append(p.After, s.From)
+	h.node = s.To
+	if s.From < s.To {
+		return
+	}
+	var order []int
+	for _, wave := range partGraph(h.parts).Waves {
+		order = append(order, wave...)
+	}
+	next := make([]link.Part, len(order))
+	for i, k := range order {
+		next[i] = h.parts[k]
+		for d, prev := range next[i].After {
+			next[i].After[d] = slices.Index(order, prev)
+		}
+	}
+	h.node = slices.Index(order, s.To)
+	h.parts = next
 }
