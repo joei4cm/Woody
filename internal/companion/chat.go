@@ -414,7 +414,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			}
 		})
 	})
-	if w.Offer != nil && fullAccess(h) {
+	if a := h.recovery.variant; a != nil && !w.InRoom && a.Member == w.Member {
+		m.variantCard(c, h, f)
+	} else if w.Offer != nil && fullAccess(h) {
 		m.incomingDraft(c, h, f)
 	} else if w.HasDraft {
 		muted(c, locale.T(c, "主机保留了未发送草稿，请先在主机处理。"))

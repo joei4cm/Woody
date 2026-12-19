@@ -60,6 +60,10 @@ func tag(c *ui.Context, text string, col ui.Color) {
 func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.suspended {
+		ui.Column(c).Fill().Center().Background(c.Theme().Background).Children(func() { assets.BrandMark(c, 32) })
+		return
+	}
 	w, height := viewport(c)
 	// Preserve the split across small resizes, but reclaim the transcript
 	// when rotation or a keyboard leaves too little vertical room.
@@ -87,6 +91,16 @@ func (m *Model) View(c *ui.Context) {
 		}
 	}
 	if !m.pairing && m.selected != nil && m.selected.view.Work != nil && m.selected.problem == "" {
+		if m.selected.rechecking {
+			ui.Column(c).Fill().Gap(12).Center().Background(t.Background).Children(func() {
+				assets.BrandMark(c, 32)
+				muted(c, locale.T(c, "正在连接…"))
+				if m.button(c, locale.T(c, "返回"), false, false) {
+					m.selectHost(nil)
+				}
+			})
+			return
+		}
 		m.workspace(c, m.selected, wide)
 		return
 	}
@@ -207,6 +221,8 @@ func (m *Model) list(c *ui.Context) {
 			switch {
 			case h.problem != "" || h.expired:
 				status, col, live = locale.T(c, "离线"), t.Danger, false
+			case h.rechecking:
+				status, col, live = locale.T(c, "连接中"), t.TextMuted, false
 			case h.view.Work != nil && h.view.Work.Permission != nil:
 				status, col, live = locale.T(c, "工具审批"), t.Warning, false
 			case status == "":
@@ -235,7 +251,7 @@ func (m *Model) list(c *ui.Context) {
 						})
 						assets.Change(c, ui.Column(c).MaxWidth(105).Clip(), status).Children(func() { tag(c, status, col) })
 					})
-					if h.problem != "" || h.expired {
+					if h.problem != "" || h.expired || h.rechecking {
 						return
 					}
 					if h.hasPosition() && h.seenPosition != h.view.Work.PositionID {
@@ -310,7 +326,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 			m.remove(h)
 		}
 	})
-	if h.problem != "" || v.State == "" {
+	if h.rechecking || h.problem != "" || v.State == "" {
 		return
 	}
 	ui.Column(c).Gap(10).Padding(16).Radius(16).Background(t.Accent.Alpha(.07)).Children(func() {
@@ -402,7 +418,7 @@ func (m *Model) back(c *ui.Context) {
 		return
 	}
 	// The modal owns Escape and Back while a decision is pending.
-	if h != nil && (h.pending != nil || h.positionMenu) {
+	if h != nil && (h.pending != nil || h.positionMenu || h.recovery.comparing) {
 		return
 	}
 	if !(c.Shortcut(0, ui.KeyBack) || c.Shortcut(0, ui.KeyEscape)) || c.ShortcutRepeated() {

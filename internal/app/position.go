@@ -34,7 +34,11 @@ type positions struct {
 
 // Scope stable message and patch identities to this sharing session.
 func (m *Model) anchor(parts ...any) string {
-	mac := hmac.New(sha256.New, m.sharing.revisionKey)
+	key := m.sharing.revisionKey
+	if p := m.sharing.pool; p != nil && len(p.ResumeKey) == 32 {
+		key = p.ResumeKey
+	}
+	mac := hmac.New(sha256.New, key)
 	_ = json.NewEncoder(mac).Encode(parts)
 	return fmt.Sprintf("%x", mac.Sum(nil)[:16])
 }
@@ -46,6 +50,7 @@ func (m *Model) positionView(d *link.Device, w *link.Workbench) {
 	if note, ok := m.sharing.sentPositions[d]; ok {
 		if !note.point.Matches(w) {
 			delete(m.sharing.sentPositions, d)
+			m.saveContinuity()
 			return
 		}
 		w.PositionID = note.id
@@ -163,7 +168,12 @@ func (m *Model) sendPosition(dev *link.Device) {
 	if d.sentPositions == nil {
 		d.sentPositions = map[*link.Device]positionNote{}
 	}
+	old := d.sentPositions[dev]
 	d.sentPositions[dev] = positionNote{id: rand.Text(), point: p}
+	if !m.commitPosition(dev, d.sentPositions, old) {
+		d.positionProblem = "无法保存接续进度"
+		return
+	}
 	d.positionProblem = ""
 	d.pickingPosition = false
 }
@@ -212,7 +222,11 @@ func (m *Model) receivePosition(dev *link.Device, v link.Snapshot, o link.Operat
 	if d.receivedPositions == nil {
 		d.receivedPositions = map[*link.Device]positionNote{}
 	}
+	old := d.receivedPositions[dev]
 	d.receivedPositions[dev] = positionNote{id: rand.Text(), point: p, caption: caption}
+	if !m.commitPosition(dev, d.receivedPositions, old) {
+		return errContinuity
+	}
 	return nil
 }
 
@@ -262,6 +276,7 @@ func (m *Model) resumePosition(dev *link.Device, n positionNote) bool {
 		return false
 	}
 	delete(d.receivedPositions, dev)
+	m.saveContinuity()
 	d.open = false
 	return true
 }
@@ -284,6 +299,7 @@ func (m *Model) positionCards(c *ui.Context, p paint, devices []*link.Device) {
 					})
 					if glyph(c, p, iconClose, locale.T(c, "删除"), locale.T(c, "删除"), false, false, true) {
 						delete(d.receivedPositions, dev)
+						m.commitPosition(dev, d.receivedPositions, note)
 						d.positionProblem = ""
 					}
 				})
@@ -304,6 +320,7 @@ func (m *Model) positionCards(c *ui.Context, p paint, devices []*link.Device) {
 				ui.Text(c, locale.T(c, "已交接")+" · "+locale.T(c, n.point.Label())+" → "+deviceLabel(dev)).FontSize(13).TextColor(p.brand).SingleLine().Grow(1).Basis(0)
 				if glyph(c, p, iconClose, locale.T(c, "取消交接"), locale.T(c, "取消交接"), false, false, true) {
 					delete(d.sentPositions, dev)
+					m.commitPosition(dev, d.sentPositions, n)
 				}
 			})
 		}

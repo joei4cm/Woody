@@ -37,6 +37,7 @@ type turn struct {
 	Plan             bool
 }
 type thread struct {
+	anchorOffset           int
 	sample                 contextSample
 	extraName, extraText   string
 	model, source          string
@@ -370,6 +371,7 @@ func (m *Model) submitMessage() {
 		if t.pending != "" && strings.TrimSpace(m.draft) == "" {
 			m.draft, t.pending = t.pending, ""
 		}
+		m.scheduleContinuity()
 		m.mu.Unlock()
 		m.poke()
 	}()

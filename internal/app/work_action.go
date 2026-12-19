@@ -34,7 +34,12 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	if err := m.applyWork(device, v, op); err != nil {
 		return errors.New(limited(scrub(err.Error()), 240))
 	}
-	m.sharing.serial++
+	// Independent trusted inbox slots may accept simultaneous copies from
+	// the same snapshot. A filled slot blocks replay until it is consumed.
+	if op.Kind != "handoff" || device.ContinuityID() == "" {
+		m.sharing.serial++
+		m.scheduleContinuity()
+	}
 	return nil
 }
 
@@ -104,13 +109,18 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		return m.takeDraft(device, o)
 	case "handoff":
 		// A handoff is a reviewable note, never a send, file grant or routing request.
-		if device == nil || !device.Full || !o.Confirmed || m.sharing.note != nil || m.inRoom || o.Target != m.selectedID || o.Target == "" {
+		if device == nil || !device.Full || !o.Confirmed || m.sharing.inbox(device) != "ready" || m.inRoom || o.Target != m.selectedID || o.Target == "" {
 			return changed
 		}
 		if text == "" || len(o.Text) > link.DraftLimit || o.Mode != "" || o.Node != "" || o.Path != "" || o.Quote != "" {
 			return changed
 		}
-		m.sharing.note = &deviceNote{from: device, member: o.Target, name: m.selectedTitle(), text: o.Text}
+		n := &deviceNote{from: device, member: o.Target, name: m.selectedTitle(), text: o.Text}
+		m.sharing.addNote(n)
+		if device.ContinuityID() != "" && !m.saveContinuity() {
+			m.sharing.removeNote(n)
+			return errContinuity
+		}
 	case "tests":
 		if !o.Confirmed || o.Mode != "skip" && o.Mode != "run" {
 			return changed

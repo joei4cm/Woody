@@ -42,10 +42,13 @@ func (m *Model) closeDeviceGitHub(device *link.Device) {
 		m.sharing.preview = nil
 	}
 	if p := m.sharing.outgoing; p != nil && p.to == device {
-		m.cancelDelivery()
+		m.sharing.outgoing = nil
+		m.sharing.serial++
 	}
-	if n := m.sharing.note; n != nil && n.from == device {
-		m.clearNote()
+	for _, n := range m.sharing.notes() {
+		if n.from == device {
+			m.sharing.removeNote(n)
+		}
 	}
 	for k := range m.sharing.incoming {
 		if k.owner == device {

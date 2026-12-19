@@ -24,6 +24,7 @@ func (m *Model) View(c *ui.Context) {
 	// Serialize the frame with background agent and registry updates.
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.observeContinuity()
 	dark := c.Theme().Dark
 	if m.appearance.Mode != "" {
 		dark = m.appearance.Mode == "dark"

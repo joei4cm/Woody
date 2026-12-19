@@ -17,6 +17,9 @@ func main() {
 	locale.Configure()
 	mygo.App.WhenReady(func() {
 		m := companion.New()
+		mygo.App.OnDidResignActive(m.Suspend)
+		mygo.App.OnDidBecomeActive(m.Wake)
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { m.Suspend() })
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
 			m.LoadAppearance(dir)
 		}

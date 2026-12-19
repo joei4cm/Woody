@@ -718,6 +718,7 @@ func (m *Model) recordTask(status core.State) {
 		Status:       string(status),
 	}
 	m.recordParts(&rec)
+	m.scheduleContinuity()
 	if err := m.ws.RecordTask(rec); err != nil {
 		m.conflictNote = "任务历史写入失败 · " + err.Error()
 		return
@@ -1250,6 +1251,7 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 			t.sample = contextSample{}
 			t.turns = append(t.turns, turn{Question: m.session.Task().Description, Answer: review.Answer})
 		}
+		m.scheduleContinuity()
 		m.mu.Unlock()
 		m.poke()
 	}()

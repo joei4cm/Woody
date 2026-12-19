@@ -197,7 +197,11 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	for i, msg := range w.Messages {
 		if !msg.Pending {
-			w.Messages[i].Anchor = m.anchor(w.Conversation(), w.MessageBase+i, msg.Member, msg.Text, msg.Mine)
+			idx := w.MessageBase + i
+			if !w.InRoom {
+				idx += t.anchorOffset
+			}
+			w.Messages[i].Anchor = m.anchor(w.Conversation(), idx, msg.Member, msg.Text, msg.Mine)
 		}
 	}
 	if a := m.sharing.aside; a != nil {

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"net/url"
 	"os"
@@ -22,10 +23,11 @@ type trust struct {
 	Until                time.Time
 }
 type config struct {
-	Trusted []link.TrustedDevice
-	Key     ed25519.PrivateKey
-	Port    string
-	Links   map[string]trust
+	ResumeKey []byte `json:",omitempty"`
+	Trusted   []link.TrustedDevice
+	Key       ed25519.PrivateKey
+	Port      string
+	Links     map[string]trust
 }
 type pool struct {
 	config
@@ -128,6 +130,12 @@ func (m *Model) restorePool() {
 		}
 	}
 	m.recoverQueue(p)
+	if len(c.ResumeKey) == 0 && hasTrustedEditor(c.Trusted) {
+		if m.saveTrusted(c.Trusted) != nil {
+			return
+		}
+	}
+	m.loadContinuity(p)
 }
 func (m *Model) newPool(c config, store *fleet.Store) *pool {
 	ctx, stop := context.WithCancel(context.Background())
@@ -321,8 +329,22 @@ func (m *Model) saveTrusted(records []link.TrustedDevice) error {
 	if err == nil {
 		c := p.config
 		c.Trusted = records
+		if !hasTrustedEditor(records) {
+			c.ResumeKey = nil
+		} else if len(c.ResumeKey) == 0 {
+			c.ResumeKey = make([]byte, 32)
+			rand.Read(c.ResumeKey)
+		}
 		if err = p.store.Save("config", c); err == nil {
-			p.config.Trusted = records
+			p.config = c
+			if len(c.ResumeKey) == 0 {
+				m.closeContinuity(false)
+			} else if m.sharing.resume.store == nil {
+				m.openContinuity(p)
+				m.scheduleContinuity()
+			} else {
+				m.saveContinuity()
+			}
 			if m.sharing.problem == "无法保存设置" {
 				m.sharing.problem = ""
 			}

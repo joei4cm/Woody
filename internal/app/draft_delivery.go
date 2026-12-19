@@ -13,14 +13,14 @@ import (
 	"woody/internal/locale"
 )
 
-// Protected by the model lock, never serialized or shared with another device.
+// Protected by the model lock. Only an explicit, grant-bound copy is persisted.
 // The input stays editable until the intended recipient explicitly accepts.
 // Afterwards the desktop retains a local recovery copy for a lost response.
 type outgoingDraft struct {
-	to    *link.Device
-	offer link.DraftOffer
-	name  string
-	taken bool
+	to                  *link.Device
+	offer               link.DraftOffer
+	name                string
+	taken, recoveryOnly bool
 }
 
 func deviceLabel(d *link.Device) string {
@@ -40,7 +40,10 @@ func (m *Model) matchesDelivery(p *outgoingDraft) bool {
 }
 
 func validDraftText(text string) bool {
-	return len(text) <= link.DraftLimit && strings.TrimSpace(text) != "" && utf8.ValidString(text) && !strings.ContainsRune(text, 0) && scrub(text) == text
+	return len(text) <= link.DraftLimit && safeLocalText(text)
+}
+func safeLocalText(text string) bool {
+	return len(text) <= 64<<10 && strings.TrimSpace(text) != "" && utf8.ValidString(text) && !strings.ContainsRune(text, 0) && scrub(text) == text
 }
 
 func (m *Model) publishDraft(p *outgoingDraft) bool {
@@ -51,12 +54,24 @@ func (m *Model) publishDraft(p *outgoingDraft) bool {
 	p.offer.ID = rand.Text()
 	d.outgoing, d.preview, d.choosing = p, nil, false
 	d.serial++
+	if p.to.ContinuityID() != "" && !m.saveContinuity() {
+		d.outgoing, d.preview, d.choosing = nil, p, true
+		d.problem = errContinuity.Error()
+		return false
+	}
 	return true
 }
 
 func (m *Model) cancelDelivery() {
+	p := m.sharing.outgoing
 	m.sharing.outgoing = nil
 	m.sharing.serial++
+	if p != nil && p.to.ContinuityID() != "" && !m.saveContinuity() {
+		m.sharing.problem = errContinuity.Error()
+		if p.taken || m.matchesDelivery(p) {
+			m.sharing.outgoing = p
+		}
+	}
 }
 
 func (m *Model) invalidateDelivery() {
@@ -89,7 +104,9 @@ func (m *Model) offerToDevice(device *link.Device, w *link.Workbench) {
 		return
 	}
 	if p.taken {
-		w.TakenDraft = p.offer.ID
+		if !p.recoveryOnly {
+			w.TakenDraft = p.offer.ID
+		}
 	} else if m.matchesDelivery(p) && validDraftText(p.offer.Text) {
 		offer := p.offer
 		w.Offer = &offer
@@ -101,9 +118,15 @@ func (m *Model) takeDraft(device *link.Device, o link.Operation) error {
 	if p == nil || p.taken || p.to != device || !o.Confirmed || o.Target == "" || o.Target != p.offer.ID || !m.matchesDelivery(p) || !validDraftText(p.offer.Text) {
 		return changed
 	}
+	old := m.thread().draft
 	p.taken = true
 	m.draft = ""
 	m.thread().draft = ""
+	if device.ContinuityID() != "" && !m.saveContinuity() {
+		p.taken = false
+		m.draft, m.thread().draft = p.offer.Text, old
+		return errContinuity
+	}
 	return nil
 }
 
@@ -134,9 +157,16 @@ func (m *Model) draftPicker(c *ui.Context, p paint, devices []*link.Device) {
 					p.fonts.Monospace(ui.Text(c, item.to.DisplayID())).FontSize(13).TextColor(p.ink2)
 				})
 				ui.Box(c).Height(1).Background(p.line)
-				ui.Text(c, locale.T(c, "只交接正文。设备接收后，桌面输入框会清空并保留临时副本。")).FontSize(13).LineHeight(1.4).TextColor(p.ink2)
+				hint := "只交接正文。设备接收后，桌面输入框会清空并保留临时副本。"
+				if item.to.ContinuityID() != "" {
+					hint = "设备接收后，桌面会清空输入框并加密保留副本。"
+				}
+				ui.Text(c, locale.T(c, hint)).FontSize(13).LineHeight(1.4).TextColor(p.ink2)
 				ui.Text(c, item.offer.Text).FontSize(14).LineHeight(1.45).Selectable()
 				return
+			}
+			if m.sharing.resume.failed || m.sharing.resume.blocked {
+				ui.Text(c, locale.T(c, "无法保存接续进度")).FontSize(13).TextColor(p.red)
 			}
 			if !validDraftText(m.draft) {
 				ui.Text(c, locale.T(c, "请缩短内容并移除凭据")).FontSize(13).TextColor(p.amber)
@@ -172,6 +202,9 @@ func (m *Model) deliveryReceipt(c *ui.Context, p paint, item *outgoingDraft) {
 		status := "等待确认"
 		if item.taken {
 			status = "设备已接收"
+			if item.recoveryOnly {
+				status = "恢复副本"
+			}
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			assets.Heading(c, iconDevices).TextColor(p.brand)

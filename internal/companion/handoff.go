@@ -29,7 +29,7 @@ type handoff struct {
 }
 
 func fullAccess(h *host) bool {
-	return h != nil && h.problem == "" && !h.expired && (h.client.Expires.IsZero() || time.Now().Before(h.client.Expires)) && h.view.Control && h.view.Work != nil
+	return h != nil && !h.rechecking && h.problem == "" && !h.expired && (h.client.Expires.IsZero() || time.Now().Before(h.client.Expires)) && h.view.Control && h.view.Work != nil
 }
 
 func canReceive(h *host) bool {
