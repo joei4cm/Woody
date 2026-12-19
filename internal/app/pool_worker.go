@@ -92,7 +92,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 			res := r.Result
 			return link.Reply{State: res.State, Result: &res}, nil
 		}
-		if len(p.inbox) >= 128 || j.Node != m.sharing.node || j.Mode != "" || j.Scope == "" || !filepath.IsLocal(j.Scope) || filepath.Clean(j.Scope) != j.Scope || len(j.Scope) > 512 || sensitivePath(j.Scope) || len(j.Base) != 40 || len(j.Repo) > 256 || strings.TrimSpace(j.Goal) == "" || len(j.Goal) > 8500 || len(j.Context) > 24000 || len(j.Input.Files) > 4096 || j.Input.Size < 0 || j.Input.Size > team.PeerLimit || strings.ContainsRune(j.Context+j.Goal+j.Scope, 0) || scrub(j.Goal+j.Context+j.Scope) != j.Goal+j.Context+j.Scope || !slices.Contains(m.writers(), j.Member) {
+		if len(p.inbox) >= 128 || j.Node != m.sharing.node || j.Mode != "" || j.Scope == "" || !filepath.IsLocal(j.Scope) || filepath.ToSlash(filepath.Clean(j.Scope)) != j.Scope || len(j.Scope) > 512 || sensitivePath(j.Scope) || len(j.Base) != 40 || len(j.Repo) > 256 || strings.TrimSpace(j.Goal) == "" || len(j.Goal) > 8500 || len(j.Context) > 24000 || len(j.Input.Files) > 4096 || j.Input.Size < 0 || j.Input.Size > team.PeerLimit || strings.ContainsRune(j.Context+j.Goal+j.Scope, 0) || scrub(j.Goal+j.Context+j.Scope) != j.Goal+j.Context+j.Scope || !slices.Contains(m.writers(), j.Member) {
 			return link.Reply{}, changed
 		}
 		if !m.canSwitchRepo() {

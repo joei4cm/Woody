@@ -16,7 +16,7 @@ import (
 )
 
 func editSource(repo, path string) (string, error) {
-	if path == "" || filepath.Clean(path) != path {
+	if path == "" || filepath.ToSlash(filepath.Clean(path)) != path {
 		return "", errors.New("请填写一个现有文件的仓库相对路径")
 	}
 	src, e := fileContext(repo, path)
@@ -33,6 +33,9 @@ func editSource(repo, path string) (string, error) {
 // Only confirmed runs reach this adapter. Validate the entire response before
 // publishing any file and check the original bytes again at publication.
 func apiEdit(ctx context.Context, cfg provider.ConfiguredAgent, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
+	if len(req.Scopes) > 0 {
+		return codingRun(ctx, cfg, req, emit)
+	}
 	var result agent.Result
 	step := func(id, status, note string) {
 		if emit != nil {
@@ -78,39 +81,16 @@ func apiEdit(ctx context.Context, cfg provider.ConfiguredAgent, req agent.Reques
 	if len(response.Edits) == 0 {
 		return result, fmt.Errorf("未收到文件工具调用 · %s", scrub(response.Text))
 	}
-	updates := map[string]string{}
-	for _, edit := range response.Edits {
-		src, ok := files[edit.Path]
-		_, duplicate := updates[edit.Path]
-		if !ok || duplicate || edit.Old == "" || strings.Count(src, edit.Old) != 1 || edit.Old == edit.New || strings.ContainsRune(edit.New, 0) || scrub(edit.New) != edit.New {
-			return result, errors.New("替换越界、重复或无法唯一定位，未写入文件")
-		}
-		updates[edit.Path] = strings.Replace(src, edit.Old, edit.New, 1)
-	}
-	if req.BaselineID != "" {
-		b, e := baseline.CaptureBaseline(req.Repo)
-		if e != nil || b.ID != req.BaselineID {
-			return result, errors.New("等待回复时工作区已改变，请重新核对")
-		}
-	}
-	root, e := os.OpenRoot(req.Repo)
+	updates, e := replacements(files, response.Edits)
 	if e != nil {
 		return result, e
 	}
-	defer root.Close()
-	if req.OnTraceActive != nil {
-		req.OnTraceActive()
+	base, e := baseline.CaptureBaseline(req.Repo)
+	if e != nil {
+		return result, e
 	}
-	for _, edit := range response.Edits {
-		if e := ctx.Err(); e != nil {
-			return result, e
-		}
-		if e := team.Replace(root, edit.Path, []byte(files[edit.Path]), []byte(updates[edit.Path])); e != nil {
-			return result, e
-		}
-		if req.TraceWrites != nil {
-			req.TraceWrites(edit.Path)
-		}
+	if e = team.Publish(ctx, req, base, updates); e != nil {
+		return result, e
 	}
 	result.AgentOutput = fmt.Sprintf("已替换 %d 个文件 · %s\n%s", len(updates), response.Usage.Label(), scrub(response.Text))
 	step("edit", "done", response.Usage.Label())

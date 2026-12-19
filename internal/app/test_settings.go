@@ -23,7 +23,11 @@ func (m *Model) loadVerification() {
 	if b, err := os.ReadFile(m.verificationPath()); err == nil && json.Unmarshal(b, &spec) == nil {
 		m.verify = spec
 	} else {
-		m.verify = agent.Verification{Command: "go test .", Directory: "."}
+		m.verify = agent.Verification{Command: "go test ./...", Directory: "."}
+		if choices := agent.ProjectChecks(m.repoPath); len(choices) > 0 {
+			m.verify.Command = choices[0]
+			m.verify.Skip = choices[0] != "go test ./..."
+		}
 	}
 }
 func (m *Model) saveVerification() error {
@@ -58,14 +62,25 @@ func (m *Model) testSettings(c *ui.Context, p paint) {
 		styleToolPanel(back, panel, p, 532)
 		ui.Text(c, locale.T(c, "项目测试")).FontSize(19).Bold()
 		ui.Text(c, locale.T(c, "只在本机保存。确认执行后运行指定程序，参数以空格分隔，不解析 Shell 表达式。请只运行你信任的命令。")).FontSize(13).TextColor(p.ink2)
+		choices := ui.Local(panel, "checks", func() []string { return agent.ProjectChecks(m.repoPath) })
+		if len(*choices) > 0 {
+			ui.Row(c).Gap(6).Wrap().Children(func() {
+				for _, cmd := range *choices {
+					m.dispatchChip(c, p, cmd, m.editVerify.Command == cmd && !m.editVerify.Skip && m.editVerify.Directory == ".", func() { m.editVerify = agent.Verification{Command: cmd, Directory: "."} })
+				}
+			})
+		}
 		formField(c, p, locale.T(c, "测试命令"), "", func() {
 			singleInput(c, &m.editVerify.Command, m.currentDensity(), p).Placeholder(locale.T(c, "例如 go test ./..."))
 		})
 		formField(c, p, locale.T(c, "工作目录"), locale.T(c, "仓库内的相对路径"), func() { singleInput(c, &m.editVerify.Directory, m.currentDensity(), p).Placeholder(".") })
+		if strings.TrimSpace(m.editVerify.Command) == "go test ." && !m.editVerify.Skip {
+			ui.Text(c, locale.T(c, "仅测试当前包，不含子目录")).TextColor(p.amber).FontSize(12)
+		}
 		if m.verifyError != "" {
 			ui.Text(c, locale.T(c, m.verifyError)).TextColor(p.red)
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
 			m.dispatchChip(c, p, locale.T(c, "自动运行"), !m.editVerify.Skip, func() { m.editVerify.Skip = false })
 			m.dispatchChip(c, p, locale.T(c, "跳过测试"), m.editVerify.Skip, func() { m.editVerify.Skip = true })
 			ui.Box(c).Grow(1)

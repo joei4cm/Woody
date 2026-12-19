@@ -22,7 +22,10 @@ type personalCLI struct {
 	prompt string
 }
 
-func (*personalCLI) SubprocessRun() bool { return true }
+func (a *personalCLI) SubprocessRun() bool {
+	sub, ok := a.Agent.(agent.SubprocessAgent)
+	return ok && sub.SubprocessRun()
+}
 func (a *personalCLI) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
 	req.Role = a.prompt
 	return a.Agent.Run(ctx, req, emit)

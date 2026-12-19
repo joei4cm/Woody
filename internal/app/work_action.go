@@ -256,6 +256,12 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	if !ok {
 		return changed
 	}
+	if o.ScopedCode || o.AutoRepair {
+		cfg, cli := m.selection()
+		if !o.ScopedCode || mode != executeMode || o.Node != "" || o.Target != "" || cli != "" || cfg.Route.Engine != "" || !cfg.Route.Edit || o.AutoRepair && m.verify.Skip {
+			return changed
+		}
+	}
 	if mode == executeMode {
 		if !slices.Contains(m.writers(), m.selectedID) {
 			return changed
@@ -314,6 +320,14 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 		if name == "" {
 			continue
 		}
+		if o.ScopedCode {
+			name, err := newCodeGrant(m.repoPath, name)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, core.ContextRef{Kind: "scope", ID: name, Label: "</> " + name})
+			continue
+		}
 		if _, err := fileContext(m.repoPath, name); err != nil {
 			return errors.New("请检查仓库内的相对路径，文件须为 16 KiB 以内的普通文本")
 		}
@@ -326,6 +340,9 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	}
 	if mode == executeMode && (cli == "" || binding.Transport != "") && len(refs) == 0 {
 		return errors.New("请引用允许模型修改的文件")
+	}
+	if o.AutoRepair {
+		refs = append(refs, core.ContextRef{Kind: "repair", ID: "retry", Label: "自动返修"})
 	}
 	if o.Target != "" {
 		ext, ok := m.workExtension(o.Target)

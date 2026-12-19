@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -326,6 +327,12 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 			if m.demo == demoNone {
 				ui.Text(c, locale.T(c, "执行成员 · ")+m.selectedTitle()+"   /   "+locale.T(c, testLabel(m.verify))).Bold().FontSize(13)
 				ui.Text(c, locale.T(c, "工作目录 · ")+m.repoPath).TextColor(p.ink2).FontSize(12)
+				if m.verify.Label() == "go test ." {
+					ui.Text(c, locale.T(c, "仅测试当前包，不含子目录")).TextColor(p.amber).FontSize(13)
+				}
+				if slices.Contains(steps, "Git · Worktree") {
+					ui.Text(c, locale.T(c, "在临时 Git 副本中执行，核对原项目后写回。")).TextColor(p.brand).FontSize(13)
+				}
 				if task := m.session.Task(); task != nil && len(task.Source.ContextRefs) > 0 {
 					var labels []string
 					for _, ref := range task.Source.ContextRefs {
@@ -334,6 +341,7 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 					ui.Text(c, locale.T(c, "引用 · ")+strings.Join(labels, "  ")).FontSize(12).TextColor(p.ink2)
 				}
 				if m.batch != nil && m.batch.Relay {
+					ui.Text(c, locale.T(c, "大幅改动将分批复核，每个复核节点最多调用 8 次。")).FontSize(13).TextColor(p.ink2)
 					policy := locale.T(c, "调用失败时停止。")
 					if m.failover {
 						policy = locale.T(c, "箭头列出候补顺序。额度耗尽、限流或调用失败时，候补会收到本阶段资料，可能另计费。")
@@ -344,9 +352,15 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 				}
 				if t := m.thread(); !m.independentRun && t.proposal != "" {
 					ui.Text(c, t.proposal)
-				} else if m.selectedID != "fake" && m.batch == nil {
+				}
+				if m.selectedID != "fake" && m.batch == nil {
 					hint := locale.T(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。")
-					if cfg, _ := m.selection(); cfg.Route.Edit {
+					if task := m.session.Task(); task != nil && slices.ContainsFunc(task.Source.ContextRefs, func(r core.ContextRef) bool { return r.Kind == "scope" }) {
+						hint = locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。")
+						if slices.ContainsFunc(task.Source.ContextRefs, func(r core.ContextRef) bool { return r.Kind == "repair" }) {
+							hint += " " + locale.T(c, "测试失败时发送输出摘录，最多自动返修两次")
+						}
+					} else if cfg, _ := m.selection(); cfg.Route.Edit {
 						hint = locale.T(c, "确认后向 ") + m.harness(m.selectedID) + locale.T(c, " 发送引用文件的最新内容，仅可在授权文件内精确替换。")
 					}
 					ui.Text(c, hint).TextColor(p.ink2).FontSize(13)
@@ -416,6 +430,8 @@ func (m *Model) blockRemoteDraft() bool {
 
 func stepLabel(id string) string {
 	switch id {
+	case "read_file":
+		return "检索授权范围内的代码"
 	case "edit":
 		return "执行本次代码修改"
 	case "edit-add":

@@ -13,6 +13,7 @@ import (
 )
 
 type compose struct {
+	coding, repair                                             bool
 	route                                                      link.Assignment
 	consult                                                    *consultation
 	more                                                       bool
@@ -72,6 +73,7 @@ func (f *compose) separate(mode, target, body, quote string) {
 		f.saved = &saved
 	}
 	f.mode, f.target, f.text, f.quote = mode, target, body, quote
+	f.coding, f.repair = false, false
 	f.path, f.attachment = "", ""
 }
 
@@ -223,6 +225,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 			f.quote = ""
 			f.attachment = ""
 			f.path = ""
+			f.coding, f.repair = false, false
 			f.options = ""
 			f.target = ""
 		}

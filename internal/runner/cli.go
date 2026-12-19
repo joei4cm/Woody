@@ -4,14 +4,24 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os/exec"
+	"time"
+
 	"woody/internal/agent"
 )
 
+func TracingAvailable() bool { return straceReady() }
+
 // RunCLI shares the same per-process write evidence as the Claude adapter.
-// Refuse to launch a writable generic CLI if attribution isn't available.
+// Untraced execution requires a host-created disposable working directory.
 func RunCLI(ctx context.Context, req agent.Request, bin string, args []string) (string, error) {
 	cmd, activate, finish, abandon, ok := straceCommand(ctx, bin, args, req.Repo, req.TraceWrites)
-	if !ok {
+	if !ok && req.Disposable {
+		cmd = exec.CommandContext(ctx, bin, args...)
+		cmd.Dir = req.Repo
+		cmd.WaitDelay = 2 * time.Second
+		activate, finish, abandon = func() {}, func() {}, func() {}
+	} else if !ok {
 		return "", errors.New("无法启用写入追踪，请检查 strace 与系统权限，未启动 CLI")
 	}
 	var stdout, stderr bytes.Buffer

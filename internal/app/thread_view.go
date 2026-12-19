@@ -2,6 +2,9 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
+
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -57,6 +60,8 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 		if glyph(c, p, iconAttach, label, locale.T(c, "引用文件、任务或成员"), false, m.waiting != nil, true) {
 			m.pathInput = ""
 			m.contextError = ""
+			m.codingPanel = false
+			m.repairCode = slices.ContainsFunc(t.attachments, func(r core.ContextRef) bool { return r.Kind == "repair" })
 			m.contextOpen = true
 		}
 		label = locale.T(c, "对话记录")
@@ -114,7 +119,11 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 		})
 	}
 	if _, ok := m.activeWorkgroup(); cfg.Route.Edit && t.mode == executeMode && (!ok || !m.dispatchWorkgroup) {
-		ui.Text(c, locale.T(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。")).FontSize(12).TextColor(p.amber)
+		hint := locale.T(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。")
+		if cli == "" && cfg.Route.Engine == "" {
+			hint = locale.T(c, "引用上下文") + "  ·  @ / " + locale.T(c, "编码范围")
+		}
+		ui.Text(c, hint).FontSize(12).TextColor(p.amber)
 	}
 	if m.toolError != "" {
 		ui.Text(c, locale.T(c, m.toolError)).TextColor(p.red).FontSize(13)
@@ -122,7 +131,12 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 	if len(t.attachments) > 0 {
 		ui.Row(c).Gap(6).Wrap().Children(func() {
 			for i, ref := range t.attachments {
-				m.dispatchChip(c, p, ref.Label+" ×", false, func() { t.attachments = append(t.attachments[:i], t.attachments[i+1:]...) })
+				m.dispatchChip(c, p, ref.Label+" ×", false, func() {
+					t.attachments = slices.Delete(t.attachments, i, i+1)
+					if ref.Kind == "scope" {
+						t.attachments = slices.DeleteFunc(t.attachments, func(r core.ContextRef) bool { return r.Kind == "repair" })
+					}
+				})
 			}
 		})
 	}
@@ -151,12 +165,54 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 	ui.DialogBase(c, &m.contextOpen, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 590)
-		ui.Text(c, locale.T(c, "引用上下文")).Bold().FontSize(18)
+		cfg, cli := m.selection()
+		canCode := t.mode == executeMode && cli == "" && cfg.Route.Edit && cfg.Route.Engine == ""
+		if canCode {
+			ui.Row(c).Wrap().Gap(6).Children(func() {
+				for i, key := range []string{"引用上下文", "编码范围"} {
+					m.dispatchChip(c, p, locale.T(c, key), m.codingPanel == (i == 1), func() { m.codingPanel = i == 1; m.contextError = "" })
+				}
+			})
+		} else {
+			ui.Text(c, locale.T(c, "引用上下文")).Bold().FontSize(18)
+		}
+		if canCode && m.codingPanel {
+			ui.Text(c, locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。")).FontSize(13).TextColor(p.ink2)
+			singleInput(c, &m.pathInput, m.currentDensity(), p).Placeholder("internal/app")
+			if m.contextError != "" {
+				ui.Text(c, locale.T(c, m.contextError)).FontSize(12).TextColor(p.red)
+			}
+			if !m.verify.Skip {
+				ui.Column(c).Gap(4).Padding(12).Radius(10).Background(p.subtle).Children(func() {
+					ui.Checkbox(c, &m.repairCode, locale.T(c, "自动返修"))
+					ui.Text(c, locale.T(c, "测试失败时发送输出摘录，最多自动返修两次")).FontSize(12).TextColor(p.ink2)
+				})
+			}
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				m.actionButton(c, p, locale.T(c, "关闭"), nil, false, false, func() { m.contextOpen = false })
+				ui.Box(c).Grow(1)
+				m.actionButton(c, p, locale.T(c, "授权编码范围"), iconPlus, true, strings.TrimSpace(m.pathInput) == "", func() {
+					name, err := newCodeGrant(m.repoPath, strings.TrimSpace(m.pathInput))
+					if err != nil {
+						m.contextError = err.Error()
+						return
+					}
+					t.attach(core.ContextRef{Kind: "scope", ID: name, Label: "</> " + name})
+					t.attachments = slices.DeleteFunc(t.attachments, func(r core.ContextRef) bool { return r.Kind == "repair" })
+					if m.repairCode && !m.verify.Skip {
+						t.attach(core.ContextRef{Kind: "repair", ID: "retry", Label: locale.T(c, "自动返修")})
+					}
+					m.repairCode = false
+					m.contextOpen = false
+				})
+			})
+			return
+		}
 		ui.Text(c, locale.T(c, "引用内容会随请求发送。文件上限 16 KiB，目录仅发送名称列表。请勿添加敏感信息。")).FontSize(13).TextColor(p.ink2)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			singleInput(c, &m.pathInput, m.currentDensity(), p).Placeholder(locale.T(c, "相对路径，如 internal/app/view.go")).Grow(1)
 			m.actionButton(c, p, locale.T(c, "添加路径"), iconPlus, true, false, func() {
-				name := strings.TrimSpace(m.pathInput)
+				name := filepath.ToSlash(strings.TrimSpace(m.pathInput))
 				if _, err := fileContext(m.repoPath, name); err != nil {
 					m.contextError = err.Error()
 					return

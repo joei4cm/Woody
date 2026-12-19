@@ -10,6 +10,10 @@ runs:
     - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
       with:
         go-version-file: go.mod
+    - name: Test portable coding and rollback on native host
+      if: inputs.platform == 'windows/amd64' || inputs.platform == 'darwin/universal' || inputs.platform == 'linux/amd64'
+      shell: bash
+      run: go test ./internal/team ./internal/baseline ./internal/agent -run '^Test(PortableRoundTrip|ReviewCoverage|IgnoredBuildCache|PublishedConcurrentWrite|DetectAndVerify)$' -count=1
     - name: Install the project's mygo version
       shell: bash
       run: |

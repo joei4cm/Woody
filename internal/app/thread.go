@@ -55,8 +55,9 @@ type thread struct {
 	proposal               string
 }
 type toolsState struct {
-	extensions *extensionPanel
-	picker     *modelPicker
+	repairCode, codingPanel bool
+	extensions              *extensionPanel
+	picker                  *modelPicker
 	saveControls
 	threads                             map[string]*thread
 	waiting                             context.CancelFunc
@@ -107,7 +108,7 @@ func fileContext(repo, name string) (string, error) {
 		if part == "." {
 			continue
 		}
-		if sensitivePath(part) {
+		if privateCodePath(part) {
 			return "", errors.New("不支持隐藏文件与密钥文件")
 		}
 		path = filepath.Join(path, part)
@@ -176,6 +177,8 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 	for _, ref := range t.attachments {
 		var body string
 		switch ref.Kind {
+		case "scope", "repair":
+			continue
 		case "path":
 			if !includeFiles {
 				continue

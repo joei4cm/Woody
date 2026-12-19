@@ -43,6 +43,8 @@ func (u Usage) Label() string {
 }
 
 type CallResult struct {
+	Actions               []Action
+	workspace             bool
 	Text, Model, Endpoint string
 	DurationMs            int64
 	Usage                 Usage
@@ -62,7 +64,7 @@ func toolSchema() obj {
 }
 
 const toolName = "replace_text"
-const toolHelp = "Replace a unique exact nonempty passage in one approved existing file. Use once per file."
+const toolHelp = "Replace a unique exact nonempty passage in one approved existing file. Multiple edits must not overlap and must match the original snapshot."
 
 func baseRequest(r Route, model, system, user string, stream, tools bool) (string, obj) {
 	base := r.Base
@@ -113,7 +115,11 @@ func baseRequest(r Route, model, system, user string, stream, tools bool) (strin
 }
 
 func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string)) (CallResult, error) {
+	return generate(ctx, a, system, user, tools, delta, false)
+}
+func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string), workspace bool) (CallResult, error) {
 	var result CallResult
+	result.workspace = workspace
 	if err := a.Ready(); err != nil {
 		return result, err
 	}
@@ -131,6 +137,9 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	}
 	stream := delta != nil && !r.NoStream && !tools
 	endpoint, payload := request(r, a.ModelID, system, user, stream, tools)
+	if workspace {
+		addWorkspaceTools(r.Protocol, payload)
+	}
 	// The OpenAI-compatible Ollama endpoint ignores num_ctx. Use its native
 	// chat protocol only for an explicit, validated local read-only request.
 	native := r.Window != 0
@@ -241,7 +250,7 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		return CallResult{}, errors.New("只读请求不允许工具调用")
 	}
 	result.Text = rd.String(strings.TrimSpace(text.String()))
-	if result.Text == "" && len(result.Edits) == 0 {
+	if result.Text == "" && len(result.Edits) == 0 && len(result.Actions) == 0 {
 		return result, agent.Unavailable.Wrap(errors.New("模型没有返回文本或工具操作"))
 	}
 	result.Model = a.ModelID

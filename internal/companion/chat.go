@@ -324,6 +324,18 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				if f.route.Node == "" && (all || f.options == "files") {
 					muted(c, locale.T(c, "文件引用 · 仓库相对路径，每行一个"))
 					ui.TextArea(c, &f.path).Height(90).Placeholder("internal/app/model.go")
+					if f.mode == "execute" && w.CanCode {
+						ui.Checkbox(c, &f.coding, locale.T(c, "授权编码范围"))
+						if f.coding {
+							muted(c, locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。"))
+							if !w.SkipTests {
+								ui.Checkbox(c, &f.repair, locale.T(c, "自动返修"))
+								muted(c, locale.T(c, "测试失败时发送输出摘录，最多自动返修两次"))
+							}
+						} else {
+							f.repair = false
+						}
+					}
 				}
 				if all {
 					if m.button(c, locale.T(c, "保存会话"), false, h.busy || !w.Ready) {
@@ -491,6 +503,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				if glyph(c, xmark, locale.T(c, "移除引用"), false, false) {
 					f.quote = ""
 					f.path = ""
+					f.coding, f.repair = false, false
 					f.attachment = ""
 					if !special {
 						f.target = ""
@@ -555,6 +568,10 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 48) {
 					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment}
+					if !remote && w.CanCode && f.mode == "execute" && f.coding {
+						o.ScopedCode = true
+						o.AutoRepair = f.repair && !w.SkipTests
+					}
 					if w.InRoom {
 						o.Kind = "discuss"
 						if f.target != "" {
@@ -645,6 +662,9 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 			}
 			if mode[0] != "execute" && f.route.Node == link.Pool {
 				f.route = link.Assignment{}
+			}
+			if f.mode != mode[0] {
+				f.coding, f.repair = false, false
 			}
 			f.mode = mode[0]
 			f.target = ""
