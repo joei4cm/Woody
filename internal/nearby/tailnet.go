@@ -19,7 +19,7 @@ import (
 // The local daemon has already applied tailnet visibility policy. Retain
 // only a short display label and online peers' overlay addresses.
 type statusNode struct {
-	ID, DNSName, HostName, OS   string
+	ID, DNSName, HostName       string
 	TailscaleIPs                []netip.Addr
 	Online, Expired, ShareeNode bool
 }
@@ -61,9 +61,9 @@ func candidates(raw []byte) ([]link.Peer, bool) {
 	if status == nil {
 		return nil, false
 	}
-	return status.peers(false), true
+	return status.peers(), true
 }
-func (status *inventory) peers(mobileOnly bool) []link.Peer {
+func (status *inventory) peers() []link.Peer {
 	suffix := status.MagicDNSSuffix
 	var out []link.Peer
 	seen := map[netip.Addr]bool{}
@@ -72,17 +72,6 @@ func (status *inventory) peers(mobileOnly bool) []link.Peer {
 			continue
 		}
 		dns := strings.TrimSuffix(strings.ToLower(p.DNSName), ".")
-		if mobileOnly {
-			// Announce only to online phones/tablets in this tailnet.
-			switch strings.ToLower(p.OS) {
-			case "ios", "ipados", "android":
-			default:
-				continue
-			}
-			if suffix == "" || dns == "" {
-				continue
-			}
-		}
 		if dns != "" && suffix != "" && !strings.HasSuffix(dns, "."+suffix) {
 			continue
 		}
@@ -190,4 +179,16 @@ func Directory(ctx context.Context) ([]link.Peer, bool) {
 		mu.Unlock()
 	})
 	return hits, true
+}
+
+// Identity is local to the Tailscale account and node. Do not restore a
+// listener just because a different tunnel has the same 100.x address.
+func (s *inventory) identity(ip netip.Addr) string {
+	if s == nil || !link.TailIP(ip) || !s.Self.Online || s.Self.Expired || s.Self.ID == "" || s.MagicDNSSuffix == "" || !slices.Contains(s.Self.TailscaleIPs, ip) {
+		return ""
+	}
+	return s.MagicDNSSuffix + "/" + s.Self.ID
+}
+func TailIdentity(ctx context.Context, ip netip.Addr) string {
+	return parseStatus(localStatus(ctx)).identity(ip)
 }

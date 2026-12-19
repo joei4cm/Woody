@@ -11,9 +11,9 @@ import (
 
 // Slots are independent. A missing LAN mustn't hold up the Tailnet path.
 type directRoute struct {
-	IP                   netip.Addr
-	Identity             string
-	Advertise, Directory bool
+	IP        netip.Addr
+	Identity  string
+	Directory bool
 }
 
 func (r *directRoute) valid(slot int) bool {
@@ -22,11 +22,12 @@ func (r *directRoute) valid(slot int) bool {
 func (c config) hasDirect() bool { return c.Direct[0].valid(0) || c.Direct[1].valid(1) }
 
 type directPanel struct {
-	autoRestore, announceMobile, shareDirectory, hintFailed bool
-	hints                                                   context.CancelFunc
-	jobs                                                    [2]context.CancelFunc
-	networksInUse                                           [2]link.Network
-	unsaved                                                 [2]bool
+	autoRestore, shareDirectory bool
+	lookup                      string
+	lookupUntil                 time.Time
+	jobs                        [2]context.CancelFunc
+	networksInUse               [2]link.Network
+	unsaved                     [2]bool
 }
 
 func (d *directPanel) cancelSlot(slot int) {
@@ -40,32 +41,6 @@ func (d *directPanel) stopNetworking() {
 	for i := range d.jobs {
 		d.cancelSlot(i)
 	}
-	if d.hints != nil {
-		d.hints()
-		d.hints = nil
-	}
-}
-func (m *Model) announce() {
-	d := &m.sharing
-	if d.hints != nil {
-		d.hints()
-		d.hints = nil
-	}
-	d.hintFailed = false
-	if !d.announceMobile || d.host.DirectEndpoint(true) == "" {
-		return
-	}
-	ctx, stop := context.WithCancel(context.Background())
-	d.hints = stop
-	go nearby.Announce(ctx, d.networksInUse[1].IP, func(ok bool) {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		failed := !ok
-		if ctx.Err() == nil && d.hintFailed != failed {
-			d.hintFailed = failed
-			m.poke()
-		}
-	})
 }
 
 // Save direct consent with the existing project key and listener port.
@@ -93,7 +68,7 @@ func (m *Model) saveTailOptions() {
 	r := m.savedRoutes()
 	if r[1] != nil {
 		v := *r[1]
-		v.Advertise, v.Directory = m.sharing.announceMobile, m.sharing.shareDirectory
+		v.Directory = m.sharing.shareDirectory
 		r[1] = &v
 		m.saveRoutes(r)
 	}
@@ -111,7 +86,6 @@ func (m *Model) startDirect(n link.Network, restoring bool) bool {
 	d.networksInUse[slot] = n
 	if slot == 1 {
 		d.host.AllowDirectory(d.shareDirectory)
-		m.announce()
 	} else {
 		d.adFailed = !ad
 	}
@@ -130,9 +104,7 @@ func (m *Model) stopDirect(i int) {
 	d.cancelSlot(i)
 	d.host.StopDirect(i == 1)
 	d.networksInUse[i] = link.Network{}
-	if i == 1 {
-		m.announce()
-	} else {
+	if i == 0 {
 		d.adFailed = false
 	}
 	d.networks = nil
@@ -174,7 +146,7 @@ func (m *Model) rememberRoute(i int) {
 			d.unsaved[i] = true
 		} else {
 			routes := m.savedRoutes()
-			routes[i] = &directRoute{IP: n.IP, Identity: id, Advertise: i == 1 && d.announceMobile, Directory: i == 1 && d.shareDirectory}
+			routes[i] = &directRoute{IP: n.IP, Identity: id, Directory: i == 1 && d.shareDirectory}
 			d.unsaved[i] = !m.saveRoutes(routes)
 		}
 		m.poke()
@@ -199,7 +171,7 @@ func (m *Model) restoreDirect(p *pool) {
 			continue
 		}
 		if i == 1 {
-			d.shareDirectory, d.announceMobile = r.Directory, r.Advertise
+			d.shareDirectory = r.Directory
 		}
 		ctx, stop := context.WithCancel(p.ctx)
 		d.jobs[i] = stop

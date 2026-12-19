@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // Keep both transports local while exercising real TLS, auth headers and
@@ -124,7 +123,7 @@ func TestDualPathContinuity(t *testing.T) {
 	if _, err = c.Fetch(ctx); err != nil || c.ActiveEndpoint() != p.Tailnet {
 		t.Fatal("flapping", err)
 	}
-	c.routes.retryLAN = time.Time{}
+	worker.NetworkChanged()
 	if _, err = c.Fetch(ctx); err != nil || c.ActiveEndpoint() != p.LAN {
 		t.Fatal("LAN did not recover", err)
 	}

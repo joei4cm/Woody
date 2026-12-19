@@ -231,6 +231,11 @@ func (m *Model) Suspend() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.suspended = true
+	if m.networkTimer != nil {
+		m.networkTimer.Stop()
+		m.networkTimer = nil
+	}
+	m.join.query = ""
 	m.join.results = nil
 	m.join.searched = false
 	if m.pairing && !m.join.asking {
@@ -238,6 +243,7 @@ func (m *Model) Suspend() {
 	}
 	m.activation++
 	for _, h := range m.hosts {
+		h.cancelRead()
 		h.leaveGitHub()
 		h.recovery.comparing = false
 		h.pending, h.armed, h.positionMenu, h.checkingPosition = nil, "", false, ""
@@ -263,9 +269,7 @@ func (m *Model) Suspend() {
 func (m *Model) Wake() {
 	m.mu.Lock()
 	m.suspended = false
-	for _, h := range m.hosts {
-		h.next = time.Time{}
-	}
+	m.networkRefresh()
 	m.mu.Unlock()
 	m.refresh()
 }

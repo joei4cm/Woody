@@ -38,6 +38,7 @@ type routeState struct {
 	active   string
 	direct   *http.Client
 	retryLAN time.Time
+	network  uint64
 	fetching sync.Mutex
 }
 
@@ -102,6 +103,23 @@ func (c Client) clientFor(address string) *http.Client {
 	return transport
 }
 
+// NetworkChanged invalidates only transport hints. Keep the last working
+// route until a pinned, authenticated snapshot succeeds on a new one.
+func (c Client) NetworkChanged() {
+	r := c.routes
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.retryLAN = time.Time{}
+	r.network++
+	direct := r.direct
+	r.mu.Unlock()
+	if direct != nil {
+		direct.CloseIdleConnections()
+	}
+}
+
 func (c Client) Fetch(ctx context.Context) (Snapshot, error) {
 	r := c.routes
 	if r == nil {
@@ -112,7 +130,7 @@ func (c Client) Fetch(ctx context.Context) (Snapshot, error) {
 	r.fetching.Lock()
 	defer r.fetching.Unlock()
 	r.mu.Lock()
-	p, active := r.paths, r.active
+	p, active, network := r.paths, r.active, r.network
 	prefer := p.LAN != "" && active != p.LAN && time.Now().After(r.retryLAN)
 	r.mu.Unlock()
 	var targets []string
@@ -140,6 +158,9 @@ func (c Client) Fetch(ctx context.Context) (Snapshot, error) {
 		err := sendRequest(attempt, c.clientFor(addr), addr, "snapshot", c.token, nil, &s)
 		cancel()
 		if err == nil {
+			if ctx.Err() != nil {
+				return Snapshot{}, ErrNetwork
+			}
 			c.remember(s.Paths)
 			r.mu.Lock()
 			r.active = addr
@@ -160,7 +181,9 @@ func (c Client) Fetch(ctx context.Context) (Snapshot, error) {
 		}
 		if addr == p.LAN {
 			r.mu.Lock()
-			r.retryLAN = time.Now().Add(time.Minute)
+			if network == r.network && ctx.Err() == nil {
+				r.retryLAN = time.Now().Add(time.Minute)
+			}
 			r.mu.Unlock()
 		}
 	}

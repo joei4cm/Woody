@@ -153,21 +153,19 @@ func (m *Model) directPreferences(c *ui.Context, p paint, tail bool) {
 
 func (m *Model) tailPreferences(c *ui.Context, p paint) {
 	d := &m.sharing
-	announce, dir := d.announceMobile, d.shareDirectory
-	ui.Checkbox(c, &announce, locale.T(c, "向 Tailnet 内的手机和平板公布本机"))
+	dir := d.shareDirectory
 	ui.Checkbox(c, &dir, locale.T(c, "允许完整权限设备查找其他 Tailnet 主机"))
-	if announce != d.announceMobile || dir != d.shareDirectory {
-		if announce != d.announceMobile {
-			d.announceMobile = announce
-			m.announce()
-		}
-		if dir != d.shareDirectory {
-			d.shareDirectory = dir
-			d.host.AllowDirectory(dir)
-		}
+	if dir != d.shareDirectory {
+		d.shareDirectory = dir
+		d.host.AllowDirectory(dir)
 		m.saveTailOptions()
 	}
-	if d.hintFailed {
-		ui.Text(c, locale.T(c, "无法公布主机，请检查 Tailscale CLI")).FontSize(12).TextColor(p.amber)
+	if d.host.DirectEndpoint(true) != "" {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locale.T(c, "仅在查找时响应")).FontSize(12).TextColor(p.ink2).Basis(0).Grow(1)
+			m.actionButton(c, p, locale.T(c, "一次性查找码"), iconDevices, false, false, func() {
+				d.lookup, d.lookupUntil = d.host.NewLookup()
+			})
+		})
 	}
 }

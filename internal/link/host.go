@@ -165,7 +165,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		h.pool(w, r, token)
 		return
 	case "GET " + path + "directory":
-		h.directoryRequest(w, r, token)
+		h.directoryRequest(w, r, token, pin)
 		return
 	case "GET " + path + "snapshot":
 	case "POST " + path + "result":
