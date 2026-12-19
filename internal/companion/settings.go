@@ -221,6 +221,9 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
 				ui.Text(c, locale.T(c, "设备连接")).FontSize(14).Bold()
 				muted(c, h.client.Endpoint)
+				if w.DeviceLabel != "" {
+					muted(c, w.DeviceLabel)
+				}
 				m.showTrust(c, h)
 			})
 			if m.button(c, locale.T(c, "断开连接"), false, h.busy) {

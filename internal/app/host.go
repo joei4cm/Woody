@@ -22,6 +22,9 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
+	outgoing                             *outgoingDraft
+	choosing                             bool
+	preview                              *outgoingDraft
 	note                                 *deviceNote
 	trusted, history, settings, longCode bool
 	pool                                 *pool
@@ -113,6 +116,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 }
 
 func (m *Model) linkView() link.Snapshot {
+	m.checkDelivery()
 	v, _ := m.projectView()
 	return v
 }
@@ -229,6 +233,16 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
+		if d.choosing && d.host != nil {
+			if devices := d.host.Devices(); m.canChooseDevice(devices) {
+				styleToolPanel(back, panel, p, min(w-36, 476))
+				panel.MaxHeight(h - 36)
+				m.draftPicker(c, p, devices)
+				return
+			}
+			d.choosing = false
+			d.preview = nil
+		}
 		styleToolPanel(back, panel, p, min(w-36, 590))
 		panel.Height(min(h-36, 660))
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -275,6 +289,11 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					c.After(15 * time.Second)
 				}
 				devices := host.Devices()
+				if d.outgoing != nil {
+					m.deliveryReceipt(c, p, d.outgoing)
+				} else if m.canChooseDevice(devices) {
+					m.actionButton(c, p, locale.T(c, "交给设备继续"), iconDevices, false, false, func() { d.choosing = true })
+				}
 				if note := d.note; note != nil {
 					m.noteCard(c, p, note)
 				}
@@ -392,7 +411,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				}
 				for _, dev := range slices.Clone(devices) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, dev.Name).SingleLine().Grow(1)
+						ui.Text(c, deviceLabel(dev)).SingleLine().Grow(1)
 						ui.Text(c, trustLabel(c, dev.Expires)).FontSize(11).TextColor(p.ink2)
 						if dev.Control {
 							pill(c, locale.T(c, "完整工作台"), p.amber, p.amberBg, p.amberBg)
@@ -412,6 +431,10 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 			m.actionButton(c, p, locale.T(c, "停止共享并断开所有设备"), iconStop, false, false, m.stopSharing)
 		}
 	})
+	if !d.open || d.settings || d.history {
+		d.choosing = false
+		d.preview = nil
+	}
 	if !d.open {
 		d.reveal = false
 		d.trusted = false

@@ -237,13 +237,22 @@ func TestStaleConfirmation(t *testing.T) {
 }
 
 func TestDeviceDraftLanguages(t *testing.T) {
+	t.Run("to desktop", func(t *testing.T) { checkDraftSheet(t, false) })
+	t.Run("from desktop", func(t *testing.T) { checkDraftSheet(t, true) })
+}
+func checkDraftSheet(t *testing.T, incoming bool) {
 	for _, tag := range locale.Tags() {
 		m, _, h := pairedTask()
 		m.selected = h
 		h.view.Work.DraftInbox = "ready"
 		f := h.formFor()
 		f.text = strings.Repeat("a long note ", 150)
-		h.confirm(link.Operation{Kind: "handoff", Target: h.view.Work.Member, Text: f.text})
+		if incoming {
+			h.view.Work.Offer = &link.DraftOffer{ID: "incoming", Member: h.view.Work.Member, Text: strings.Repeat("long prompt ", 360)}
+			h.confirm(link.Operation{Kind: "takeDraft", Target: "incoming"})
+		} else {
+			h.confirm(link.Operation{Kind: "handoff", Target: h.view.Work.Member, Text: f.text})
+		}
 		tt := ui.NewTester(m.View, 320, 672)
 		tt.SetLocale(tag)
 		if tag == "ar" {
@@ -261,7 +270,7 @@ func TestDeviceDraftLanguages(t *testing.T) {
 					continue
 				}
 				r := a.Bounds
-				if r.H < 48 || r.Y < 12 || r.Y+r.H > float32(size[1]-size[2])+.5 || r.X < 0 || r.X+r.W > float32(size[0])+.5 {
+				if r.H < 48 || r.Y < 12 || r.Y+r.H > float32(size[1]-size[2])+.5 || r.X < 0 || r.X+r.W > float32(size[0])+.5 || a.Disabled {
 					t.Errorf("%s %s %v outside viewport %v", tag, a.Name, r, size)
 				}
 				n++

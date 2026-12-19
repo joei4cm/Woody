@@ -36,7 +36,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				}
 				h.resumeHistory, h.resumeRecord = "", ""
 				if h.history != s {
-					h.taskScroll = ui.ScrollState{}
+					h.taskScroll = nil
 				}
 				h.history = s
 				h.armed = ""

@@ -109,6 +109,17 @@ func (f *compose) toggleOptions(panel string) {
 	}
 }
 
+// Run on the UI thread only. A server refresh should not pull a reader
+// away from earlier messages, including when a keyboard changes the viewport.
+func (f *compose) updateViewport(width, height float32) {
+	resized := width != f.width || height != f.height
+	if f.jumpToTail || (resized || f.followTail) && f.scroll.MaxY-f.scroll.Y < 48 {
+		f.scroll.Y = math.MaxFloat32
+	}
+	f.width, f.height = width, height
+	f.jumpToTail, f.followTail = false, false
+}
+
 func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	w, t, f := h.view.Work, c.Theme(), h.formFor()
 	var modelTrigger ui.Element
@@ -326,14 +337,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	if content < 340 {
 		pad = 7
 	}
-	// A rotated display or the soft keyboard changes the message viewport.
-	// Follow the newest reply only if the reader was already at the bottom.
-	if width != f.width || height != f.height {
-		if f.scroll.MaxY-f.scroll.Y < 48 {
-			f.scroll.Y = math.MaxFloat32
-		}
-		f.width, f.height = width, height
-	}
+	f.updateViewport(width, height)
 	if f.search != "" {
 		ui.Row(c).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(t.SurfaceHover).Children(func() {
 			assets.Symbol(c, historyIcon).TextColor(t.Accent)
@@ -346,7 +350,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	// A task started on the desktop can have no local chat transcript.
 	// Show the real work instead of onboarding a user in the middle of it.
 	summary := !w.Ready && !w.Waiting && w.Permission == nil && len(w.Messages) == 0 && f.consult == nil && f.search == "" && h.view.Goal != "" && height >= 490
-	ui.Scroll(c).Key(f).TrackScroll(&f.scroll).Grow(1).Children(func() {
+	ui.Scroll(c).Key(f).TrackScroll(f.scroll).Grow(1).Children(func() {
 		ui.Column(c).Gap(12).Padding(14, pad).Children(func() {
 			if w.Truncated {
 				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
@@ -402,7 +406,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			}
 		})
 	})
-	if w.HasDraft {
+	if w.Offer != nil && fullAccess(h) {
+		m.incomingDraft(c, h, f)
+	} else if w.HasDraft {
 		muted(c, locale.T(c, "主机保留了未发送草稿，请先在主机处理。"))
 	}
 	if w.Waiting {

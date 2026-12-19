@@ -117,7 +117,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 				}
 			}
 			deviceLabel := locale.T(c, "设备连接")
-			pending := m.sharing.note != nil
+			pending := m.sharing.note != nil || m.sharing.outgoing != nil
 			if pending {
 				deviceLabel = locale.T(c, "设备草稿")
 			}

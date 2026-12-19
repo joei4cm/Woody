@@ -119,6 +119,12 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 	if h.busy || h.expired {
 		return
 	}
+	if op != nil && op.Kind == "takeDraft" {
+		if !op.Confirmed || !h.canTakeDraft(op.Target) || op.Revision != h.view.Work.Revision {
+			return
+		}
+		h.claim = &draftClaim{offer: *h.view.Work.Offer, local: h.formFor().text}
+	}
 	h.busy = true
 	tap := h.tap
 	cmd := link.Command{Version: h.view.Version, Action: action, Op: op}
@@ -186,12 +192,26 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				}
 			}
 		}
+		taking := op != nil && op.Kind == "takeDraft"
+		if h.claim != nil && !h.expired && slices.Contains(m.hosts, h) {
+			// A 204 is definitive. After a lost response, reconcile only from
+			// a fresh receipt on this device, never by replaying the command.
+			ack := taking && sent == nil || err == nil && snap.Work != nil && snap.Work.TakenDraft == h.claim.offer.ID
+			if ack {
+				if taking {
+					sent = nil
+				}
+				m.receiveDraft(h)
+			} else if err == nil || taking && !errors.Is(sent, link.ErrNetwork) {
+				h.claim = nil
+			}
+		}
 		if sent != nil {
 			h.notice = sent.Error()
 			if errors.Is(sent, link.ErrNetwork) {
 				h.notice = "请求结果未知，请核对最新状态后再操作"
 			}
-		} else if write {
+		} else if write && !taking {
 			if action == link.Plan && strings.TrimSpace(h.draft) == cmd.Goal {
 				h.draft = ""
 			}
