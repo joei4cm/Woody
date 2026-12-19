@@ -12,9 +12,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/link"
+	"woody/internal/nearby"
 )
 
 type pairingFlow struct {
+	query                                       string
 	window                                      *mygo.Window
 	search                                      func(context.Context, []link.Client, func(link.Peer)) bool
 	stopSearch, stopCheck                       context.CancelFunc
@@ -30,6 +32,7 @@ type pairingFlow struct {
 func (m *Model) EnableJoining(w *mygo.Window) {
 	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
 		m.join.window = w
+		nearby.WatchNetwork(m.networkChanged)
 	}
 }
 
@@ -59,25 +62,42 @@ func (m *Model) cancelJoin() {
 }
 
 func (m *Model) discover() {
-	j := &m.join
-	m.stopSearch()
-	m.problem = ""
-	j.results = nil
-	j.searched = true
-	j.tailReady = false
 	var sources []link.Client
 	for _, h := range m.hosts {
 		if fullAccess(h) && h.client.Routes().Directory {
 			sources = append(sources, h.client)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
+	search := m.join.search
+	m.runSearch(func(ctx context.Context, found func(link.Peer)) bool { return search(ctx, sources, found) }, false)
+}
+func (m *Model) findHost() {
+	query := strings.TrimSpace(m.join.query)
+	if query == "" {
+		return
+	}
+	m.runSearch(func(ctx context.Context, found func(link.Peer)) bool {
+		nearby.FindHost(ctx, query, found)
+		return true
+	}, false)
+}
+func (m *Model) runSearch(search func(context.Context, func(link.Peer)) bool, code bool) {
+	if m.suspended || !m.pairing || m.waiting {
+		return
+	}
+	j := &m.join
+	m.stopSearch()
+	m.problem = ""
+	j.results = nil
+	j.searched = true
+	j.tailReady = false
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	j.stopSearch = cancel
 	j.serial++
-	id, search := j.serial, j.search
+	id := j.serial
 	go func() {
 		defer cancel()
-		available := search(ctx, sources, func(peer link.Peer) {
+		available := search(ctx, func(peer link.Peer) {
 			if !link.DirectAddress(peer.Address) {
 				return
 			}
@@ -114,6 +134,9 @@ func (m *Model) discover() {
 		if j.serial == id && j.stopSearch != nil {
 			j.stopSearch = nil
 			j.tailReady = available
+			if code && !available {
+				m.problem = "查找码已失效或主机不可达"
+			}
 		}
 		m.mu.Unlock()
 		m.refresh()
@@ -147,6 +170,14 @@ func (m *Model) scanResult(id uint64, text string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.pairing || m.suspended || !m.join.scanning || m.join.serial != id {
+		return
+	}
+	if source, valid := link.ParseLookup(text); valid {
+		m.cancelJoin()
+		m.join.manual = false
+		m.join.query = ""
+		m.runSearch(func(ctx context.Context, found func(link.Peer)) bool { return nearby.FromCode(ctx, source, found) }, true)
+		m.refresh()
 		return
 	}
 	address, code, ok := link.ParseInvitation(text)

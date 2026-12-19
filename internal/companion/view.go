@@ -372,6 +372,12 @@ func (m *Model) detail(c *ui.Context, h *host) {
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, v.Project).SingleLine().FontSize(21).Bold().Grow(1)
+		if h.problem != "" || h.rechecking || h.expired {
+			if h.failures > 0 && !h.expired {
+				tag(c, locale.T(c, "离线"), t.TextMuted)
+			}
+			return
+		}
 		if v.State != "" {
 			tag(c, locale.T(c, label(v.State)), t.Accent)
 		}
@@ -379,11 +385,24 @@ func (m *Model) detail(c *ui.Context, h *host) {
 	})
 	h.connectionDetails(c)
 	m.showTrust(c, h)
-	if h.problem != "" {
+	if h.failures > 0 && !h.expired {
+		ui.Column(c).Padding(12).Radius(12).Gap(7).Background(t.SurfaceHover).Children(func() {
+			if h.busy {
+				ui.Text(c, locale.T(c, "正在连接…")).FontSize(14).TextColor(t.Accent)
+				assets.Activity(c, t.Accent)
+			} else {
+				ui.Text(c, locale.T(c, "已离线，网络恢复后自动重连")).FontSize(14).FontWeight(600)
+			}
+			if h.notice != "" {
+				muted(c, locale.T(c, h.notice))
+			}
+		})
+	} else if h.problem != "" {
 		ui.Text(c, locale.T(c, h.problem)).TextColor(t.Danger)
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if m.button(c, locale.T(c, "刷新"), false, h.busy || h.expired) {
+		if m.button(c, locale.T(c, "刷新"), h.failures > 0, h.busy || h.expired) {
+			h.client.NetworkChanged()
 			m.poll(h, "")
 		}
 		if m.button(c, locale.T(c, "断开连接"), false, h.busy) {

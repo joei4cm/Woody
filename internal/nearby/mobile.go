@@ -7,9 +7,11 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/netip"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
+
 	"woody/internal/link"
 )
 
@@ -34,14 +36,33 @@ func browse(ctx context.Context, found func(string)) {
 	_ = p.Call(stop, "stop", args, nil)
 }
 
-func listenMobile(ctx context.Context, found func(link.Peer)) bool {
-	var reply struct{ Address string }
-	if mygo.Native("woodyNearby").Call(ctx, "tunnel", map[string]string{}, &reply) != nil {
-		return false
+// Android may expose individual peer routes on the VPN. An aggregate
+// prefix is never expanded. iOS provides no public equivalent.
+func tunnelPeers(ctx context.Context) []link.Peer {
+	if runtime.GOOS != "android" {
+		return nil
 	}
-	ip, err := netip.ParseAddr(reply.Address)
-	if err != nil {
-		return false
+	var reply struct{ Peers []string }
+	if mygo.Native("woodyNearby").Call(ctx, "routes", nil, &reply) != nil {
+		return nil
 	}
-	return listenHints(ctx, ip, found)
+	var peers []link.Peer
+	for _, s := range reply.Peers {
+		if ip, err := netip.ParseAddr(s); err == nil && link.TailIP(ip) {
+			peers = append(peers, link.Peer{Address: link.LocalAddress(ip)})
+		}
+	}
+	return peers
+}
+
+// Register once per application. The native callback has no timer or
+// discovery side effects and reports no addresses or SSIDs.
+func WatchNetwork(changed func()) {
+	p := mygo.Native("woodyNearby")
+	p.On("network", func([]byte) { changed() })
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = p.Call(ctx, "watch", nil, nil)
+	}()
 }

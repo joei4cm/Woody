@@ -106,7 +106,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	}
 	pub := key.Public().(ed25519.PublicKey)
 	m.sharing.signer = key
-	m.sharing.autoRestore, m.sharing.announceMobile = true, true
+	m.sharing.autoRestore = true
 	m.sharing.node = hex.EncodeToString(pub)
 	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
@@ -238,12 +238,21 @@ func (m *Model) linkAction(cmd link.Command) bool {
 
 func (m *Model) hostDialog(c *ui.Context, p paint) {
 	d := &m.sharing
+	if d.lookup != "" && (!d.open || d.host == nil || !d.host.LookupActive()) {
+		m.closeLookup()
+	}
 	if !d.open {
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
+		if d.lookup != "" {
+			styleToolPanel(back, panel, p, min(w-36, 440))
+			panel.MaxHeight(h - 36)
+			m.lookupQR(c, p)
+			return
+		}
 		if d.showQR {
 			if d.host != nil && d.host.Code != "" && time.Now().Before(d.host.Until) {
 				styleToolPanel(back, panel, p, min(w-36, 540))
