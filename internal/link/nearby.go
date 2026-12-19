@@ -64,33 +64,65 @@ type nearbyServer struct {
 	server  *http.Server
 	ad      *zeroconf.Server
 	address string
+	pin     string
 }
 
-func (h *Host) NearbyAddress() string {
-	if h.nearby == nil {
+// Direct listeners are independent. A private LAN address never implies
+// consent to publish the project to a tailnet or a second network.
+func (h *Host) DirectEndpoint(tail bool) string {
+	s := h.nearby
+	if tail {
+		s = h.tailnet
+	}
+	if s == nil {
 		return ""
 	}
-	return h.nearby.address
+	return s.address
 }
-func (h *Host) StopNearby() {
-	if s := h.nearby; s != nil {
-		h.nearby = nil
+func (h *Host) NearbyAddress() string {
+	if h.nearby != nil {
+		return h.nearby.address
+	}
+	return h.DirectEndpoint(true)
+}
+func (h *Host) paths() *Paths {
+	if h.nearby == nil && h.tailnet == nil {
+		return nil
+	}
+	s := h.nearby
+	if s == nil {
+		s = h.tailnet
+	}
+	return &Paths{LAN: h.DirectEndpoint(false), Tailnet: h.DirectEndpoint(true), Pin: s.pin, Directory: h.tailnet != nil && h.directory.enabled}
+}
+func (h *Host) StopDirect(tail bool) {
+	slot := &h.nearby
+	if tail {
+		slot = &h.tailnet
+		h.AllowDirectory(false)
+	}
+	if s := *slot; s != nil {
+		*slot = nil
 		_ = s.server.Close()
 		if s.ad != nil {
 			s.ad.Shutdown()
 		}
 	}
 }
+func (h *Host) StopNearby() { h.StopDirect(true); h.StopDirect(false) }
 
 // The listener is bound only to the interface the user picked. No wildcard
 // bind, firewall changes, persistent exposure or project data in multicast.
 func (h *Host) StartNearby(n Network, key ed25519.PrivateKey) (advertised bool, err error) {
-	if h.closed || h.nearby != nil || LocalAddress(n.IP) == "" || len(key) != ed25519.PrivateKeySize {
+	if h.closed || h.DirectEndpoint(TailIP(n.IP)) != "" || LocalAddress(n.IP) == "" || len(key) != ed25519.PrivateKeySize {
 		return false, ErrAccess
 	}
 	cert, pin, err := nearbyCertificate(n.IP, key)
 	if err != nil {
 		return false, err
+	}
+	if known := h.paths(); known != nil && known.Pin != pin {
+		return false, ErrAccess
 	}
 	ln, err := net.Listen("tcp4", netip.AddrPortFrom(n.IP, NearbyPort).String())
 	if err != nil {
@@ -109,8 +141,12 @@ func (h *Host) StartNearby(n Network, key ed25519.PrivateKey) (advertised bool, 
 		}
 		h.serveHTTP(w, r, pin)
 	})
-	s := &nearbyServer{address: LocalAddress(n.IP), server: &http.Server{Handler: handler, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}}
-	h.nearby = s
+	s := &nearbyServer{pin: pin, address: LocalAddress(n.IP), server: &http.Server{Handler: handler, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}}
+	if TailIP(n.IP) {
+		h.tailnet = s
+	} else {
+		h.nearby = s
+	}
 	go func() {
 		_ = s.server.Serve(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}))
 	}()
@@ -143,20 +179,23 @@ func nearbyCertificate(ip netip.Addr, key ed25519.PrivateKey) (tls.Certificate, 
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k, Leaf: parsed}, keyPin(parsed.RawSubjectPublicKeyInfo), nil
 }
 
-// IsNearby only checks the public marker on the designated MagicDNS host.
-// Never walk the tailnet, try other ports or send credentials on discovery.
-func IsNearby(ctx context.Context, ip netip.Addr) bool {
-	if !TailIP(ip) {
-		return false
+// Identify only reads the public Woody service marker. The returned key
+// groups results and can match an existing pin, but never grants trust.
+func Identify(ctx context.Context, address string) string {
+	if !DirectAddress(address) {
+		return ""
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", LocalAddress(ip)+path+"nearby", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", address+path+"nearby", nil)
 	if err != nil {
-		return false
+		return ""
 	}
 	resp, err := directHTTP("", true).Do(req)
 	if err != nil {
-		return false
+		return ""
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == 204 && resp.Header.Get("Woody-Service") == "1"
+	if resp.StatusCode != 204 || resp.Header.Get("Woody-Service") != "1" {
+		return ""
+	}
+	return keyPin(resp.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo)
 }

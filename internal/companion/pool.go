@@ -143,7 +143,7 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 			listed = true
 		}
 		node := d.view.Work.Node
-		if rowItem(c, strings.TrimPrefix(d.client.Endpoint, "https://"), fmt.Sprintf("%s  ·  %.8s", d.view.Project, node), h.armed == node, h.busy) {
+		if rowItem(c, strings.TrimPrefix(d.client.ActiveEndpoint(), "https://"), fmt.Sprintf("%s  ·  %.8s", d.view.Project, node), h.armed == node, h.busy) {
 			h.armed = node
 		}
 		if h.armed == node {

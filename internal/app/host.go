@@ -16,16 +16,18 @@ import (
 	"woody/internal/core"
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/nearby"
 )
 
 var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
-	networks            []link.Network
-	serveHelp, adFailed bool
-	resume              hostRecovery
-	moreNotes           []*deviceNote
+	networks                    []link.Network
+	hideDirectory               bool
+	serveHelp, adFailed, qrTail bool
+	resume                      hostRecovery
+	moreNotes                   []*deviceNote
 	positions
 	outgoing                                *outgoingDraft
 	choosing                                bool
@@ -108,6 +110,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	m.sharing.peers = map[string]*peerRun{}
 	m.sharing.revisionKey = []byte(rand.Text())
 	h.SaveTrusted = m.saveTrusted
+	h.Discover = nearby.Directory
 	if m.resident.sender != nil {
 		h.Push = m.resident.sender.Status()
 	}
