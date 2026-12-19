@@ -49,6 +49,9 @@ func (m *Model) destinations(c *ui.Context, query string) []paletteItem {
 	}
 	add(iconSettings, "成员与设置", "Ctrl ,", func() { m.page = pageProvider })
 	add(iconDevices, "设备连接", "", func() { m.sharing.open = true })
+	if d := &m.sharing; d.host != nil && m.canSendPosition() && m.hasRecipients() {
+		add(iconDevices, "跨设备接续", "", func() { d.open, d.pickingPosition, d.history, d.settings = true, true, false, false })
+	}
 	if d := &m.sharing; d.host != nil && m.canChooseDevice(d.host.Devices()) {
 		add(iconDevices, "交给设备继续", "", func() { d.open, d.choosing, d.settings, d.history = true, true, false, false })
 	}

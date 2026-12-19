@@ -365,14 +365,13 @@ func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
 			w.DraftInbox = "pending"
 		}
 	}
-	if t := m.session.Task(); t != nil {
-		w.CurrentTask = t.ID
-	}
+
 	if p, goal := m.deviceTool(device); p != nil && p.canPreview() {
 		w.Permission = m.toolPreview(p)
 		w.PermissionGoal = goal
 		w.PermissionMillis = max(0, time.Until(p.until).Milliseconds())
 	}
+	m.positionView(device, w)
 	w.Alerts = m.alerts()
 	for i := range w.Alerts {
 		a := &w.Alerts[i]

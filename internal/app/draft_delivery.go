@@ -146,17 +146,7 @@ func (m *Model) draftPicker(c *ui.Context, p paint, devices []*link.Device) {
 				if !dev.CanReceiveDraft() {
 					continue
 				}
-				b := assets.Control(c).Key(dev).Height(38).Radius(7).Gap(9).AlignItems(ui.Center).Padding(0, 10).Background(p.canvas).Label(deviceLabel(dev))
-				if b.Hovered() {
-					b.Background(p.active)
-				}
-				b.Children(func() {
-					assets.PressIcon(c, b, iconDevices).TextColor(p.brand)
-					ui.Text(c, dev.Name).SingleLine().Grow(1).Basis(0).FontSize(14)
-					p.fonts.Monospace(ui.Text(c, dev.DisplayID())).FontSize(13).TextColor(p.ink2)
-					assets.Inline(c, iconForward).TextColor(p.ink2)
-				})
-				if b.Clicked() {
+				if deviceChoice(c, p, dev) {
 					d.preview = &outgoingDraft{to: dev, name: m.selectedTitle(), offer: link.DraftOffer{Member: m.selectedID, Text: m.draft}}
 				}
 			}
@@ -207,4 +197,19 @@ func (m *Model) deliveryReceipt(c *ui.Context, p paint, item *outgoingDraft) {
 			m.actionButton(c, p, locale.T(c, "删除"), iconTrash, false, false, m.cancelDelivery)
 		})
 	})
+}
+
+func deviceChoice(c *ui.Context, p paint, dev *link.Device) bool {
+	b := assets.Control(c).Key(dev).Height(38).Radius(7).Gap(9).AlignItems(ui.Center).Padding(0, 10).Background(p.canvas).Label(deviceLabel(dev))
+	if b.Hovered() {
+		b.Background(p.active)
+	}
+	b.Children(func() {
+		assets.PressIcon(c, b, iconDevices).TextColor(p.brand)
+		ui.Text(c, dev.Name).SingleLine().Grow(1).Basis(0).FontSize(14)
+		p.fonts.Monospace(ui.Text(c, dev.DisplayID())).FontSize(13).TextColor(p.ink2)
+		assets.Inline(c, iconForward).TextColor(p.ink2)
+	})
+
+	return b.Clicked()
 }

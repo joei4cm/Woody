@@ -54,7 +54,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		m.taskHistory(c, h)
 		return
 	}
-	section(c, "run/"+v.State, func() {
+	scroll := ui.Scroll(c).Key(fmt.Sprintf("run/%s/%d", v.State, h.runSequence)).Grow(1)
+	h.patchPoint.Begin(scroll)
+	sectionBody(c, scroll, func() {
 		if w.Conflict {
 			ui.Text(c, locale.T(c, "工作区存在冲突，请先核对并处理文件。")).TextColor(t.Danger)
 			muted(c, strings.Join(w.Conflicts, "\n"))
@@ -194,7 +196,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		muted(c, strings.Join(r.Files, "\n"))
 		if diff != "" {
 			if h.round {
-				m.diff(c, diff)
+				m.pagedDiff(c, h, "round", h.view.Work.Revision, diff, r.RoundPages)
 			} else {
 				m.pagedDiff(c, h, "work", h.view.Work.Revision, diff, r.Pages)
 			}
@@ -291,40 +293,63 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest) {
 }
 
 type pageView struct {
-	key, body, problem string
-	page               int
-	loading            bool
+	key, body, problem, source string
+	request                    *int
+	page                       int
+	loading                    bool
 }
 
 func (m *Model) pagedDiff(c *ui.Context, h *host, source, key, first string, pages int) {
+	review := source == "work" || source == "round"
+	draw := func(page int, body string) {
+		if !review || !h.view.Work.SupportsPositions {
+			m.diff(c, body)
+			return
+		}
+		r := h.view.Work.Review
+		if h.patchStamp != r.PatchID || h.patchPage != page || h.patchRound != h.round {
+			h.patchPoint.ResetMark()
+		}
+		h.patchPage, h.patchStamp, h.patchRound = page, r.PatchID, h.round
+		if target := h.jumpPatch; target != nil && target.Matches(h.view.Work) && target.Page == page && target.RoundOnly == h.round {
+			h.patchPoint.Jump = target.Line
+			h.jumpPatch = nil
+		}
+		ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { m.typePicker.Active.PatchAt(c, body, &h.patchPoint) })
+	}
 	if pages <= 1 {
-		m.diff(c, first)
+		draw(1, first)
 		return
 	}
 	p := &h.diffView
-	if p.key != key {
-		*p = pageView{key: key, body: first, page: 1}
+	if p.key != key || p.source != source {
+		*p = pageView{key: key, source: source, body: first, page: 1}
 	}
 	request := func(n int) {
 		if p.loading || n < 1 || n > pages {
 			return
 		}
 		p.loading = true
+		p.request = &n
 		client := h.client
 		go func() {
 			v, e := client.GitHub(context.Background(), link.GitHubRequest{Action: "diff-page", Base: source, Body: key, Number: n})
 			m.mu.Lock()
 			defer func() { m.mu.Unlock(); m.refresh() }()
-			if p.key != key {
+			if p.key != key || p.request != &n {
 				return
 			}
 			p.loading = false
 			if e != nil || v.DiffPages != pages {
 				p.problem = "主机状态已更新，请重新核对"
+				h.jumpPatch = nil
 				return
 			}
 			p.body, p.page, p.problem = v.Patch, n, ""
 		}()
+	}
+	if target := h.jumpPatch; review && target != nil && target.Matches(h.view.Work) && target.RoundOnly == h.round && target.Page != p.page {
+		request(target.Page)
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		if glyph(c, back, locale.T(c, "上一页"), false, p.loading || p.page <= 1) {
@@ -338,7 +363,7 @@ func (m *Model) pagedDiff(c *ui.Context, h *host, source, key, first string, pag
 	if p.problem != "" {
 		muted(c, locale.T(c, p.problem))
 	}
-	m.diff(c, p.body)
+	draw(p.page, p.body)
 }
 
 // Show what is running on this host without putting a confirmation in chat.

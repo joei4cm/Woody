@@ -136,6 +136,14 @@ func TestRemoteToolDecision(t *testing.T) {
 	if v, e := reader.Fetch(t.Context()); e != nil || v.Work != nil {
 		t.Fatal("read-only grant saw private details")
 	}
+	m.mu.Lock()
+	dev := m.sharing.host.Devices()[0]
+	m.sendPosition(dev)
+	m.mu.Unlock()
+	mark := fetchWork(t, phone).Work
+	if mark.Position == nil || mark.Position.Kind != "tool" || mark.Position.Target != a.Permission.ID || fetchWork(t, pad).Work.Position != nil || returnPosition(phone, t, mark, *mark.Position) != nil || fetchWork(t, phone).Work.Permission == nil {
+		t.Fatal("approval handoff resolved or lost the request")
+	}
 	cmd := link.Command{Op: &link.Operation{Kind: "allowOnce", Target: a.Permission.ID, Revision: a.Revision}}
 	if phone.Send(t.Context(), cmd) == nil {
 		t.Fatal("unconfirmed approval")
@@ -162,7 +170,7 @@ func TestRemoteToolDecision(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if fetchWork(t, phone).Work.Permission != nil {
+	if end := fetchWork(t, phone).Work; end.Permission != nil || end.Position != nil || returnPosition(phone, t, end, *mark.Position) == nil {
 		t.Fatal("request still visible")
 	}
 }

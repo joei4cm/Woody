@@ -25,9 +25,13 @@ type DraftOffer struct {
 }
 
 type Workbench struct {
-	DeviceLabel string      `json:",omitempty"`
-	Offer       *DraftOffer `json:",omitempty"`
-	TakenDraft  string      `json:",omitempty"`
+	SupportsPositions  bool        `json:",omitempty"`
+	Position           *Position   `json:",omitempty"`
+	PositionID, PlanID string      `json:",omitempty"`
+	MessageBase        int         `json:",omitempty"`
+	DeviceLabel        string      `json:",omitempty"`
+	Offer              *DraftOffer `json:",omitempty"`
+	TakenDraft         string      `json:",omitempty"`
 	// Empty for older hosts. The pending text stays on the receiving desktop.
 	DraftInbox                                                               string `json:",omitempty"`
 	Push                                                                     PushStatus
@@ -76,6 +80,7 @@ type Group struct {
 	Members  []string
 }
 type Message struct {
+	Anchor                    string `json:",omitempty"`
 	Phase                     string `json:",omitempty"`
 	Failed                    bool   `json:",omitempty"`
 	Name, Text, Quote, Member string
@@ -92,7 +97,9 @@ type Part struct {
 	After                                     []int
 }
 type Review struct {
-	Pages                                   int `json:",omitempty"`
+	PatchID                                 string `json:",omitempty"`
+	RoundPages                              int    `json:",omitempty"`
+	Pages                                   int    `json:",omitempty"`
 	Hunks                                   map[string][]string
 	Round                                   int
 	Diff, RoundDiff, Output, Answer, Notice string
@@ -104,7 +111,8 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
-	Node, Peer                                             string `json:",omitempty"`
+	Position                                               *Position `json:",omitempty"`
+	Node, Peer                                             string    `json:",omitempty"`
 	Chat                                                   ChatOptions
 	Revision, Kind, Target, Text, Mode, Quote, Path, Model string
 	Members                                                []string
@@ -115,6 +123,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"position":  "跨设备接续",
 	"takeDraft": "接收桌面草稿",
 	"handoff":   "交给桌面继续",
 	"allowOnce": "仅允许一次", "denyOnce": "拒绝",

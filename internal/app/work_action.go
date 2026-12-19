@@ -24,6 +24,9 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
 		return errors.New("请缩短内容并移除凭据")
 	}
+	if op.Kind == "position" {
+		return m.receivePosition(device, v, op)
+	}
 	// Remote project navigation must not pull a local reader out of a notebook.
 	if m.page == pageResearch {
 		defer func() { m.page = pageResearch }()

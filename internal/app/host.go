@@ -22,6 +22,7 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
+	positions
 	outgoing                             *outgoingDraft
 	choosing                             bool
 	preview                              *outgoingDraft
@@ -233,6 +234,13 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
+		if d.pickingPosition {
+			if m.hasRecipients() && m.canSendPosition() {
+				m.positionPicker(c, p, back, panel)
+				return
+			}
+			d.pickingPosition = false
+		}
 		if d.choosing && d.host != nil {
 			if devices := d.host.Devices(); m.canChooseDevice(devices) {
 				styleToolPanel(back, panel, p, min(w-36, 476))
@@ -289,6 +297,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					c.After(15 * time.Second)
 				}
 				devices := host.Devices()
+				m.positionCards(c, p, devices)
 				if d.outgoing != nil {
 					m.deliveryReceipt(c, p, d.outgoing)
 				} else if m.canChooseDevice(devices) {
@@ -432,6 +441,8 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 		}
 	})
 	if !d.open || d.settings || d.history {
+		d.pickingPosition = false
+		d.positionProblem = ""
 		d.choosing = false
 		d.preview = nil
 	}

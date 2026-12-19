@@ -1689,8 +1689,13 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		return
 	}
 	lines := assets.PatchLines(section.lines)
-	var state ui.ListState
-	ui.List(c, &state, len(lines)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
+	d := &m.sharing
+	if d.patchRows == nil || d.patchFile != selected || d.patchRound != m.roundOnly {
+		d.patchFile, d.patchRound = selected, m.roundOnly
+		d.patchRows = &ui.ListState{}
+		d.patchPoint = assets.ReadingPoint{}
+	}
+	ui.List(c, d.patchRows, len(lines)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
 		r := lines[row.Index]
 		line := r.Text
 		bg, fg := r.Colors(c.Theme())
@@ -1702,6 +1707,7 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		if b.Hovered() {
 			b.Background(p.active)
 		}
+		d.patchPoint.Mark(row.Context, b, row.Index+1)
 		if b.Clicked() && m.demo == demoNone && rev.TestStatus != core.TestRunning {
 			location := fmt.Sprintf(locale.T(c, "补丁第 %d 行"), row.Index+1)
 			if r.New > 0 {

@@ -3,6 +3,7 @@ package app
 import "strings"
 
 type fileDiff struct {
+	start          int
 	lines          []string
 	added, removed int
 }
@@ -40,7 +41,7 @@ func splitDiff(diff string) map[string]*fileDiff {
 		if name != "" {
 			cur = files[name]
 			if cur == nil {
-				cur = &fileDiff{}
+				cur = &fileDiff{start: i + 1}
 				files[name] = cur
 			}
 			inHunk = false

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"unicode/utf8"
 )
 
 const ChunkSize = 96 << 10
@@ -89,16 +88,10 @@ func CopyArtifact(ctx context.Context, from, to Client, id string, output bool, 
 // Diff pages are byte-bounded for the transport. Move both sides of every
 // boundary to the same rune start, including for single-line generated files.
 func DiffPage(text string, page int) (string, int) {
-	const size = 32 << 10
+	const size = pageBytes
 	pages := max(1, (len(text)+size-1)/size)
 	if page < 1 || page > pages {
 		return "", pages
 	}
-	boundary := func(i int) int {
-		for i < len(text) && i > 0 && !utf8.RuneStart(text[i]) {
-			i--
-		}
-		return i
-	}
-	return text[boundary((page-1)*size):boundary(min(page*size, len(text)))], pages
+	return text[pageStart(text, page):pageStart(text, page+1)], pages
 }

@@ -40,7 +40,13 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		return nil
 	}
 	t := m.thread()
-	w := &link.Workbench{Node: m.sharing.node, GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
+	w := &link.Workbench{SupportsPositions: true, Node: m.sharing.node, GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
+	if v.CanConfirm {
+		w.PlanID = v.Version
+	}
+	if t := m.session.Task(); t != nil {
+		w.CurrentTask = t.ID
+	}
 	// Keep the response bounded even with a large chat or a long task history.
 	red := redact.Environment()
 	remaining := 360000
@@ -81,7 +87,8 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			review.Files = append(review.Files, name)
 		}
 		if r.Round > 1 {
-			review.RoundDiff = clean(r.RoundDiff, 24000)
+			review.RoundDiff, review.RoundPages = link.DiffPage(reviewPatch(r.RoundDiff, "", m.repoPath), 1)
+			review.RoundDiff = clean(review.RoundDiff, 60000)
 		}
 		review.Hunks = map[string][]string{}
 		if !review.Partial && review.Pages == 1 {
@@ -93,6 +100,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 				}
 			}
 		}
+		review.PatchID = m.anchor(w.CurrentTask, r.Round, r.Diff, r.RoundDiff)
 		w.Review = review
 	}
 	for _, source := range sources {
@@ -163,6 +171,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		if r.notice != "" {
 			w.Problem = clean(r.notice, 300)
 		}
+		w.MessageBase = max(0, len(r.posts)-40)
 		for _, p := range r.posts[max(0, len(r.posts)-40):] {
 			w.Messages = append(w.Messages, link.Message{Phase: p.Phase, Failed: p.Failed, Name: clean(p.Name, 96), Text: clean(p.Text, 6000), Quote: clean(p.Quote, 600), Mine: p.ID == "" && p.Name == "我", Member: p.ID})
 		}
@@ -178,11 +187,17 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Window = m.chatWindow(a, cli)
 		}
 		w.Usage = clean(t.usage, 160)
+		w.MessageBase = 2 * max(0, len(t.turns)-20)
 		for _, p := range t.turns[max(0, len(t.turns)-20):] {
 			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(p.Question, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(p.Answer, 10000), Proposal: p.Plan})
 		}
 		if t.pending != "" {
 			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(t.pending, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(t.stream, 8000), Pending: true})
+		}
+	}
+	for i, msg := range w.Messages {
+		if !msg.Pending {
+			w.Messages[i].Anchor = m.anchor(w.Conversation(), w.MessageBase+i, msg.Member, msg.Text, msg.Mine)
 		}
 	}
 	if a := m.sharing.aside; a != nil {

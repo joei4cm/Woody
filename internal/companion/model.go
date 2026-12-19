@@ -84,6 +84,8 @@ func (m *Model) pair() {
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
+		m.selected.positionMenu = false
+		m.selected.checkingPosition = ""
 		m.selected.tap = nil
 		m.selected.leaveGitHub()
 		m.selected.armed = ""
@@ -126,6 +128,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		h.claim = &draftClaim{offer: *h.view.Work.Offer, local: h.formFor().text}
 	}
 	h.busy = true
+	positionID := h.checkingPosition
 	tap := h.tap
 	cmd := link.Command{Version: h.view.Version, Action: action, Op: op}
 	write := action != "" || op != nil
@@ -190,6 +193,12 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 						m.followAlert(h, tap.ID)
 					}
 				}
+			}
+		}
+		if positionID != "" && h.checkingPosition == positionID {
+			h.checkingPosition = ""
+			if m.selected == h && err == nil && h.tap == nil && tap == nil && !h.resumePosition(positionID) {
+				h.notice = "主机状态已更新，请重新核对"
 			}
 		}
 		taking := op != nil && op.Kind == "takeDraft"
