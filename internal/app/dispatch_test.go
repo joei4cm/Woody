@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	mathrand "math/rand/v2"
 	"net/http"
 	"os"
 	"os/exec"
@@ -229,16 +230,26 @@ func TestDistributedLargeIssue(t *testing.T) {
 	a := issueProviderFixture(t)
 	b := collaborationModel(t)
 	a.own, a.agents = b.own, b.agents
+	// Exercise a large, incompressible Git binary patch reproducibly. Fresh
+	// random data can accidentally match the credential filter in the
+	// encoded diff. Keep both the blob and patch checks enabled.
+	fixture := make([]byte, 380000)
+	if _, err := io.ReadFull(mathrand.NewChaCha8([32]byte{}), fixture); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b.agents[0].BinaryPath+".fixture", fixture, 0600); err != nil {
+		t.Fatal(err)
+	}
 	script := `#!/bin/sh
 set -eu
 if test -f upstream/input.bin; then
- test "$(wc -c < upstream/input.bin)" -eq 380000
+ cmp "$0.fixture" upstream/input.bin
  mkdir results
  cp upstream/input.bin results/copy.bin
  awk 'BEGIN {for(i=0;i<40000;++i) print i, "verified upstream"}' >results/report.txt
 else
  mkdir upstream
- head -c 380000 /dev/urandom >upstream/input.bin
+ cp "$0.fixture" upstream/input.bin
 fi
 printf '%s\n' '{"type":"assistant"}' '{"type":"result","result":"verified contract"}'
 `
