@@ -25,7 +25,7 @@ func (v Verification) Label() string {
 		return ""
 	}
 	if strings.TrimSpace(v.Command) == "" {
-		return "go test ."
+		return "go test ./..."
 	}
 	return strings.TrimSpace(v.Command)
 }
@@ -80,7 +80,34 @@ func (v Verification) Verify(ctx context.Context, repo string) (int, string, err
 	if err != nil {
 		return 1, err.Error(), nil
 	}
-	args := strings.Fields(v.Label())
+	commands := strings.Split(v.Label(), " && ")
+	if len(commands) == 1 {
+		return verifyOne(ctx, dir, commands[0])
+	}
+	var combined tailBuffer
+	for _, command := range commands {
+		if strings.TrimSpace(command) == "" {
+			return 1, "请输入测试命令或选择跳过", nil
+		}
+	}
+	for _, command := range commands {
+		code, output, err := verifyOne(ctx, dir, command)
+		fmt.Fprintf(&combined, "$ %s · exit %d\n%s\n", redact.Environment().String(command), code, output)
+		if err != nil || code != 0 {
+			return code, string(combined), err
+		}
+	}
+	return 0, string(combined), nil
+}
+
+// NoTests identifies successful invocations with no test evidence.
+func NoTests(out string) bool {
+	return strings.Contains(out, "[no test files]") && !strings.Contains(out, "ok  ") || strings.Contains(out, "no tests ran")
+}
+
+func verifyOne(ctx context.Context, dir, command string) (int, string, error) {
+	var err error
+	args := strings.Fields(command)
 	if len(args) == 0 {
 		return 0, "", nil
 	}

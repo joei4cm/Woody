@@ -14,7 +14,7 @@ go run ./cmd/woody-ui --fixture
 
 Use a disposable Git checkout, such as the fixture below. Select the scripted agent, describe a change and send it with **Ctrl Enter** or **⌘ Enter**. Check the plan and test command. Add **Shift** to the shortcut to start the plan. In review, inspect the test result and diff, then choose whether to keep or revert the change. Keeping changes leaves them in the working tree.
 
-For real work, launch `go run ./cmd/woody-ui`. Open **Agents & models**, configure a trusted CLI or API connection and check it before sending project context. Generic CLI write tracking requires Linux and `strace`. See [runtime choices](agent-runtime.md) for the approval and tracing limits.
+For real work, launch `go run ./cmd/woody-ui`. Open **Agents & models**, configure a trusted CLI or API connection and check it before sending project context. Without Linux `strace`, desktop CLI tasks use a temporary Git copy. See [runtime choices](agent-runtime.md) for the approval and tracing limits.
 
 ## Terminal demo
 

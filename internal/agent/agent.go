@@ -13,6 +13,11 @@ import "context"
 // An in-process agent leaves all three nil: without a trace and without
 // process semantics, writes are never attributed (see SubprocessAgent).
 type Request struct {
+	Scopes        []string // Explicit per-task coding access, separate from attachment previews.
+	Repair        bool
+	Disposable    bool   // Set only for an isolated, host-created worktree.
+	Origin        string // Original project identity for permission presentation.
+	OnPublished   func(string, []byte, bool)
 	Handoff       string   // Only bounded, explicitly transferable dependency notes.
 	Allowed       []string // Existing file references approved for provider tools.
 	RunID         string   // Unique per execution, even across revisions of the same task.
@@ -67,4 +72,13 @@ type Agent interface {
 // write from the user's edit, and claiming it can wipe user data.
 type SubprocessAgent interface {
 	SubprocessRun() bool
+}
+
+func (q Request) Published(name string, data []byte, exists bool) {
+	if q.OnPublished != nil {
+		q.OnPublished(name, data, exists)
+	}
+	if q.TraceWrites != nil {
+		q.TraceWrites(name)
+	}
 }

@@ -408,7 +408,9 @@ func (s *Session) Plan(ctx context.Context) error {
 	s.mu.Unlock()
 
 	perf.MarkStart("agent.first_progress")
-	steps, err := worker.Plan(ctx, agent.Request{Repo: repo, TaskID: task.ID, Description: task.Description})
+	planRequest := agent.Request{Repo: repo, TaskID: task.ID, Description: task.Description}
+	applyGrants(&planRequest, task.Source.ContextRefs)
+	steps, err := worker.Plan(ctx, planRequest)
 	s.mu.Lock()
 	defer func() { close(done) }()
 	defer s.mu.Unlock()
@@ -514,7 +516,7 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 	<-watchReady
 	req := agent.Request{RunID: runID, BaselineID: base.ID, Revision: revision, Verification: verification, SystemPrompt: instructions,
 		Repo: repo, TaskID: task.ID, Description: task.Description,
-		TraceWrites:   fp.NoteAgentWrite,
+		TraceWrites: fp.NoteAgentWrite, OnPublished: fp.Published,
 		OnTraceActive: func() { fp.SetChildTracing(true) },
 		// The trace dying mid-run is the same kind of hole as watch
 		// overflow: write credits are incomplete, so nothing may be
@@ -535,11 +537,7 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 			}
 		},
 	}
-	for _, ref := range task.Source.ContextRefs {
-		if ref.Kind == "path" {
-			req.Allowed = append(req.Allowed, ref.ID)
-		}
-	}
+	applyGrants(&req, task.Source.ContextRefs)
 	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -568,7 +566,7 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 		// callback covers, while anything a sample already saw stays where
 		// it was put.
 		_, noted := s.notedSteps[name]
-		if !noted || stepOpens(status) {
+		if (!noted || stepOpens(status)) && fp.NeedsStepSample() {
 			if fp.PendingOpen() {
 				fp.Sync(capture(repo))
 				fp.NoteStep()
@@ -921,9 +919,9 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 	}
 }
 
-const footprintSample = 20 * time.Millisecond
+const footprintSample = 350 * time.Millisecond
 
-// watchFootprint uses inotify when the platform has it, and otherwise
+// watchFootprint uses native events when available, and otherwise
 // samples the tree. Either way it observes once more after stop. It reports
 // whether the filesystem watch started, so the caller can fall back.
 func watchFootprint(repo string, fp *baseline.Footprint, stop, done, ready chan struct{}) {
@@ -943,7 +941,8 @@ func sampleFootprint(repo string, fp *baseline.Footprint, stop chan struct{}) {
 		}
 		fp.Observe(cur)
 	}
-	tick := time.NewTicker(footprintSample)
+	intermediate := baseline.NewSampler(repo)
+	tick := time.NewTimer(footprintSample)
 	defer tick.Stop()
 	for {
 		select {
@@ -951,7 +950,10 @@ func sampleFootprint(repo string, fp *baseline.Footprint, stop chan struct{}) {
 			sample()
 			return
 		case <-tick.C:
-			sample()
+			if fp.NeedsStepSample() {
+				intermediate.Observe(fp)
+			}
+			tick.Reset(footprintSample)
 		}
 	}
 }
@@ -1165,8 +1167,22 @@ func verificationStatus(code int, out string) TestStatus {
 	if code != 0 {
 		return TestFailed
 	}
-	if strings.Contains(out, "[no test files]") && !strings.Contains(out, "ok  ") || strings.Contains(out, "no tests ran") {
+	if agent.NoTests(out) {
 		return TestNone
 	}
 	return TestPassed
+}
+
+func applyGrants(req *agent.Request, refs []ContextRef) {
+	for _, ref := range refs {
+		if ref.Kind == "scope" {
+			req.Scopes = append(req.Scopes, ref.ID)
+		}
+		if ref.Kind == "repair" {
+			req.Repair = true
+		}
+		if ref.Kind == "path" {
+			req.Allowed = append(req.Allowed, ref.ID)
+		}
+	}
 }

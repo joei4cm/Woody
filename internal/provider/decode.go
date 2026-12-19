@@ -89,7 +89,10 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	var text strings.Builder
 	add := func(name string, args []byte) error {
 		var e Edit
-		if name != toolName || json.Unmarshal(args, &e) != nil || e.Path == "" || e.Old == "" {
+		if name != toolName {
+			return r.action(name, args)
+		}
+		if len(r.Edits) >= 64 || json.Unmarshal(args, &e) != nil || e.Path == "" || e.Old == "" {
 			return errors.New("无效的替换工具参数")
 		}
 		var fields map[string]json.RawMessage

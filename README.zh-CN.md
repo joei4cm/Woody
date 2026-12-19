@@ -16,7 +16,7 @@
 
 可从 GitHub Actions [下载测试包](docs/devices/devices.md#构建与验证)，支持 Windows、macOS、Linux、Android 和 iOS 模拟器。
 
-准备 Go 1.27.3 及以上版本、Git 和图形桌面。主机端已在 Linux X11 验证，通用 CLI 写入追踪需要 `strace`。
+准备 Go 1.27.3 及以上版本、Git 和图形桌面。主机端已在 Linux X11 验证，直接追踪 CLI 写入需要 `strace`。追踪不可用时，桌面端会在[临时 Git 副本](docs/guides/agent-runtime.md)内执行可信 CLI。
 
 ```sh
 git clone https://github.com/joei4cm/Woody.git

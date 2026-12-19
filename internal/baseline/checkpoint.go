@@ -16,7 +16,7 @@ type Delta struct {
 }
 
 func validCheckpointPath(name string) bool {
-	return utf8.ValidString(name) && filepath.IsLocal(name) && name != "." && filepath.Clean(name) == name && !strings.ContainsRune(name, 0) && name != ".git" && !strings.HasPrefix(name, ".git/")
+	return utf8.ValidString(name) && filepath.IsLocal(name) && name != "." && filepath.ToSlash(filepath.Clean(name)) == name && !strings.ContainsRune(name, 0) && name != ".git" && !strings.HasPrefix(name, ".git/")
 }
 
 func ChangesSince(older, newer Baseline) (Delta, error) {
@@ -69,10 +69,10 @@ func (d Delta) validate(newer Baseline) error {
 			return invalid
 		}
 		for dir := filepath.Dir(name); dir != "."; dir = filepath.Dir(dir) {
-			if _, exists := newer.Files[dir]; exists {
+			if _, exists := newer.Files[filepath.ToSlash(dir)]; exists {
 				return invalid
 			}
-			if _, exists := d.Files[dir]; exists {
+			if _, exists := d.Files[filepath.ToSlash(dir)]; exists {
 				return invalid
 			}
 		}

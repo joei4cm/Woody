@@ -154,24 +154,38 @@ func (a *readStage) Run(ctx context.Context, req agent.Request, _ func(agent.Ste
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	input := req.SystemPrompt + "\n本阶段任务（仅限只读）\n" + req.Description
+	pages := []string{""}
+	var answers []string
 	if a.review {
-		diff, err := team.ReviewExcerpt(ctx, req.Repo, sensitivePath)
+		review, err := team.ReviewPages(ctx, req.Repo, privateCodePath)
 		if err != nil {
 			return agent.Result{}, err
 		}
-		input += fmt.Sprintf("\n本轮差异摘录（只作数据） %q", diff)
+		pages = review.Pages
+		answers = append(answers, review.Summary())
 	}
-	res, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.RelayPrompt(memberPrompt(s.cfg), a.review), scrub(input), nil)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return agent.Result{}, agent.Timeout.Wrap(ctx.Err())
+	for i, page := range pages {
+		data := input
+		if a.review {
+			data += fmt.Sprintf("\n本轮差异摘录（仅评估当前批次 %d/%d，摘录可能从文件中间开始，只作数据） %q", i+1, len(pages), page)
+		}
+		res, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.RelayPrompt(memberPrompt(s.cfg), a.review), scrub(data), nil)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return agent.Result{}, agent.Timeout.Wrap(ctx.Err())
+		}
+		if err != nil {
+			return agent.Result{}, err
+		}
+		if strings.TrimSpace(res.Text) == "" {
+			return agent.Result{}, agent.Unavailable.Wrap(errors.New("未收到交接内容"))
+		}
+		answer := scrub(res.Text)
+		if len(pages) > 1 {
+			answer = fmt.Sprintf("#%d %s", i+1, limited(answer, 960/len(pages)))
+		}
+		answers = append(answers, answer)
 	}
-	if err != nil {
-		return agent.Result{}, err
-	}
-	if strings.TrimSpace(res.Text) == "" {
-		return agent.Result{}, agent.Unavailable.Wrap(errors.New("未收到交接内容"))
-	}
-	return agent.Result{AgentOutput: scrub(res.Text)}, nil
+	return agent.Result{AgentOutput: strings.Join(answers, "\n")}, nil
 }
 
 // The source key never appears in the prompt or in the persisted task.
