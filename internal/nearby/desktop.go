@@ -30,3 +30,5 @@ func browse(ctx context.Context, found func(string)) {
 		}
 	}
 }
+
+func listenMobile(context.Context, func(link.Peer)) bool { return false }

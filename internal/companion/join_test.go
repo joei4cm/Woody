@@ -115,3 +115,39 @@ func TestNamedTailnetHosts(t *testing.T) {
 		t.Fatalf("lost host identity: %+v", hits)
 	}
 }
+
+func TestUnpairedMobileDiscovery(t *testing.T) {
+	m := New()
+	m.join.window = &mygo.Window{}
+	done := make(chan int, 1)
+	m.join.search = func(ctx context.Context, sources []link.Client, report func(link.Peer)) bool {
+		report(link.Peer{Name: "build", Address: "https://100.90.1.2:47731", Pin: "pin"})
+		done <- len(sources)
+		<-ctx.Done()
+		return true
+	}
+	tt := ui.NewTester(m.View, 390, 844)
+	tt.Frame()
+	if err := tt.Click("附近的主机"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	select {
+	case count := <-done:
+		if count != 0 {
+			t.Fatal("unexpected paired source")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("search did not start")
+	}
+	tt.Frame()
+	if !tt.HasText("build") || len(m.hosts) != 0 {
+		t.Fatal("discovery should show the name without pairing")
+	}
+	m.Suspend()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.join.stopSearch != nil || len(m.join.results) > 0 || m.join.searched {
+		t.Fatal("retained search on suspend")
+	}
+}

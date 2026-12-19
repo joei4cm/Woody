@@ -71,7 +71,7 @@ func (m *Model) discover() {
 			sources = append(sources, h.client)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
 	j.stopSearch = cancel
 	j.serial++
 	id, search := j.serial, j.search
