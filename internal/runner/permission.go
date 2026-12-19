@@ -95,7 +95,11 @@ func (a ACP) decide(ctx context.Context, req *agent.Request, p acpPermission) st
 	}
 	rd := redactor()
 	detail, _ := json.Marshal(t.Locations)
-	ask := Permission{Task: req.TaskID, Repo: req.Repo, Title: rd.String(t.Title), Kind: rd.String(t.Kind), Input: rd.String(string(detail) + "\n" + string(t.RawInput))}
+	repo := req.Repo
+	if req.Disposable && req.Origin != "" {
+		repo = req.Origin
+	}
+	ask := Permission{Task: req.TaskID, Repo: repo, Title: rd.String(t.Title), Kind: rd.String(t.Kind), Input: rd.String(string(detail) + "\n" + string(t.RawInput))}
 	if a.Ask(ctx, ask) && ctx.Err() == nil {
 		return once
 	}

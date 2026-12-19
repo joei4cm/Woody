@@ -67,7 +67,7 @@ func paths(ctx context.Context, path, ref string) ([]string, error) {
 	}
 	names := strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00")
 	for _, name := range names {
-		if !filepath.IsLocal(name) || filepath.Clean(name) != name || strings.Split(name, "/")[0] == ".git" {
+		if !filepath.IsLocal(name) || filepath.ToSlash(filepath.Clean(name)) != name || strings.Split(name, "/")[0] == ".git" {
 			return nil, errors.New("无效的改动路径")
 		}
 	}
@@ -150,9 +150,7 @@ func deliver(ctx context.Context, req agent.Request, head revision, base baselin
 		if err := publishFile(root, c); err != nil {
 			return err
 		}
-		if req.TraceWrites != nil {
-			req.TraceWrites(c.name)
-		}
+		req.Published(c.name, c.after, c.exists)
 	}
 	return nil
 }
@@ -207,37 +205,4 @@ func publishFile(root *os.Root, c change) error {
 // Replace publishes an approved edit if the file still matches the snapshot.
 func Replace(root *os.Root, name string, before, after []byte) error {
 	return publishFile(root, change{name: name, before: before, after: after, existed: true, exists: true})
-}
-
-// ReviewExcerpt includes only staged textual differences from this batch.
-// Do not expose hidden paths or other sensitive files to the reviewer.
-func ReviewExcerpt(ctx context.Context, repo string, exclude func(string) bool) (string, error) {
-	names, err := paths(ctx, repo, "HEAD")
-	if err != nil {
-		return "", err
-	}
-	var data strings.Builder
-	for _, name := range names {
-		if exclude(name) {
-			data.WriteString("已略过受保护路径。\n")
-			continue
-		}
-		patch, err := git(ctx, repo, nil, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=2", "HEAD", "--", ":(literal)"+name)
-		if err != nil {
-			return "", err
-		}
-		if bytes.Contains(patch, []byte("Binary files ")) {
-			data.WriteString("已略过二进制内容。\n")
-			continue
-		}
-		if data.Len()+len(patch) > 12000 {
-			data.WriteString("差异过长，部分文件未纳入复核。\n")
-			break
-		}
-		data.Write(patch)
-	}
-	if data.Len() == 0 {
-		return "没有文件差异", nil
-	}
-	return data.String(), nil
 }

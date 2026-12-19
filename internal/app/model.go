@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1089,6 +1090,9 @@ func (m *Model) workerFor(id string) (agent.Agent, core.AgentRef) {
 	} else {
 		worker = &cliAgent{bin: bin, name: a.Name, login: a.LoginHint, id: cli, options: append(cliOptions(cli, cfg), extra...)}
 	}
+	if cfg.Transport == "" && !runner.TracingAvailable() {
+		worker = team.Portable{Agent: worker, Private: privateCodePath}
+	}
 	name := a.Name
 	if cfg.ID != "" {
 		name = cfg.Name()
@@ -1128,9 +1132,20 @@ func (m *Model) submitTo(batch *team.Batch) {
 	if batch == nil {
 		cfg, cli := m.selection()
 		toolEdit := (cli == "" || cfg.Transport != "") && cfg.Route.Edit
+		if slices.ContainsFunc(refs, func(r core.ContextRef) bool { return r.Kind == "scope" }) && (!toolEdit || cli != "" || cfg.Route.Engine != "") {
+			m.toolError = "请检查接入设置"
+			return
+		}
 		if toolEdit {
 			count := 0
 			for _, r := range refs {
+				if r.Kind == "scope" {
+					if e := checkCodeGrant(m.repoPath, r.ID); e != nil {
+						m.toolError = e.Error()
+						return
+					}
+					count++
+				}
 				if r.Kind == "path" {
 					count++
 					if _, err := editSource(m.repoPath, r.ID); err != nil {
@@ -1747,11 +1762,22 @@ type providerAgent struct {
 	cfg provider.ConfiguredAgent
 }
 
-func (a *providerAgent) Plan(ctx context.Context, _ agent.Request) ([]string, error) {
+func (a *providerAgent) Plan(ctx context.Context, req agent.Request) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if a.cfg.Route.Edit {
+		if len(req.Scopes) > 0 {
+			if a.cfg.Route.Engine != "" || a.cfg.Transport != "" {
+				return nil, errors.New("请检查接入设置")
+			}
+			for _, path := range req.Scopes {
+				if e := checkCodeGrant(req.Repo, path); e != nil {
+					return nil, e
+				}
+			}
+			return []string{"read_file", "edit", "go-test"}, nil
+		}
 		return []string{"edit", "go-test"}, nil
 	}
 	return []string{"ask-provider"}, nil

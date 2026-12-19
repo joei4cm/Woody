@@ -1,6 +1,7 @@
 package baseline
 
 import (
+	"bytes"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -37,18 +38,19 @@ type ownedFile struct {
 // A change to a file the agent never wrote, with no open step, is the
 // user's and is left out of the footprint.
 type Footprint struct {
-	mu      sync.Mutex
-	base    map[string]File
-	last    map[string]File
-	ready   bool
-	pending bool
-	owned   map[string]ownedFile
-	clash   map[string]struct{}
-	disk    map[string]int
-	credits map[string]int
-	snap    map[string][]byte
-	wave    map[string]int
-	traceOn bool
+	published map[string]ownedFile
+	mu        sync.Mutex
+	base      map[string]File
+	last      map[string]File
+	ready     bool
+	pending   bool
+	owned     map[string]ownedFile
+	clash     map[string]struct{}
+	disk      map[string]int
+	credits   map[string]int
+	snap      map[string][]byte
+	wave      map[string]int
+	traceOn   bool
 	// stepAttr gates the sample-and-step model. It stays on unless the
 	// session turns it off for a run that has no process behind it: without
 	// a process, a disk write inside a step boundary cannot be told from
@@ -88,6 +90,14 @@ func (f *Footprint) SetStepAttribution(on bool) {
 	f.mu.Lock()
 	f.stepAttr = on
 	f.mu.Unlock()
+}
+
+// NeedsStepSample is false when publication or syscall records decide
+// ownership. Those workers only require an exact final observation.
+func (f *Footprint) NeedsStepSample() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stepAttr && !f.traceOn
 }
 
 // NoteStep opens an ownership boundary. The next observed change belongs
@@ -183,6 +193,17 @@ func (f *Footprint) NoteAgentWrite(rel string) {
 	f.credits[rel]++
 }
 
+// Published guards against a later concurrent edit even on systems whose
+// notifications cannot count individual writes.
+func (f *Footprint) Published(name string, data []byte, exists bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.published == nil {
+		f.published = map[string]ownedFile{}
+	}
+	f.published[filepath.ToSlash(name)] = ownedFile{ok: exists, file: File{Content: data}}
+}
+
 // NoteOverflow records that the filesystem watch dropped events. Later
 // content changes are clashes: a missed second write must not be restored
 // over.
@@ -205,6 +226,14 @@ func (f *Footprint) Reconcile() {
 		return
 	}
 	for name, credits := range f.credits {
+		if expected, ok := f.published[name]; ok {
+			cur, exists := f.last[name]
+			if exists != expected.ok || cur.IsLink || !bytes.Equal(cur.Content, expected.file.Content) {
+				f.clash[name] = struct{}{}
+				delete(f.owned, name)
+				continue
+			}
+		}
 		disks := f.disk[name]
 		// A staging path that existed only mid-run and is gone at the end was
 		// created and consumed by the trace itself; it is nobody's conflict.

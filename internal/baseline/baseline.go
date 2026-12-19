@@ -1,7 +1,7 @@
 // Package baseline fingerprints a worktree and restores it.
 //
 // The fingerprint is the whole tree at one moment, including untracked
-// files and excluding .git. Revert puts back only the paths a task
+// files and excluding .git and ignored build caches. Revert puts back only the paths a task
 // changed; a file the user also changed after that snapshot, so the two
 // edits cannot be separated, is left in place and reported.
 package baseline
@@ -50,8 +50,16 @@ func CaptureBaseline(root string) (Baseline, error) {
 	if !info.IsDir() {
 		return Baseline{}, fmt.Errorf("baseline: %s is not a directory", root)
 	}
+	return captureTree(root, generated(root), nil)
+}
+
+func captureTree(root string, skip exclusions, s *Sampler) (Baseline, error) {
 	files := map[string]File{}
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
+	var next map[string]sample
+	if s != nil {
+		next = make(map[string]sample, len(s.previous))
+	}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -63,7 +71,7 @@ func CaptureBaseline(root string) (Baseline, error) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == ".git" || strings.HasPrefix(rel, ".git/") {
+		if rel == ".git" || d.IsDir() && skip[rel] {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -83,15 +91,34 @@ func CaptureBaseline(root string) (Baseline, error) {
 		if !d.Type().IsRegular() {
 			return nil
 		}
+		var info os.FileInfo
+		if s != nil {
+			info, err = d.Info()
+			if err != nil {
+				return err
+			}
+			if old, ok := s.previous[rel]; ok && old.info.Size() == info.Size() && old.info.ModTime() == info.ModTime() && old.info.Mode() == info.Mode() && os.SameFile(old.info, info) {
+				next[rel] = old
+				files[rel] = old.file
+				return nil
+			}
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		files[rel] = File{Mode: uint32(d.Type().Perm()), Content: data}
+		if s != nil {
+			next[rel] = sample{info, files[rel]}
+		}
 		return nil
 	})
 	if err != nil {
 		return Baseline{}, err
+	}
+	if s != nil {
+		s.previous = next
+		return Baseline{Root: root, Files: files}, nil
 	}
 	return Baseline{ID: fingerprint(files), Root: root, Files: files}, nil
 }
@@ -267,6 +294,13 @@ func RestoreKeeping(root string, base Baseline, exit *Baseline, clashes []string
 			}
 			if !curMatchesExit {
 				// The task touched it and it changed again afterwards.
+				rep.ConflictFiles = append(rep.ConflictFiles, name)
+				continue
+			}
+		}
+		if !cok {
+			// An ignore rule or directory type could have changed since capture.
+			if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(name))); !os.IsNotExist(err) {
 				rep.ConflictFiles = append(rep.ConflictFiles, name)
 				continue
 			}

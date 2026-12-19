@@ -22,7 +22,7 @@ Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/
 
 [Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
 
-Use **Go 1.27.3+**, Git and a desktop display. Linux with X11 is the tested host. Install `strace` for generic CLI write tracking.
+Use **Go 1.27.3+**, Git and a desktop display. Linux with X11 is the tested host. Linux uses `strace` for direct CLI write tracking. Without tracing, trusted desktop CLI tasks use a [temporary Git copy](docs/guides/agent-runtime.md).
 
 ```sh
 git clone https://github.com/joei4cm/Woody.git

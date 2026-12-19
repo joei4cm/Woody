@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -42,8 +41,9 @@ func Watch(repo string, fp *Footprint, stop <-chan struct{}, started ...func()) 
 		syscall.Close(fd)
 		return false
 	}
+	samples := NewSampler(repo)
 	wds := map[int32]string{}
-	if err := addTree(fd, repo, repo, wds); err != nil || len(wds) == 0 {
+	if err := addTree(fd, repo, repo, wds, samples.skip); err != nil || len(wds) == 0 {
 		wakeR.Close()
 		wakeW.Close()
 		syscall.Close(fd)
@@ -57,21 +57,25 @@ func Watch(repo string, fp *Footprint, stop <-chan struct{}, started ...func()) 
 		drainEvents(fd, buf, repo, wds, fp)
 	}
 	fp.SetFlush(drain)
+	changes := make(chan struct{}, 1)
 	ready := make(chan struct{})
 	var sampler sync.WaitGroup
 	sampler.Add(1)
 	go func() {
 		defer sampler.Done()
 		<-ready
-		ticker := time.NewTicker(5 * time.Millisecond)
-		defer ticker.Stop()
+
 		for {
 			select {
 			case <-stop:
 				observeRepo(repo, fp)
 				return
-			case <-ticker.C:
-				observeRepo(repo, fp)
+			case <-changes:
+				// Traced writers already have per-path events. Only untraced
+				// workers need an intermediate sample for step attribution.
+				if fp.NeedsStepSample() {
+					samples.Observe(fp)
+				}
 			}
 		}
 	}()
@@ -106,6 +110,10 @@ func Watch(repo string, fp *Footprint, stop <-chan struct{}, started ...func()) 
 		}
 		if poll[0].Revents&(unix.POLLIN|unix.POLLERR|unix.POLLHUP) != 0 {
 			drain()
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -115,7 +123,7 @@ func Watch(repo string, fp *Footprint, stop <-chan struct{}, started ...func()) 
 // and the delete say a write finished.
 const inotifyMask = syscall.IN_CLOSE_WRITE | syscall.IN_MODIFY | syscall.IN_MOVED_TO | syscall.IN_MOVED_FROM | syscall.IN_CREATE | syscall.IN_DELETE | syscall.IN_ISDIR
 
-func addTree(fd int, repo, dir string, wds map[int32]string) error {
+func addTree(fd int, repo, dir string, wds map[int32]string, skip exclusions) error {
 	return filepath.WalkDir(dir, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -131,7 +139,7 @@ func addTree(fd int, repo, dir string, wds map[int32]string) error {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == ".git" || (len(rel) > 4 && rel[:5] == ".git/") {
+		if rel == ".git" || skip.contains(rel) {
 			return filepath.SkipDir
 		}
 		wd, err := syscall.InotifyAddWatch(fd, path, inotifyMask)
@@ -186,7 +194,7 @@ func handleEvent(ev syscall.InotifyEvent, name string, fd int, repo string, wds 
 	if ev.Mask&syscall.IN_ISDIR != 0 {
 		if ev.Mask&syscall.IN_CREATE != 0 {
 			full := filepath.Join(repo, filepath.FromSlash(rel))
-			_ = addTree(fd, repo, full, wds)
+			_ = addTree(fd, repo, full, wds, nil)
 		}
 		return
 	}

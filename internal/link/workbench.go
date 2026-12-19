@@ -25,13 +25,14 @@ type DraftOffer struct {
 }
 
 type Workbench struct {
-	SupportsPositions  bool        `json:",omitempty"`
-	Position           *Position   `json:",omitempty"`
-	PositionID, PlanID string      `json:",omitempty"`
-	MessageBase        int         `json:",omitempty"`
-	DeviceLabel        string      `json:",omitempty"`
-	Offer              *DraftOffer `json:",omitempty"`
-	TakenDraft         string      `json:",omitempty"`
+	CanCode, ScopedCode, AutoRepair bool        `json:",omitempty"`
+	SupportsPositions               bool        `json:",omitempty"`
+	Position                        *Position   `json:",omitempty"`
+	PositionID, PlanID              string      `json:",omitempty"`
+	MessageBase                     int         `json:",omitempty"`
+	DeviceLabel                     string      `json:",omitempty"`
+	Offer                           *DraftOffer `json:",omitempty"`
+	TakenDraft                      string      `json:",omitempty"`
 	// Empty for older hosts. The pending text stays on the receiving desktop.
 	DraftInbox                                                               string `json:",omitempty"`
 	Push                                                                     PushStatus
@@ -111,6 +112,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	ScopedCode, AutoRepair                                 bool      `json:",omitempty"`
 	Position                                               *Position `json:",omitempty"`
 	Node, Peer                                             string    `json:",omitempty"`
 	Chat                                                   ChatOptions

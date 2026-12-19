@@ -61,7 +61,11 @@ func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, d
 		var ok bool
 		dir = task.Repo
 		cmd, activate, finish, abandon, ok = straceCommand(ctx, a.Binary, a.Args, dir, task.TraceWrites)
-		if !ok {
+		if !ok && task.Disposable {
+			cmd = exec.CommandContext(ctx, a.Binary, a.Args...)
+			cmd.Dir = dir
+			activate, finish, abandon = func() {}, func() {}, func() {}
+		} else if !ok {
 			return "", errors.New("无法启用写入追踪，请检查 strace 与系统权限，未启动 CLI")
 		}
 		defer func() {
