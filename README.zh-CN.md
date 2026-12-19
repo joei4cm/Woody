@@ -1,4 +1,4 @@
-<h1 align="center"><img src="internal/app/assets/brand/woody-mark-color.svg" width="42" alt=""> Woody</h1>
+<h1 align="center"><img src="cmd/woody-ui/resources/icon.png" width="42" alt=""> Woody</h1>
 
 <p align="center">把问题交给合适的 Agent，把每次修改交给你验收。</p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/README.md">文档</a> · <a href="docs/media/video/project-tour.mp4">项目演示</a> · <a href="docs/engineering/development.md">参与开发</a></p>
@@ -12,7 +12,7 @@
 
 ## 试跑
 
-在手机或平板上使用 <img src="internal/app/assets/brand/bullseye-mark-color.svg" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、查看差异并审批任务。
+在手机或平板上使用 <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、查看差异并审批任务。
 
 可从 GitHub Actions [下载测试包](docs/devices/devices.md#构建与验证)，支持 Windows、macOS、Linux、Android 和 iOS 模拟器。
 

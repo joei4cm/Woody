@@ -1,4 +1,4 @@
-<h1 align="center"><img src="internal/app/assets/brand/woody-mark-color.svg" width="42" alt=""> Woody</h1>
+<h1 align="center"><img src="cmd/woody-ui/resources/icon.png" width="42" alt=""> Woody</h1>
 
 <p align="center">A native workspace for coding agents, from the first question to a reviewed diff.</p>
 
@@ -18,7 +18,7 @@
 
 ## Try it locally
 
-Pair <img src="internal/app/assets/brand/bullseye-mark-color.svg" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes and approve tasks.
+Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes and approve tasks.
 
 [Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
 
