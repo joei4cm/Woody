@@ -22,13 +22,15 @@ const (
 )
 
 var (
-	ErrAccess   = errors.New("配对码无效或授权已结束，请在主机重新配对")
-	ErrConflict = errors.New("任务或权限已变化，请刷新后重新核对")
-	ErrNetwork  = errors.New("连接失败，请检查 Tailscale、地址和主机共享状态")
+	errTransport = errors.New("snapshot transport interrupted")
+	ErrAccess    = errors.New("配对码无效或授权已结束，请在主机重新配对")
+	ErrConflict  = errors.New("任务或权限已变化，请刷新后重新核对")
+	ErrNetwork   = errors.New("连接失败，请检查 Tailscale、地址和主机共享状态")
 )
 
 type Step struct{ Title, Status string }
 type Snapshot struct {
+	Paths                                   *Paths     `json:",omitempty"`
 	Work                                    *Workbench `json:",omitempty"`
 	Project, Branch, Agent, State           string
 	Goal, Version, Verification             string
@@ -47,6 +49,7 @@ type pairing struct {
 	Scope string `json:",omitempty"`
 }
 type grant struct {
+	Paths   *Paths `json:",omitempty"`
 	Token   string
 	Expires time.Time
 }
@@ -68,6 +71,7 @@ type Client struct {
 	token      string
 	pin        string
 	httpClient *http.Client
+	routes     *routeState
 }
 
 func Pair(ctx context.Context, address, code, name string) (Client, error) {
@@ -94,11 +98,8 @@ func pairWith(ctx context.Context, base, code, name, scope, pin string) (Client,
 		return Client{}, ErrNetwork
 	}
 	c.token, c.Expires = g.Token, g.Expires
+	c.initRoutes(g.Paths)
 	return c, nil
-}
-func (c Client) Fetch(ctx context.Context) (s Snapshot, err error) {
-	err = c.call(ctx, "snapshot", nil, &s)
-	return
 }
 func (c Client) Send(ctx context.Context, cmd Command) error {
 	return c.call(ctx, "control", cmd, nil)
@@ -113,11 +114,14 @@ func request(ctx context.Context, base, op, token string, input, out any) error 
 	return sendRequest(ctx, transport, base, op, token, input, out)
 }
 func (c Client) call(ctx context.Context, op string, input, out any) error {
-	client := c.httpClient
-	if client == nil {
-		client = transport
+	// Mutations always use exactly one route. A lost response is reconciled
+	// by the next snapshot, never by replaying the command.
+	address := c.ActiveEndpoint()
+	err := sendRequest(ctx, c.clientFor(address), address, op, c.token, input, out)
+	if err == errTransport {
+		return ErrNetwork
 	}
-	return sendRequest(ctx, client, c.Endpoint, op, c.token, input, out)
+	return err
 }
 func sendRequest(ctx context.Context, client *http.Client, base, op, token string, input, out any) error {
 	var body io.Reader
@@ -138,6 +142,9 @@ func sendRequest(ctx context.Context, client *http.Client, base, op, token strin
 	req.Header.Set("Content-Type", "application/json")
 	resp, e := client.Do(req)
 	if e != nil {
+		if op == "snapshot" {
+			return errTransport
+		}
 		return ErrNetwork
 	}
 	defer resp.Body.Close()
@@ -155,8 +162,14 @@ func sendRequest(ctx context.Context, client *http.Client, base, op, token strin
 	case 400:
 		return errors.New("设备名称或任务描述无效")
 	case 200:
-		if out != nil && json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out) == nil {
-			return nil
+		if out != nil {
+			err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out)
+			if err == nil {
+				return nil
+			}
+			if op == "snapshot" && (ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)) {
+				return errTransport
+			}
 		}
 	case 204:
 		if out == nil {

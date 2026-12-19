@@ -486,11 +486,11 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 				}
 				ui.Column(c).Shrink(1).Gap(1).Children(func() {
 					ui.Text(c, v.Project).FontSize(13).Bold().SingleLine()
-					server := strings.TrimPrefix(h.client.Endpoint, "https://")
+					server := routeLabel(h.client.ActiveEndpoint())
 					if v.Branch != "" {
 						server = v.Branch + "  ·  " + server
 					}
-					ui.Text(c, server).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+					h.connectionLine(c, server, 10.5)
 				})
 				assets.Inline(c, down).TextColor(t.TextMuted)
 			})
@@ -737,7 +737,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					if h.view.Work.PermissionGoal != "" {
 						name = h.view.Work.PermissionGoal
 					}
-					muted(c, h.client.Endpoint+" · "+name)
+					muted(c, h.client.ActiveEndpoint()+" · "+name)
 					ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
 					m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
 					return
@@ -759,7 +759,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					return
 				}
 				if o.Kind != "retryInspection" && o.Kind != "recheckLoop" && o.Kind != "reviewLoop" && o.Kind != "stopLoop" {
-					muted(c, h.client.Endpoint)
+					muted(c, h.client.ActiveEndpoint())
 				}
 				warning := map[string]string{
 					"resolve":         locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
@@ -878,7 +878,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 }
 
 func hostIdentity(h *host) string {
-	host := strings.TrimPrefix(h.client.Endpoint, "https://")
+	host := strings.TrimPrefix(h.client.ActiveEndpoint(), "https://")
 	if host == "" {
 		return h.view.Project
 	}

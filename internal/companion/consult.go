@@ -42,7 +42,7 @@ func (m *Model) consultCard(c *ui.Context, h *host, f *compose) {
 	dst := m.destination(d.Node)
 	name := locale.T(c, "离线")
 	if dst != nil {
-		name = strings.TrimPrefix(dst.client.Endpoint, "https://")
+		name = strings.TrimPrefix(dst.client.ActiveEndpoint(), "https://")
 	}
 	card(c, func() {
 		muted(c, "→  "+name+"  /  "+peerName(dst, d.Member))

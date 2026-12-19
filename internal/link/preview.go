@@ -25,7 +25,8 @@ type Preview struct {
 	code, pin, scope       string
 }
 
-func (p Preview) Address() string { return p.address }
+func (p Preview) Fingerprint() string { return p.pin }
+func (p Preview) Address() string     { return p.address }
 
 type proof struct {
 	Until int64

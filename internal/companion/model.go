@@ -16,6 +16,8 @@ import (
 )
 
 type host struct {
+	switchedFrom                   string
+	switchedUntil                  time.Time
 	rechecking                     bool
 	recovery                       phoneRecovery
 	disabling                      bool
@@ -141,6 +143,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 	}
 	go func() {
 		ctx := context.Background()
+		previous, paths := h.client.ActiveEndpoint(), h.client.Routes()
 		var sent error
 		if write {
 			sent = h.client.Send(ctx, cmd)
@@ -181,6 +184,17 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				h.notice = ""
 			}
 			h.problem = ""
+			if active := h.client.ActiveEndpoint(); previous != active {
+				h.switchedFrom, h.switchedUntil = networkName(previous), time.Now().Add(4*time.Second)
+				h.armed = ""
+				if h.pending != nil {
+					h.pending = nil
+					h.notice = "主机状态已更新，请重新核对"
+				}
+			}
+			if paths != h.client.Routes() && link.Trusted(h.client.Expires) && slices.Contains(m.hosts, h) {
+				m.saveTrusted()
+			}
 			if snap.Work != nil {
 				h.newAlert = len(snap.Work.Alerts) > 0 && !slices.Contains(m.readAlerts, snap.Work.Alerts[0].ID)
 				m.cleanupTrips(h.workTrips, snap.Work.Routes)

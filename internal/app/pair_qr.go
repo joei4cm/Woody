@@ -37,6 +37,14 @@ func (m *Model) pairingQR(c *ui.Context, p paint, host *link.Host) {
 		panel := ui.Column(c).Gap(8).Padding(12).Radius(10).Background(p.subtle)
 		assets.Enter(c, panel).Children(func() {
 			target := host.NearbyAddress()
+			if host.DirectEndpoint(false) != "" && host.DirectEndpoint(true) != "" {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					m.actionButton(c, p, "LAN", nil, !d.qrTail, false, func() { d.qrTail = false })
+					m.actionButton(c, p, "Tailscale", nil, d.qrTail, false, func() { d.qrTail = true })
+					ui.Text(c, locale.T(c, "自动切换")).FontSize(12).TextColor(p.ink2)
+				})
+				target = host.DirectEndpoint(d.qrTail)
+			}
 			if target != "" {
 				ui.Text(c, target).FontSize(14).FontWeight(600)
 			} else {

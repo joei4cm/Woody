@@ -3,7 +3,6 @@ package companion
 import (
 	"context"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -17,9 +16,11 @@ import (
 
 type pairingFlow struct {
 	window                                      *mygo.Window
-	search                                      func(context.Context, func(string))
+	search                                      func(context.Context, []link.Client, func(link.Peer)) bool
 	stopSearch, stopCheck                       context.CancelFunc
-	results                                     []string
+	results                                     []link.Peer
+	tailReady                                   bool
+	selectedPeer                                link.Peer
 	searched, manual, scanning, asking, granted bool
 	serial                                      uint64
 	camera                                      *camera.Camera
@@ -53,6 +54,7 @@ func (m *Model) cancelJoin() {
 	}
 	j.scanning, j.asking, j.granted = false, false, false
 	j.preview = nil
+	j.selectedPeer = link.Peer{}
 	m.inviteAddress, m.code, m.problem = "", "", ""
 }
 
@@ -62,32 +64,56 @@ func (m *Model) discover() {
 	m.problem = ""
 	j.results = nil
 	j.searched = true
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	j.tailReady = false
+	var sources []link.Client
+	for _, h := range m.hosts {
+		if fullAccess(h) && h.client.Routes().Directory {
+			sources = append(sources, h.client)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
 	j.stopSearch = cancel
 	j.serial++
 	id, search := j.serial, j.search
 	go func() {
 		defer cancel()
-		search(ctx, func(address string) {
-			if !link.DirectAddress(address) {
+		available := search(ctx, sources, func(peer link.Peer) {
+			if !link.DirectAddress(peer.Address) {
 				return
 			}
 			m.mu.Lock()
 			defer m.mu.Unlock()
-			if j.serial != id || ctx.Err() != nil || len(j.results) >= 12 || slices.Contains(j.results, address) {
+			if j.serial != id || ctx.Err() != nil {
 				return
 			}
 			for _, h := range m.hosts {
-				if h.client.Endpoint == address {
+				if h.client.Matches(peer.Address, peer.Pin) {
 					return
 				}
 			}
-			j.results = append(j.results, address)
+			for i, entry := range j.results {
+				if entry.Address == peer.Address {
+					return
+				}
+				if peer.Pin != "" && peer.Pin == entry.Pin {
+					// Retain the local address but use the peer's human-readable name.
+					if !link.IsTailnet(peer.Address) {
+						j.results[i].Address = peer.Address
+					}
+					if peer.Name != "" {
+						j.results[i].Name = peer.Name
+					}
+					m.refresh()
+					return
+				}
+			}
+			j.results = append(j.results, peer)
 			m.refresh()
 		})
 		m.mu.Lock()
-		if j.serial == id {
+		if j.serial == id && j.stopSearch != nil {
 			j.stopSearch = nil
+			j.tailReady = available
 		}
 		m.mu.Unlock()
 		m.refresh()
@@ -165,7 +191,7 @@ func (m *Model) pair() {
 		return
 	}
 	for _, h := range m.hosts {
-		if h.client.Endpoint == base {
+		if h.client.Matches(base, "") {
 			m.cancelJoin()
 			m.problem = "已添加此主机，请先断开旧连接"
 			return
@@ -188,8 +214,17 @@ func (m *Model) pair() {
 			j.stopCheck = nil
 			if err != nil {
 				m.problem = err.Error()
+			} else if peer := j.selectedPeer; peer.Address == base && peer.Pin != "" && peer.Pin != p.Fingerprint() {
+				m.problem = "配对信息无效或主机地址不匹配"
 			} else {
 				j.preview = &p
+				for _, h := range m.hosts {
+					if h.client.Matches(base, p.Fingerprint()) {
+						j.preview = nil
+						m.problem = "已添加此主机，请先断开旧连接"
+						break
+					}
+				}
 			}
 		}
 		m.mu.Unlock()

@@ -180,7 +180,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						if h.view.State != "repo-open" && h.view.State != "" {
 							subtitle += " · " + locale.T(c, h.taskStateLabel())
 						}
-						ui.Text(c, subtitle).FontSize(11).TextColor(t.TextMuted).SingleLine()
+						h.connectionLine(c, subtitle, 11)
 					}
 				})
 			})
@@ -280,7 +280,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					}
 				})
 				if compact {
-					muted(c, h.view.Project+" · "+h.view.Branch+" · "+strings.TrimPrefix(h.client.Endpoint, "https://"))
+					muted(c, h.view.Project+" · "+h.view.Branch+" · "+strings.TrimPrefix(h.client.ActiveEndpoint(), "https://"))
 				}
 			}
 			if all && w.SupportsPositions && gitActionRow(c, devices, locale.T(c, "跨设备接续"), !fullAccess(h)) {

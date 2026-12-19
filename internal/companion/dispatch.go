@@ -42,12 +42,12 @@ func (m *Model) destinationPicker(c *ui.Context, h *host, j *link.Assignment, re
 			continue
 		}
 		ids = append(ids, d.view.Work.Node)
-		names = append(names, strings.TrimPrefix(d.client.Endpoint, "https://"))
+		names = append(names, strings.TrimPrefix(d.client.ActiveEndpoint(), "https://"))
 	}
 	if len(ids) == 1 && j.Node == "" {
 		return
 	}
-	names[0] = locale.T(c, "本地工作区") + "  ·  " + strings.TrimPrefix(h.client.Endpoint, "https://")
+	names[0] = locale.T(c, "本地工作区") + "  ·  " + strings.TrimPrefix(h.client.ActiveEndpoint(), "https://")
 	old := j.Node
 	pick(c, &j.Node, ids, names, locale.T(c, "离线"))
 	if j.Node != old {
@@ -155,7 +155,7 @@ func (m *Model) dispatchCard(c *ui.Context, h *host, i int, j link.Assignment) {
 	}
 	name := locale.T(c, "离线")
 	if dst != nil {
-		name = strings.TrimPrefix(dst.client.Endpoint, "https://")
+		name = strings.TrimPrefix(dst.client.ActiveEndpoint(), "https://")
 	}
 	who := peerName(dst, j.Peer)
 	ui.Text(c, "→  "+name+"   /   "+who).TextColor(c.Theme().Accent).FontWeight(600).FontSize(13)

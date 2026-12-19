@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"woody/internal/resume"
@@ -58,6 +59,7 @@ func (h *Host) persist() error {
 type credential struct {
 	Endpoint, Token string
 	Pin             string `json:",omitempty"`
+	Paths           *Paths `json:",omitempty"`
 	Push            bool   `json:",omitempty"`
 }
 
@@ -68,7 +70,11 @@ func EncodeCredentials(clients []Client) []byte {
 	var list []credential
 	for _, c := range clients {
 		if Trusted(c.Expires) {
-			list = append(list, credential{c.Endpoint, c.token, c.pin, c.optedIn})
+			v := credential{Endpoint: c.Endpoint, Token: c.token, Pin: c.pin, Push: c.optedIn}
+			if p := c.Routes(); p.valid() {
+				v.Paths = &p
+			}
+			list = append(list, v)
 		}
 	}
 	if len(list) == 0 {
@@ -86,7 +92,7 @@ func DecodeCredentials(data []byte) ([]Client, error) {
 	seen := map[string]bool{}
 	for _, v := range list {
 		base, err := Endpoint(v.Endpoint)
-		if err != nil || base != v.Endpoint || len(v.Token) != 26 || seen[base] {
+		if err != nil || base != v.Endpoint || DirectAddress(base) && v.Pin == "" || len(v.Token) != 26 || seen[base] {
 			return nil, ErrAccess
 		}
 		seen[base] = true
@@ -97,6 +103,10 @@ func DecodeCredentials(data []byte) ([]Client, error) {
 			}
 			c.httpClient = directHTTP(v.Pin, false)
 		}
+		if v.Paths != nil && (!v.Paths.valid() || v.Pin != "" && v.Pin != v.Paths.Pin || !strings.HasPrefix(base, "https://")) {
+			return nil, ErrAccess
+		}
+		c.initRoutes(v.Paths)
 		clients = append(clients, c)
 	}
 	return clients, nil
