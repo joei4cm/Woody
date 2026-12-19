@@ -82,9 +82,13 @@ func InputBorder(c *ui.Context) ui.Color {
 
 func Composer(c *ui.Context) ui.Element {
 	t := c.Theme()
-	box := ui.Column(c).Padding(7, 10, 6, 10).Gap(2).Radius(11).Background(t.Surface).Border(1, InputBorder(c)).Shadow(0, 2, 6, 0, ui.RGBA(14, 24, 36, .045))
+	edge := InputBorder(c)
+	if !c.Preferences().HighContrast {
+		edge = edge.Mix(t.Surface, .47)
+	}
+	box := Feedback(c, ui.Column(c)).Padding(7, 10, 6, 10).Gap(2).Radius(14).Background(t.Surface).Border(1, edge).Shadow(0, 3, 10, 0, ui.RGBA(14, 24, 36, .055))
 	if box.FocusWithin() || c.Preferences().HighContrast {
-		box.Border(1, t.Accent)
+		box.Border(1, t.Accent).Shadow(0, 0, 0, 3, t.Accent.Alpha(.09))
 	}
 	return box
 }

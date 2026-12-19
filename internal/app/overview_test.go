@@ -101,3 +101,28 @@ func TestProjectToolbarLanguages(t *testing.T) {
 		}
 	}
 }
+
+func TestBriefSummaryPreservesEdits(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageOverview
+	m.taskRecords = []workspace.TaskRecord{{ID: "record", Description: "Inspect review", Status: "reviewing"}}
+	b := m.brief()
+	b.Goal = "Goal"
+	b.Acceptance = "Verify"
+	tt := ui.NewTester(m.View, 1180, 800)
+	tt.Frame()
+	if !tt.HasText("Inspect review") || !tt.HasText("Verify") {
+		t.Fatal("brief or recent task absent")
+	}
+	clickSave(t, tt, "编辑")
+	b.Goal = "New goal"
+	clickSave(t, tt, "收起")
+	if !tt.HasText("New goal") || m.session.Task() != nil {
+		t.Fatal("collapsing the brief discarded the draft or started work")
+	}
+	clickSave(t, tt, "保存到本机")
+	m.briefs = nil
+	if m.brief().Goal != "New goal" || m.brief().Acceptance != "Verify" {
+		t.Fatal("saved brief changed")
+	}
+}

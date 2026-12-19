@@ -171,3 +171,34 @@ func TestMotionPausedCover(t *testing.T) {
 		t.Fatal("motion did not resume")
 	}
 }
+
+func TestStepTrackMotion(t *testing.T) {
+	for _, tc := range []struct{ live, reduced, finished, offscreen bool }{{true, false, false, false}, {true, true, false, false}, {false, false, false, false}, {true, false, true, false}, {true, false, false, true}} {
+		frames := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			frames++
+			row := ui.Column(c).Width(300)
+			if tc.offscreen {
+				row.Absolute().Top(180)
+			}
+			row.Children(func() {
+				done := 1
+				if tc.finished {
+					done = 4
+				}
+				StepTrack(c, done, 4, tc.live)
+			})
+		}, 320, 50)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: tc.reduced})
+		tt.Frame()
+		tt.Frame()
+		tt.Advance(time.Second)
+		before := bytes.Clone(tt.Image().Pix)
+		frames = 0
+		tt.Advance(time.Second / 2)
+		moving := tc.live && !tc.reduced && !tc.finished && !tc.offscreen
+		if moving != (!bytes.Equal(before, tt.Image().Pix)) || frames > 13 || !moving && frames != 0 {
+			t.Errorf("motion %+v, frames=%d", tc, frames)
+		}
+	}
+}

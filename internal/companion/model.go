@@ -43,6 +43,7 @@ type Model struct {
 	selected                      *host
 	pairing, waiting              bool
 	endpoint, code, name, problem string
+	inviteAddress                 string
 	Refresh                       func()
 }
 
@@ -54,6 +55,10 @@ func (m *Model) refresh() {
 }
 func (m *Model) pair() {
 	base, e := link.Endpoint(m.endpoint)
+	if m.inviteAddress != "" && base != m.inviteAddress {
+		m.inviteAddress, m.code, m.problem = "", "", "配对信息无效或主机地址不匹配"
+		return
+	}
 	if e != nil {
 		m.problem = e.Error()
 		return
@@ -67,6 +72,7 @@ func (m *Model) pair() {
 	m.waiting = true
 	m.problem = ""
 	code, name := m.code, m.name
+	m.inviteAddress = ""
 	go func() {
 		client, err := link.Pair(context.Background(), base, code, name)
 		m.mu.Lock()
@@ -94,6 +100,7 @@ func (m *Model) selectHost(h *host) {
 		m.selected.pending = nil
 	}
 	if m.pairing {
+		m.inviteAddress = ""
 		m.code = ""
 		m.endpoint = ""
 		m.problem = ""
@@ -270,4 +277,18 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		m.mu.Unlock()
 		m.refresh()
 	}()
+}
+
+// Only an explicit paste reads the clipboard. Never send an older code to
+// an address from a different invitation or initiate pairing on paste.
+func (m *Model) pasteInvitation(text string) {
+	if m.waiting || !m.pairing {
+		return
+	}
+	base, code, ok := link.ParseInvitation(text)
+	if !ok || strings.TrimSpace(m.endpoint) != "" && strings.TrimSuffix(strings.TrimSpace(m.endpoint), "/") != base {
+		m.problem = "配对信息无效或主机地址不匹配"
+		return
+	}
+	m.endpoint, m.code, m.problem, m.inviteAddress = base, code, "", base
 }

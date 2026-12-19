@@ -89,6 +89,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				tag(c, locale.T(c, label(v.State)), t.Accent)
 			})
 			ui.Text(c, v.Goal).LineHeight(1.4).Selectable()
+			m.liveSteps(c, h)
 			if v.Verification != "" {
 				muted(c, locale.T(c, "验证 · ")+v.Verification)
 			}
@@ -393,4 +394,36 @@ func (m *Model) taskShortcut(c *ui.Context, h *host) {
 	if row.Clicked() {
 		h.goTo(task)
 	}
+}
+
+// Show only the host's step counts. A paused run keeps the last precise
+// progress instead of looping an indeterminate animation behind a prompt.
+func (m *Model) liveSteps(c *ui.Context, h *host) {
+	v := &h.view
+	if v.State != "running" && v.State != "planning" {
+		return
+	}
+	active := !m.open && h.pending == nil && !h.positionMenu && (v.Work == nil || v.Work.Permission == nil && !v.Work.Conflict)
+	done := 0
+	current := ""
+	for _, step := range v.Steps {
+		switch step.Status {
+		case "done":
+			done++
+		case "started":
+			if current == "" {
+				current = locale.T(c, step.Title)
+			}
+		}
+	}
+	if len(v.Steps) > 0 {
+		if current == "" {
+			current = locale.T(c, "步骤")
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			assets.Change(c, ui.Text(c, current).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Basis(0).Grow(1), current)
+			ui.Text(c, fmt.Sprintf("%d / %d", done, len(v.Steps))).FontFeatures("tnum").FontSize(12).FontWeight(600).TextColor(c.Theme().Accent)
+		})
+	}
+	assets.StepTrack(c, done, len(v.Steps), active)
 }

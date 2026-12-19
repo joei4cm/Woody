@@ -21,6 +21,7 @@ import (
 // never inferred from a green test or a kept diff.
 type projectBrief struct {
 	Goal, Acceptance, Version, Artifact, Release string
+	editing                                      bool
 	tab                                          int
 	filter                                       string
 	note                                         string
@@ -98,9 +99,12 @@ func (m *Model) overviewPage(c *ui.Context, p paint) {
 			scroll.TrackScroll(&state.ScrollState).Children(func() {
 				m.projectCover(c, p, available, h, pad, len(tasks))
 				m.projectTabs(c, p, b, pad, width == 0, side)
-				assets.Change(c, ui.Column(c).Padding(23, pad, 30, pad).Gap(20), current).Children(func() {
+				assets.Change(c, ui.Column(c).Padding(18, pad, 26, pad).Gap(16), current).Children(func() {
 					if !ready || m.sessionState() == core.StateFailed {
 						m.currentWork(c, p)
+					}
+					if b.tab == 0 && m.sharing.host != nil && (len(m.sharing.receivedPositions) > 0 || m.sharing.note != nil) {
+						m.continuityShortcut(c, p)
 					}
 					if split && sideWidth > 0 {
 						ui.Row(c).AlignItems(ui.Stretch).Gap(24).Children(func() {
@@ -453,7 +457,7 @@ func (m *Model) teamFaces(c *ui.Context, p paint, g workspace.Workgroup) {
 func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 	ui.Column(c).Gap(3).Children(func() {
 		for _, t := range tasks {
-			btn := assets.Control(c).Height(53).Padding(0, 5).Gap(9).Radius(7).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
+			btn := assets.Control(c).Key(t.ID).Height(55).Padding(0, 7).Gap(10).Radius(7).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
 			if m.page == pageBoard && m.boardDetail == t.ID {
 				btn.Background(p.active)
 			} else if btn.Hovered() {
@@ -472,7 +476,7 @@ func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 				case 4:
 					icon = iconArchive
 				}
-				assets.Symbol(c, icon).TextColor(fg)
+				ui.Box(c).Size(30, 30).Radius(9).Center().Background(fg.Alpha(.09)).Children(func() { assets.PressIcon(c, btn, icon).TextColor(fg) })
 				ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
 					ui.Text(c, t.Description).SingleLine().FontWeight(500).FontSize(13)
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
@@ -498,6 +502,8 @@ func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 
 func (m *Model) resumeProjectTask() {
 	m.page, m.inRoom = pageDM, false
+	m.panels().Editor.Hidden = false
+	m.panels().Footer.Hidden = false
 }
 
 func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready bool, tasks []workspace.TaskRecord) {
@@ -516,7 +522,7 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 				assets.Symbol(c, icon).TextColor(p.brand)
 				ui.Text(c, locale.T(c, name)).FontSize(14).FontWeight(600)
 			})
-			area := ui.TextAreaBase(c, value).Padding(12, 14).Radius(8).Background(p.canvas.Mix(p.chrome, .45)).Border(1, p.control).FontSize(assets.ReadingSize(c, 14)).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
+			area := assets.Feedback(c, ui.TextAreaBase(c, value)).Padding(10, 12).Radius(9).Background(p.canvas.Mix(p.chrome, .55)).Border(1, p.line).FontSize(assets.ReadingSize(c, 14)).LineHeight(1.55).Height(height).Label(locale.T(c, name)).Placeholder(locale.T(c, hint))
 			if area.FocusWithin() || c.Preferences().HighContrast {
 				area.Background(p.canvas).Border(1, p.brand)
 			} else if area.Hovered() {
@@ -538,6 +544,9 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 					b.note = "保存失败，请检查目录权限"
 				} else {
 					b.note = "已保存到本机"
+					if b.tab == 0 {
+						b.editing = false
+					}
 				}
 			})
 		})
@@ -547,8 +556,39 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 	}
 	switch b.tab {
 	case 0:
-		field("项目目标", "本轮要解决什么问题？哪些内容不在范围内？", &b.Goal, 92)
-		field("验收标准", "写下可验证的结果和边界条件…", &b.Acceptance, 106)
+		if len(tasks) > 0 && !b.editing {
+			// Records open read-only details. Only the live session above can accept work.
+			history := tasks
+			if live := m.session.Task(); live != nil && (!ready || m.sessionState() == core.StateFailed) {
+				history = slices.DeleteFunc(slices.Clone(tasks), func(t workspace.TaskRecord) bool { return t.ID == live.ID })
+			}
+			if len(history) > 0 {
+				m.recentActivity(c, p, history, 3)
+			}
+			ui.Box(c).Height(1).Background(p.line)
+			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+				assets.Symbol(c, iconPrompt).TextColor(p.brand)
+				ui.Text(c, locale.T(c, "项目目标")).FontWeight(600).FontSize(14).Grow(1)
+				m.actionButton(c, p, locale.T(c, "编辑"), iconPrompt, false, false, func() { b.editing = true })
+			})
+			assets.Change(c, ui.Column(c).Gap(10).Padding(14).Radius(10).Background(p.subtle), b.editing).Children(func() {
+				goal := strings.TrimSpace(b.Goal)
+				if goal == "" {
+					goal = locale.T(c, "本轮要解决什么问题？哪些内容不在范围内？")
+				}
+				ui.Text(c, goal).FontSize(assets.ReadingSize(c, 14)).FontWeight(500).LineHeight(1.5).MaxLines(3)
+				if criteria := strings.TrimSpace(b.Acceptance); criteria != "" {
+					ui.Text(c, locale.T(c, "验收标准")).FontSize(12).TextColor(p.brand).FontWeight(600)
+					ui.Text(c, criteria).FontSize(assets.ReadingSize(c, 13)).TextColor(p.ink2).LineHeight(1.5).MaxLines(3)
+				}
+			})
+		} else {
+			field("项目目标", "本轮要解决什么问题？哪些内容不在范围内？", &b.Goal, 76)
+			field("验收标准", "写下可验证的结果和边界条件…", &b.Acceptance, 88)
+			if len(tasks) > 0 {
+				m.actionButton(c, p, locale.T(c, "收起"), iconCollapse, false, false, func() { b.editing = false })
+			}
+		}
 		save(func() {
 			m.actionButton(c, p, locale.T(c, "交给成员"), iconDM, true, !ready || strings.TrimSpace(b.Goal) == "", func() {
 				m.finishTransfer(projectTransfer{m.currentProjectID, b.description(c)})
@@ -595,18 +635,20 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 			m.actionButton(c, p, locale.T(c, "查看交付物"), iconCanvas, false, false, func() { m.page = pageDelivery })
 		})
 	}
-	if !ready || m.sessionState() == core.StateFailed {
+	if b.tab == 1 && (!ready || m.sessionState() == core.StateFailed) {
 		if live := m.session.Task(); live != nil {
 			tasks = slices.DeleteFunc(slices.Clone(tasks), func(r workspace.TaskRecord) bool { return r.ID == live.ID })
 		}
 	}
-	if len(tasks) > 0 && (b.tab == 0 || b.tab == 1) {
+	if len(tasks) > 0 && b.tab == 1 {
 		m.recentActivity(c, p, tasks, 3)
 	}
 }
 
 func (m *Model) recentActivity(c *ui.Context, p paint, tasks []workspace.TaskRecord, limit int) {
-	ui.Box(c).Height(1).Background(p.line).MarginTop(6)
+	if m.page != pageOverview || m.brief().tab == 1 {
+		ui.Box(c).Height(1).Background(p.line).MarginTop(6)
+	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		assets.Symbol(c, iconHistory).TextColor(p.ink2)
 		ui.Text(c, locale.T(c, "最近任务")).FontSize(14).FontWeight(600).Grow(1)
@@ -668,13 +710,15 @@ func (m *Model) openBriefFlow(goal, brief string) {
 // Switching projects can be blocked by several different operations. Only
 // a live review can lead to acceptance, never a historical board entry.
 func (m *Model) currentWork(c *ui.Context, p paint) {
-	st := m.sessionState()
+	st, cancelling := m.session.State()
 	status, action, live := locale.T(c, "当前任务"), locale.T(c, "回到当前任务"), false
 	tone, icon := p.brand, iconPrompt
 	jump := m.resumeProjectTask
 	switch {
 	case m.session.ConflictGate():
 		status, tone, icon = locale.T(c, "工作区存在冲突，请先核对并处理文件。"), p.red, iconUnverified
+	case cancelling:
+		status, tone, icon = locale.T(c, "正在安全停止…"), p.amber, iconStop
 	case len(m.permissions) > 0:
 		status, tone, icon = locale.T(c, "工具审批"), p.amber, iconUnverified
 	case m.gitWriter != nil || m.github != nil && m.github.writing:
@@ -714,7 +758,11 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 			}
 		})
 		if live && !m.modalOpen() {
-			assets.Activity(c, tone)
+			if st == core.StateRunning {
+				m.runProgress(c, p)
+			} else {
+				assets.Activity(c, tone)
+			}
 		}
 	})
 }

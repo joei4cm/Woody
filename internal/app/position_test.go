@@ -190,3 +190,23 @@ func TestPositionRoom(t *testing.T) {
 		t.Fatal("room marker followed a private chat")
 	}
 }
+
+func TestOverviewInboxOnlyNavigates(t *testing.T) {
+	m := workspaceModel(t)
+	m.SelectAgent("fake")
+	client := grantWork(t, m, true)
+	v := fetchWork(t, client)
+	d := m.sharing.host.Devices()[0]
+	m.page = pageOverview
+	m.draft = "local-only"
+	m.sharing.addNote(&deviceNote{from: d, name: "pad", member: v.Work.Member, text: "device-only"})
+	tt := ui.NewTester(m.View, 1180, 820)
+	tt.Frame()
+	if tt.HasText("device-only") {
+		t.Fatal("unexpected private text on overview")
+	}
+	clickSave(t, tt, "跨设备接续")
+	if !m.sharing.open || m.draft != "local-only" || m.sharing.note == nil {
+		t.Fatal("opening the inbox must not accept a draft")
+	}
+}

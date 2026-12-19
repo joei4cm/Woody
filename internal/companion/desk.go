@@ -537,7 +537,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if status.Clicked() {
 				h.goTo(task)
 			}
-			showPositions := v.Work != nil && v.Work.SupportsPositions && h.panel == "" && h.history != "GitHub" && h.tab == task
+			showPositions := v.Work != nil && v.Work.SupportsPositions && h.panel == "" && h.history != "GitHub" && (h.tab == task || h.tab == chat && wide)
 			if showPositions && glyph(c, monitor, locale.T(c, "跨设备接续"), h.hasPosition() && h.seenPosition != v.Work.PositionID, !fullAccess(h)) {
 				h.positionMenu = true
 			}

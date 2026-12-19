@@ -174,12 +174,16 @@ func (m *Model) positionRow(c *ui.Context, h *host) {
 		label := locale.T(c, "从桌面接续")
 		b := assets.Control(c).Label(label).MinHeight(48).Gap(9).AlignItems(ui.Center).Grow(1).Basis(0).Disabled(h.busy)
 		b.Children(func() {
-			assets.PressIcon(c, b, monitor).TextColor(t.Accent)
+			ui.Box(c).Size(30, 30).Radius(9).Center().Background(t.Surface).Children(func() { assets.PressIcon(c, b, monitor).TextColor(t.Accent) })
 			ui.Column(c).Grow(1).Basis(0).Children(func() {
 				ui.Text(c, label).SingleLine().FontSize(13).FontWeight(600).TextColor(t.Accent)
 				ui.Text(c, positionTitle(c, *w.Position, w)).SingleLine().FontSize(12).TextColor(t.TextMuted)
 			})
-			assets.Inline(c, nextIcon).TextColor(t.Accent)
+			if h.checkingPosition != "" {
+				assets.Spin(c, assets.Symbol(c, reload).TextColor(t.Accent), true)
+			} else {
+				assets.Inline(c, nextIcon).TextColor(t.Accent)
+			}
 		})
 		if b.Clicked() {
 			m.checkPosition(h)

@@ -140,7 +140,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	}
 	width, height := viewport(c)
 	compact := phoneChat(c, h)
-	showPalette := width >= 384 && w.AsideQuestion == ""
+	showRoute := !w.InRoom && (len(m.hosts) > 1 || hasPool(w) || f.route.Node != "") && f.mode != "branch" && f.mode != "aside"
+	// Keep at most two actions beside the model on a phone. The options
+	// panel always retains the secondary tools and the full host identity.
+	showPosition := compact && fullAccess(h) && w.SupportsPositions && !m.panels.Nav.Hidden && w.AsideQuestion == "" && width >= 365 && (!showRoute || width >= 490)
+	showPalette := width >= 384 && w.AsideQuestion == "" && !showPosition && (!showRoute || width >= 490)
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(48).Background(t.Background).Children(func() {
 		if compact {
 			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Size(48, 48).Center()
@@ -157,7 +161,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			assets.Symbol(c, ic).TextColor(t.Accent).Margin(0, 7)
 			ui.Text(c, name).FontSize(13).Bold().SingleLine().Shrink(1)
 		} else {
-			switcher := assets.Control(c).Label(locale.T(c, "切换会话")).Height(48).Basis(0).Grow(1).AlignItems(ui.Center)
+			switcher := assets.Control(c).Label(locale.T(c, "切换会话")).Tooltip(name + " · " + hostIdentity(h)).Height(48).Basis(0).Grow(1).AlignItems(ui.Center)
 			switcher.Children(func() {
 				ui.Column(c).Grow(1).Basis(0).Gap(1).Children(func() {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -165,7 +169,10 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						assets.Inline(c, down).TextColor(t.TextMuted)
 					})
 					if compact {
-						subtitle := hostIdentity(h)
+						subtitle := h.view.Project
+						if subtitle == "" {
+							subtitle = hostIdentity(h)
+						}
 						if h.view.State != "repo-open" && h.view.State != "" {
 							subtitle += " · " + locale.T(c, label(h.view.State))
 						}
@@ -208,8 +215,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				b := assets.Control(c).Label(locale.T(c, "当前模型")).MinWidth(48).Height(48).Padding(0, 6).Gap(4).Center().Tooltip(model)
 				b.Children(func() {
 					maxWidth := min(float32(165), width*.26)
-					if compact && width < 410 {
-						maxWidth = min(maxWidth, max(38, width-330))
+					if compact {
+						// Leave a full name and project column between 48 dp targets.
+						maxWidth = min(142, max(78, width*.29))
 					}
 					ui.Text(c, model).SingleLine().MaxWidth(maxWidth).FontSize(12).TextColor(t.TextMuted)
 					assets.Inline(c, down).TextColor(t.TextMuted)
@@ -231,10 +239,14 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				m.panels.Nav.Hidden = false
 				m.savePanels()
 			}
+		} else if showPosition {
+			if glyph(c, monitor, locale.T(c, "跨设备接续"), h.unseenPosition(), false) {
+				h.positionMenu = true
+			}
 		} else if compact && showPalette && glyph(c, palette, locale.T(c, "主题"), false, false) {
 			m.open = true
 		}
-		if !w.InRoom && (len(m.hosts) > 1 || hasPool(w) || f.route.Node != "") && f.mode != "branch" && f.mode != "aside" {
+		if showRoute && (!compact || width >= 365 || f.route.Node != "") {
 			if glyph(c, devices, locale.T(c, "执行主机"), f.options == "route" || f.route.Node != "", false) {
 				f.toggleOptions("route")
 			}
@@ -369,6 +381,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					ui.Text(c, h.view.Agent).FontSize(14).Bold().SingleLine().Basis(0).Grow(1)
 					tag(c, locale.T(c, label(h.view.State)), t.Accent)
 				})
+				m.liveSteps(c, h)
 				ui.Text(c, h.view.Goal).FontSize(assets.ReadingSize(c, 15)).LineHeight(1.4).MaxLines(5)
 				if h.view.Verification != "" {
 					muted(c, locale.T(c, "验证 · ")+h.view.Verification)
@@ -422,6 +435,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		muted(c, locale.T(c, "主机保留了未发送草稿，请先在主机处理。"))
 	}
 	if w.Waiting {
+		if w.Permission == nil && !m.open && h.pending == nil {
+			assets.Activity(c, t.Accent)
+		}
 		if m.button(c, locale.T(c, "停止回复"), false, h.busy) {
 			m.issue(h, link.Operation{Kind: "stop"})
 		}

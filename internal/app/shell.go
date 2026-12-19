@@ -167,7 +167,7 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 	}
 	b.Children(func() {
 		assets.PressIcon(c, b, icon).TextColor(fg)
-		if icon == iconDevices && label == locale.T(c, "设备草稿") {
+		if icon == iconDevices && (label == locale.T(c, "设备草稿") || label == locale.T(c, "跨设备接续")) {
 			ui.Box(c).Absolute().Top(3).Right(3).Size(6, 6).Radius(3).Background(p.amberDot)
 		}
 		if showText {
@@ -257,6 +257,8 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 					if len(n.turns) == 0 && len(n.refs) == 0 {
 						m.welcome(c, p, n, size)
 						m.researchComposer(c, p, n, 0, size, height)
+						m.starters(c, p, n, size)
+						ui.Box(c).Height(1).Background(p.line)
 					} else {
 						b := assets.Control(c).Height(64).Gap(12).AlignItems(ui.Center).Padding(0, 16).Label(locale.T(c, "最近会话")).Background(p.canvas).Border(1, p.line).Radius(12)
 						if b.Hovered() {
@@ -276,7 +278,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 					ui.Text(c, locale.T(c, "选定执行成员，确认计划后再改代码。审查差异和测试结果后，由你决定保留或撤销。")).TextColor(p.ink2)
 				}
 				ui.Column(c).Gap(12).Children(func() {
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Gap(9).Wrap().AlignItems(ui.Center).Children(func() {
 						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, m.page != pageDM, m.opening, m.pickRepo)
 						if width > 700 {
 							p.fonts.Monospace(ui.Text(c, locale.Shortcut("Ctrl O"))).FontSize(12).TextColor(p.ink3)
