@@ -15,7 +15,13 @@ type ContextUsage struct {
 	Used, Size int
 	Reported   bool
 }
+
+// DraftLimit bounds plain text copied from a device, in UTF-8 bytes.
+const DraftLimit = 6000
+
 type Workbench struct {
+	// Empty for older hosts. The pending text stays on the receiving desktop.
+	DraftInbox                                                               string `json:",omitempty"`
 	Push                                                                     PushStatus
 	PermissionGoal                                                           string       `json:",omitempty"`
 	CurrentTask                                                              string       `json:",omitempty"`
@@ -101,6 +107,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"handoff":   "交给桌面继续",
 	"allowOnce": "仅允许一次", "denyOnce": "拒绝",
 	"resolve": "标记冲突已处理", "tests": "更新项目测试",
 	"select": "切换成员", "room": "进入群聊", "group": "创建工作组",

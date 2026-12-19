@@ -30,7 +30,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 	ui.Row(c).Height(m.currentDensity().headerHeight()).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
 			brandMark(c, 22)
-			if m.demo == demoNone && (w >= 1160 || m.page == pageResearch) {
+			if m.demo == demoNone && (w >= 1160 || m.page == pageResearch && w >= 760) {
 				ui.Text(c, "Woody").FontSize(15).FontWeight(600).MarginRight(6)
 			}
 			if m.demo == demoNone {
@@ -65,6 +65,10 @@ func (m *Model) header(c *ui.Context, p paint) {
 			}
 		})
 		ui.Row(c).Role(ui.RoleTabList).Gap(4).Center().Children(func() {
+			if m.page == pageResearch && m.repoPath != "" && w >= 690 {
+				m.projectShortcut(c, p, st, w)
+				return
+			}
 			if m.page == pageResearch || m.repoPath == "" && m.demo == demoNone && m.page == pageDM {
 				return
 			}
@@ -85,7 +89,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 			if m.fixture || m.demo != demoNone {
 				pill(c, locale.T(c, "演示"), p.amber, p.amberBg, p.amberBg)
 			}
-			if busy || dirty > 0 && w >= 840 && m.page != pageResearch {
+			if busy && (m.page != pageResearch || w < 690) || dirty > 0 && w >= 840 && m.page != pageResearch {
 				label := fmt.Sprintf(locale.T(c, "%d 个改动受保护"), dirty)
 				if w < 1200 {
 					label = fmt.Sprintf(locale.T(c, "保护 %d 项"), dirty)
@@ -112,7 +116,15 @@ func (m *Model) header(c *ui.Context, p paint) {
 					m.focusMode = !m.focusMode
 				}
 			}
-			if m.demo == demoNone && toolButton(c, p, iconDevices, locale.T(c, "设备连接"), false, m.sharing.host != nil || m.sharing.open) {
+			deviceLabel := locale.T(c, "设备连接")
+			pending := m.sharing.note != nil
+			if pending {
+				deviceLabel = locale.T(c, "设备草稿")
+			}
+			if m.demo == demoNone && toolButton(c, p, iconDevices, deviceLabel, pending && w >= 1210, m.sharing.host != nil || m.sharing.open) {
+				if pending {
+					m.sharing.settings, m.sharing.history = false, false
+				}
 				m.sharing.open = true
 				m.commandOpen = false
 				m.projectMenuOpen = false
@@ -150,6 +162,9 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 	}
 	b.Children(func() {
 		assets.PressIcon(c, b, icon).TextColor(fg)
+		if icon == iconDevices && label == locale.T(c, "设备草稿") {
+			ui.Box(c).Absolute().Top(3).Right(3).Size(6, 6).Radius(3).Background(p.amberDot)
+		}
 		if showText {
 			ui.Text(c, label).FontSize(12).TextColor(fg).SingleLine()
 		}
@@ -317,4 +332,38 @@ func insetPanel(panel ui.Element, p paint, left float32) ui.Element {
 func panelHeader(c *ui.Context, p paint, fn func()) {
 	ui.Row(c).Height(48).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(fn)
 	ui.Box(c).Height(1).Background(p.line)
+}
+
+// Keep the executing checkout visible while reading across projects.
+// This shortcut only navigates. It never approves a plan or moves text.
+func (m *Model) projectShortcut(c *ui.Context, p paint, st core.State, width float32) {
+	dest, label, col := pageOverview, "项目概览", p.ink2
+	switch st {
+	case core.StatePlanning, core.StateRunning:
+		dest, label, col = pageDM, taskStatusLabel(string(st)), p.brand
+	case core.StatePlanned, core.StateReviewing:
+		dest, label, col = pageDM, taskStatusLabel(string(st)), p.amber
+	case core.StateFailed:
+		dest, label, col = pageDM, "失败", p.red
+	}
+	if len(m.permissions) > 0 {
+		dest, label, col = pageDM, "工具审批", p.amber
+	}
+	name := m.currentProjectName()
+	status := locale.T(c, label)
+	title := name + " · " + status
+	b := assets.Control(c).Label(title).Tooltip(title).Height(30).MaxWidth(min(324, width*.3)).Padding(0, 9).Radius(8).AlignItems(ui.Center).Gap(7)
+	if b.Hovered() {
+		b.Background(p.active)
+	}
+	b.Children(func() {
+		assets.PressIcon(c, b, iconRepo).TextColor(p.ink2)
+		ui.Text(c, name).FontSize(13).FontWeight(500).SingleLine().Shrink(1)
+		ui.Box(c).Size(5, 5).Radius(3).Background(col)
+		ui.Text(c, status).FontSize(12).TextColor(col).SingleLine().MaxWidth(width * .14)
+		assets.Inline(c, iconForward).TextColor(p.ink2)
+	})
+	if b.Clicked() {
+		m.page = dest
+	}
 }

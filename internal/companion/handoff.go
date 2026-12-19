@@ -7,13 +7,23 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/redact"
 )
 
+func (h *host) canOfferDraft(f *compose) bool {
+	if !fullAccess(h) || h.busy {
+		return false
+	}
+	w := h.view.Work
+	return w.DraftInbox == "ready" && w.Ready && w.Member != "" && !w.InRoom && !w.Waiting && !w.Conflict && f.saved == nil && strings.TrimSpace(f.text) != "" && len(f.text) <= link.DraftLimit
+}
+
 // A handoff is a local copy of the visible task goal. No operation, prior
 // messages, test output, file selection or permission crosses hosts.
 type handoff struct {
+	record                                                          string
 	from, to                                                        *host
 	version, revision, scope, goal, project, member, sourceRevision string
 }
@@ -31,23 +41,36 @@ func canReceive(h *host) bool {
 		return false
 	}
 	f := h.forms[scope(w)]
-	return f == nil || (f.text == "" && f.saved == nil && f.quote == "" && f.path == "" && f.attachment == "" && f.target == "" && f.mode == "ask")
+	return f == nil || (f.text == "" && f.saved == nil && f.quote == "" && f.path == "" && f.attachment == "" && f.target == "" && f.mode == "ask" && f.route.Node == "" && f.consult == nil)
 }
 
-func previewHandoff(src, dst *host) handoff {
-	if !fullAccess(src) || src == dst || !canReceive(dst) || strings.TrimSpace(src.view.Goal) == "" {
+func previewHandoff(src, dst *host, record string) handoff {
+	if !fullAccess(src) || src == dst || !canReceive(dst) {
+		return handoff{}
+	}
+	goal := src.view.Goal
+	if record != "" {
+		goal = ""
+		for _, r := range src.view.Work.Tasks {
+			if r.ID == record {
+				goal = r.Goal
+				break
+			}
+		}
+	}
+	if strings.TrimSpace(goal) == "" {
 		return handoff{}
 	}
 	w := dst.view.Work
 	return handoff{
 		from: src, to: dst, version: src.view.Version, sourceRevision: src.view.Work.Revision,
 		revision: w.Revision, scope: scope(w), member: findMember(w, w.Member).Name,
-		project: dst.view.Project, goal: redact.New(nil, "").String(src.view.Goal),
+		project: dst.view.Project, goal: redact.New(nil, "").String(goal), record: record,
 	}
 }
 
 func (m *Model) stageHandoff(p handoff) bool {
-	if p.to == nil || m.selected != p.from || m.waiting || !slices.Contains(m.hosts, p.from) || !slices.Contains(m.hosts, p.to) || previewHandoff(p.from, p.to) != p {
+	if p.to == nil || m.selected != p.from || m.waiting || !slices.Contains(m.hosts, p.from) || !slices.Contains(m.hosts, p.to) || previewHandoff(p.from, p.to, p.record) != p {
 		return false
 	}
 	f := p.to.formFor()
@@ -59,16 +82,16 @@ func (m *Model) stageHandoff(p handoff) bool {
 	return true
 }
 
-func (m *Model) handoffPicker(c *ui.Context, h *host) bool {
-	if len(m.hosts) < 2 || !fullAccess(h) || h.view.Goal == "" {
+func (m *Model) handoffPicker(c *ui.Context, h *host, record string) bool {
+	if len(m.hosts) < 2 || !fullAccess(h) || record == "" && h.view.Goal == "" {
 		return false
 	}
 	panel := ui.Column(c).Key(h).Gap(8)
-	state := ui.Local(panel, "copy-goal", func() handoff { return handoff{} })
+	state := ui.Local(panel, "copy-goal/"+record, func() handoff { return handoff{} })
 	open := state.from != nil
 	panel.Children(func() {
 		if state.from == nil {
-			if m.button(c, locale.T(c, "在另一台主机起草"), false, m.waiting) {
+			if gitActionRow(c, devices, locale.T(c, "在另一台主机起草"), m.waiting) {
 				h.armed = ""
 				state.from = h
 			}
@@ -98,10 +121,10 @@ func (m *Model) handoffPicker(c *ui.Context, h *host) bool {
 						continue
 					}
 					if m.button(c, name, false, false) {
-						*state = previewHandoff(h, dst)
+						*state = previewHandoff(h, dst, record)
 					}
 				}
-			} else if previewHandoff(h, state.to) != *state {
+			} else if previewHandoff(h, state.to, record) != *state {
 				muted(c, locale.T(c, "主机状态已更新，请重新核对"))
 			} else {
 				ui.Text(c, state.project+" · "+state.member).FontWeight(600)

@@ -188,22 +188,42 @@ func (m *Model) toggleBar(side bool) {
 	m.saveLayout()
 }
 
+// Project mode returns to the last surface for this checkout. The explicit
+// overview shortcut remains a stable destination, even during a run.
+func (m *Model) projectDestination() page {
+	if m.page == pageResearch && m.repoPath != "" && m.repoPath == m.projectRepo {
+		return m.projectPage
+	}
+	return pageOverview
+}
+
 func (m *Model) viewSwitcher(c *ui.Context, p paint) {
-	ui.Row(c).Gap(2).Radius(8).Padding(2).Background(p.ink.Alpha(.045)).Children(func() {
+	project := m.projectDestination()
+	hint := locale.T(c, "项目概览 · Ctrl 5")
+	if project != pageOverview {
+		hint = m.currentProjectName() + " · " + locale.T(c, map[page]string{pageDM: "项目对话", pageBoard: "协作板", pageDelivery: "交付物"}[project])
+	}
+	ui.Row(c).Role(ui.RoleTabList).Gap(2).Radius(8).Padding(2).Background(p.ink.Alpha(.045)).Children(func() {
 		for _, v := range []struct {
 			title string
 			dest  page
 			hint  string
-		}{{locale.T(c, "会话"), pageResearch, locale.T(c, "跨项目会话 · Ctrl 4")}, {locale.T(c, "项目"), pageOverview, locale.T(c, "项目概览 · Ctrl 5")}} {
-			b := assets.Control(c).Label(v.title+locale.T(c, "视图")).Height(26).MinWidth(45).Padding(0, 6).Radius(5).Center().Tooltip(v.hint)
+		}{{locale.T(c, "会话"), pageResearch, locale.T(c, "跨项目会话 · Ctrl 4")}, {locale.T(c, "项目"), project, hint}} {
+			selected := (v.dest == pageResearch) == (m.page == pageResearch) && !(m.page == pageDM && m.repoPath == "")
+			b := assets.Control(c).Role(ui.RoleTab).AccessSelected(selected).Label(v.title+locale.T(c, "视图")).Height(28).MinWidth(45).Padding(0, 7).Radius(6).Center().Gap(5).Tooltip(v.hint)
 			col := p.ink2
-			if (v.dest == pageResearch) == (m.page == pageResearch) && !(m.page == pageDM && m.repoPath == "") {
+			if selected {
 				b.Background(p.canvas).Shadow(0, 1, 3, 0, ui.RGBA(15, 18, 34, .1))
 				col = p.ink
 			} else if b.Hovered() {
 				b.Background(p.active)
 			}
-			b.Children(func() { ui.Text(c, v.title).FontSize(13).SingleLine().FontWeight(500).TextColor(col) })
+			b.Children(func() {
+				ui.Text(c, v.title).FontSize(13).SingleLine().FontWeight(500).TextColor(col)
+				if n := m.research.current; !selected && v.dest == pageResearch && n != nil && n.draft != "" {
+					ui.Box(c).Size(5, 5).Radius(3).Background(p.brand)
+				}
+			})
 			if b.Clicked() {
 				m.page = v.dest
 				m.projectMenuOpen = false

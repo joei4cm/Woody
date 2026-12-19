@@ -24,6 +24,10 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
 		return errors.New("请缩短内容并移除凭据")
 	}
+	// Remote project navigation must not pull a local reader out of a notebook.
+	if m.page == pageResearch {
+		defer func() { m.page = pageResearch }()
+	}
 	if err := m.applyWork(device, v, op); err != nil {
 		return errors.New(limited(scrub(err.Error()), 240))
 	}
@@ -93,6 +97,15 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		return errors.New("请等待工具执行完成")
 	}
 	switch o.Kind {
+	case "handoff":
+		// A handoff is a reviewable note, never a send, file grant or routing request.
+		if device == nil || !device.Full || !o.Confirmed || m.sharing.note != nil || m.inRoom || o.Target != m.selectedID || o.Target == "" {
+			return changed
+		}
+		if text == "" || len(o.Text) > link.DraftLimit || o.Mode != "" || o.Node != "" || o.Path != "" || o.Quote != "" {
+			return changed
+		}
+		m.sharing.note = &deviceNote{from: device, member: o.Target, name: m.selectedTitle(), text: o.Text}
 	case "tests":
 		if !o.Confirmed || o.Mode != "skip" && o.Mode != "run" {
 			return changed

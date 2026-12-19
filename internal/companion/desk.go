@@ -25,6 +25,7 @@ type compose struct {
 	scroll                                                     ui.ScrollState
 }
 type desk struct {
+	resumeHistory, resumeRecord                                               string
 	taskFilter                                                                string
 	taskScroll                                                                ui.ScrollState
 	diffView                                                                  pageView
@@ -99,7 +100,42 @@ func (h *host) formFor() *compose {
 	return h.forms[k]
 }
 
+// Manual tab switches remember only read-only navigation. Never resurrect a
+// confirmation, a GitHub preview, a permission prompt or a notification tap.
+func (h *host) switchTab(tab int) {
+	if h.tab == tab && h.panel == "" && h.history != "GitHub" {
+		return
+	}
+	resume := tab == task && h.tab != task && !h.attention()
+	h.goTo(tab)
+	if resume {
+		h.restoreHistory()
+	}
+}
+
+func (h *host) restoreHistory() {
+	h.history = h.resumeHistory
+	if h.history != "" && h.view.Work != nil && h.resumeRecord != "" {
+		for _, r := range h.view.Work.Tasks {
+			if r.ID == h.resumeRecord {
+				h.focusedTask = r.ID
+				break
+			}
+		}
+	}
+	h.resumeHistory, h.resumeRecord = "", ""
+}
+
 func (h *host) goTo(tab int) {
+	if h.tab == task && tab != task {
+		h.resumeHistory, h.resumeRecord = "", ""
+		if h.history == "协作板" || h.history == "交付物" {
+			h.resumeHistory, h.resumeRecord = h.history, h.focusedTask
+		}
+	}
+	if tab == task && h.tab == task {
+		h.resumeHistory, h.resumeRecord = "", ""
+	}
 	h.leaveGitHub()
 	h.tab, h.panel, h.pending, h.armed, h.notice = tab, "", nil, "", ""
 	h.history = ""
@@ -116,6 +152,9 @@ func (h *host) syncDesk(s link.Snapshot) {
 		}
 	} else {
 		h.permissionUntil = time.Time{}
+	}
+	if h.notice == "桌面有待处理的设备草稿" && (b == nil || b.DraftInbox != "pending") {
+		h.notice = ""
 	}
 	if b == nil || !b.GitHub {
 		h.hub = nil
@@ -207,6 +246,12 @@ func (h *host) completed(o link.Operation, f *compose) {
 		h.ext = ""
 		h.tool = ""
 		h.args = "{}"
+	case "handoff":
+		// This was a copy. Never clear local text, even on success.
+		if f.options == "all" {
+			f.options = ""
+		}
+		h.notice = "桌面有待处理的设备草稿"
 	case "save", "restore":
 		h.notice = "已更新主机存档"
 	case "redraft":
@@ -397,7 +442,7 @@ func (m *Model) nav(c *ui.Context, h *host) {
 	strip.Children(func() {
 		for i := range n {
 			if m.typePicker.Active.SectionTab(c, tabIcons[i], locale.T(c, tabs[i]), h.tab == i, !landscapeTabs(c) && height >= 490, width, bar) {
-				h.goTo(i)
+				h.switchTab(i)
 			}
 		}
 	})
@@ -519,10 +564,10 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				panel.Margin(0, 8, 8, start).Radius(12).Border(1, t.Border).Clip()
 			}
 			assets.Change(c, panel, struct {
-				Tab                           int
-				Panel, Member, Group, History string
-				Room                          bool
-			}{h.tab, h.panel, w.Member, w.Group, h.history, w.InRoom}).Children(func() {
+				Tab                                   int
+				Panel, Member, Group, History, Record string
+				Room                                  bool
+			}{h.tab, h.panel, w.Member, w.Group, h.history, h.focusedTask, w.InRoom}).Children(func() {
 				if h.newAlert && len(w.Alerts) > 0 && h.panel != "alerts" {
 					if gitActionRow(c, localIcon, locale.T(c, "任务通知")+" · "+locale.T(c, w.Alerts[0].Label()), false) {
 						m.followAlert(h, w.Alerts[0].ID)
@@ -533,7 +578,17 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					if msg == "" {
 						msg = w.Problem
 					}
-					ui.Text(c, locale.T(c, msg)).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
+					if msg == "桌面有待处理的设备草稿" {
+						ui.Row(c).Gap(6).Padding(0, 12).AlignItems(ui.Center).Background(t.Accent.Alpha(.07)).Children(func() {
+							assets.Symbol(c, monitor).TextColor(t.Accent)
+							ui.Text(c, locale.T(c, msg)).FontSize(13).Grow(1).Basis(0)
+							if glyph(c, xmark, locale.T(c, "关闭"), false, false) {
+								h.notice = ""
+							}
+						})
+					} else {
+						ui.Text(c, locale.T(c, msg)).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
+					}
 				}
 				if w.Permission != nil && (h.tab != task || h.history != "" && h.history != "当前任务" || h.panel != "") {
 					if gitActionRow(c, localIcon, locale.T(c, "工具审批")+" · "+w.Permission.Kind, false) {
@@ -631,7 +686,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			}
 		})
 		identity := hostIdentity(h)
-		ui.Text(c, identity).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(identity)
+		if o.Kind != "handoff" {
+			ui.Text(c, identity).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(identity)
+		}
 		// Only the review content scrolls. A long tool invocation can never
 		// push either decision below the keyboard.
 		ui.Scroll(c).Shrink(1).MaxHeight(max(24, limit-2*padding-3*gap-96)).Children(func() {
@@ -644,6 +701,18 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					muted(c, h.client.Endpoint+" · "+name)
 					ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
 					m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
+					return
+				}
+				if o.Kind == "handoff" {
+					muted(c, identity)
+					ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+						assets.Symbol(c, monitor).TextColor(t.Accent)
+						ui.Text(c, h.view.Agent).FontWeight(600).Basis(0).Grow(1)
+					})
+					muted(c, locale.T(c, "只复制下方文字，桌面确认后追加。不会发送给成员。"))
+					ui.Column(c).Background(t.Surface).Radius(9).Padding(11).Children(func() {
+						ui.Text(c, o.Text).FontSize(14).LineHeight(1.4).Selectable()
+					})
 					return
 				}
 				muted(c, h.client.Endpoint)
@@ -690,7 +759,12 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			if m.button(c, locale.T(c, "取消"), false, false) {
 				open = false
 			}
-			if m.button(c, locale.Confirm(c, link.Actions[o.Kind]), true, h.busy || approval && !fullAccess(h)) {
+			disabled := h.busy || approval && !fullAccess(h)
+			if o.Kind == "handoff" {
+				f := h.formFor()
+				disabled = !h.canOfferDraft(f) || o.Text != f.text || o.Target != h.view.Work.Member
+			}
+			if m.button(c, locale.Confirm(c, link.Actions[o.Kind]), true, disabled) {
 				m.issue(h, *o)
 				open = false
 			}

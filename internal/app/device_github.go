@@ -36,6 +36,9 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	if n := m.sharing.note; n != nil && n.from == device {
+		m.clearNote()
+	}
 	for k := range m.sharing.incoming {
 		if k.owner == device {
 			delete(m.sharing.incoming, k)
