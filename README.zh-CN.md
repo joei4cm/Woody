@@ -12,7 +12,7 @@
 
 ## 试跑
 
-在手机或平板上使用 **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、查看差异并审批任务。
+在手机或平板上使用 <img src="internal/app/assets/brand/bullseye-mark-color.svg" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、查看差异并审批任务。
 
 可从 GitHub Actions [下载测试包](docs/devices/devices.md#构建与验证)，支持 Windows、macOS、Linux、Android 和 iOS 模拟器。
 

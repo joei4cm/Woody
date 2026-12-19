@@ -543,10 +543,7 @@ func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
 	ui.Column(c).Gap(16).Children(func() {
 		ui.Column(c).Radius(16).Clip().Children(func() {
 			assets.PanoramaActive(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					brandMark(c, 22)
-					ui.Text(c, "Woody").FontSize(15).FontWeight(600).TextColor(p.ink2)
-				})
+				ui.Text(c, "Woody").FontSize(15).FontWeight(600).TextColor(p.ink2)
 				ui.Text(c, locale.T(c, "今天想做点什么？")).FontSize(assets.LabelSize(c, 24)).FontWeight(600).LineHeight(1.25)
 			})
 		})

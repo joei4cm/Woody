@@ -6,19 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Brand marks (v5.2): theme-bound light/dark, zero filter/animation.
-//
-//go:embed brand/woody-mark-light.svg
-var svgBrandLight []byte
-
-//go:embed brand/woody-mark-dark.svg
-var svgBrandDark []byte
-
-var (
-	brandMarkLight = ui.MustParseSVG(svgBrandLight)
-	brandMarkDark  = ui.MustParseSVG(svgBrandDark)
-)
-
 //go:embed svg/mono/*.svg
 var symbols embed.FS
 
@@ -32,11 +19,19 @@ func Icon(name string) *ui.SVG {
 	return ui.MustParseSVG(data)
 }
 
-// BrandMark draws the Woody top-bar mark bound to the current theme.
-func BrandMark(c *ui.Context, size float32) {
-	svg := brandMarkLight
+//go:embed brand/bullseye-compact.svg
+var bullseyeSVG []byte
+
+var (
+	bullseyeLight = ui.MustParseSVG(bullseyeSVG)
+	bullseyeDark  = bullseyeLight.WithDark(true)
+)
+
+// BullseyeMark draws the paired client's mark against the active theme.
+func BullseyeMark(c *ui.Context, size float32) {
+	svg := bullseyeLight
 	if c.Theme().Dark {
-		svg = brandMarkDark
+		svg = bullseyeDark
 	}
 	ui.Image(c, svg).Size(size, size)
 }

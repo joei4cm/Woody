@@ -31,7 +31,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 	// Keep the three navigation controls centered even when the path changes.
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
-			brandMark(c, 22)
+			brandMark(c, 26)
 			if m.demo == demoNone && (w >= 1160 || m.page == pageResearch && w >= 760) {
 				ui.Text(c, "Woody").FontSize(15).FontWeight(600).MarginRight(6)
 			}

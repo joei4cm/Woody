@@ -3,9 +3,9 @@
   "target": "mygo v0.11.1 (package ui)",
   "viewBox": "0 0 24 24",
   "appIcon": {
-    "masterPng": "resources/icon.png",
+    "masterPng": "cmd/woody-ui/resources/icon.png",
     "sizePx": 1024,
-    "vectorSource": "resources/woody-app-icon.svg"
+    "vectorSource": "internal/app/assets/brand/woody-mark-color.svg"
   },
   "rules": {
     "mono": "Render with ui.Icon; inherits currentColor and scales cleanly at any HiDPI.",

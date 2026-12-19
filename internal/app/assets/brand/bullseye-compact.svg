@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <style>
+    .coat { fill: #D37633; }
+    .mane { fill: #6B2D1C; }
+    @media (prefers-color-scheme: dark) {
+      .coat { fill: #FFAB54; }
+      .mane { fill: #B55B38; }
+    }
+  </style>
+  <path class="mane" stroke="#411B12" stroke-width=".7" d="M18.3 14Q21.6 10.4 23.4 13.7Q22.4 14.6 23.4 16.9Q21.6 17.7 20.4 15.7L18.4 15.3Z"/>
+  <path class="coat" stroke="#411B12" stroke-width=".83" d="M1.4 10.4H6.3L7.6 14 9 10H14L15 14L16.3 10.4H21.5L17.1 22.1H13.5L11.3 17.4L9.1 22.1H5.5Z"/>
+  <path fill="#FFE4B6" d="M7.3 20Q7.3 15.4 11.3 15.4Q15.3 15.4 15.3 20H13.1L11.3 16.5L9.5 20Z"/>
+  <path fill="#462015" d="M4.2 19H10.5L9 22.5H5.2ZM12.1 19H18.5L17.4 22.5H13.3Z"/>
+  <path stroke="#FFC957" stroke-width=".91" d="M6.3 20C6 21.7 8.5 21.7 8.2 20M14.4 20C14.1 21.7 16.6 21.7 16.3 20"/>
+  <path stroke="#672B12" stroke-width="1.4" d="M3.2 16Q5 14.7 5.8 14.7Q11.2 16.4 16.9 14.7L19.5 16"/>
+  <path class="coat" stroke="#411B12" stroke-width=".8" d="M8.5 6.9Q7.2 4.1 8.7 1.6Q10.6 2.2 11.3 4Q12.2 2.3 14 1.6Q15.5 4.1 14.1 6.9Z"/>
+  <path fill="#FFD1A3" d="M9.1 5.8L9 3.1L10.7 5.5ZM12 5.5L13.8 3.1L13.6 5.8Z"/>
+  <path class="coat" stroke="#411B12" stroke-width=".8" d="M6.5 13Q6 5 11.3 5Q16.6 5 16.1 13Q11.3 16.4 6.5 13Z"/>
+  <ellipse cx="9.2" cy="10.6" rx="2" ry="2.55" fill="#FFFDF8" stroke="#411B12" stroke-width=".45"/>
+  <ellipse cx="13.4" cy="10.6" rx="2" ry="2.55" fill="#FFFDF8" stroke="#411B12" stroke-width=".45"/>
+  <ellipse cx="9.6" cy="10.5" rx="1.27" ry="1.76" fill="#311610"/>
+  <ellipse cx="13" cy="10.5" rx="1.27" ry="1.76" fill="#311610"/>
+  <circle cx="9.4" cy="9.7" r=".44" fill="white"/>
+  <circle cx="12.8" cy="9.7" r=".44" fill="white"/>
+  <ellipse cx="11.3" cy="13.3" rx="2.1" ry="1.32" fill="#FFE2B3" stroke="#411B12" stroke-width=".52"/>
+  <circle cx="10.6" cy="13.3" r=".28" fill="#411B12"/>
+  <circle cx="12" cy="13.3" r=".28" fill="#411B12"/>
+  <path class="mane" stroke="#411B12" stroke-width=".66" d="M6 6.9Q7 7.2 8.8 5.7Q14 2.8 16.2 8.7L13.4 7L11.6 8.4L11.9 7Q7.6 10 6 6.9Z"/>
+</svg>

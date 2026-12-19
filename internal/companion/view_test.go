@@ -221,3 +221,19 @@ func TestBullseyeHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstPairingLayout(t *testing.T) {
+	for _, width := range []int{320, 390, 820, 1024} {
+		m := New()
+		tt := ui.NewTester(m.View, width, 768)
+		tt.Frame()
+		if tt.HasText("我的主机   0") {
+			t.Errorf("empty rail on first launch at %d", width)
+		}
+		b, ok := tt.AccessByRole(ui.RoleButton, "配对并连接")
+		if !ok || b.Bounds.H < 48 || b.Bounds.W > 661 || b.Bounds.X < 15 ||
+			b.Bounds.X*2+b.Bounds.W < float32(width)-1 || b.Bounds.X*2+b.Bounds.W > float32(width)+1 {
+			t.Errorf("first pairing action at %d: %+v", width, b.Bounds)
+		}
+	}
+}

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024" role="img" aria-label="Bullseye" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="coat" x2="0" y2="1">
+      <stop stop-color="#E18A40"/><stop offset="1" stop-color="#B04B20"/>
+    </linearGradient>
+    <linearGradient id="mane" x2=".3" y2="1">
+      <stop stop-color="#823C26"/><stop offset="1" stop-color="#431C16"/>
+    </linearGradient>
+    <path id="w" d="M13 54Q5 54 8 62L28 115Q29 119 34 119H44Q48 119 50 115L56 97Q59 91 62 97L68 115Q70 119 74 119H84Q89 119 90 115L110 62Q113 54 105 54H92Q87 54 85 59L81 73 70 46H48L37 73 33 59Q31 54 26 54Z"/>
+    <path id="tail" d="M97 74Q114 53 124 71L120 70C126 77 118 84 124 89Q113 94 109 83Q106 77 98 78Z"/>
+    <path id="ears" d="M45 37Q36 25 46 10Q54 12 59 24Q64 13 72 10Q82 25 73 37Z"/>
+    <path id="forelock" d="M38 50Q32 47 32 38Q35 42 39 38C46 26 61 23 72 31Q86 34 81 56L78 60Q79 45 68 39L63 46L64 40Q54 53 43 49L47 46Q42 51 38 50Z"/>
+    <clipPath id="body"><use href="#w"/></clipPath>
+    <linearGradient id="hazel" x2="0" y2="1"><stop stop-color="#482013"/><stop offset="1" stop-color="#E69017"/></linearGradient>
+  </defs>
+  <g stroke="#FFF2D6" stroke-width="6" fill="#FFF2D6">
+    <use href="#tail"/><use href="#ears"/><use href="#w"/><use href="#forelock"/>
+  </g>
+  <g stroke="#3E1A12" stroke-width="3.2">
+    <use href="#tail" fill="url(#mane)"/>
+    <use href="#ears" fill="url(#coat)"/>
+  </g>
+  <path fill="#3E1A12" d="M100 75Q115 67 116 82Q116 86 121 89Q114 90 109 82Q106 78 99 78Z"/>
+  <path fill="#FFC090" stroke="#77331D" stroke-width="1.8" d="M47 35Q41 25 47 16Q56 22 57 33ZM61 33Q63 21 71 16Q77 26 71 35Z"/>
+  <use href="#w" fill="url(#coat)"/>
+  <g clip-path="url(#body)">
+    <path fill="#FFE2AF" d="M37 112Q37 87 59 80Q81 87 81 112Z"/>
+    <path fill="none" stroke="#D28A44" stroke-width="1.6" stroke-dasharray="2.5 3.6" d="M40 107Q43 86 59 84Q75 86 78 107"/>
+    <path fill="#421F1A" d="M19 106Q37 102 55 106V121H19ZM64 106Q81 102 99 106V121H64Z"/>
+    <!-- Bridle straps and stitched end caps. -->
+    <path fill="#9C411C" stroke="#4E1D0E" stroke-width="1.8" d="M18 58L27 79 35 76 27 58ZM91 58L83 76 91 79 100 58Z"/>
+    <path fill="none" stroke="#FFC474" stroke-width="1.5" stroke-dasharray="2.6 3.2" d="M23 63L29 76M95 63L89 76"/>
+    <path fill="#783216" stroke="#421A0F" stroke-width="1.7" d="M4 50H37V62H4ZM81 50H114V62H81Z"/>
+    <path stroke="#FFC578" stroke-width="1.5" stroke-dasharray="2.5 3" d="M12 58H30M90 58H106"/>
+    <path fill="#88351B" stroke="#471C12" stroke-width="1.8" d="M13 83L31 72Q59 82 87 72L105 83 102 93 87 82Q59 92 31 82L16 93Z"/>
+    <path fill="none" stroke="#F9B570" stroke-width="1.5" stroke-dasharray="2.7 3" d="M17 86L31 77Q59 87 87 77L101 86"/>
+  </g>
+  <use href="#w" stroke="#3E1A12" stroke-width="3.7" fill="none"/>
+  <path fill="#C97031" stroke="#411B12" stroke-width="2" d="M37 72Q31 34 59 33Q87 34 81 72Q60 84 37 72Z"/>
+  <g fill="#FFC33F" stroke="#431A10" stroke-width="1.8">
+    <circle cx="31" cy="77" r="6.5"/><circle cx="87" cy="77" r="6.5"/>
+  </g>
+  <g fill="#80321B">
+    <circle cx="31" cy="77" r="3.6"/><circle cx="87" cy="77" r="3.6"/>
+  </g>
+  <g transform="translate(49 58)">
+    <ellipse rx="9.2" ry="11.3" fill="#FFFDF8" stroke="#31140F" stroke-width="1.7"/>
+    <g transform="translate(1.9 -.2)">
+      <ellipse rx="5.8" ry="7.3" fill="url(#hazel)" stroke="#41190D" stroke-width="1"/>
+      <ellipse rx="3.4" ry="4.9" cy="-.9" fill="#21100C"/>
+      <circle cx="-1.6" cy="-3.8" r="1.8" fill="white"/>
+    </g>
+  </g>
+  <g transform="translate(69 58)">
+    <ellipse rx="9.2" ry="11.3" fill="#FFFDF8" stroke="#31140F" stroke-width="1.7"/>
+    <g transform="translate(-1.9 -.2)">
+      <ellipse rx="5.8" ry="7.3" fill="url(#hazel)" stroke="#41190D" stroke-width="1"/>
+      <ellipse rx="3.4" ry="4.9" cy="-.9" fill="#21100C"/>
+      <circle cx="-1.6" cy="-3.8" r="1.8" fill="white"/>
+    </g>
+  </g>
+  <path fill="#FFE2B3" stroke="#421A10" stroke-width="1.9" d="M50 71C50 62 68 62 68 71C68 79 50 79 50 71Z"/>
+  <g fill="#441C11"><ellipse cx="55.3" cy="70.8" rx="1.35" ry="1.6"/><ellipse cx="62.7" cy="70.8" rx="1.35" ry="1.6"/></g>
+  <!-- A pair of brass shoes, one on each hoof. -->
+  <g fill="none" stroke="#FFC65A" stroke-width="2.6">
+    <path d="M33 108.3C28 117 48 117 43 108.3M75 108.3C70 117 90 117 85 108.3"/>
+  </g>
+  <g fill="#642707">
+    <circle cx="33.6" cy="113" r=".65"/><circle cx="38" cy="114.8" r=".65"/><circle cx="42.4" cy="113" r=".65"/>
+    <circle cx="75.6" cy="113" r=".65"/><circle cx="80" cy="114.8" r=".65"/><circle cx="84.4" cy="113" r=".65"/>
+  </g>
+  <use href="#forelock" fill="url(#mane)" stroke="#401910" stroke-width="2.8"/>
+  <path fill="#AB5330" d="M39 40Q51 30 58 31Q48 39 39 40ZM49 46Q53 45 58 37Q62 32 68 33C58 35 61 44 49 46Z"/>
+</svg>
