@@ -22,6 +22,8 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
+	resume    hostRecovery
+	moreNotes []*deviceNote
 	positions
 	outgoing                             *outgoingDraft
 	choosing                             bool
@@ -47,6 +49,7 @@ type hostPanel struct {
 // requests that arrived before a project switch but have not been admitted.
 func (m *Model) stopSharing() { m.endSharing(false) }
 func (m *Model) endSharing(preserve bool) {
+	m.closeContinuity(preserve)
 	var problem string
 	if p := m.sharing.pool; p != nil {
 		p.closing = true
@@ -297,13 +300,14 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					c.After(15 * time.Second)
 				}
 				devices := host.Devices()
+				m.recoveryStatus(c, p)
 				m.positionCards(c, p, devices)
 				if d.outgoing != nil {
 					m.deliveryReceipt(c, p, d.outgoing)
 				} else if m.canChooseDevice(devices) {
 					m.actionButton(c, p, locale.T(c, "交给设备继续"), iconDevices, false, false, func() { d.choosing = true })
 				}
-				if note := d.note; note != nil {
+				for _, note := range d.notes() {
 					m.noteCard(c, p, note)
 				}
 				ui.Column(c).Padding(13).Gap(8).Radius(13).Background(p.subtle).Children(func() {
@@ -323,6 +327,9 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 					ui.Checkbox(c, &d.trusted, locale.T(c, "信任至撤销"))
 					ui.Text(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。")).FontSize(12).TextColor(p.ink2)
 					if !d.readOnly {
+						if d.trusted {
+							ui.Text(c, locale.T(c, "两端将加密保存草稿与位置，主机另存最近对话和审查进度。")).FontSize(12).TextColor(p.ink2)
+						}
 						ui.Text(c, locale.T(c, "可使用主机的 GitHub 账号推送、审批和合并 PR。")).FontSize(12).TextColor(p.amber)
 						ui.Text(c, locale.T(c, "完整工作台 · 可读会话、修改成员、调用工具、运行 Agent、验收及回退。可能产生费用并修改主机文件。")).FontSize(12).TextColor(p.amber)
 					}

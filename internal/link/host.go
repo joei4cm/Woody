@@ -31,7 +31,7 @@ type Device struct {
 	revoked           bool
 }
 
-// DisplayID is an ephemeral label to tell equally named devices apart.
+// DisplayID is a non-secret label to tell equally named devices apart.
 // Generated independently of credentials, accessed under the host lock.
 func (d *Device) DisplayID() string {
 	if d.displayID == "" {

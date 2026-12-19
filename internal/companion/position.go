@@ -112,8 +112,15 @@ func (h *host) resumePosition(id string) bool {
 	if !h.hasPosition() || h.view.Work.PositionID != id || h.pending != nil {
 		return false
 	}
+	if !h.openReading(*h.view.Work.Position) {
+		return false
+	}
+	h.seenPosition = id
+	return true
+}
+
+func (h *host) openReading(p link.Position) bool {
 	w := h.view.Work
-	p := *w.Position
 	if p.Kind == "tool" && !time.Now().Before(h.permissionUntil) {
 		return false
 	}
@@ -151,7 +158,6 @@ func (h *host) resumePosition(id string) bool {
 		return false
 	}
 	h.runSequence++
-	h.seenPosition = id
 	return true
 }
 

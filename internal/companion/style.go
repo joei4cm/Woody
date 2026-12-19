@@ -12,7 +12,7 @@ import (
 	"woody/internal/locale"
 )
 
-// Only appearance is persisted. Pairing secrets, messages and drafts stay in RAM.
+// Appearance is independent of vault credentials and sealed draft checkpoints.
 type appearance struct{ Scene, Mode string }
 
 type panelSizes struct{ Side, Input, Nav assets.Pane }

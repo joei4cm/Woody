@@ -1,8 +1,12 @@
 package link
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"time"
+
+	"woody/internal/resume"
 )
 
 // Execution and recovery share a deadline. A retry must not renew it.
@@ -17,12 +21,13 @@ func Trusted(until time.Time) bool { return until.Equal(permanent) }
 // is a delivery address. Trust duration is a local invitation
 // property and can never be requested by a remote client.
 type TrustedDevice struct {
-	Push     Subscription
-	Route    string
-	Name     string
-	Full     bool
-	Digest   [32]byte
-	LastSeen time.Time
+	DisplayID string `json:",omitempty"`
+	Push      Subscription
+	Route     string
+	Name      string
+	Full      bool
+	Digest    [32]byte
+	LastSeen  time.Time
 }
 
 func (h *Host) InviteTrusted(full bool) {
@@ -31,7 +36,7 @@ func (h *Host) InviteTrusted(full bool) {
 }
 func (h *Host) RestoreTrusted(records []TrustedDevice) {
 	for _, r := range records {
-		h.devices = append(h.devices, &Device{subscription: r.Push, route: r.Route, Name: r.Name, Full: r.Full, Control: r.Full, Expires: permanent, LastSeen: r.LastSeen, digest: r.Digest})
+		h.devices = append(h.devices, &Device{displayID: r.DisplayID, subscription: r.Push, route: r.Route, Name: r.Name, Full: r.Full, Control: r.Full, Expires: permanent, LastSeen: r.LastSeen, digest: r.Digest})
 	}
 }
 func (h *Host) persist() error {
@@ -41,7 +46,7 @@ func (h *Host) persist() error {
 	var records []TrustedDevice
 	for _, d := range h.devices {
 		if !d.revoked && Trusted(d.Expires) {
-			records = append(records, TrustedDevice{Push: d.subscription, Route: d.route, Name: d.Name, Full: d.Full, Digest: d.digest, LastSeen: d.LastSeen})
+			records = append(records, TrustedDevice{DisplayID: d.DisplayID(), Push: d.subscription, Route: d.route, Name: d.Name, Full: d.Full, Digest: d.digest, LastSeen: d.LastSeen})
 		}
 	}
 	return h.SaveTrusted(records)
@@ -86,4 +91,22 @@ func DecodeCredentials(data []byte) ([]Client, error) {
 		clients = append(clients, Client{Endpoint: base, Expires: permanent, token: v.Token, optedIn: v.Push})
 	}
 	return clients, nil
+}
+
+// ContinuityID binds host-side state to a grant, not the device's editable
+// display name or position in the pairing list. Never sent over the wire.
+func (d *Device) ContinuityID() string {
+	if !d.CanReceiveDraft() || !Trusted(d.Expires) {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(append([]byte("woody/grant/v1/"), d.digest[:]...)))
+}
+
+// LocalStore uses a separate key for each credential and host identity.
+// Re-pairing at the same endpoint cannot reopen a revoked device's drafts.
+func (c Client) LocalStore(dir string) (*resume.Store, error) {
+	if !Trusted(c.Expires) || dir == "" {
+		return nil, ErrAccess
+	}
+	return resume.New(dir, "companion/"+c.Endpoint, []byte(c.token))
 }

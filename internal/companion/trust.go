@@ -17,9 +17,10 @@ type Vault interface {
 	Delete(string) error
 }
 type credentials struct {
-	serial  sync.Mutex
-	vault   Vault
-	problem string
+	preferred *host
+	serial    sync.Mutex
+	vault     Vault
+	problem   string
 }
 
 const hostKey = "trusted-hosts-v1"
@@ -49,6 +50,7 @@ func (m *Model) RestoreTrusted(v Vault) {
 				m.hosts = append(m.hosts, &host{client: c, pushEnabled: c.PushEnabled()})
 			}
 			if len(m.hosts) > 0 {
+				m.credentials.preferred = m.hosts[0]
 				m.selectHost(m.hosts[0])
 			}
 		} else {
@@ -72,9 +74,14 @@ func (m *Model) saveTrusted() {
 		c.serial.Lock()
 		defer c.serial.Unlock()
 		m.mu.Lock()
+		// Keep the last selected trusted host first inside the vault. No host
+		// address or device identifier needs to go in the appearance file.
 		var clients []link.Client
+		if h := c.preferred; h != nil && !h.expired {
+			clients = append(clients, h.client.WithPush(h.pushEnabled))
+		}
 		for _, h := range m.hosts {
-			if !h.expired {
+			if !h.expired && h != c.preferred {
 				clients = append(clients, h.client.WithPush(h.pushEnabled))
 			}
 		}
@@ -105,6 +112,17 @@ func expiry(c *ui.Context, t time.Time) string {
 func (m *Model) showTrust(c *ui.Context, h *host) {
 	if !h.client.Expires.IsZero() {
 		muted(c, expiry(c, h.client.Expires))
+	}
+	r := h.recovery
+	switch {
+	case r.failed || r.blocked:
+		ui.Text(c, locale.T(c, "无法保存接续进度")).TextColor(c.Theme().Danger).FontSize(13)
+	case r.partial:
+		muted(c, locale.T(c, "部分内容无法恢复，请核对原设备"))
+	case r.restored:
+		muted(c, locale.T(c, "已恢复接续进度"))
+	case r.store != nil:
+		muted(c, locale.T(c, "接续进度自动加密保存"))
 	}
 	if link.Trusted(h.client.Expires) && m.credentials.problem != "" {
 		ui.Text(c, locale.T(c, m.credentials.problem)).FontSize(13).TextColor(c.Theme().Danger)

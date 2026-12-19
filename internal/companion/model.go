@@ -15,6 +15,8 @@ import (
 )
 
 type host struct {
+	rechecking                     bool
+	recovery                       phoneRecovery
 	disabling                      bool
 	pushEnabled, pushBusy          bool
 	pushError, sentToken, sentLang string
@@ -29,6 +31,8 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	suspended   bool
+	activation  uint64
 	mobile      mobilePush
 	credentials credentials
 	readAlerts  []string
@@ -74,9 +78,6 @@ func (m *Model) pair() {
 			h := &host{client: client}
 			m.hosts = append(m.hosts, h)
 			m.selectHost(h)
-			if link.Trusted(client.Expires) {
-				m.saveTrusted()
-			}
 		}
 		m.mu.Unlock()
 		m.refresh()
@@ -84,6 +85,7 @@ func (m *Model) pair() {
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
+		m.selected.recovery.comparing = false
 		m.selected.positionMenu = false
 		m.selected.checkingPosition = ""
 		m.selected.tap = nil
@@ -100,9 +102,17 @@ func (m *Model) selectHost(h *host) {
 	m.pairing = false
 	if h != nil {
 		h.next = time.Time{}
+		if link.Trusted(h.client.Expires) && !h.expired && m.credentials.preferred != h {
+			m.credentials.preferred = h
+			m.saveTrusted()
+		}
 	}
 }
 func (m *Model) remove(h *host) {
+	m.forgetPhone(h)
+	if m.credentials.preferred == h {
+		m.credentials.preferred = nil
+	}
 	m.hosts = slices.DeleteFunc(m.hosts, func(item *host) bool { return item == h })
 	m.selectHost(nil)
 	m.pairing = len(m.hosts) == 0
@@ -118,7 +128,7 @@ func (m *Model) poll(h *host, action string) {
 	m.request(h, action, nil)
 }
 func (m *Model) request(h *host, action string, op *link.Operation) {
-	if h.busy || h.expired {
+	if h.busy || h.expired || m.suspended || h.rechecking && (action != "" || op != nil) {
 		return
 	}
 	if op != nil && op.Kind == "takeDraft" {
@@ -126,8 +136,15 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			return
 		}
 		h.claim = &draftClaim{offer: *h.view.Work.Offer, local: h.formFor().text}
+		if !h.writePhone() {
+			h.claim = nil
+			h.pending = nil
+			h.notice = "无法保存接续进度"
+			return
+		}
 	}
 	h.busy = true
+	activation := m.activation
 	positionID := h.checkingPosition
 	tap := h.tap
 	cmd := link.Command{Version: h.view.Version, Action: action, Op: op}
@@ -159,12 +176,23 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 		if m.selected == h && snap.Work != nil && (snap.Work.Waiting || snap.Work.Asking || snap.Work.Calling || snap.CanCancel) {
 			h.next = time.Now().Add(time.Second)
 		}
+		// A response to a pre-lock request can settle a receipt, but may
+		// never unlock the old workspace after a suspend/resume boundary.
+		if activation != m.activation {
+			h.next = time.Time{}
+		} else if err == nil {
+			h.rechecking = false
+		}
 		if err != nil {
 			h.problem = err.Error()
 			h.pending = nil
 			h.armed = ""
 			if errors.Is(err, link.ErrAccess) {
 				h.expired = true
+				if m.credentials.preferred == h {
+					m.credentials.preferred = nil
+				}
+				m.forgetPhone(h)
 				if link.Trusted(h.client.Expires) {
 					m.saveTrusted()
 				}
@@ -181,9 +209,14 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				h.newAlert = len(snap.Work.Alerts) > 0 && !slices.Contains(m.readAlerts, snap.Work.Alerts[0].ID)
 				m.cleanupTrips(h.workTrips, snap.Work.Routes)
 			}
+			if (snap.Work == nil || !snap.Control) && h.recovery.store != nil {
+				m.forgetPhone(h)
+				h.desk = desk{}
+			}
 			h.syncDesk(snap)
 			h.view = snap
 			if snap.Work != nil && slices.Contains(m.hosts, h) {
+				m.recoverPhone(h)
 				m.refreshPush(h)
 				if h.tap != nil && m.selected == h {
 					if tap != h.tap {
@@ -201,6 +234,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				h.notice = "主机状态已更新，请重新核对"
 			}
 		}
+		hadClaim := h.claim != nil
 		taking := op != nil && op.Kind == "takeDraft"
 		if h.claim != nil && !h.expired && slices.Contains(m.hosts, h) {
 			// A 204 is definitive. After a lost response, reconcile only from
@@ -229,6 +263,9 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			} else {
 				h.notice = "主机已接收操作"
 			}
+		}
+		if (write || hadClaim) && !h.expired && slices.Contains(m.hosts, h) {
+			h.writePhone()
 		}
 		m.mu.Unlock()
 		m.refresh()

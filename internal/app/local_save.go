@@ -117,24 +117,10 @@ func (m *Model) writeSave(review bool) error {
 		if m.ws == nil || m.currentProjectID == "" {
 			return errors.New("无法登记任务，请检查工作区配置")
 		}
-		data, err := m.session.SaveReview()
+		s.Review, err = m.safeReview()
 		if err != nil {
 			return err
 		}
-		for i := range data.Rounds {
-			for name, f := range data.Rounds[i].Before.Files {
-				if f == nil {
-					continue
-				}
-				if sensitivePath(name) || scrub(string(f.Content)) != string(f.Content) {
-					return errors.New("旧文件含隐藏路径或疑似凭据，已停止保存审查")
-				}
-			}
-			task := &data.Rounds[i].Task
-			task.Description = scrub(task.Description)
-			task.Plan = scrub(task.Plan)
-		}
-		s.Review = &data
 	} else {
 		t := m.thread()
 		chat := &savedConversation{Mode: t.mode, Draft: scrub(m.draft), Proposal: scrub(t.proposal)}
@@ -174,15 +160,40 @@ func (m *Model) restoreSave(review bool) error {
 		t := m.thread()
 		t.usage, t.reply, t.pending = "", "", ""
 		t.sample = contextSample{}
-		t.older, t.showLatest = 0, true
+		t.older, t.showLatest, t.anchorOffset = 0, true, 0
 		t.mode, t.proposal, t.turns, t.attachments = c.Mode, c.Proposal, c.Turns, nil
 		m.draft, m.focusDraft, m.toolError = c.Draft, true, ""
 		return nil
 	}
+	return m.restoreReview(s.Review)
+}
+
+func (m *Model) safeReview() (*core.ReviewSave, error) {
+	data, err := m.session.SaveReview()
+	if err != nil {
+		return nil, err
+	}
+	for i := range data.Rounds {
+		for name, f := range data.Rounds[i].Before.Files {
+			if f == nil {
+				continue
+			}
+			if sensitivePath(name) || scrub(string(f.Content)) != string(f.Content) {
+				return nil, errors.New("旧文件含隐藏路径或疑似凭据，已停止保存审查")
+			}
+		}
+		task := &data.Rounds[i].Task
+		task.Description = scrub(task.Description)
+		task.Plan = scrub(task.Plan)
+	}
+
+	return &data, nil
+}
+func (m *Model) restoreReview(review *core.ReviewSave) error {
 	if m.sessionState() != core.StateRepoOpen || m.selectedBlocked() {
 		return errors.New("请重新打开原仓库并选择可用的原执行成员")
 	}
-	task := s.Review.Rounds[len(s.Review.Rounds)-1].Task
+	task := review.Rounds[len(review.Rounds)-1].Task
 	pending := false
 	for _, row := range m.taskRecords {
 		if row.ID == task.ID && row.Status == string(core.StateReviewing) && scrub(row.Description) == task.Description {
@@ -194,7 +205,7 @@ func (m *Model) restoreSave(review bool) error {
 		return errors.New("此任务已结束或审查进度已改变，无法恢复")
 	}
 	m.applySelection()
-	if err := m.session.ResumeReview(*s.Review, m.currentProjectID, m.verify); err != nil {
+	if err := m.session.ResumeReview(*review, m.currentProjectID, m.verify); err != nil {
 		return err
 	}
 	m.reviewTools = reviewTools{}

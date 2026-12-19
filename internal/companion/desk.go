@@ -559,6 +559,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 }
 
 func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
+	defer m.observePhone(h)
 	t, w := c.Theme(), h.view.Work
 	width, _ := viewport(c)
 	if wide && !m.panels.Side.Hidden && h.panel == "roster" {
