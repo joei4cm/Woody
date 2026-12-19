@@ -474,7 +474,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 		left.Children(func() {
 			b := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Height(48).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
 			b.Children(func() {
-				assets.BrandMark(c, 24)
+				assets.BullseyeMark(c, 28)
 				if width >= 970 {
 					ui.Text(c, AppName).FontSize(15).Bold()
 					ui.Box(c).Size(1, 20).Background(t.Border)

@@ -30,7 +30,10 @@ func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool 
 	t := c.Theme()
 	b := assets.Control(c).Label(text).Radius(8).Center().MinHeight(48).MinWidth(48).Shrink(1).Padding(6, 9).Disabled(disabled)
 	fg := t.Text
-	if primary {
+	if primary && disabled {
+		b.DimDisabled(false).Background(t.SurfaceHover).Border(1, t.Border)
+		fg = t.TextMuted
+	} else if primary {
 		b.Background(t.Accent)
 		fg = t.AccentText
 		if b.Hovered() {
@@ -66,7 +69,7 @@ func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.suspended {
-		ui.Column(c).Fill().Center().Background(c.Theme().Background).Children(func() { assets.BrandMark(c, 32) })
+		ui.Column(c).Fill().Center().Background(c.Theme().Background).Children(func() { assets.BullseyeMark(c, 32) })
 		return
 	}
 	w, height := viewport(c)
@@ -98,7 +101,7 @@ func (m *Model) View(c *ui.Context) {
 	if !m.pairing && m.selected != nil && m.selected.view.Work != nil && m.selected.problem == "" {
 		if m.selected.rechecking {
 			ui.Column(c).Fill().Gap(12).Center().Background(t.Background).Children(func() {
-				assets.BrandMark(c, 32)
+				assets.BullseyeMark(c, 32)
 				muted(c, locale.T(c, "正在连接…"))
 				if m.button(c, locale.T(c, "返回"), false, false) {
 					m.selectHost(nil)
@@ -119,7 +122,7 @@ func (m *Model) View(c *ui.Context) {
 					m.selectHost(nil)
 				}
 			} else {
-				assets.BrandMark(c, 25)
+				assets.BullseyeMark(c, 30)
 			}
 			ui.Text(c, AppName).FontSize(16).Bold().Grow(1).SingleLine()
 			if glyph(c, palette, locale.T(c, "主题"), false, false) {
@@ -133,7 +136,9 @@ func (m *Model) View(c *ui.Context) {
 		})
 		ui.Box(c).Height(1).Background(t.Border)
 		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
-			if wide || m.selected == nil && !m.pairing {
+			// First pairing has no host list to navigate. Center the form on tablets.
+			showHosts := !m.pairing && m.selected == nil || wide && len(m.hosts) > 0
+			if showHosts {
 				list := ui.Scroll(c)
 				if wide {
 					list.Width(268)
@@ -146,7 +151,11 @@ func (m *Model) View(c *ui.Context) {
 				}
 			}
 			if m.pairing || m.selected != nil || wide {
-				pad := max(float32(16), (w-268-660)/2)
+				available := w
+				if wide && showHosts {
+					available -= 269
+				}
+				pad := max(float32(16), (available-660)/2)
 				ui.Scroll(c).Grow(1).Background(t.Surface).Key(m.selected).Children(func() {
 					ui.Column(c).Padding(16, pad, 24, pad).Gap(11).Children(func() {
 						if m.pairing || m.selected == nil {
@@ -161,7 +170,7 @@ func (m *Model) View(c *ui.Context) {
 	})
 }
 func (m *Model) form(c *ui.Context) {
-	m.landscapeBanner(c, locale.T(c, "连接一台主机"))
+	m.landscapeBanner(c, devices, locale.T(c, "连接一台主机"))
 	muted(c, locale.T(c, "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。"))
 	ui.Text(c, locale.T(c, "主机地址")).Bold()
 	ui.TextInput(c, &m.endpoint).Height(48).Placeholder("https://studio.example.ts.net").Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
@@ -176,7 +185,7 @@ func (m *Model) form(c *ui.Context) {
 	if m.waiting {
 		title = locale.T(c, "正在连接…")
 	}
-	if m.button(c, title, true, m.waiting || strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.name) == "" || m.endpoint == "") {
+	if m.button(c, title, true, m.waiting || strings.TrimSpace(m.code) == "" || strings.TrimSpace(m.name) == "" || strings.TrimSpace(m.endpoint) == "") {
 		m.pair()
 	}
 	muted(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。"))
@@ -184,7 +193,7 @@ func (m *Model) form(c *ui.Context) {
 func (m *Model) list(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Padding(15).Gap(10).Children(func() {
-		m.landscapeBanner(c, fmt.Sprintf(locale.T(c, "我的主机   %d"), len(m.hosts)))
+		m.landscapeBanner(c, monitor, fmt.Sprintf(locale.T(c, "我的主机   %d"), len(m.hosts)))
 		if len(m.hosts) == 0 {
 			muted(c, locale.T(c, "连接后可在这里切换项目和查看各台主机的状态。"))
 		}

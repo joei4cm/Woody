@@ -88,7 +88,7 @@ func colorIcon(c *ui.Context, svg *ui.SVG, size float32) {
 	ui.Image(c, colorSchemes[svg][variant]).Size(size, size)
 }
 
-var brandMark = assets.BrandMark
+func brandMark(c *ui.Context, size float32) { colorIcon(c, markColor, size) }
 
 var (
 	iconPalette  = assets.Icon("palette")

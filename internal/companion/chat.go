@@ -144,7 +144,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(48).Background(t.Background).Children(func() {
 		if compact {
 			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Size(48, 48).Center()
-			host.Children(func() { assets.BrandMark(c, 22) })
+			host.Children(func() { assets.BullseyeMark(c, 26) })
 			if host.Clicked() {
 				m.selectHost(nil)
 			}
@@ -364,7 +364,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
 			}
 			if summary {
-				m.landscapeBanner(c, h.view.Project)
+				m.landscapeBanner(c, repo, h.view.Project)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, h.view.Agent).FontSize(14).Bold().SingleLine().Basis(0).Grow(1)
 					tag(c, locale.T(c, label(h.view.State)), t.Accent)
@@ -377,7 +377,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					h.goTo(task)
 				}
 			} else if len(w.Messages) == 0 && f.consult == nil && w.Ready {
-				m.landscapeBanner(c, locale.T(c, "开始对话"))
+				m.landscapeBanner(c, dm, locale.T(c, "开始对话"))
 				card(c, func() {
 					if w.InRoom {
 						muted(c, locale.T(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。"))

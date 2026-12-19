@@ -3,5 +3,12 @@
   "slug": "woody-companion",
   "identifier": "dev.woody.companion",
   "version": "0.1.0",
+  "icon": "resources/icon.png",
+  "android": {
+    "adaptiveIcon": {
+      "foreground": "cmd/woody-companion/bullseye-foreground.png",
+      "background": "#FFF2D6"
+    }
+  },
   "main": "./cmd/woody-companion"
 }

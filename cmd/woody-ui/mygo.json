@@ -4,6 +4,6 @@
   "identifier": "dev.woody.host",
   "version": "0.1.0",
   "main": ".",
-  "icon": "../../resources/icon.png",
+  "icon": "resources/icon.png",
   "out": "../../dist/host"
 }

@@ -227,12 +227,12 @@ func findMember(w *link.Workbench, id string) link.Member {
 	return link.Member{ID: id}
 }
 
-func (m *Model) landscapeBanner(c *ui.Context, heading string) {
+func (m *Model) landscapeBanner(c *ui.Context, icon *ui.SVG, heading string) {
 	ui.Column(c).Radius(12).Clip().Children(func() {
 		assets.Panorama(c, ui.Column(c).MinHeight(82), assets.Scenes[m.landscape].ID).Children(func() {
 			ui.Row(c).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
-				assets.BrandMark(c, 22)
-				ui.Text(c, heading).FontSize(16).FontWeight(600).MaxWidthPercent(60).Shrink(1)
+				assets.Symbol(c, icon).TextColor(c.Theme().Accent)
+				ui.Text(c, heading).FontSize(16).FontWeight(600).MaxWidthPercent(75).MaxLines(2).Shrink(1)
 			})
 		})
 	})

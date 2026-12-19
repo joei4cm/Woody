@@ -18,7 +18,7 @@
 
 ## Try it locally
 
-Pair **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes and approve tasks.
+Pair <img src="internal/app/assets/brand/bullseye-mark-color.svg" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes and approve tasks.
 
 [Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
 
