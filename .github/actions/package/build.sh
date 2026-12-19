@@ -53,14 +53,17 @@ case "$platform" in
     ;;
   android/arm64)
     mygo build -platform "$platform" -o "$work"
-    cp "$work"/android/*.apk "$work"/android/*.aab "$out/"
+    # Preserve the desktop package slug and Android application ID.
+    for file in "$work"/android/woody-companion-*.{apk,aab}; do
+      cp "$file" "$out/bullseye-${file##*/woody-companion-}"
+    done
     "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$out"/*.apk
     ;;
   ios/simulator)
     mygo build -platform "$platform" -o "$work"
     # Preserve the bundle structure and executable bit inside the Actions ZIP.
     codesign --verify --deep --strict "$work"/ios-simulator/*.app
-    ditto -c -k --keepParent "$work"/ios-simulator/*.app "$out/woody-companion-simulator.zip"
+    ditto -c -k --keepParent "$work"/ios-simulator/*.app "$out/bullseye-simulator.zip"
     # mygo requires an Apple identity to export a device IPA. Compile the Go
     # archive against the device SDK separately without provisioning secrets.
     sdk=$(xcrun --sdk iphoneos --show-sdk-path)

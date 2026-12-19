@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joei4cm/Woody/actions/workflows/ci.yml"><img alt="CI and desktop packages" src="https://github.com/joei4cm/Woody/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/joei4cm/Woody/actions/workflows/companion.yml"><img alt="Companion builds" src="https://github.com/joei4cm/Woody/actions/workflows/companion.yml/badge.svg"></a>
+  <a href="https://github.com/joei4cm/Woody/actions/workflows/companion.yml"><img alt="Bullseye builds" src="https://github.com/joei4cm/Woody/actions/workflows/companion.yml/badge.svg"></a>
 </p>
 
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/README.md">Docs</a> · <a href="docs/media/video/project-tour.mp4">Project tour</a> · <a href="docs/engineering/development.md">Contributing</a></p>
@@ -17,6 +17,8 @@
 **Woody** brings local agent CLIs and model APIs into one desktop app built with Go and [mygo](https://github.com/egoist/mygo). Ask a question across projects, choose a repository for changes, then review the diff and test results before keeping or reverting the work.
 
 ## Try it locally
+
+Pair **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes and approve tasks.
 
 [Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
 
@@ -34,7 +36,7 @@ The demo uses a scripted agent and needs no API key. Run `go run ./cmd/woody-ui`
 
 | [Plan together](docs/collaboration/flow.md) | [Review changes](docs/collaboration/issue-delivery.md) | [Pick up on mobile](docs/devices/devices.md) |
 | --- | --- | --- |
-| ![Agent dependencies](docs/media/collaboration/flow.png) | ![File diff and test output](docs/media/workbench/night.png) | <img src="docs/media/tour/tasks-en.png" width="150" alt="Companion task list"> |
+| ![Agent dependencies](docs/media/collaboration/flow.png) | ![File diff and test output](docs/media/workbench/night.png) | <img src="docs/media/tour/tasks-en.png" width="150" alt="Bullseye task list"> |
 | Assign modules and connect dependencies. | Follow an Issue through a worktree, PR and CI. | Check progress or approve a step from a paired device. |
 
 Press **Ctrl K** or **⌘ K** to [find a project or task](docs/guides/find-tasks.md). Try `#42` or `Iris review`. Searching stays on the device.

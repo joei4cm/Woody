@@ -10,6 +10,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/windowframe"
 )
 
 var monitor = assets.Icon("monitor")
@@ -57,6 +58,10 @@ func muted(c *ui.Context, text string) {
 func tag(c *ui.Context, text string, col ui.Color) {
 	ui.Box(c).Radius(6).Padding(3, 7).Background(col.Alpha(.12)).Center().Children(func() { ui.Text(c, text).FontSize(12).TextColor(col).Bold().SingleLine() })
 }
+
+// AppName is the client display name, independent of the host and storage IDs.
+const AppName = "Bullseye"
+
 func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -108,7 +113,7 @@ func (m *Model) View(c *ui.Context) {
 		m.selectHost(m.hosts[0])
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Height(50).Padding(0, 16).AlignItems(ui.Center).Gap(10).Children(func() {
+		windowframe.Header(c, 50, 16).AlignItems(ui.Center).Gap(10).Children(func() {
 			if !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0) {
 				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
 					m.selectHost(nil)
@@ -116,12 +121,7 @@ func (m *Model) View(c *ui.Context) {
 			} else {
 				assets.BrandMark(c, 25)
 			}
-			ui.Text(c, "Woody").FontSize(16).Bold()
-			if w >= 395 || (m.pairing && len(m.hosts) == 0) {
-				ui.Text(c, "Companion").FontSize(14).TextColor(t.TextMuted).Grow(1).SingleLine()
-			} else {
-				ui.Box(c).Grow(1)
-			}
+			ui.Text(c, AppName).FontSize(16).Bold().Grow(1).SingleLine()
 			if glyph(c, palette, locale.T(c, "主题"), false, false) {
 				m.open = true
 			}

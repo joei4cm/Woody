@@ -244,7 +244,7 @@ func (s *Sender) once(ctx context.Context, p *provider, d link.Delivery, a link.
 	}
 	target := p.url
 	hint := object{"woody_alert": a.ID, "woody_route": d.Route}
-	alert := object{"title": "Woody", "body": body}
+	alert := object{"title": "Bullseye", "body": body}
 	var payload object
 	if p.apple != nil {
 		target += d.Token

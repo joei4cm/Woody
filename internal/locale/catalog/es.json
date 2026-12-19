@@ -445,7 +445,7 @@
   "团队协作": "Equipo",
   "图像与视频交付暂未开放": "Entrega de imágenes y vídeo no disponible",
   "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。": "Añadir una habilidad en .agents/Habilidades/<nombre>/SKILL.md o configurar herramientas en .mcp.json.",
-  "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 ": "Ingrese el terminal HTTPS Dirección en Woody Compañero. Para una prueba local, utilice ",
+  "在 Bullseye 中输入终端显示的 HTTPS 地址。本机测试可使用 ": "Introduce en Bullseye la dirección HTTPS que aparece en la terminal. Para una prueba local, usa ",
   "在 add_test.go 中补充测试": "Agregar pruebas en add_test.go",
   "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。": "Habilitar el uso compartido en Dispositivos en el host. Únete a lo mismo Tailscale Red y uso de la HTTPS Dirección de Serve.",
   "在主机保存当前进度，将覆盖之前的存档。": "Sobrescribir el guardado anterior en el host.",

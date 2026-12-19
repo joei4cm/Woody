@@ -170,7 +170,7 @@ func (m *Model) peerBusy() bool {
 
 var nodeKey = regexp.MustCompile("^[a-f0-9]{64}$")
 
-// The Companion pins the worker's per-share public key at plan confirmation.
+// Bullseye pins the worker's per-share public key at plan confirmation.
 // A relay cannot substitute a patch, scope, base, member or execution ID.
 func receipt(job link.Dispatch, r link.PeerResult) []byte {
 	data, _ := json.Marshal([]any{"woody/dispatch/v2", job, r.Output, r.Note, r.Preview})

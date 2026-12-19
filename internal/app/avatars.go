@@ -2,7 +2,7 @@ package app
 
 import "woody/internal/app/assets"
 
-// The desktop editor and native Companion share the same offline catalog.
+// The desktop editor and Bullseye share the same offline catalog.
 var (
 	AvatarIDs    = assets.AvatarIDs
 	AutoAvatarID = assets.AutoAvatarID

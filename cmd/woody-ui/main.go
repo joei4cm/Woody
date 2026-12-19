@@ -23,6 +23,7 @@ import (
 	"woody/internal/app"
 	"woody/internal/locale"
 	"woody/internal/perf"
+	"woody/internal/windowframe"
 )
 
 func main() {
@@ -101,13 +102,17 @@ func main() {
 		if desktop {
 			m.ConfigureResident(mygo.App.OpenAtLogin(), mygo.App.SetOpenAtLogin, notify)
 		}
-		win = mygo.NewWindow(mygo.WindowOptions{
+		opts := mygo.WindowOptions{
 			Hidden:  desktop && m.Background() && mygo.App.WasOpenedAtLogin(),
 			Title:   "Woody",
 			Width:   *width,
 			Height:  *height,
 			Content: ui.View(m.View),
-		})
+		}
+		if desktop {
+			windowframe.Configure(&opts, 40)
+		}
+		win = mygo.NewWindow(opts)
 		if desktop {
 			installResident(win, m)
 		}

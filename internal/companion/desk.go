@@ -9,6 +9,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/windowframe"
 )
 
 type compose struct {
@@ -429,7 +430,7 @@ func dialogArea(c *ui.Context, bg ui.Element) (float32, float32) {
 }
 func landscapeTabs(c *ui.Context) bool {
 	width, _ := viewport(c)
-	return width >= 620
+	return windowframe.Width(c, width) >= 620
 }
 
 func sidebarWidth(w float32) float32 {
@@ -442,7 +443,7 @@ func sidebarWidth(w float32) float32 {
 func phoneChat(c *ui.Context, h *host) bool {
 	// Reclaim the second toolbar when the landscape keyboard is open.
 	_, height := viewport(c)
-	return (!landscapeTabs(c) || height < 240) && h.tab == chat && h.panel == ""
+	return c.TitleBar().Height == 0 && (!landscapeTabs(c) || height < 240) && h.tab == chat && h.panel == ""
 }
 
 func (m *Model) nav(c *ui.Context, h *host) {
@@ -450,7 +451,7 @@ func (m *Model) nav(c *ui.Context, h *host) {
 	strip := ui.Row(c).Gap(2).Role(ui.RoleTabList)
 	n, width, bar := len(tabs), float32(0), float32(48)
 	if landscapeTabs(c) {
-		width = min(88, max(54, w*.083))
+		width = min(88, max(54, windowframe.Width(c, w)*.083))
 	} else {
 		strip.Grow(1)
 		bar = m.panels.Nav.Extent(bar, 48, 84)
@@ -467,15 +468,15 @@ func (m *Model) nav(c *ui.Context, h *host) {
 func (m *Model) header(c *ui.Context, h *host, wide bool) {
 	v, t := h.view, c.Theme()
 	width, _ := viewport(c)
-	barHeight := float32(48)
-	ui.Row(c).Height(barHeight).Background(t.Background).Padding(0, 10).Gap(5).AlignItems(ui.Center).Children(func() {
+	width = windowframe.Width(c, width)
+	windowframe.Header(c, 48, 10).Background(t.Background).Gap(5).AlignItems(ui.Center).Children(func() {
 		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
 		left.Children(func() {
 			b := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Height(48).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
 			b.Children(func() {
 				assets.BrandMark(c, 24)
 				if width >= 970 {
-					ui.Text(c, "Woody").FontSize(15).Bold()
+					ui.Text(c, AppName).FontSize(15).Bold()
 					ui.Box(c).Size(1, 20).Background(t.Border)
 				}
 				if wide {
@@ -566,7 +567,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 		h.panel = ""
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		if !phoneChat(c, h) && (h.history != "GitHub" || wide || landscapeTabs(c)) {
+		if c.TitleBar().Height > 0 || !phoneChat(c, h) && (h.history != "GitHub" || wide || landscapeTabs(c)) {
 			m.header(c, h, wide)
 		}
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {

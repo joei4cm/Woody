@@ -33,11 +33,11 @@ Open [desktop builds](https://github.com/joei4cm/Woody/actions/workflows/ci.yml)
 
 | Artifact | Contents |
 | --- | --- |
-| `Woody-windows-amd64`, `Woody-windows-arm64` | Windows installers for Woody and Companion, plus `woody-headless.exe` |
+| `Woody-windows-amd64`, `Woody-windows-arm64` | Windows installers for Woody and Bullseye, plus `woody-headless.exe` |
 | `Woody-linux-amd64`, `Woody-linux-arm64` | DEB, RPM and tar.gz for each app, plus a CLI tar.gz |
 | `Woody-darwin-universal` | Two ad hoc signed macOS apps on separate DMGs and a CLI tar.gz for Apple silicon and Intel |
-| `Woody-android-arm64` | Companion APK for testing and AAB, both debug-signed |
-| `Woody-ios-simulator` | Zipped Companion app for the iOS simulator. CI also compiles a Go archive against the iPhone ARM64 SDK. |
+| `Woody-android-arm64` | Bullseye APK for testing and AAB, both debug-signed |
+| `Woody-ios-simulator` | Zipped Bullseye app for the iOS simulator. CI also compiles a Go archive against the iPhone ARM64 SDK. |
 
 Use builds from trusted commits. PRs can change the build scripts. After extracting the Actions download, check `SHA256SUMS` with `sha256sum -c SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on macOS or compare `Get-FileHash` results in PowerShell. The checksums detect damaged downloads. They do not authenticate the publisher. These are test builds with no release credentials or notarization. For an iPhone or iPad, run `mygo build -platform ios` on a Mac configured for the app’s Apple signing identity and provisioning profile.
 
@@ -49,7 +49,7 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 bash .github/actions/package/build.sh linux/amd64
 ```
 
-The script prints its output directory under `dist/`. [Woody](../../cmd/woody-ui/mygo.json) and [Companion](../../mygo.json) have separate app identifiers and entry points.
+The script prints its output directory under `dist/`. [Woody](../../cmd/woody-ui/mygo.json) and [Bullseye](../../mygo.json) have separate app identifiers and entry points.
 
 ## Repository map
 

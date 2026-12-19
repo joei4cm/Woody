@@ -445,7 +445,7 @@
   "团队协作": "Ekip",
   "图像与视频交付暂未开放": "Görüntü ve video teslimatı kullanılamıyor",
   "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。": ".aktifler içinde bir beceri ekleyin/Yetenekler/<am>/SKILL.md veya içinde yapılıtın .mcp.json.",
-  "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 ": "Terminali girin HTTPS adres içeri Woody - Refakatçi. Yerel bir test için kullanın ",
+  "在 Bullseye 中输入终端显示的 HTTPS 地址。本机测试可使用 ": "Terminalde gösterilen HTTPS adresini Bullseye uygulamasına girin. Yerel test adresi: ",
   "在 add_test.go 中补充测试": "add_test.go testlerini ekleyin",
   "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。": "Ev sahibi cihazlarda cihazlar altında paylaşılabilir. Aynı şekilde katılın Tailscale ağ ve kullanın HTTPS Servis'ten adres.",
   "在主机保存当前进度，将覆盖之前的存档。": "Ev sahibinden önceki kurtarışa bir daha yazın.",

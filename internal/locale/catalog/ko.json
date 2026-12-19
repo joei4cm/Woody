@@ -445,7 +445,7 @@
   "团队协作": "팀",
   "图像与视频交付暂未开放": "이미지 및 비디오 전송 불가능",
   "在 .agents/skills/<名称>/SKILL.md 放入技能，或通过 .mcp.json 配置工具。": ".agents에 스킬 추가/능력/<name>/SKILL.md 또는 도구 구성 .mcp.json.",
-  "在 Woody Companion 输入终端显示的 HTTPS 地址。本机测试可直接填 ": "터미널 입력 HTTPS 주소 Woody 동반자. 로컬 테스트의 경우, use ",
+  "在 Bullseye 中输入终端显示的 HTTPS 地址。本机测试可使用 ": "터미널에 표시된 HTTPS 주소를 Bullseye에 입력하세요. 로컬 테스트 주소: ",
   "在 add_test.go 中补充测试": "add_test.go에 테스트 추가",
   "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。": "호스트의 장치에서 공유를 활성화합니다. 같은 가입 Tailscale 네트워크 및 사용 HTTPS Serve의 주소.",
   "在主机保存当前进度，将覆盖之前的存档。": "이전 save를 호스트에 덮어씁니다.",

@@ -197,3 +197,27 @@ func TestNativeWorkbench(t *testing.T) {
 		click("当前任务")
 	}
 }
+
+func TestBullseyeHeader(t *testing.T) {
+	for _, tc := range []struct {
+		width int
+		bar   ui.TitleBar
+	}{
+		{320, ui.TitleBar{}}, {390, ui.TitleBar{}}, {820, ui.TitleBar{}},
+		{980, ui.TitleBar{Left: 120, Height: 48}}, {980, ui.TitleBar{Right: 120, Height: 48}},
+	} {
+		m := New()
+		tt := ui.NewTester(m.View, tc.width, 760)
+		tt.SetTitleBar(tc.bar)
+		tt.Frame()
+		if tt.HasText("Companion") {
+			t.Error("legacy label in client header")
+		}
+		for _, name := range []string{"Bullseye", "主题"} {
+			b, ok := tt.Find(name)
+			if !ok || b.X < tc.bar.Left || b.X+b.W > float32(tc.width)-tc.bar.Right || b.W < 32 {
+				t.Errorf("%s overlaps system controls at %+v: %+v", name, tc, b)
+			}
+		}
+	}
+}
