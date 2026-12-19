@@ -1,0 +1,18 @@
+{
+  "mobile": {
+    "id": "woodyNearby",
+    "ios": {
+      "sources": ["ios/*.swift"],
+      "class": "WoodyNearby",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Bullseye looks for Woody hosts and connects to the one you choose.",
+        "NSBonjourServices": ["_woody._tcp"]
+      }
+    },
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "WoodyNearby",
+      "permissions": ["ACCESS_NETWORK_STATE"]
+    }
+  }
+}

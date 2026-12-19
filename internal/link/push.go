@@ -36,7 +36,7 @@ func (s Subscription) Valid() bool {
 	return language.MatchString(s.Language) && (s.Platform == "apns" && appleToken.MatchString(s.Token) && len(s.Token)%2 == 0 || s.Platform == "fcm" && len(s.Token) <= 2048 && firebaseToken.MatchString(s.Token))
 }
 func (c Client) SetPush(ctx context.Context, s Subscription) error {
-	return request(ctx, c.Endpoint, "push", c.token, s, nil)
+	return c.call(ctx, "push", s, nil)
 }
 
 // Device identifiers and tokens must never appear in a snapshot. Only the

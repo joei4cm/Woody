@@ -89,6 +89,6 @@ func (c Client) GitHub(ctx context.Context, cmd GitHubRequest) (v GitHubView, er
 	if cmd.Action == "transfer" || cmd.Action == "peer-start" || cmd.Action == "work-receive" || cmd.Action == "receive" {
 		path = "result"
 	}
-	err = request(ctx, c.Endpoint, path, c.token, cmd, &v)
+	err = c.call(ctx, path, cmd, &v)
 	return
 }
