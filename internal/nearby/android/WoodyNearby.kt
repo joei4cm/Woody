@@ -1,6 +1,8 @@
 package dev.mygo
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import org.json.JSONObject
@@ -10,6 +12,20 @@ class WoodyNearby : MyGoPlugin {
     private var listener: NsdManager.DiscoveryListener? = null
 
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
+        if (method == "tunnel") {
+            val address = runCatching {
+                val cm = PluginHost.context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val vpn = cm.activeNetwork ?: return@runCatching null
+                if (cm.getNetworkCapabilities(vpn)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) {
+                    return@runCatching null
+                }
+                cm.getLinkProperties(vpn)?.linkAddresses?.map { it.address }?.firstOrNull {
+                    val b = it.address
+                    b.size == 4 && b[0].toInt() == 100 && b[1].toInt() in 64..127
+                }?.hostAddress
+            }.getOrNull()
+            return reply.success(JSONObject().put("address", address ?: ""))
+        }
         val manager = PluginHost.context.getSystemService(Context.NSD_SERVICE) as NsdManager
         val id = args.getString("session")
         if (method == "start" || method == "stop" && id == session) {

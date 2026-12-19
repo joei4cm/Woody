@@ -19,7 +19,7 @@ import (
 // The local daemon has already applied tailnet visibility policy. Retain
 // only a short display label and online peers' overlay addresses.
 type statusNode struct {
-	DNSName, HostName           string
+	ID, DNSName, HostName, OS   string
 	TailscaleIPs                []netip.Addr
 	Online, Expired, ShareeNode bool
 }
@@ -37,16 +37,34 @@ func label(name string) string {
 	return name
 }
 
-func candidates(raw []byte) ([]link.Peer, bool) {
-	var status struct {
-		BackendState, MagicDNSSuffix string
-		Self                         statusNode
-		Peer                         map[string]statusNode
-	}
+type inventory struct {
+	BackendState, MagicDNSSuffix string
+	CurrentTailnet               struct{ MagicDNSSuffix string }
+	Self                         statusNode
+	Peer                         map[string]statusNode
+}
+
+func parseStatus(raw []byte) *inventory {
+	var status inventory
 	if json.Unmarshal(raw, &status) != nil || status.BackendState != "Running" || status.Peer == nil {
+		return nil
+	}
+	if suffix := status.CurrentTailnet.MagicDNSSuffix; suffix != "" {
+		status.MagicDNSSuffix = suffix
+	}
+	status.MagicDNSSuffix = strings.TrimSuffix(strings.ToLower(status.MagicDNSSuffix), ".")
+	return &status
+}
+
+func candidates(raw []byte) ([]link.Peer, bool) {
+	status := parseStatus(raw)
+	if status == nil {
 		return nil, false
 	}
-	suffix := strings.TrimSuffix(strings.ToLower(status.MagicDNSSuffix), ".")
+	return status.peers(false), true
+}
+func (status *inventory) peers(mobileOnly bool) []link.Peer {
+	suffix := status.MagicDNSSuffix
 	var out []link.Peer
 	seen := map[netip.Addr]bool{}
 	for _, p := range status.Peer {
@@ -54,6 +72,17 @@ func candidates(raw []byte) ([]link.Peer, bool) {
 			continue
 		}
 		dns := strings.TrimSuffix(strings.ToLower(p.DNSName), ".")
+		if mobileOnly {
+			// Announce only to online phones/tablets in this tailnet.
+			switch strings.ToLower(p.OS) {
+			case "ios", "ipados", "android":
+			default:
+				continue
+			}
+			if suffix == "" || dns == "" {
+				continue
+			}
+		}
 		if dns != "" && suffix != "" && !strings.HasSuffix(dns, "."+suffix) {
 			continue
 		}
@@ -70,12 +99,15 @@ func candidates(raw []byte) ([]link.Peer, bool) {
 			break
 		}
 	}
-	return out, true
+	return out
 }
 
 func localPeers(ctx context.Context) ([]link.Peer, bool) {
+	return candidates(localStatus(ctx))
+}
+func localStatus(ctx context.Context) []byte {
 	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
-		return nil, false
+		return nil
 	}
 	cli, err := exec.LookPath("tailscale")
 	if err != nil {
@@ -85,18 +117,19 @@ func localPeers(ctx context.Context) ([]link.Peer, bool) {
 		case "windows":
 			cli = `C:\Program Files\Tailscale\tailscale.exe`
 		default:
-			return nil, false
+			return nil
 		}
 	}
 	if !filepath.IsAbs(cli) {
-		return nil, false
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli, "status", "--json")
+	quiet(cmd)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
-		return nil, false
+		return nil
 	}
 	const limit = 16 << 20
 	data, err := io.ReadAll(io.LimitReader(pipe, limit+1))
@@ -104,9 +137,9 @@ func localPeers(ctx context.Context) ([]link.Peer, bool) {
 		cancel()
 	}
 	if cmd.Wait() != nil || ctx.Err() != nil {
-		return nil, false
+		return nil
 	}
-	return candidates(data)
+	return data
 }
 
 // Only check the Woody marker at the app's dedicated TLS endpoint. No

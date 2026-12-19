@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"net/netip"
 	"time"
 
 	"github.com/egoist/mygo"
+	"woody/internal/link"
 )
 
 // Use system DNS-SD on phones. Raw multicast on iOS would require an
@@ -30,4 +32,16 @@ func browse(ctx context.Context, found func(string)) {
 	stop, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	_ = p.Call(stop, "stop", args, nil)
+}
+
+func listenMobile(ctx context.Context, found func(link.Peer)) bool {
+	var reply struct{ Address string }
+	if mygo.Native("woodyNearby").Call(ctx, "tunnel", map[string]string{}, &reply) != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(reply.Address)
+	if err != nil {
+		return false
+	}
+	return listenHints(ctx, ip, found)
 }
