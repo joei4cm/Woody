@@ -125,7 +125,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	list := m.boardLayout == "list" || m.boardLayout == "" && (count < len(boardColumns) || w < 900)
 	if count == 0 {
 		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
-			ui.Box(c).Size(50, 50).Radius(14).Center().Background(p.active).Children(func() { assets.Feature(c, iconBoard).TextColor(p.brand) })
+			assets.BrandSeal(c, 52, brandMark)
 			if len(tasks) == 0 {
 				ui.Text(c, locale.T(c, "当前项目还没有任务")).FontSize(18).Bold()
 				ui.Text(c, locale.T(c, "在对话中派发第一个任务，回到这里查看进度。")).TextColor(p.ink2)
@@ -147,8 +147,14 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	} else if list {
 		ui.Scroll(c).Grow(1).Children(func() {
 			assets.Change(c, ui.Column(c).Padding(12, max(16, (w-920)/2)), list).Children(func() {
-				for _, rows := range cols {
+				for i, rows := range cols {
 					if len(rows) > 0 {
+						ui.Row(c).Gap(8).Margin(10, 4, 5, 4).AlignItems(ui.Center).Children(func() {
+							statusDot(c, taskTone(p, i))
+							ui.Text(c, locale.T(c, boardColumns[i].label)).FontSize(13).FontWeight(600)
+							ui.Text(c, fmt.Sprint(len(rows))).FontSize(12).FontFeatures("tnum").TextColor(p.ink2)
+							ui.Box(c).Height(1).Grow(1).Background(p.line)
+						})
 						m.activity(c, p, rows)
 					}
 				}

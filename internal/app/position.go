@@ -434,3 +434,41 @@ func (m *Model) positionPicker(c *ui.Context, p paint, back, panel ui.Element) {
 		m.actionButton(c, p, locale.T(c, "返回"), nil, false, false, func() { d.pickingPosition = false; d.positionProblem = "" })
 	})
 }
+
+// Show the source, never the contents of a private draft, on the overview.
+// Open the existing inbox to revalidate the position and ask for a decision.
+func (m *Model) continuityShortcut(c *ui.Context, p paint) {
+	d := &m.sharing
+	var source, kind string
+	for _, device := range d.host.Devices() {
+		if !device.CanReceiveDraft() {
+			continue
+		}
+		if note, ok := d.receivedPositions[device]; ok {
+			source, kind = deviceLabel(device), locale.T(c, note.point.Label())
+			break
+		}
+	}
+	if source == "" {
+		if d.note == nil || !d.note.from.CanReceiveDraft() {
+			return
+		}
+		source, kind = deviceLabel(d.note.from), locale.T(c, "设备草稿")
+	}
+	label := locale.T(c, "跨设备接续")
+	row := assets.Control(c).Label(label).Padding(10, 14).Gap(12).Radius(11).AlignItems(ui.Center).Background(p.active)
+	if row.Hovered() {
+		row.Background(p.hover)
+	}
+	row.Children(func() {
+		assets.BrandSeal(c, 32, assets.BullseyeMark)
+		ui.Column(c).Basis(0).Grow(1).Gap(3).Children(func() {
+			ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(p.brand)
+			ui.Text(c, source+" · "+kind).FontSize(12).TextColor(p.ink2).SingleLine()
+		})
+		assets.PressIcon(c, row, iconForward).TextColor(p.brand)
+	})
+	if row.Clicked() {
+		d.open, d.settings, d.history = true, false, false
+	}
+}

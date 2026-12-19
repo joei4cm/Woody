@@ -1305,10 +1305,16 @@ func (m *Model) workbench(c *ui.Context, p paint) {
 
 func (m *Model) planningView(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Padding(p.spacing * 3).Gap(p.spacing * 2).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			assets.Symbol(c, iconPlan)
-			ui.Text(c, locale.T(c, "正在生成计划…")).Bold()
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			assets.BrandSeal(c, 40, brandMark)
+			ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
+				ui.Text(c, m.selectedTitle()).SingleLine().FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "正在生成计划…")).Bold()
+			})
 		})
+		if len(m.permissions) == 0 && !m.modalOpen() {
+			assets.Activity(c, p.brand)
+		}
 		ui.Text(c, locale.T(c, "计划确认之前不会改文件。")).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
 		m.footer(c, p, func() {
@@ -1332,7 +1338,7 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 					case "failed":
 						assets.Symbol(c, iconConflict).TextColor(p.red)
 					case "started":
-						assets.Spin(c, assets.Symbol(c, iconScan).TextColor(p.amber), true)
+						assets.Spin(c, assets.Symbol(c, iconScan).TextColor(p.brand), len(m.permissions) == 0 && !m.modalOpen())
 					default:
 						ui.Text(c, fmt.Sprint(i+1)).Font(p.fonts.Mono()).FontFeatures("tnum").TextColor(p.ink3)
 					}
@@ -1356,13 +1362,38 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 	})
 }
 
-func (m *Model) runningView(c *ui.Context, p paint) {
+func (m *Model) runProgress(c *ui.Context, p paint) {
 	done := 0
+	current := ""
 	for _, id := range m.stepOrder {
-		if m.stepState[id].Status == "done" {
+		switch m.stepState[id].Status {
+		case "done":
 			done++
+		case "started":
+			if current == "" {
+				current = locale.T(c, stepLabel(id))
+				if id == "go-test" {
+					current = locale.T(c, testLabel(m.verify))
+				}
+			}
 		}
 	}
+	active := len(m.permissions) == 0 && !m.modalOpen() && !m.commandOpen
+	ui.Column(c).Gap(7).Padding(4, 16, 10, 16).Children(func() {
+		if len(m.stepOrder) > 0 {
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				if current == "" {
+					current = locale.T(c, "步骤")
+				}
+				assets.Change(c, ui.Text(c, current).SingleLine().Grow(1).Basis(0).FontSize(13).TextColor(p.ink2).Tooltip(current), current)
+				countText(c, fmt.Sprintf("%d / %d", done, len(m.stepOrder)), p.ink2)
+			})
+		}
+		assets.StepTrack(c, done, len(m.stepOrder), active)
+	})
+}
+
+func (m *Model) runningView(c *ui.Context, p paint) {
 	m.subHeader(c, p, false, func() {
 		statusDot(c, p.amberDot)
 		ui.Text(c, locale.T(c, "正在执行")).Bold()
@@ -1379,8 +1410,8 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 				m.showSteps = true
 			}
 		}
-		countText(c, fmt.Sprintf("%d / %d", done, len(m.stepOrder)), p.ink2)
 	})
+	m.runProgress(c, p)
 	if m.batch != nil && len(m.parts) > 0 && !m.showSteps {
 		_, h := c.Size()
 		ui.Column(c).Height(min(430, h*.49)).Padding(12, 16).Children(func() { m.flowSurface(c, p, recordedFlow(m.parts), false) })

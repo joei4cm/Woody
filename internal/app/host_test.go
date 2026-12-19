@@ -161,3 +161,34 @@ func TestDevicePanel(t *testing.T) {
 		t.Fatal("server still running")
 	}
 }
+
+func TestQRRequiresExplicitReveal(t *testing.T) {
+	m := workspaceModel(t)
+	m.startSharing()
+	t.Cleanup(m.CloseSharing)
+	host := m.sharing.host
+	host.InviteFull()
+	m.sharing.open = true
+	tt := ui.NewTester(m.View, 1180, 820)
+	tt.Frame()
+	hint := "用系统相机扫码，复制文字后在 Bullseye 粘贴。请勿分享截图。"
+	if tt.HasText(host.Code) || tt.HasText(hint) {
+		t.Fatal("visible on open")
+	}
+	clickSave(t, tt, "配对二维码", "主机地址")
+	tt.Type("https://studio.example.ts.net")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(hint) || tt.HasText(host.Code) {
+		t.Fatal("missing QR or unmasked pairing text")
+	}
+	clickSave(t, tt, "关闭设备面板")
+	if m.sharing.showQR || tt.HasText(hint) {
+		t.Fatal("QR left open on dismissal")
+	}
+	m.sharing.open = true
+	tt.Frame()
+	if tt.HasText(hint) {
+		t.Fatal("QR visible on reopen")
+	}
+}

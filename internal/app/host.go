@@ -25,24 +25,24 @@ type hostPanel struct {
 	resume    hostRecovery
 	moreNotes []*deviceNote
 	positions
-	outgoing                             *outgoingDraft
-	choosing                             bool
-	preview                              *outgoingDraft
-	note                                 *deviceNote
-	trusted, history, settings, longCode bool
-	pool                                 *pool
-	incoming                             map[transferKey]*upload
-	signer                               ed25519.PrivateKey
-	node                                 string
-	peers                                map[string]*peerRun
-	pulls                                map[*link.Device]*pullPanel
-	open, readOnly, reveal, granted      bool
-	serial                               uint64
-	revisionKey                          []byte
-	aside                                *aside
-	tools                                *extensionPanel
-	host                                 *link.Host
-	problem                              string
+	outgoing                                *outgoingDraft
+	choosing                                bool
+	preview                                 *outgoingDraft
+	note                                    *deviceNote
+	trusted, history, settings, longCode    bool
+	pool                                    *pool
+	incoming                                map[transferKey]*upload
+	signer                                  ed25519.PrivateKey
+	node                                    string
+	peers                                   map[string]*peerRun
+	pulls                                   map[*link.Device]*pullPanel
+	open, readOnly, reveal, granted, showQR bool
+	serial                                  uint64
+	revisionKey                             []byte
+	aside                                   *aside
+	tools                                   *extensionPanel
+	host                                    *link.Host
+	problem                                 string
 }
 
 // The UI and the server hold m.mu. Closing a share invalidates even
@@ -237,6 +237,15 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
+		if d.showQR {
+			if d.host != nil && d.host.Code != "" && time.Now().Before(d.host.Until) {
+				styleToolPanel(back, panel, p, min(w-36, 540))
+				panel.MaxHeight(h - 36)
+				m.pairingQR(c, p, d.host)
+				return
+			}
+			d.showQR = false
+		}
 		if d.pickingPosition {
 			if m.hasRecipients() && m.canSendPosition() {
 				m.positionPicker(c, p, back, panel)
@@ -323,6 +332,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 				})
 				ui.Text(c, locale.T(c, "2   配对新设备")).Bold().FontSize(14)
 				if host.Code == "" {
+					d.showQR = false
 					ui.Checkbox(c, &d.readOnly, locale.T(c, "仅允许查看任务和变更"))
 					ui.Checkbox(c, &d.trusted, locale.T(c, "信任至撤销"))
 					ui.Text(c, locale.T(c, "临时配对有效期为 48 小时。长期信任可跨重启，停止共享或切换项目会清除授权。")).FontSize(12).TextColor(p.ink2)
@@ -369,6 +379,7 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 							host.Code = ""
 						}
 					})
+					m.actionButton(c, p, locale.T(c, "配对二维码"), iconDevices, false, host.Code == "", func() { d.showQR = true; d.reveal = false })
 					ui.Text(c, fmt.Sprintf(locale.T(c, "还剩 %d 秒 · 仅限一台设备，请通过可信渠道传递"), int(time.Until(host.Until).Seconds()))).FontSize(12).TextColor(p.ink2)
 				}
 				if pool := d.pool; pool != nil && (len(pool.Links) > 0 || pool.warning != "") {
@@ -447,6 +458,9 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 			m.actionButton(c, p, locale.T(c, "停止共享并断开所有设备"), iconStop, false, false, m.stopSharing)
 		}
 	})
+	if !d.open || d.settings || d.history || d.choosing || d.pickingPosition {
+		d.showQR = false
+	}
 	if !d.open || d.settings || d.history {
 		d.pickingPosition = false
 		d.positionProblem = ""

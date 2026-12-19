@@ -170,13 +170,41 @@ func (m *Model) View(c *ui.Context) {
 	})
 }
 func (m *Model) form(c *ui.Context) {
-	m.landscapeBanner(c, devices, locale.T(c, "连接一台主机"))
+	ui.Column(c).Radius(14).Clip().Children(func() {
+		assets.PanoramaActive(c, ui.Row(c).MinHeight(106).Padding(14, 16).Gap(10).AlignItems(ui.Center), assets.Scenes[m.landscape].ID, !m.open && !m.waiting).Children(func() {
+			assets.BrandSeal(c, 46, assets.BullseyeMark)
+			ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
+				ui.Text(c, "Woody  →  Bullseye").TextColor(c.Theme().Accent).FontSize(12).FontWeight(600)
+				ui.Text(c, locale.T(c, "连接一台主机")).FontSize(18).FontWeight(600).MaxWidthPercent(78)
+			})
+		})
+	})
 	muted(c, locale.T(c, "在主机 Woody 的「设备连接」中开启项目共享。两端连接同一 Tailscale 网络，使用 Serve 提供的 HTTPS 地址。"))
-	ui.Text(c, locale.T(c, "主机地址")).Bold()
-	ui.TextInput(c, &m.endpoint).Height(48).Placeholder("https://studio.example.ts.net").Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
-	ui.Text(c, locale.T(c, "本机设备名")).Bold()
+	if m.waiting {
+		assets.Activity(c, c.Theme().Accent)
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locale.T(c, "主机地址")).FontSize(13).FontWeight(600).Grow(1).Basis(0)
+		label := locale.T(c, "粘贴配对信息")
+		b := assets.Control(c).Label(label).Tooltip(label).MinHeight(48).Gap(6).Center().Padding(0, 6).Radius(9).MaxWidthPercent(63).Disabled(m.waiting)
+		if b.Hovered() {
+			b.Background(c.Theme().SurfaceHover)
+		}
+		b.Children(func() {
+			assets.PressIcon(c, b, devices).TextColor(c.Theme().Accent)
+			ui.Text(c, label).FontSize(13).TextColor(c.Theme().Accent).Shrink(1)
+		})
+		if b.Clicked() && !m.waiting {
+			m.pasteInvitation(c.ReadClipboard())
+		}
+	})
+	address := ui.TextInput(c, &m.endpoint).Height(48).Label(locale.T(c, "主机地址")).Placeholder("https://studio.example.ts.net").Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
+	if address.Changed() && m.inviteAddress != "" && m.endpoint != m.inviteAddress {
+		m.inviteAddress, m.code = "", ""
+	}
+	ui.Text(c, locale.T(c, "本机设备名")).FontSize(13).FontWeight(600)
 	ui.TextInput(c, &m.name).Height(48).Placeholder(locale.T(c, "我的平板")).Disabled(m.waiting)
-	ui.Text(c, locale.T(c, "一次性配对码")).Bold()
+	ui.Text(c, locale.T(c, "一次性配对码")).FontSize(13).FontWeight(600)
 	ui.TextInput(c, &m.code).Height(48).Password().Placeholder(locale.T(c, "粘贴主机生成的配对码")).Capitalize(ui.CapitalizeNone).Autocorrect(false).Disabled(m.waiting)
 	if m.problem != "" {
 		ui.Text(c, locale.T(c, m.problem)).TextColor(c.Theme().Danger)
@@ -199,7 +227,7 @@ func (m *Model) list(c *ui.Context) {
 		}
 		pending := 0
 		for _, h := range m.hosts {
-			if h.attention() {
+			if h.pendingItem() {
 				pending++
 			}
 		}
@@ -217,7 +245,7 @@ func (m *Model) list(c *ui.Context) {
 			})
 		}
 		for _, h := range m.hosts {
-			if m.onlyPending && !h.attention() {
+			if m.onlyPending && !h.pendingItem() {
 				continue
 			}
 			title := h.view.Project
@@ -238,13 +266,15 @@ func (m *Model) list(c *ui.Context) {
 				status = locale.T(c, "连接中")
 			case h.view.State == "failed" || h.view.State == "blocked":
 				col = t.Danger
-			case live || needsAction:
+			case needsAction:
+				col = t.Warning
+			case live:
 				col = t.Accent
 			case h.view.State == "kept":
 				col = t.Success
 			}
 			b := assets.Control(c).Key(h).Label(h.client.Endpoint).Padding(14).Radius(13).Background(t.Surface).Border(1, t.Border).Disabled(m.waiting)
-			if m.selected == h || needsAction && h.problem == "" {
+			if m.selected == h || h.pendingItem() {
 				b.Border(1, col.Alpha(.52))
 			}
 			if b.Hovered() {
@@ -263,13 +293,13 @@ func (m *Model) list(c *ui.Context) {
 					if h.problem != "" || h.expired || h.rechecking {
 						return
 					}
-					if h.hasPosition() && h.seenPosition != h.view.Work.PositionID {
+					if h.unseenPosition() {
 						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 							assets.Symbol(c, devices).TextColor(t.Accent)
 							ui.Text(c, locale.T(c, "从桌面接续")+" · "+positionTitle(c, *h.view.Work.Position, h.view.Work)).TextColor(t.Accent).FontSize(13).SingleLine().Shrink(1)
 						})
 					}
-					if h.view.Work != nil && h.view.Work.Offer != nil {
+					if fullAccess(h) && h.view.Work.Offer != nil {
 						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 							assets.Symbol(c, monitor).TextColor(t.Accent)
 							ui.Text(c, locale.T(c, "接收桌面草稿")).TextColor(t.Accent).FontSize(13).SingleLine().Shrink(1)
@@ -293,18 +323,13 @@ func (m *Model) list(c *ui.Context) {
 						})
 					}
 					if live {
-						assets.Activity(c, t.Accent)
+						m.liveSteps(c, h)
 					}
 				})
 			})
 			if b.Clicked() && !m.waiting {
 				m.selectHost(h)
-				if fullAccess(h) && needsAction {
-					h.goTo(task)
-				} else if fullAccess(h) && h.view.Work.Offer != nil {
-					h.goTo(chat)
-					h.formFor().options = ""
-				}
+				m.openPending(h)
 			}
 		}
 	})
@@ -340,6 +365,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 	}
 	ui.Column(c).Gap(10).Padding(16).Radius(16).Background(t.Accent.Alpha(.07)).Children(func() {
 		ui.Text(c, v.Agent+"  /  "+v.Branch).FontSize(14).Bold()
+		m.liveSteps(c, h)
 		if v.Goal != "" {
 			ui.Text(c, v.Goal).FontSize(16).LineHeight(1.4).Selectable()
 		}
@@ -411,12 +437,38 @@ func (m *Model) runControls(c *ui.Context, h *host) {
 	}
 }
 
+func (h *host) unseenPosition() bool {
+	return h.hasPosition() && h.seenPosition != h.view.Work.PositionID
+}
+
+// Keep approvals separate from handoffs. Selecting a host never claims a
+// draft or approves a request. Reading positions require a fresh snapshot.
+func (h *host) pendingItem() bool {
+	return h.attention() || fullAccess(h) && (h.view.Work.Offer != nil || h.unseenPosition())
+}
+func (m *Model) openPending(h *host) {
+	if !fullAccess(h) {
+		return
+	}
+	switch {
+	case h.view.Work.Permission != nil || h.view.Work.Conflict || h.view.CanConfirm:
+		h.goTo(task)
+	case h.unseenPosition() && !h.busy:
+		m.checkPosition(h)
+	case h.attention():
+		h.goTo(task)
+	case h.view.Work.Offer != nil:
+		h.goTo(chat)
+		h.formFor().options = ""
+	}
+}
+
 func (h *host) attention() bool {
-	if h.problem != "" || h.expired || !h.view.Control {
+	if h.problem != "" || h.expired || h.rechecking || !h.view.Control || !h.client.Expires.IsZero() && !time.Now().Before(h.client.Expires) {
 		return false
 	}
 	w := h.view.Work
-	return h.view.CanConfirm || w != nil && (w.Review != nil || w.Conflict || w.Permission != nil)
+	return h.view.CanConfirm || w != nil && (w.Review != nil || w.Conflict || w.Permission != nil || h.view.State == "failed" || h.view.State == "blocked")
 }
 
 // Android delivers Back and Escape together. Consume at most one level,

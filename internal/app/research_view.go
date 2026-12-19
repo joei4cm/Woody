@@ -234,7 +234,11 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 }
 
 func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h float32) {
-	ui.Column(c).Padding(4, pad, 14, pad).Gap(6).Children(func() {
+	bottom := float32(14)
+	if m.page == pageDM {
+		bottom = 0
+	}
+	ui.Column(c).Padding(4, pad, bottom, pad).Gap(6).Children(func() {
 		if n.problem != "" {
 			ui.Text(c, locale.T(c, n.problem)).TextColor(p.red).FontSize(12)
 		}
@@ -543,42 +547,57 @@ func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
 	ui.Column(c).Gap(16).Children(func() {
 		ui.Column(c).Radius(16).Clip().Children(func() {
 			assets.PanoramaActive(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
-				ui.Text(c, "Woody").FontSize(15).FontWeight(600).TextColor(p.ink2)
-				ui.Text(c, locale.T(c, "今天想做点什么？")).FontSize(assets.LabelSize(c, 24)).FontWeight(600).LineHeight(1.25)
+				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+					size := float32(56)
+					if width < 500 {
+						size = 40
+					}
+					assets.BrandSeal(c, size, brandMark)
+					ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
+						ui.Text(c, "Woody").FontSize(14).FontWeight(600).TextColor(p.brand)
+						ui.Text(c, locale.T(c, "今天想做点什么？")).FontSize(assets.LabelSize(c, max(17, min(24, width/21)))).FontWeight(600).LineHeight(1.25)
+					})
+				})
 			})
 		})
-		var items ui.Element
-		if width < 560 {
-			items = ui.Column(c).Gap(6)
-		} else {
-			items = ui.Row(c).Gap(10)
+		if m.page == pageResearch {
+			m.starters(c, p, n, width)
 		}
-		items.Children(func() {
-			for _, item := range []struct {
-				title string
-				icon  *ui.SVG
-			}{
-				{locale.T(c, "安排今天的优先级"), iconPlan},
-				{locale.T(c, "整理会议笔记"), iconComposeNote},
-				{locale.T(c, "拆解项目需求"), iconFlow},
-			} {
-				b := assets.Control(c).Label(item.title).Tooltip(item.title).Height(44).Gap(9).Padding(0, 12).Radius(10).Border(1, p.line).Background(p.canvas).AlignItems(ui.Center)
-				if width >= 560 {
-					b.Grow(1).Basis(0)
-				}
-				if b.Hovered() || b.FocusWithin() {
-					b.Background(p.active).Border(1, p.brand.Alpha(.4))
-				}
-				b.Children(func() {
-					assets.PressIcon(c, b, item.icon).TextColor(p.brand)
-					ui.Text(c, item.title).SingleLine().FontSize(13).Grow(1).Basis(0)
-					assets.Inline(c, iconForward).TextColor(p.ink3)
-				})
-				if b.Clicked() {
-					m.insertNote(n, item.title)
-				}
+	})
+}
+
+func (m *Model) starters(c *ui.Context, p paint, n *notebook, width float32) {
+	var items ui.Element
+	if width < 560 {
+		items = ui.Column(c).Gap(6)
+	} else {
+		items = ui.Row(c).Gap(10)
+	}
+	items.Children(func() {
+		for _, item := range []struct {
+			title string
+			icon  *ui.SVG
+		}{
+			{locale.T(c, "安排今天的优先级"), iconPlan},
+			{locale.T(c, "整理会议笔记"), iconComposeNote},
+			{locale.T(c, "拆解项目需求"), iconFlow},
+		} {
+			b := assets.Control(c).Label(item.title).Tooltip(item.title).Height(42).Gap(9).Padding(0, 10).Radius(10).Background(p.canvas.Mix(p.brand, .025)).AlignItems(ui.Center)
+			if width >= 560 {
+				b.Grow(1).Basis(0)
 			}
-		})
+			if b.Hovered() || b.FocusWithin() {
+				b.Background(p.active).Border(1, p.brand.Alpha(.4))
+			}
+			b.Children(func() {
+				ui.Box(c).Size(26, 26).Radius(7).Center().Background(p.brand.Alpha(.085)).Children(func() { assets.PressIcon(c, b, item.icon).TextColor(p.brand) })
+				ui.Text(c, item.title).SingleLine().FontSize(13).Grow(1).Basis(0)
+				assets.Inline(c, iconForward).TextColor(p.ink3)
+			})
+			if b.Clicked() {
+				m.insertNote(n, item.title)
+			}
+		}
 	})
 }
 

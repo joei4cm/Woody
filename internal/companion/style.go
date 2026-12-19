@@ -229,7 +229,7 @@ func findMember(w *link.Workbench, id string) link.Member {
 
 func (m *Model) landscapeBanner(c *ui.Context, icon *ui.SVG, heading string) {
 	ui.Column(c).Radius(12).Clip().Children(func() {
-		assets.Panorama(c, ui.Column(c).MinHeight(82), assets.Scenes[m.landscape].ID).Children(func() {
+		assets.PanoramaActive(c, ui.Column(c).MinHeight(82), assets.Scenes[m.landscape].ID, !m.open && (m.selected == nil || m.selected.pending == nil)).Children(func() {
 			ui.Row(c).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
 				assets.Symbol(c, icon).TextColor(c.Theme().Accent)
 				ui.Text(c, heading).FontSize(16).FontWeight(600).MaxWidthPercent(75).MaxLines(2).Shrink(1)

@@ -154,3 +154,58 @@ func TimeLeft(c *ui.Context, until time.Time) {
 		c.After(d - time.Duration(sec-1)*time.Second)
 	}
 }
+
+// StepTrack shows completed steps, never an estimate of time remaining.
+// A moving highlight belongs only to the current step. The static track
+// stays meaningful during approval, with reduced motion, or off screen.
+func StepTrack(c *ui.Context, done, total int, live bool) {
+	if total < 1 {
+		if live {
+			Activity(c, c.Theme().Accent)
+		}
+		return
+	}
+	done = min(max(0, done), total)
+	t := c.Theme()
+	e := ui.Box(c).Height(5).Radius(3).Clip().Background(t.SurfacePressed)
+	value := float32(done) / float32(total)
+	if !c.Preferences().ReduceMotion && e.InView() {
+		value = e.Animate("steps", value, ChangeTime)
+	}
+	active := live && done < total
+	phase := Cycle(c, e, 1800*time.Millisecond, active && !c.Preferences().HighContrast)
+	rtl := c.Direction() == ui.RightToLeft
+	e.Draw(func(g *ui.Painter, r ui.Rect) {
+		fill := func(from, to float32, col ui.Color) {
+			if rtl {
+				from, to = 1-to, 1-from
+			}
+			if to > from {
+				g.Fill(ui.Rect{X: r.X + from*r.W, Y: r.Y, W: (to - from) * r.W, H: r.H}, col, 2)
+			}
+		}
+		fill(0, value, t.Accent)
+		if active {
+			end := float32(done+1) / float32(total)
+			fill(value, end, t.Accent.Mix(t.Surface, .66))
+			length := (end - value) * .24
+			x := value + (end-value-length)*phase
+			fill(x, x+length, t.Accent)
+		}
+		if total <= 24 {
+			for i := 1; i < total; i++ {
+				x := float32(i) / float32(total)
+				g.Fill(ui.Rect{X: r.X + x*r.W - 1, Y: r.Y, W: 2, H: r.H}, t.Surface, 0)
+			}
+		}
+	})
+}
+
+// BrandSeal gives a mark a short, single entrance. It has no idle timer.
+func BrandSeal(c *ui.Context, size float32, draw func(*ui.Context, float32)) {
+	box := ui.Box(c).Size(size, size).Center().Shrink(0)
+	if !c.Preferences().ReduceMotion {
+		box.Transition(ui.ElementTransition{Duration: 240 * time.Millisecond, Enter: &ui.Motion{Y: 4, Opacity: 1}})
+	}
+	box.Children(func() { draw(c, size) })
+}
