@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestLauncherMarks(t *testing.T) {
@@ -67,6 +69,37 @@ func TestLauncherMarks(t *testing.T) {
 			}
 			if _, _, _, alpha := fg.At(x, y).RGBA(); alpha > 0 {
 				t.Fatalf("adaptive icon clipped at %d,%d", x, y)
+			}
+		}
+	}
+}
+
+// The two compact marks must remain visible, centered and distinct from
+// the background at tray and toolbar sizes, including forced theme changes.
+func TestCompactMarks(t *testing.T) {
+	raw, err := os.ReadFile("svg/color/woody-mark-color.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, mark := range map[string]*ui.SVG{"Woody": ui.MustParseSVG(raw), "Bullseye": bullseyeLight} {
+		for _, size := range []int{16, 22, 24, 26, 30, 32, 48} {
+			light := mark.WithDark(false).Image(size, size, nil)
+			dark := mark.WithDark(true).Image(size, size, nil)
+			if bytes.Equal(light.Pix, dark.Pix) {
+				t.Errorf("%s %d: no dark adaptation", name, size)
+			}
+			for _, im := range []*image.RGBA{light, dark} {
+				var ink image.Rectangle
+				for y := range size {
+					for x := range size {
+						if im.RGBAAt(x, y).A >= 128 {
+							ink = ink.Union(image.Rect(x, y, x+1, y+1))
+						}
+					}
+				}
+				if ink.Dx()*5 < size*4 || ink.Dy()*5 < size*4 || ink.Min.X > size/7 || ink.Min.Y > size/7 {
+					t.Errorf("%s %d: unexpected coverage %v", name, size, ink)
+				}
 			}
 		}
 	}

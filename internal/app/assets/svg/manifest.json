@@ -5,7 +5,7 @@
   "appIcon": {
     "masterPng": "cmd/woody-ui/resources/icon.png",
     "sizePx": 1024,
-    "vectorSource": "internal/app/assets/brand/woody-mark-color.svg"
+    "sourceSheet": "docs/media/design/woody-bullseye.png"
   },
   "rules": {
     "mono": "Render with ui.Icon; inherits currentColor and scales cleanly at any HiDPI.",
