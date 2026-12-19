@@ -343,10 +343,15 @@ func (failTwoAgent) Plan(_ context.Context, _ agent.Request) ([]string, error) {
 func (failTwoAgent) Run(_ context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
 	add := filepath.Join(req.Repo, "add.go")
 	test := filepath.Join(req.Repo, "add_test.go")
+	// Open each ownership boundary before writing. Otherwise the watcher
+	// can correctly classify the first write as an external edit before
+	// the fake reports "done", and this no longer tests a post-run conflict.
+	emit(agent.Step{StepID: "edit-add", StepName: "edit-add", Status: "started"})
 	if err := appendLine(add, "\nfunc Sub(a, b int) int { return a - b }\n"); err != nil {
 		return agent.Result{}, err
 	}
 	emit(agent.Step{StepID: "edit-add", StepName: "edit-add", Status: "done"})
+	emit(agent.Step{StepID: "edit-test", StepName: "edit-test", Status: "started"})
 	if err := appendLine(test, "\nfunc TestSub(t *testing.T) {}\n"); err != nil {
 		return agent.Result{}, err
 	}
