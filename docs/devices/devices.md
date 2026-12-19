@@ -160,11 +160,24 @@ Woody Companion 是独立的 mygo 原生客户端。仓库、Agent 和测试都�
 
 ## 构建与验证
 
+登录 GitHub 后，打开[桌面构建](https://github.com/joei4cm/Woody/actions/workflows/ci.yml)或[移动构建](https://github.com/joei4cm/Woody/actions/workflows/companion.yml)，选择 `main` 上成功的运行，在 **Artifacts** 下载对应测试包。每次 PR 更新、推送到 `main` 或手动运行都会重新构建。产物保留 7 天。
+
+| 系统 | 选择的产物 | 解压后使用 |
+| --- | --- | --- |
+| Windows | `Woody-windows-amd64` 或 `Woody-windows-arm64` | 选择主机或 Companion 的安装程序 |
+| Linux | `Woody-linux-amd64` 或 `Woody-linux-arm64` | 选择 DEB、RPM 或 tar.gz |
+| macOS | `Woody-darwin-universal` | 打开对应 DMG，支持 Apple 芯片和 Intel |
+| Android | `Woody-android-arm64` | 用 APK 安装测试，另附 AAB。调试签名可能随构建变化 |
+| iOS | `Woody-ios-simulator` | 解压内层 ZIP，将 `.app` 拖入 Xcode 模拟器 |
+
+桌面包还包含 `woody-headless` 命令行工具。只运行可信提交的构建，可对照 [SHA256SUMS 校验说明](../engineering/development.md#ci-builds)检查文件。测试包不使用发行证书，macOS 包未经公证。iOS CI 另用真机 SDK 编译 ARM64 Go 静态库，真机安装仍需 Apple 签名。
+
 从仓库根目录构建。桌面客户端无需在本地安装 Agent。移动构建读取根目录的 `mygo.json`，默认产物位于 `dist/`。
 
 ```sh
 go build ./cmd/woody-companion
-go install github.com/egoist/mygo/cmd/mygo@v0.11.1
+go install "github.com/egoist/mygo/cmd/mygo@$(go list -m -f '{{.Version}}' github.com/egoist/mygo)"
+export PATH="$(go env GOPATH)/bin:$PATH"
 mygo doctor
 mygo build -platform android/arm64
 mygo build -platform ios/simulator
@@ -172,7 +185,7 @@ mygo build -platform ios/simulator
 
 Android 需要 JDK、Android SDK 和 NDK，开发包使用调试签名。iOS 模拟器需要 macOS 和 Xcode。真机使用 `mygo build -platform ios`，需自行配置对应标识符的 Apple 签名和描述文件。这里未提供商店发行包。
 
-桌面构建目标包括 Linux amd64、Windows amd64 和 macOS arm64。主机执行与文件写入追踪的回归测试环境是 Linux。跨平台构建不能保证宿主系统支持全部 CLI 执行方式。
+主机执行与文件写入追踪的回归测试环境是 Linux。跨平台构建不能保证宿主系统支持全部 CLI 执行方式。
 
 ```sh
 go test -race ./internal/link ./internal/companion ./internal/app -run 'TestPairAccess|TestRejectUnsafeEndpoints|TestPhoneAndTablet|TestNativeWorkbench|TestCompanionAppearance|TestAppearanceFallback|TestHost|TestDevicePanel|TestRemote'

@@ -15,7 +15,7 @@ go build ./...
 go test ./... -count=1
 ```
 
-The [Linux workflow](../../.github/workflows/ci.yml) runs these checks. [Companion CI](../../.github/workflows/companion.yml) builds for Android arm64 and the iOS simulator on relevant pull requests. Device gestures, screen readers and battery behavior still require hardware testing.
+The [CI workflow](../../.github/workflows/ci.yml) runs these checks on Linux. Device gestures, screen readers and battery behavior still require hardware testing.
 
 ```sh
 go test -race ./internal/app ./internal/companion ./internal/workspace
@@ -26,6 +26,30 @@ go run ./cmd/woody-ui --shot board --dark --width 1280 --height 800 --out board.
 The screenshot command needs a display. On a headless Linux machine with Xvfb installed, prefix the command with `xvfb-run -a -s "-screen 0 1440x960x24"`.
 
 [Performance methodology and raw samples](performance/perf.md) · [Native client builds](../devices/devices.md#构建与验证) · [Design and interaction checks](../design/README.md)
+
+## CI builds
+
+Open [desktop builds](https://github.com/joei4cm/Woody/actions/workflows/ci.yml) or [mobile builds](https://github.com/joei4cm/Woody/actions/workflows/companion.yml). Sign in to GitHub, select a successful run on `main` and download your target from **Artifacts**. Each workflow runs on pull requests, pushes to `main` and manual dispatch. A newer run for the same PR or ref cancels the older one. Packages expire after 7 days.
+
+| Artifact | Contents |
+| --- | --- |
+| `Woody-windows-amd64`, `Woody-windows-arm64` | Windows installers for Woody and Companion, plus `woody-headless.exe` |
+| `Woody-linux-amd64`, `Woody-linux-arm64` | DEB, RPM and tar.gz for each app, plus a CLI tar.gz |
+| `Woody-darwin-universal` | Two ad hoc signed macOS apps on separate DMGs and a CLI tar.gz for Apple silicon and Intel |
+| `Woody-android-arm64` | Companion APK for testing and AAB, both debug-signed |
+| `Woody-ios-simulator` | Zipped Companion app for the iOS simulator. CI also compiles a Go archive against the iPhone ARM64 SDK. |
+
+Use builds from trusted commits. PRs can change the build scripts. After extracting the Actions download, check `SHA256SUMS` with `sha256sum -c SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on macOS or compare `Get-FileHash` results in PowerShell. The checksums detect damaged downloads. They do not authenticate the publisher. These are test builds with no release credentials or notarization. For an iPhone or iPad, run `mygo build -platform ios` on a Mac configured for the app’s Apple signing identity and provisioning profile.
+
+To reproduce a package, use the corresponding runner OS and platform SDK. Run the [packaging script](../../.github/actions/package/build.sh) from the repository root with Bash, including Git Bash on Windows. For example, on Linux run the following commands.
+
+```sh
+go install "github.com/egoist/mygo/cmd/mygo@$(go list -m -f '{{.Version}}' github.com/egoist/mygo)"
+export PATH="$(go env GOPATH)/bin:$PATH"
+bash .github/actions/package/build.sh linux/amd64
+```
+
+The script prints its output directory under `dist/`. [Woody](../../cmd/woody-ui/mygo.json) and [Companion](../../mygo.json) have separate app identifiers and entry points.
 
 ## Repository map
 
