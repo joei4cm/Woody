@@ -53,6 +53,7 @@ type Host struct {
 	Pool                   PoolHandler
 	lock                   sync.Locker
 	serve                  *http.Server
+	nearby                 *nearbyServer
 	Address                string
 	Code                   string
 	Until                  time.Time
@@ -88,6 +89,7 @@ func ListenPort(port string, lock sync.Locker, snapshot func() Snapshot, apply f
 // Call host management methods while holding the host lock.
 func (h *Host) Close() {
 	h.closed = true
+	h.StopNearby()
 	for _, d := range h.devices {
 		h.release(d)
 	}
@@ -136,8 +138,15 @@ func (h *Host) Devices() []*Device {
 }
 
 func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.serveHTTP(w, r, "")
+}
+func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method == "GET" && r.URL.Path == path+"invite" && r.Header.Get("Origin") == "" && r.URL.RawQuery == "" {
+		h.preview(w, r, pin)
+		return
+	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || len(token) != 26 || r.Header.Get("Origin") != "" || r.URL.RawQuery != "" {
 		w.WriteHeader(401)
@@ -202,6 +211,9 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 	if op == path+"pair" {
 		if subtle.ConstantTimeCompare([]byte(token), []byte(h.Code)) != 1 || len(clients) >= 16 {
 			return 401, nil
+		}
+		if pair.Scope != "" && pair.Scope != h.scope() {
+			return 409, nil
 		}
 		name := strings.TrimSpace(pair.Name)
 		if name == "" || len(name) > 96 || strings.IndexFunc(name, unicode.IsControl) >= 0 {

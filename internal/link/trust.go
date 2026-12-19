@@ -2,6 +2,7 @@ package link
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -56,7 +57,8 @@ func (h *Host) persist() error {
 // itself must remain safe to marshal into ordinary application state.
 type credential struct {
 	Endpoint, Token string
-	Push            bool `json:",omitempty"`
+	Pin             string `json:",omitempty"`
+	Push            bool   `json:",omitempty"`
 }
 
 func (c Client) WithPush(enabled bool) Client { c.optedIn = enabled; return c }
@@ -66,7 +68,7 @@ func EncodeCredentials(clients []Client) []byte {
 	var list []credential
 	for _, c := range clients {
 		if Trusted(c.Expires) {
-			list = append(list, credential{c.Endpoint, c.token, c.optedIn})
+			list = append(list, credential{c.Endpoint, c.token, c.pin, c.optedIn})
 		}
 	}
 	if len(list) == 0 {
@@ -88,7 +90,14 @@ func DecodeCredentials(data []byte) ([]Client, error) {
 			return nil, ErrAccess
 		}
 		seen[base] = true
-		clients = append(clients, Client{Endpoint: base, Expires: permanent, token: v.Token, optedIn: v.Push})
+		c := Client{Endpoint: base, Expires: permanent, token: v.Token, optedIn: v.Push, pin: v.Pin}
+		if v.Pin != "" {
+			if b, err := hex.DecodeString(v.Pin); err != nil || len(b) != 32 || !DirectAddress(base) {
+				return nil, ErrAccess
+			}
+			c.httpClient = directHTTP(v.Pin, false)
+		}
+		clients = append(clients, c)
 	}
 	return clients, nil
 }

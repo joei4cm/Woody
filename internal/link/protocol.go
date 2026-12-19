@@ -42,7 +42,10 @@ type Command struct {
 	Action, Version, Goal string
 	Op                    *Operation `json:",omitempty"`
 }
-type pairing struct{ Name string }
+type pairing struct {
+	Name  string
+	Scope string `json:",omitempty"`
+}
 type grant struct {
 	Token   string
 	Expires time.Time
@@ -59,10 +62,12 @@ func Endpoint(raw string) (string, error) {
 }
 
 type Client struct {
-	optedIn  bool
-	Endpoint string
-	Expires  time.Time
-	token    string
+	optedIn    bool
+	Endpoint   string
+	Expires    time.Time
+	token      string
+	pin        string
+	httpClient *http.Client
 }
 
 func Pair(ctx context.Context, address, code, name string) (Client, error) {
@@ -70,30 +75,51 @@ func Pair(ctx context.Context, address, code, name string) (Client, error) {
 	if err != nil {
 		return Client{}, err
 	}
+	if DirectAddress(base) {
+		return Client{}, ErrAccess
+	}
+	return pairWith(ctx, base, code, name, "", "")
+}
+func pairWith(ctx context.Context, base, code, name, scope, pin string) (Client, error) {
 	var g grant
-	err = request(ctx, base, "pair", strings.TrimSpace(code), pairing{strings.TrimSpace(name)}, &g)
+	c := Client{Endpoint: base, pin: pin, token: strings.TrimSpace(code)}
+	if pin != "" {
+		c.httpClient = directHTTP(pin, false)
+	}
+	err := c.call(ctx, "pair", pairing{strings.TrimSpace(name), scope}, &g)
 	if err != nil {
 		return Client{}, err
 	}
 	if len(g.Token) != 26 || g.Expires.IsZero() {
 		return Client{}, ErrNetwork
 	}
-	return Client{Endpoint: base, Expires: g.Expires, token: g.Token}, nil
+	c.token, c.Expires = g.Token, g.Expires
+	return c, nil
 }
 func (c Client) Fetch(ctx context.Context) (s Snapshot, err error) {
-	err = request(ctx, c.Endpoint, "snapshot", c.token, nil, &s)
+	err = c.call(ctx, "snapshot", nil, &s)
 	return
 }
 func (c Client) Send(ctx context.Context, cmd Command) error {
-	return request(ctx, c.Endpoint, "control", c.token, cmd, nil)
+	return c.call(ctx, "control", cmd, nil)
 }
 func (c Client) Disconnect(ctx context.Context) error {
-	return request(ctx, c.Endpoint, "disconnect", c.token, struct{}{}, nil)
+	return c.call(ctx, "disconnect", struct{}{}, nil)
 }
 
 var transport = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func request(ctx context.Context, base, op, token string, input, out any) error {
+	return sendRequest(ctx, transport, base, op, token, input, out)
+}
+func (c Client) call(ctx context.Context, op string, input, out any) error {
+	client := c.httpClient
+	if client == nil {
+		client = transport
+	}
+	return sendRequest(ctx, client, c.Endpoint, op, c.token, input, out)
+}
+func sendRequest(ctx context.Context, client *http.Client, base, op, token string, input, out any) error {
 	var body io.Reader
 	method := "GET"
 	if input != nil {
@@ -110,7 +136,7 @@ func request(ctx context.Context, base, op, token string, input, out any) error 
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, e := transport.Do(req)
+	resp, e := client.Do(req)
 	if e != nil {
 		return ErrNetwork
 	}
