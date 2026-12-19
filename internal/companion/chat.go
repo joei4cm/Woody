@@ -244,6 +244,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 	})
 	line(c)
+	if compact {
+		m.positionRow(c, h)
+	}
 	menu := f.options == "model" && w.Ready && !w.Waiting && !m.panels.Input.Hidden
 	if f.options != "" && !menu {
 		inlineRoute := f.options == "route" && height >= 600
@@ -263,6 +266,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				if compact {
 					muted(c, h.view.Project+" · "+h.view.Branch+" · "+strings.TrimPrefix(h.client.Endpoint, "https://"))
 				}
+			}
+			if all && w.SupportsPositions && gitActionRow(c, devices, locale.T(c, "跨设备接续"), !fullAccess(h)) {
+				h.positionMenu = true
 			}
 			if all && !w.InRoom && f.saved == nil && w.DraftInbox != "" {
 				switch w.DraftInbox {
@@ -350,7 +356,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	// A task started on the desktop can have no local chat transcript.
 	// Show the real work instead of onboarding a user in the middle of it.
 	summary := !w.Ready && !w.Waiting && w.Permission == nil && len(w.Messages) == 0 && f.consult == nil && f.search == "" && h.view.Goal != "" && height >= 490
-	ui.Scroll(c).Key(f).TrackScroll(f.scroll).Grow(1).Children(func() {
+	viewport := ui.Scroll(c).Key(f).TrackScroll(f.scroll).Grow(1)
+	h.chatPoint.Begin(viewport)
+	viewport.Children(func() {
 		ui.Column(c).Gap(12).Padding(14, pad).Children(func() {
 			if w.Truncated {
 				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
@@ -396,7 +404,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				muted(c, locale.T(c, "没有找到匹配的消息"))
 			}
 			for _, i := range visible {
-				m.message(c, h, f, w.Messages[i], i+1, i == latest && height >= 490)
+				h.chatPoint.Observe(c, m.message(c, h, f, w.Messages[i], i+1, i == latest && height >= 490), i+1)
 			}
 			if f.consult != nil {
 				m.consultCard(c, h, f)
@@ -635,16 +643,17 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 	}
 }
 
-func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, index int, showActions bool) {
+func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, index int, showActions bool) ui.Element {
 	t := c.Theme()
+	row := ui.Row(c)
 	if msg.Mine {
-		ui.Row(c).Children(func() {
+		row.Children(func() {
 			ui.Box(c).Grow(1)
 			m.typePicker.Active.Prompt(c, msg.Text, msg.Quote, 84)
 		})
-		return
+		return row
 	}
-	ui.Row(c).AlignItems(ui.Start).Gap(9).Children(func() {
+	row.AlignItems(ui.Start).Gap(9).Children(func() {
 		headingHeight := float32(26)
 		if !showActions && !msg.Pending {
 			headingHeight = 48
@@ -720,6 +729,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 		})
 
 	})
+	return row
 }
 
 func (f *compose) connection(c *ui.Context, w *link.Workbench) {

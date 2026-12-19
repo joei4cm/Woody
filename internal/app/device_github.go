@@ -36,6 +36,8 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	delete(m.sharing.sentPositions, device)
+	delete(m.sharing.receivedPositions, device)
 	if p := m.sharing.preview; p != nil && p.to == device {
 		m.sharing.preview = nil
 	}
@@ -82,12 +84,19 @@ func (m *Model) deviceGitHub(device *link.Device, q link.GitHubRequest) (link.Gi
 			return empty, changed
 		}
 		var text string
-		if q.Base == "work" {
+		if q.Base == "work" || q.Base == "round" {
 			r := m.session.Review()
 			if r == nil || m.sessionState() != "reviewing" || m.workRevision(m.linkView()) != q.Body {
 				return empty, changed
 			}
-			text = reviewPatch(r.Diff, "", m.repoPath)
+			patch := r.Diff
+			if q.Base == "round" {
+				if r.Round <= 1 {
+					return empty, changed
+				}
+				patch = r.RoundDiff
+			}
+			text = reviewPatch(patch, "", m.repoPath)
 		} else {
 			panel := m.sharing.pulls[device]
 			if panel == nil || !m.activePull(panel) || panel.track.Tree != q.Body || panel.patch == "" {

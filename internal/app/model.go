@@ -916,6 +916,7 @@ func (m *Model) switchThread(repo, id string) {
 		return
 	}
 	m.invalidateDelivery()
+	m.sharing.chatPoint = assets.ReadingPoint{}
 	changedProject := repo != m.repoPath
 	if changedProject {
 		m.projectRepo = ""

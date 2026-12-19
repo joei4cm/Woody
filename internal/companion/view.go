@@ -238,6 +238,12 @@ func (m *Model) list(c *ui.Context) {
 					if h.problem != "" || h.expired {
 						return
 					}
+					if h.hasPosition() && h.seenPosition != h.view.Work.PositionID {
+						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+							assets.Symbol(c, devices).TextColor(t.Accent)
+							ui.Text(c, locale.T(c, "从桌面接续")+" · "+positionTitle(c, *h.view.Work.Position, h.view.Work)).TextColor(t.Accent).FontSize(13).SingleLine().Shrink(1)
+						})
+					}
 					if h.view.Work != nil && h.view.Work.Offer != nil {
 						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 							assets.Symbol(c, monitor).TextColor(t.Accent)
@@ -396,7 +402,7 @@ func (m *Model) back(c *ui.Context) {
 		return
 	}
 	// The modal owns Escape and Back while a decision is pending.
-	if h != nil && h.pending != nil {
+	if h != nil && (h.pending != nil || h.positionMenu) {
 		return
 	}
 	if !(c.Shortcut(0, ui.KeyBack) || c.Shortcut(0, ui.KeyEscape)) || c.ShortcutRepeated() {

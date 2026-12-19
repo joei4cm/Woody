@@ -97,6 +97,12 @@ func (r PatchLine) Colors(t *ui.Theme) (bg, fg ui.Color) {
 // Group consecutive rows by tone. Very large patches use bounded rich text
 // chunks to keep all lines visible and colored without a widget per line.
 func (fonts Typefaces) Patch(c *ui.Context, src string) {
+	fonts.PatchAt(c, src, nil)
+}
+
+// PatchAt keeps syntax grouping intact while allowing a mobile review
+// to reveal a line without building a control for every line of a large file.
+func (fonts Typefaces) PatchAt(c *ui.Context, src string, point *ReadingPoint) {
 	t := c.Theme()
 	rows := PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n"))
 	fonts.Monospace(ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch)).FontSize(fonts.CodeSize(c, 13)).LineHeight(1.55).TabSize(4).Children(func() {
@@ -108,8 +114,12 @@ func (fonts Typefaces) Patch(c *ui.Context, src string) {
 					spans = append(spans, ui.Span{Text: "\n"})
 				}
 				spans = append(spans, ui.Span{Text: r.Text, Color: fg, Background: bg})
-				if i%64 == 63 || i == len(rows)-1 {
-					ui.RichText(c, spans...).Padding(0, 10).Selectable()
+				if i%64 == 63 || i == len(rows)-1 || point != nil && (i%16 == 15 || point.Break(i+1)) {
+					start := i - len(spans)/2 + 1
+					row := ui.RichText(c, spans...).Padding(0, 10).Selectable()
+					if point != nil {
+						point.Observe(c, row, start)
+					}
 					spans = nil
 				}
 			}
@@ -118,7 +128,7 @@ func (fonts Typefaces) Patch(c *ui.Context, src string) {
 		for i := 0; i < len(rows); {
 			r := rows[i]
 			j := i + 1
-			for j < len(rows) && rows[j].Kind == r.Kind {
+			for j < len(rows) && rows[j].Kind == r.Kind && (point == nil || j-i < 16 && !point.Break(j)) {
 				j++
 			}
 			var b strings.Builder
@@ -129,7 +139,10 @@ func (fonts Typefaces) Patch(c *ui.Context, src string) {
 				b.WriteString(rows[k].Text)
 			}
 			bg, fg := r.Colors(t)
-			ui.Text(c, b.String()).Padding(1, 10).Background(bg).TextColor(fg).Selectable()
+			row := ui.Text(c, b.String()).Padding(1, 10).Background(bg).TextColor(fg).Selectable()
+			if point != nil {
+				point.Observe(c, row, i+1)
+			}
 			i = j
 		}
 	})

@@ -18,9 +18,10 @@ import (
 )
 
 type permissionPrompt struct {
-	event     link.Alert
-	notified  map[string]bool
-	notifyCtx context.Context
+	pickDevice bool
+	event      link.Alert
+	notified   map[string]bool
+	notifyCtx  context.Context
 	runner.Permission
 	id       string
 	answer   chan bool
@@ -50,6 +51,13 @@ func (m *Model) askPermission(ctx context.Context, request runner.Permission) bo
 	m.poke()
 	defer func() {
 		m.mu.Lock()
+		for _, notes := range []map[*link.Device]positionNote{m.sharing.sentPositions, m.sharing.receivedPositions} {
+			for dev, n := range notes {
+				if n.point.Kind == "tool" && n.point.Target == p.id {
+					delete(notes, dev)
+				}
+			}
+		}
 		if i := slices.Index(m.permissions, p); i >= 0 {
 			m.permissions = slices.Delete(m.permissions, i, i+1)
 			m.sendPendingApprovals()
@@ -87,6 +95,7 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 				ui.Text(c, locale.T(c, "工具审批")+" · "+req.Kind).SingleLine().Bold().FontSize(16).Grow(1).Basis(0)
 				assets.TimeLeft(c, req.until)
 			})
+			m.permissionPositions(c, p, req)
 			ui.Text(c, req.Repo+" · "+req.Task).TextColor(p.ink2).FontSize(12).Selectable()
 			ui.Text(c, req.Title).FontSize(14).FontWeight(600).MaxLines(3)
 			ui.Scroll(c).MaxHeight(205).Background(p.subtle).Radius(9).Children(func() {

@@ -27,6 +27,7 @@ type compose struct {
 	followTail, jumpToTail bool
 }
 type desk struct {
+	readingState
 	claim                                                                     *draftClaim
 	resumeHistory, resumeRecord                                               string
 	taskFilter                                                                string
@@ -61,10 +62,7 @@ func scope(w *link.Workbench) string {
 	if w == nil {
 		return ""
 	}
-	if w.InRoom {
-		return "room/" + w.Group
-	}
-	return "dm/" + w.Member
+	return w.Conversation()
 }
 
 func (f *compose) separate(mode, target, body, quote string) {
@@ -129,6 +127,11 @@ func (h *host) restoreHistory() {
 }
 
 func (h *host) goTo(tab int) {
+	h.positionMenu = false
+	h.checkingPosition = ""
+	h.jumpPatch = nil
+	h.chatPoint.Jump = 0
+	h.patchPoint.Jump = 0
 	if h.tab == task && tab != task {
 		h.resumeHistory, h.resumeRecord = "", ""
 		if h.history == "协作板" || h.history == "交付物" {
@@ -164,6 +167,9 @@ func (h *host) syncDesk(s link.Snapshot) {
 			h.history = ""
 		}
 	}
+	if b == nil || h.jumpPatch != nil && !h.jumpPatch.Matches(b) {
+		h.jumpPatch = nil
+	}
 	if b == nil {
 		return
 	}
@@ -183,6 +189,9 @@ func (h *host) syncDesk(s link.Snapshot) {
 			h.notice = "主机状态已更新，请重新核对"
 			h.pending = nil
 		}
+		if scope(a) != scope(b) || a.MessageBase != b.MessageBase {
+			h.chatPoint.ResetMark()
+		}
 		if scope(a) != scope(b) {
 			h.panel = ""
 			h.armed = ""
@@ -192,7 +201,7 @@ func (h *host) syncDesk(s link.Snapshot) {
 			h.node = 0
 			h.goal = ""
 		}
-		if a.Review != nil && (b.Review == nil || a.Review.Diff != b.Review.Diff) {
+		if a.Review != nil && (b.Review == nil || a.Review.PatchID != b.Review.PatchID || a.Review.Diff != b.Review.Diff) {
 			h.file, h.hunk = "", ""
 			h.feedback = ""
 			h.round = false
@@ -247,6 +256,8 @@ func (h *host) completed(o link.Operation, f *compose) {
 		h.ext = ""
 		h.tool = ""
 		h.args = "{}"
+	case "position":
+		h.notice = "位置已发送到桌面"
 	case "handoff":
 		// This was a copy. Never clear local text, even on success.
 		if f.options == "all" {
@@ -353,7 +364,11 @@ func card(c *ui.Context, body func()) {
 }
 
 func section(c *ui.Context, key string, body func()) {
-	ui.Scroll(c).Key(key).Grow(1).Children(func() { ui.Column(c).Padding(14).Gap(10).Children(body) })
+	sectionBody(c, ui.Scroll(c).Key(key).Grow(1), body)
+}
+
+func sectionBody(c *ui.Context, scroll ui.Element, body func()) {
+	scroll.Children(func() { ui.Column(c).Padding(14).Gap(10).Children(body) })
 }
 
 func choice(c *ui.Context, label string, active bool) bool {
@@ -521,7 +536,11 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if status.Clicked() {
 				h.goTo(task)
 			}
-			if (width < 620 || width >= 710) && (h.tab != settings || h.panel != "") && glyph(c, palette, locale.T(c, "主题"), false, false) {
+			showPositions := v.Work != nil && v.Work.SupportsPositions && h.panel == "" && h.history != "GitHub" && h.tab == task
+			if showPositions && glyph(c, monitor, locale.T(c, "跨设备接续"), h.hasPosition() && h.seenPosition != v.Work.PositionID, !fullAccess(h)) {
+				h.positionMenu = true
+			}
+			if (!showPositions || width >= 850) && (width < 620 || width >= 710) && (h.tab != settings || h.panel != "") && glyph(c, palette, locale.T(c, "主题"), false, false) {
 				m.open = true
 			}
 			if !wide && !landscapeTabs(c) && m.panels.Nav.Hidden {
@@ -569,6 +588,9 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				Panel, Member, Group, History, Record string
 				Room                                  bool
 			}{h.tab, h.panel, w.Member, w.Group, h.history, h.focusedTask, w.InRoom}).Children(func() {
+				if !phoneChat(c, h) {
+					m.positionRow(c, h)
+				}
 				if h.newAlert && len(w.Alerts) > 0 && h.panel != "alerts" {
 					if gitActionRow(c, localIcon, locale.T(c, "任务通知")+" · "+locale.T(c, w.Alerts[0].Label()), false) {
 						m.followAlert(h, w.Alerts[0].ID)
@@ -579,7 +601,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					if msg == "" {
 						msg = w.Problem
 					}
-					if msg == "桌面有待处理的设备草稿" {
+					if msg == "桌面有待处理的设备草稿" || msg == "位置已发送到桌面" {
 						ui.Row(c).Gap(6).Padding(0, 12).AlignItems(ui.Center).Background(t.Accent.Alpha(.07)).Children(func() {
 							assets.Symbol(c, monitor).TextColor(t.Accent)
 							ui.Text(c, locale.T(c, msg)).FontSize(13).Grow(1).Basis(0)
@@ -651,6 +673,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 			ui.Row(c).Background(t.Background).Padding(0, 6, 2, 6).Children(func() { m.nav(c, h) })
 		}
 	})
+	m.positionsDialog(c, h)
 	if o := h.pending; o != nil {
 		m.confirmSheet(c, h, o)
 	}

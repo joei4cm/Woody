@@ -14,7 +14,7 @@ import (
 
 // Editing always restores the original prompt, including Markdown fences.
 // A private turn is editable. A room post has the shared message actions.
-func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool) {
+func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool) ui.Element {
 	row := ui.Row(c).AlignItems(ui.Center).Gap(8)
 	row.Children(func() {
 		ui.Box(c).Grow(1)
@@ -36,9 +36,10 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 		}
 		p.fonts.Prompt(c, msg.Text, msg.Quote, width)
 	})
+	return row
 }
 
-func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, question string) {
+func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, question string) ui.Element {
 	row := ui.Row(c).AlignItems(ui.Start).Gap(9)
 	row.Children(func() {
 		cfg, cli := m.binding(msg.ID)
@@ -99,6 +100,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 			}
 		})
 	})
+	return row
 }
 
 // Render task lines in order. Always pass the original message to the

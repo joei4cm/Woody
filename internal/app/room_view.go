@@ -82,7 +82,10 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 		r.scroll.Y = math.MaxFloat32
 	}
 	r.reveal, r.follow = false, false
-	ui.Scroll(c).TrackScroll(&r.scroll).Grow(1).Children(func() {
+	viewport := ui.Scroll(c).TrackScroll(&r.scroll).Grow(1)
+	point := &m.sharing.chatPoint
+	point.Begin(viewport)
+	viewport.Children(func() {
 		ui.Column(c).Padding(14, pad, 8, pad).Gap(11).Children(func() {
 			shown := 0
 			for idx, msg := range r.posts {
@@ -92,9 +95,9 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				shown++
 				latest := idx == len(r.posts)-1 && !busy || r.query != ""
 				if msg.ID == "" {
-					m.question(c, p, r, msg, latest)
+					point.Observe(c, m.question(c, p, r, msg, latest), idx+1)
 				} else {
-					m.answer(c, p, r, msg, latest, "")
+					point.Observe(c, m.answer(c, p, r, msg, latest, ""), idx+1)
 				}
 			}
 			if shown == 0 {

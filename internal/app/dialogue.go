@@ -124,7 +124,10 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 		t.scroll.Y = math.MaxFloat32
 	}
 	t.follow, t.showLatest = false, false
-	ui.Scroll(c).TrackScroll(&t.scroll).Grow(1).Children(func() {
+	viewport := ui.Scroll(c).TrackScroll(&t.scroll).Grow(1)
+	point := &m.sharing.chatPoint
+	point.Begin(viewport)
+	viewport.Children(func() {
 		stack := ui.Column(c).Padding(14, pad, 8, pad).Gap(10)
 		if h < 700 {
 			stack.Padding(10, pad, 4, pad).Gap(9)
@@ -149,8 +152,8 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 				if latest {
 					msg.Usage = t.usage
 				}
-				m.question(c, p, nil, post{Text: item.Question, Phase: msg.Phase}, false)
-				m.answer(c, p, nil, msg, latest, item.Question)
+				point.Observe(c, m.question(c, p, nil, post{Text: item.Question, Phase: msg.Phase}, false), i*2+1)
+				point.Observe(c, m.answer(c, p, nil, msg, latest, item.Question), i*2+2)
 			}
 			if t.pending != "" {
 				m.question(c, p, nil, post{Text: t.pending}, false)
