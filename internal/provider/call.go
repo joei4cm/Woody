@@ -169,6 +169,9 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	authorize(req, r, token)
 	start := time.Now()
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if fn, _ := ctx.Value(usageKey{}).(func(Usage)); fn != nil {
+		defer func() { fn(result.Usage) }()
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -305,4 +308,12 @@ func request(r Route, model, system, user string, stream, tools bool) (string, o
 		}
 	}
 	return endpoint, body
+}
+
+type usageKey struct{}
+
+// ObserveUsage reports request counts and billing metadata without retaining
+// prompts, results, or credentials. Parallel workers may call fn concurrently.
+func ObserveUsage(ctx context.Context, fn func(Usage)) context.Context {
+	return context.WithValue(ctx, usageKey{}, fn)
 }

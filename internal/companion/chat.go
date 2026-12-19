@@ -96,7 +96,11 @@ func memberPick(c *ui.Context, key *string, w *link.Workbench, filter func(link.
 			continue
 		}
 		ids = append(ids, p.ID)
-		labels = append(labels, fmt.Sprintf("%d  %s · %s", len(ids), p.Name, p.Source))
+		label := fmt.Sprintf("%d  %s", len(ids), p.Name)
+		if p.Source != "" {
+			label += " · " + p.Source
+		}
+		labels = append(labels, label)
 	}
 	pick(c, key, ids, labels, locale.T(c, "选择成员"))
 }

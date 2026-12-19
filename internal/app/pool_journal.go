@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"woody/internal/agent"
+	"woody/internal/deps"
 	"woody/internal/fleet"
 	"woody/internal/forge"
 	"woody/internal/link"
@@ -20,7 +21,8 @@ import (
 )
 
 type checkpoint struct {
-	Sent, Size                                                           int `json:"-"`
+	Role                                                                 deps.Role `json:",omitempty"`
+	Sent, Size                                                           int       `json:"-"`
 	Member, Name, Goal, Scope, Policy, State, Route, Note, Repo, Binding string
 	After                                                                []int
 	Dispatch                                                             link.Dispatch
@@ -98,7 +100,7 @@ func (m *Model) journalBatch(b *team.Batch, issue int, account string) {
 	}
 	found := false
 	for i, j := range b.Jobs {
-		c := checkpoint{Member: j.Member, Goal: j.Goal, Name: j.Name, Scope: j.Scope, After: j.After, State: "waiting", Binding: m.bindingID(j.Member)}
+		c := checkpoint{Role: j.Role, Member: j.Member, Goal: j.Goal, Name: j.Name, Scope: j.Scope, After: j.After, State: "waiting", Binding: m.bindingID(j.Member)}
 		if w, ok := j.Worker.(*poolJob); ok {
 			found = true
 			w.log = l
@@ -259,9 +261,18 @@ func (m *Model) recoverQueue(p *pool) {
 	}
 	b := &team.Batch{Relay: true, Journal: l}
 	for i, c := range l.Jobs {
-		j := team.Job{Member: c.Member, Name: c.Name, Goal: c.Goal, Scope: c.Scope, After: c.After}
+		j := team.Job{Role: c.Role, Member: c.Member, Name: c.Name, Goal: c.Goal, Scope: c.Scope, After: c.After}
 		if c.Policy != "" {
 			j.Worker = &poolJob{index: i, log: l, policy: c.Policy, repo: c.Repo}
+		} else if c.Role == deps.Plan || c.Role == deps.Review {
+			if (c.State != "waiting" && c.State != "ready") || c.Binding == "" || c.Binding != m.bindingID(c.Member) {
+				return
+			}
+			reader, e := m.relayReader(c.Member, c.Role == deps.Review)
+			if e != nil {
+				return
+			}
+			j.Worker = reader.Worker
 		} else {
 			if c.Binding == "" || c.State != "ready" && (c.State != "waiting" || c.Binding != m.bindingID(c.Member) || !slices.Contains(m.writers(), c.Member)) {
 				return

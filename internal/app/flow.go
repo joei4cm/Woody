@@ -28,6 +28,8 @@ type module struct {
 }
 
 type flowDraft struct {
+	preview  [2]int
+	scan     *flowScan
 	editing  bool
 	nodes    []module
 	selected int

@@ -34,6 +34,9 @@ func TestAutoRelayAPIToCLIToAPI(t *testing.T) {
 					}
 					io.WriteString(w, `{"choices":[{"message":{"content":"planner-ticket"}}]}`)
 				case 2:
+					if !strings.Contains(data, "主机统一验证结果") {
+						t.Error("no verification evidence")
+					}
 					if !strings.Contains(data, "接力复核") || !strings.Contains(data, "+package tiny") || !strings.Contains(data, "implementation.go") || !strings.Contains(data, "writer-receipt") || !strings.Contains(data, "planner-ticket") {
 						t.Error("review missing upstream code or notes", data)
 					}

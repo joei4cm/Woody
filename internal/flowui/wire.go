@@ -69,3 +69,31 @@ func along(points [][2]float32, phase float32) [2]float32 {
 	}
 	return points[len(points)-1]
 }
+
+// Suggestion is deliberately static and dashed. Only confirmed edges carry
+// moving status indicators. Route vertically for cards sharing a column.
+func Suggestion(g *ui.Painter, r, a, b ui.Rect, col ui.Color) {
+	x, y, u, v := a.X+a.W, a.Y+a.H/2, b.X, b.Y+b.H/2
+	if b.X+b.W <= a.X {
+		x, u = a.X, b.X+b.W
+	} else if b.X < a.X+a.W {
+		x, u = a.X+a.W/2, b.X+b.W/2
+		y, v = a.Y+a.H, b.Y
+		if b.Y < a.Y {
+			y, v = a.Y, b.Y+b.H
+		}
+	}
+	dx, dy := u-x, v-y
+	length := float32(math.Hypot(float64(dx), float64(dy)))
+	if length < 10 {
+		return
+	}
+	dx, dy = dx/length, dy/length
+	for d := float32(3); d < length-4; d += 9 {
+		end := min(d+4, length)
+		g.StrokePolyline([][2]float32{{r.X + x + d*dx, r.Y + y + d*dy}, {r.X + x + end*dx, r.Y + y + end*dy}}, 1.5, col.Alpha(.6))
+	}
+	u += r.X
+	v += r.Y
+	g.StrokePolyline([][2]float32{{u - 9*dx - 3*dy, v - 9*dy + 3*dx}, {u - 4*dx, v - 4*dy}, {u - 9*dx + 3*dy, v - 9*dy - 3*dx}}, 1.5, col.Alpha(.8))
+}

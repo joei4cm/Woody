@@ -430,6 +430,8 @@ func (m *Model) blockRemoteDraft() bool {
 
 func stepLabel(id string) string {
 	switch id {
+	case "symbols":
+		return "分析代码引用"
 	case "read_file":
 		return "检索授权范围内的代码"
 	case "edit":

@@ -17,6 +17,8 @@
 
 ## 设计与工程
 
+- [代码任务基准](engineering/coding-benchmark.md) 从真实项目快照重放单文件返修、项目识别与多成员交接，支持接入真实模型复测。
+
 - [设计索引](design/README.md) 收录品牌、工作台布局、自然动效、国际化和可访问性复检。
 - [开发指南](engineering/development.md) 说明目录、运行边界、测试与许可。[性能测量](engineering/performance/perf.md) 附各版本原始样本。
 - [演示与截图](media/README.md) 按场景查找素材。[历史档案](archive/README.md) 保留历次设计稿、旧版截图与早期评审。

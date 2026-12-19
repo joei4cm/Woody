@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"woody/internal/agent"
+	"woody/internal/deps"
 	"woody/internal/extensions/mux"
 	"woody/internal/team"
 )
@@ -135,7 +136,11 @@ func (m *Model) relayReader(id string, review bool) (team.Job, error) {
 	if review {
 		goal = "只读复核 · 检查本轮差异和风险"
 	}
-	return team.Job{Member: id, Name: s.name + " / " + m.harness(id), Goal: goal, Worker: &readStage{s, review}}, nil
+	role := deps.Plan
+	if review {
+		role = deps.Review
+	}
+	return team.Job{Role: role, Member: id, Name: s.name + " / " + m.harness(id), Goal: goal, Worker: &readStage{s, review}}, nil
 }
 
 type readStage struct {
