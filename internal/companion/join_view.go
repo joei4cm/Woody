@@ -42,7 +42,7 @@ func (m *Model) cameraContent(c *ui.Context) {
 			ui.Box(c).Grow(1)
 		}
 		ui.Column(c).Padding(16).Background(t.Surface).Gap(8).Children(func() {
-			muted(c, "Woody  ·  "+locale.T(c, "设备连接")+"  ›  "+locale.T(c, "配对二维码"))
+			muted(c, locale.T(c, "配对二维码")+"  /  "+locale.T(c, "一次性查找码"))
 			if m.problem != "" {
 				ui.Text(c, locale.T(c, m.problem)).FontSize(13).TextColor(t.Danger)
 			}
@@ -79,7 +79,7 @@ func (m *Model) joinRow(c *ui.Context, icon *ui.SVG, title, subtitle string, pri
 
 func (m *Model) joinChoices(c *ui.Context) {
 	j := &m.join
-	if j.window != nil && m.joinRow(c, qrIcon, locale.T(c, "扫描配对码"), "Woody  ·  "+locale.T(c, "设备连接"), true) {
+	if j.window != nil && m.joinRow(c, qrIcon, locale.T(c, "扫描配对码"), locale.T(c, "配对二维码")+"  /  "+locale.T(c, "一次性查找码"), true) {
 		m.scan()
 		return
 	}
@@ -104,14 +104,18 @@ func (m *Model) joinChoices(c *ui.Context) {
 	} else if m.joinRow(c, devices, locale.T(c, "附近的主机"), "LAN  ·  Tailscale", false) {
 		m.discover()
 	}
-	if j.searched && j.stopSearch == nil && len(j.results) == 0 && j.window == nil {
-		muted(c, locale.T(c, "未发现主机，请在 Woody 开启网络直连或扫码"))
-	}
-	if j.searched && j.stopSearch == nil && (!j.tailReady || j.window != nil && len(j.results) == 0) {
-		if j.window != nil {
-			muted(c, locale.T(c, "请连接 Tailscale，并在 Woody 开启手机发现。也可以直接扫码。"))
-		} else {
-			muted(c, locale.T(c, "查找 Tailnet 需要本机 Tailscale CLI 或已配对的完整权限主机"))
+	if j.searched {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &j.query).Basis(0).Grow(1).Height(46).Label("MagicDNS").Placeholder("MagicDNS  ·  studio-mac").Autocorrect(false).Capitalize(ui.CapitalizeNone)
+			if m.button(c, locale.T(c, "查找"), false, strings.TrimSpace(j.query) == "") {
+				m.findHost()
+			}
+		})
+		if j.stopSearch == nil && len(j.results) == 0 && m.problem == "" {
+			muted(c, locale.T(c, "未发现主机，请在 Woody 开启网络直连或扫码"))
+		}
+		if !j.tailReady && j.stopSearch == nil && m.problem == "" {
+			muted(c, locale.T(c, "输入主机名，或扫描 Woody 的一次性查找码以查找多台主机。"))
 		}
 	}
 	for _, peer := range j.results {

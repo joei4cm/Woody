@@ -37,7 +37,7 @@ func TestDirectRecoveryLifecycle(t *testing.T) {
 	m.startSharing()
 	routes := [2]*directRoute{
 		{IP: netip.MustParseAddr("192.168.99.200"), Identity: strings.Repeat("a", 64)},
-		{IP: netip.MustParseAddr("100.78.99.200"), Identity: strings.Repeat("b", 64), Directory: false, Advertise: true},
+		{IP: netip.MustParseAddr("100.78.99.200"), Identity: strings.Repeat("b", 64), Directory: false},
 	}
 	ok := m.saveRoutes(routes)
 	m.sharing.host.InviteFull()
@@ -49,17 +49,17 @@ func TestDirectRecoveryLifecycle(t *testing.T) {
 	next.mu.Lock()
 	defer next.mu.Unlock()
 	d := &next.sharing
-	if d.host.Code != "" || len(d.host.Devices()) != 0 || d.host.NearbyAddress() != "" || d.shareDirectory || !d.announceMobile || d.jobs[0] == nil || d.jobs[1] == nil {
+	if d.host.Code != "" || len(d.host.Devices()) != 0 || d.host.NearbyAddress() != "" || d.shareDirectory || d.jobs[0] == nil || d.jobs[1] == nil {
 		t.Fatal("unsafe startup")
 	}
 	next.stopDirect(0)
 	if d.pool.Direct[0] != nil || d.pool.Direct[1] == nil || d.jobs[0] != nil || d.jobs[1] == nil {
 		t.Fatal("did not stop only LAN")
 	}
-	d.announceMobile = false
+	d.shareDirectory = true
 	next.saveTailOptions()
 	var stored config
-	if d.pool.store.Load("config", &stored) != nil || stored.Direct[1] == nil || stored.Direct[1].Advertise || stored.Direct[0] != nil {
+	if d.pool.store.Load("config", &stored) != nil || stored.Direct[1] == nil || !stored.Direct[1].Directory || stored.Direct[0] != nil {
 		t.Fatal("privacy choice not persisted")
 	}
 	next.setRemember(false)

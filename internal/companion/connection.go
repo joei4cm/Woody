@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"math/rand/v2"
 	"net/netip"
 	"strings"
 	"time"
@@ -35,7 +36,11 @@ func (h *host) connectionLine(c *ui.Context, fallback string, size float32) {
 	active := h.client.ActiveEndpoint()
 	color := c.Theme().TextMuted
 	if remain := time.Until(h.switchedUntil); remain > 0 && h.problem == "" && !h.expired && !h.rechecking {
-		fallback = h.switchedFrom + " → " + networkName(active)
+		if h.switchedFrom == "" {
+			fallback = locale.T(c, "连接已恢复") + " · " + networkName(active)
+		} else {
+			fallback = h.switchedFrom + " → " + networkName(active)
+		}
 		color = c.Theme().Accent
 		c.After(remain)
 	}
@@ -68,4 +73,60 @@ func (h *host) connectionDetails(c *ui.Context) {
 			muted(c, active)
 		}
 	})
+}
+
+func (h *host) cancelRead() {
+	if h.readCancel != nil {
+		h.readCancel()
+		h.readCancel = nil
+	}
+}
+
+// Bounded jitter spreads retries across a multi-host workspace. OS route
+// changes, user refresh and foreground activation bypass the delay.
+func retryDelay(failures int) time.Duration {
+	delay := time.Second << min(max(0, failures-1), 6)
+	return min(delay+rand.N(delay/4), time.Minute)
+}
+
+// A Wi-Fi handoff can emit a burst of VPN, path and capability events.
+func (m *Model) networkChanged() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.suspended || len(m.hosts) == 0 {
+		return
+	}
+	if m.networkTimer != nil {
+		m.networkTimer.Stop()
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(400*time.Millisecond, func() {
+		m.mu.Lock()
+		if m.suspended || timer != m.networkTimer {
+			m.mu.Unlock()
+			return
+		}
+		m.networkTimer = nil
+		m.networkRefresh()
+		m.mu.Unlock()
+		m.refresh()
+	})
+	m.networkTimer = timer
+}
+
+func (m *Model) networkRefresh() {
+	m.networkEpoch++
+	for _, h := range m.hosts {
+		if h.expired {
+			continue
+		}
+		h.cancelRead()
+		h.client.NetworkChanged()
+		h.next = time.Time{}
+		h.armed = ""
+		if h.pending != nil {
+			h.pending = nil
+			h.notice = "主机状态已更新，请重新核对"
+		}
+	}
 }
