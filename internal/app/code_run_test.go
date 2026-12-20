@@ -39,7 +39,7 @@ func TestCodingRepairAndUndo(t *testing.T) {
 			}
 			io.WriteString(w, `{"content":[{"type":"tool_use","name":"replace_text","input":{"path":"add.go","old":"a + b","new":"a - b"}},{"type":"tool_use","name":"create_file","input":{"path":"sub.go","content":"package tiny\nfunc Sub(a,b int)int{return a-b}\n"}}]}`)
 		case 3:
-			if !strings.Contains(data, "TestAdd") {
+			if !strings.Contains(data, "TestAdd") || !strings.Contains(data, "测试输出提及的授权位置") || !strings.Contains(data, "add_test.go") {
 				t.Error("missing failed test output")
 			}
 			io.WriteString(w, `{"content":[{"type":"tool_use","name":"read_file","input":{"path":"add.go","line":1}}]}`)

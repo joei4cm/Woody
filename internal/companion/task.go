@@ -54,6 +54,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		m.taskHistory(c, h)
 		return
 	}
+	h.changeBar(c)
 	scroll := ui.Scroll(c).Key(fmt.Sprintf("run/%s/%d", v.State, h.runSequence)).Grow(1)
 	h.patchPoint.Begin(scroll)
 	sectionBody(c, scroll, func() {
@@ -167,7 +168,11 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	if r.Answer != "" {
 		ui.Text(c, r.Answer).Selectable()
 	}
-	if r.Output != "" {
+	longLog := len(r.Output) > 320 || strings.Count(r.Output, "\n") >= 5
+	if longLog {
+		reviewDisclosure(c, checks, locale.T(c, "测试输出"), &h.changes.logOpen)
+	}
+	if r.Output != "" && (!longLog || h.changes.logOpen) {
 		card(c, func() {
 			m.typePicker.Active.Monospace(ui.Text(c, r.Output).FontSize(m.typePicker.Active.CodeSize(c, 12))).Selectable()
 		})
@@ -201,7 +206,12 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		ui.Text(c, locale.T(c, "差异未完整显示，请在主机核对并验收。")).TextColor(t.Danger)
 	}
 	if len(r.Files) > 0 {
-		muted(c, strings.Join(r.Files, "\n"))
+		if len(r.Files) > 5 {
+			reviewDisclosure(c, filesChanged, fmt.Sprintf("%s · %d", locale.T(c, "文件变更"), len(r.Files)), &h.changes.filesOpen)
+		}
+		if len(r.Files) <= 5 || h.changes.filesOpen {
+			muted(c, strings.Join(r.Files, "\n"))
+		}
 		if diff != "" {
 			if h.round {
 				m.pagedDiff(c, h, "round", h.view.Work.Revision, diff, r.RoundPages)
@@ -252,13 +262,26 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		h.confirm(link.Operation{Kind: "redraft"})
 	}
 	line(c)
-	ui.TextArea(c, &h.feedback).Height(88).Placeholder(locale.T(c, "写下修改意见，让成员继续处理…"))
+	if h.changes.citation != "" {
+		ui.Row(c).Padding(0, 4, 0, 10).Gap(6).Radius(8).AlignItems(ui.Center).Background(t.Surface).Children(func() {
+			assets.Inline(c, quote).TextColor(t.Accent)
+			ui.Text(c, h.changes.citation).Basis(0).Grow(1).FontSize(12)
+			if glyph(c, xmark, locale.T(c, "取消引用"), false, false) {
+				h.changes.citation = ""
+			}
+		})
+	}
+	feedback := ui.TextArea(c, &h.feedback).Height(88).Placeholder(locale.T(c, "写下修改意见，让成员继续处理…"))
+	if h.changes.revealFeedback {
+		feedback.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
+		h.changes.revealFeedback = false
+	}
 	if r.Output != "" {
 		ui.Checkbox(c, &h.withLog, locale.T(c, "附上测试输出"))
 	}
 	if m.button(c, locale.T(c, "继续修改"), false, busy || strings.TrimSpace(h.feedback) == "") {
-		op := link.Operation{Kind: "revise", Text: h.feedback}
-		if h.withLog {
+		op := link.Operation{Kind: "revise", Text: h.feedback, Quote: h.changes.citation}
+		if h.withLog && r.Output != "" {
 			op.Mode = "log"
 		}
 		h.confirm(op)

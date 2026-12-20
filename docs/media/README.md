@@ -9,6 +9,7 @@
 | 想了解 | 视频 | 相关操作 |
 | --- | --- | --- |
 | 项目从规划到审查 | [项目导览 · 27 秒](video/project-tour.mp4) | [会话与项目](../guides/viewsets.md) |
+| 定位失败测试 | [跨端审查 · 12 秒](video/review-map.mp4) | [从失败测试跳到代码](../guides/workflow.md#从失败测试跳到代码) |
 | 模型与供应商 | [对话中切换 · 14 秒](video/route-tour.mp4) | [推理档位与上下文](../guides/chat-routing.md) |
 | 多成员协作 | [画布与连线 · 11.5 秒](video/flow.mp4) | [模块分工](../collaboration/flow.md) |
 | 桌面与手机 | [跨端协作 · 21 秒](video/personal-agent.mp4) · [接续与审批 · 16 秒](video/continuity.mp4) | [配对指南](../devices/devices.md) |

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"woody/internal/core"
 	"woody/internal/link"
 	"woody/internal/redact"
 )
@@ -89,7 +90,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		}
 	}
 	if r := m.session.Review(); r != nil && v.State == "reviewing" {
-		review := &link.Review{Round: r.Round, Answer: clean(r.Answer, 8000), Notice: clean(r.Notice, 500), Output: clean(r.OutputTail, 5000), CanRetest: r.TestCommand != ""}
+		review := &link.Review{Round: r.Round, Answer: clean(r.Answer, 8000), Notice: clean(r.Notice, 500), Output: clean(reviewPatch(r.OutputTail, "", m.repoPath), 5000), CanRetest: r.TestCommand != ""}
 		full := red.String(r.Diff)
 		review.Diff, review.Pages = link.DiffPage(strings.ReplaceAll(full, m.repoPath, "<project>"), 1)
 		review.Partial = len(r.Files) > 256 || strings.Contains(full, m.repoPath)
@@ -99,8 +100,10 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			review.Partial = review.Partial || file != name
 			review.Files = append(review.Files, name)
 		}
+		roundPatch := ""
 		if r.Round > 1 {
-			review.RoundDiff, review.RoundPages = link.DiffPage(reviewPatch(r.RoundDiff, "", m.repoPath), 1)
+			roundPatch = reviewPatch(r.RoundDiff, "", m.repoPath)
+			review.RoundDiff, review.RoundPages = link.DiffPage(roundPatch, 1)
 			review.RoundDiff = clean(review.RoundDiff, 60000)
 		}
 		review.Hunks = map[string][]string{}
@@ -112,6 +115,13 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 					}
 				}
 			}
+		}
+		if !review.Partial && !w.Truncated {
+			log := ""
+			if r.TestStatus == core.TestFailed {
+				log = review.Output
+			}
+			m.reviewCoordinates(review, full, roundPatch, log)
 		}
 		review.PatchID = m.anchor(w.CurrentTask, r.Round, r.Diff, r.RoundDiff)
 		w.Review = review

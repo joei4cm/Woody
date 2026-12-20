@@ -99,10 +99,20 @@ type Part struct {
 	Member, Goal, Scope, Status, Kind, Backup string
 	After                                     []int
 }
+
+// ChangePoint identifies a single hunk. File indexes Review.Files, Line is
+// the new source line (negative for a deletion in the original). Row is
+// one-based in the displayed diff page. Trace means cited by failed output.
+type ChangePoint struct {
+	File, Line, Added, Removed, Page, Row int
+	Trace                                 bool `json:",omitempty"`
+}
+
 type Review struct {
-	PatchID                                 string `json:",omitempty"`
-	RoundPages                              int    `json:",omitempty"`
-	Pages                                   int    `json:",omitempty"`
+	Changes, RoundChanges                   []ChangePoint `json:",omitempty"`
+	PatchID                                 string        `json:",omitempty"`
+	RoundPages                              int           `json:",omitempty"`
+	Pages                                   int           `json:",omitempty"`
 	Hunks                                   map[string][]string
 	Round                                   int
 	Diff, RoundDiff, Output, Answer, Notice string

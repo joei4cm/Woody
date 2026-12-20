@@ -12,6 +12,7 @@ import (
 )
 
 type reviewTools struct {
+	navigator                                         reviewMap
 	feedbackOpen, decisionOpen, roundOnly, includeLog bool
 	feedback, quote, decision, actionError            string
 	hunk                                              int
@@ -32,7 +33,7 @@ func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 			m.actionButton(c, p, locale.T(c, "上一轮"), nil, false, locked, func() { m.openDecision("回到上一轮") })
 		}
 		m.actionButton(c, p, locale.T(c, "局部处理"), nil, false, locked || m.roundOnly, func() { m.openDecision("") })
-		m.actionButton(c, p, locale.T(c, "继续修改"), iconDM, false, locked, func() { m.openFeedback("", rev.TestStatus == core.TestFailed) })
+		m.actionButton(c, p, locale.T(c, "继续修改"), iconDM, false, locked, func() { m.openFeedback("") })
 	})
 	if rev.Notice != "" {
 		ui.Text(c, rev.Notice).Padding(4, 14).TextColor(p.amber).FontSize(12)
@@ -41,10 +42,10 @@ func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 		ui.Scroll(c).MaxHeight(68).Children(func() { ui.Text(c, rev.Answer).FontSize(assets.ReadingSize(c, 13)).TextColor(p.ink2).Padding(4, 14) })
 	}
 }
-func (m *Model) openFeedback(quote string, log bool) {
+func (m *Model) openFeedback(quote string) {
 	m.feedbackOpen = true
 	m.quote = quote
-	m.includeLog = log
+	m.includeLog = false
 	m.actionError = ""
 }
 func (m *Model) openDecision(d string) {

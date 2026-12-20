@@ -1667,7 +1667,13 @@ func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 // diffView shows the unified diff as text, additions and deletions tinted.
 // Long file lists scroll independently of the code.
 func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
-	sections := splitDiff(rev.Diff)
+	nav := &m.navigator
+	log := ""
+	if rev.TestStatus == core.TestFailed {
+		log = rev.OutputTail
+	}
+	nav.load(rev.Diff, log, m.repoPath, rev.Files)
+	sections := nav.sections
 	selected := m.diffFile
 	found := false
 	for _, f := range rev.Files {
@@ -1690,6 +1696,10 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 					button.Padding(6, 10).Gap(8).Radius(7).AlignItems(ui.Center).Background(p.chrome)
 					if f == selected {
 						button.Background(p.active)
+						if nav.reveal == f {
+							button.ScrollIntoView()
+							nav.reveal = ""
+						}
 					}
 					section := sections[f]
 					button.Children(func() {
@@ -1715,13 +1725,41 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		return
 	}
 
+	d := &m.sharing
+	resumeRow := 0
+	if d.patchFile == selected && d.patchRound == m.roundOnly {
+		resumeRow = d.patchPoint.Jump
+	}
+	if len(nav.points) > 0 && nav.selectFile(selected, resumeRow) {
+		jump := assets.ChangeMap(c, nav.files, nav.points, nav.cursor, assets.ChangeControls{})
+		if len(nav.points) > 1 && !m.overlayOpen() {
+			if pressedOnce(c, ui.Shift, ui.KeyF7) {
+				jump = (nav.cursor + len(nav.points) - 1) % len(nav.points)
+			} else if pressedOnce(c, 0, ui.KeyF7) {
+				jump = (nav.cursor + 1) % len(nav.points)
+			}
+		}
+		if jump >= 0 {
+			nav.cursor = jump
+			point := nav.points[jump]
+			selected = nav.files[point.File]
+			nav.reveal = selected
+			m.diffFile = selected
+			d.patchFile, d.patchRound = selected, m.roundOnly
+			d.patchRows = &ui.ListState{}
+			d.patchRows.ScrollTo(point.Row-1, ui.Start)
+			d.patchPoint = assets.ReadingPoint{Jump: point.Row}
+		}
+	}
 	section := sections[selected]
 	if section == nil {
 		ui.Text(c, locale.T(c, "此文件没有可显示的文本差异")).Padding(16).TextColor(p.ink2).Grow(1)
 		return
 	}
-	lines := assets.PatchLines(section.lines)
-	d := &m.sharing
+	if section.rows == nil {
+		section.rows = assets.PatchLines(section.lines)
+	}
+	lines := section.rows
 	if d.patchRows == nil || d.patchFile != selected || d.patchRound != m.roundOnly {
 		d.patchFile, d.patchRound = selected, m.roundOnly
 		d.patchRows = &ui.ListState{}
@@ -1747,7 +1785,7 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 			} else if r.Old > 0 {
 				location = fmt.Sprintf(locale.T(c, "原文件第 %d 行"), r.Old)
 			}
-			m.openFeedback(fmt.Sprintf(locale.T(c, "%s · 差异行 · %s · %s"), selected, location, line), false)
+			m.openFeedback(fmt.Sprintf(locale.T(c, "%s · 差异行 · %s · %s"), selected, location, line))
 		}
 		b.Children(func() {
 			for _, num := range []int{r.Old, r.New} {
@@ -1758,7 +1796,13 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 				p.fonts.Monospace(ui.Text(row.Context, label).Width(p.fonts.CodeSize(c, diffLineNumWidth)).TextAlign(ui.End)).FontSize(p.fonts.CodeSize(c, 12)).LineHeight(1.6).TextColor(p.ink3)
 			}
 			p.fonts.Monospace(ui.Text(row.Context, marker).Width(p.fonts.CodeSize(c, diffSignWidth)).TextAlign(ui.Center)).FontSize(p.fonts.CodeSize(c, 12)).TextColor(fg)
-			p.fonts.Monospace(ui.Text(row.Context, strings.TrimPrefix(line, marker)).Padding(0, 12, 0, diffCodePad)).FontSize(p.fonts.CodeSize(c, 13)).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
+			var code ui.Element
+			if spans := assets.InlinePatch(lines, row.Index, false, c.Theme()); len(spans) > 0 {
+				code = ui.RichText(row.Context, spans...)
+			} else {
+				code = ui.Text(row.Context, strings.TrimPrefix(line, marker))
+			}
+			p.fonts.Monospace(code.Direction(ui.LeftToRight).Padding(0, 12, 0, diffCodePad)).FontSize(p.fonts.CodeSize(c, 13)).TabSize(4).LineHeight(1.5).TextColor(fg).Basis(0).Grow(1)
 		})
 	})
 }

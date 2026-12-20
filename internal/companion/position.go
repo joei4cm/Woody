@@ -12,6 +12,7 @@ import (
 )
 
 type readingState struct {
+	changes                        changeNavigation
 	chatPoint, patchPoint          assets.ReadingPoint
 	positionMenu                   bool
 	checkingPosition, seenPosition string

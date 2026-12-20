@@ -23,6 +23,7 @@ type positionNote struct {
 }
 
 type positions struct {
+	reviewChanges                    deviceChangeMap
 	sentPositions, receivedPositions map[*link.Device]positionNote
 	pickingPosition                  bool
 	positionProblem                  string

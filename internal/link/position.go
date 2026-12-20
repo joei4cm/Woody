@@ -102,6 +102,14 @@ func PatchPoint(text string, line int) (page, row int) {
 	if !ok {
 		return 0, 0
 	}
+	return PatchOffset(text, off)
+}
+
+// PatchOffset converts a known start of line without rescanning the prefix.
+func PatchOffset(text string, off int) (page, row int) {
+	if off < 0 || off >= len(text) || off > 0 && text[off-1] != '\n' {
+		return 0, 0
+	}
 	page = off/pageBytes + 1
 	if pageStart(text, page+1) <= off {
 		page++

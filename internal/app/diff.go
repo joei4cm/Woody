@@ -1,8 +1,12 @@
 package app
 
-import "strings"
+import (
+	"strings"
+	"woody/internal/app/assets"
+)
 
 type fileDiff struct {
+	rows           []assets.PatchLine
 	start          int
 	lines          []string
 	added, removed int
