@@ -23,6 +23,7 @@ type trust struct {
 	Until                time.Time
 }
 type config struct {
+	Paused    bool `json:",omitempty"`
 	Direct    [2]*directRoute
 	ResumeKey []byte `json:",omitempty"`
 	Trusted   []link.TrustedDevice
@@ -66,7 +67,7 @@ func (m *Model) SharedProject() string {
 		}
 		store, e := fleet.Open(dir)
 		var c config
-		if e != nil || store.Load("config", &c) != nil {
+		if e != nil || store.Load("config", &c) != nil || c.Paused {
 			continue
 		}
 		if len(c.Trusted) > 0 || c.hasDirect() {
@@ -108,6 +109,14 @@ func (m *Model) restorePool() {
 	m.listen(c.Port, c.Key)
 	if m.sharing.host == nil {
 		return
+	}
+	if c.Paused {
+		c.Paused = false
+		if store.Save("config", c) != nil {
+			m.stopSharing()
+			m.sharing.problem = "无法保存设置"
+			return
+		}
 	}
 	m.sharing.host.RestoreTrusted(c.Trusted)
 	p := m.newPool(c, store)

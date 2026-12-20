@@ -41,6 +41,7 @@ type desk struct {
 	hub                                                                       *hubState
 	details                                                                   bool
 	node                                                                      int
+	moduleCollapsed, revealModule                                             bool
 	tab                                                                       int
 	panel, hunk                                                               string
 	pending                                                                   *link.Operation
@@ -471,17 +472,14 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 	v, t := h.view, c.Theme()
 	width, _ := viewport(c)
 	width = windowframe.Width(c, width)
-	windowframe.Header(c, 48, 10).Background(t.Background).Gap(5).AlignItems(ui.Center).Children(func() {
-		left := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6)
-		left.Children(func() {
-			b := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(locale.T(c, "切换主机")).Height(48).Grow(1).Basis(0).Gap(7).AlignItems(ui.Center)
-			b.Children(func() {
-				assets.BullseyeMark(c, 28)
-				if width >= 970 {
+	windowframe.Header(c, brandSlot, brandInset).Background(t.Background).Gap(5).AlignItems(ui.Center).Children(func() {
+		b := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Height(brandSlot).Grow(1).Basis(0).Justify(ui.Start).AlignItems(ui.Center).Gap(2)
+		b.Children(func() {
+			headerMark(c)
+			ui.Row(c).Shrink(1).Gap(7).AlignItems(ui.Center).Children(func() {
+				if wide && width >= 970 {
 					ui.Text(c, AppName).FontSize(15).Bold()
 					ui.Box(c).Size(1, 20).Background(t.Border)
-				}
-				if wide {
 					assets.Symbol(c, repo).TextColor(t.TextMuted)
 				}
 				ui.Column(c).Shrink(1).Gap(1).Children(func() {
@@ -494,10 +492,10 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 				})
 				assets.Inline(c, down).TextColor(t.TextMuted)
 			})
-			if b.Clicked() {
-				m.selectHost(nil)
-			}
 		})
+		if b.Clicked() {
+			m.selectHost(nil)
+		}
 		if landscapeTabs(c) {
 			m.nav(c, h)
 		}
@@ -603,6 +601,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 						m.followAlert(h, w.Alerts[0].ID)
 					}
 				}
+				m.receiptBar(c, h)
 				if h.notice != "" || w.Problem != "" {
 					msg := h.notice
 					if msg == "" {
@@ -855,7 +854,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			if m.button(c, locale.T(c, "取消"), false, false) {
 				open = false
 			}
-			disabled := h.busy || approval && !fullAccess(h)
+			disabled := h.busy || approval && !fullAccess(h) || h.outstanding != nil && trackedWrite(link.Command{Op: o}) != ""
 			if o.Kind == "handoff" {
 				f := h.formFor()
 				disabled = !h.canOfferDraft(f) || o.Text != f.text || o.Target != h.view.Work.Member
@@ -863,7 +862,11 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			if o.Kind == "takeDraft" {
 				disabled = !h.canTakeDraft(o.Target)
 			}
-			if m.button(c, locale.Confirm(c, action), true, disabled) {
+			primary := true
+			if r := h.view.Work.Review; r != nil && (o.Kind == "keep" || o.Kind == "partial" && o.Mode == "keep") {
+				primary = assets.NextReview(h.view.Tests, r.Stale, r.CanRetest, r.NeedsRiskAck, r.Inspection) == assets.Keep
+			}
+			if m.button(c, locale.Confirm(c, action), primary, disabled) {
 				if r := h.view.Work.Review; r != nil && r.NeedsRiskAck && (o.Kind == "keep" || o.Kind == "partial" && o.Mode == "keep") {
 					o.AcceptRisk = true
 				}

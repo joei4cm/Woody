@@ -465,5 +465,5 @@ func (m *Model) modalOpen() bool {
 }
 
 func (m *Model) otherModalOpen() bool {
-	return m.layout.open || m.research.library.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.switching.open || m.layout.open || m.research.library.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

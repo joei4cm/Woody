@@ -77,6 +77,12 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 
 func (m *Model) composeContext(c *ui.Context, p paint) {
 	t := m.thread()
+	if len(t.held) > 0 {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			m.actionButton(c, p, locale.T(c, "切换草稿")+fmt.Sprintf(" · %d", len(t.held)), iconHistory, false, !m.canSwitchRepo(), m.rotateDraft)
+			ui.Text(c, limited(t.held[0].text, 60)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+		})
+	}
 	cfg, cli := m.selection()
 	if cli == "" && !cfg.Route.Edit && t.mode == executeMode {
 		t.mode = askMode

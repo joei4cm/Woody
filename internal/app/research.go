@@ -27,22 +27,24 @@ type researchSpace struct {
 	source, path, problem string
 	preview               *excerpt
 	task                  projectTransfer
-	transfer              *projectTransfer
 }
-type projectTransfer struct{ id, text string }
+type projectTransfer struct {
+	id, text string
+	appendTo string
+}
 type excerpt struct {
 	project, name, path, body string
 	directory                 bool
 }
 type exchange struct{ question, answer, member, name, sources string }
 type notebook struct {
-	isolated, inspect              bool
-	draft, member, problem, stream string
-	turns                          []exchange
-	refs                           []excerpt
-	cancel                         context.CancelFunc
-	scroll                         ui.ScrollState
-	follow, reveal, focus          bool
+	isolated, inspect, setup, sample bool
+	draft, member, problem, stream   string
+	turns                            []exchange
+	refs                             []excerpt
+	cancel                           context.CancelFunc
+	scroll                           ui.ScrollState
+	follow, reveal, focus            bool
 }
 
 func (m *Model) newNotebook() {
@@ -197,8 +199,7 @@ func (m *Model) transferDraft() {
 		m.finishTransfer(t)
 		return
 	}
-	r.transfer = &t
-	m.OpenRepo(p.RootPath)
+	m.requestSwitch(projectSwitch{project: t.id, path: p.RootPath, transfer: &t})
 }
 
 func (m *Model) finishTransfer(t projectTransfer) {
@@ -214,6 +215,9 @@ func (m *Model) finishTransfer(t projectTransfer) {
 	m.dispatchWorkgroup = false
 	m.page = pageDM
 	m.focusMode = false
+	if t.appendTo == "" || m.draft != t.appendTo || !plainTarget(m.thread()) {
+		m.holdDraft()
+	}
 	m.thread().mode = executeMode
 	m.panels().Editor.Hidden = false
 	m.appendDraft(t.text)
@@ -252,4 +256,8 @@ func (m *Model) registerReference(path string) error {
 	}
 	m.reloadWorkspace()
 	return nil
+}
+
+func plainTarget(t *thread) bool {
+	return t.reply == "" && t.proposal == "" && t.extraText == "" && len(t.attachments) == 0
 }

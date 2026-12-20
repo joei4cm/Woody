@@ -70,9 +70,14 @@ func (m *Model) binding(id string) (provider.ConfiguredAgent, string) {
 
 func (m *Model) connectionKey() string {
 	if m.editExecKind == "cli" {
-		return "cli/" + m.editExecCLI + "/" + m.cliPath + "/" + m.cliModel
+		return fmt.Sprintf("cli/%q", []string{m.editExecCLI, m.cliPath, m.cliModel, m.transport, m.cliArgs})
 	}
-	return fmt.Sprint(m.editProvider, "/", m.editModel, m.routeEdit, m.outputLimit)
+	return fmt.Sprintf("%q/%q/%#v/%v", m.editProvider, m.editModel, m.routeEdit, m.outputLimit)
+}
+
+// A syntactically valid configuration is not a successful model call.
+func (m *Model) verifiedEndpoint() bool {
+	return m.editExecKind != "cli" && m.checkOK && !m.checking && m.checkResult != "" && m.checkedSource == m.connectionKey()
 }
 func (m *Model) connectionPanel(c *ui.Context, p paint) {
 	label := locale.T(c, "检查连接")

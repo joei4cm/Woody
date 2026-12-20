@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/core"
 )
 
 // BenchmarkEventStream measures one steady frame of the progress event
@@ -96,5 +97,30 @@ func TestEventStreamCost(t *testing.T) {
 		if i < 12 || i > len(tt.Texts())-4 {
 			fmt.Printf("  [%d] %q\n", i, s)
 		}
+	}
+}
+
+func TestIncrementalStepHistory(t *testing.T) {
+	m := workspaceModel(t)
+	if e := m.session.DraftTask("test"); e != nil {
+		t.Fatal(e)
+	}
+	if e := m.session.Plan(t.Context()); e != nil {
+		t.Fatal(e)
+	}
+	m.refresh()
+	id := m.session.Task().ID
+	step := core.Event{Name: "task.step_updated", Data: map[string]any{"task_id": id, "step_id": "custom", "status": "running"}}
+	m.events = append(m.events, step)
+	m.rebuildSteps()
+	n := len(m.stepOrder)
+	m.rebuildSteps()
+	if n == 0 || m.stepState["custom"].Status != "running" || len(m.stepOrder) != n {
+		t.Fatal("lost or duplicated step")
+	}
+	m.events = append(m.events, core.Event{Name: "task.revised"})
+	m.rebuildSteps()
+	if _, ok := m.stepState["custom"]; ok {
+		t.Fatal("revision kept prior progress")
 	}
 }

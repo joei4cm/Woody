@@ -36,7 +36,36 @@ type turn struct {
 	Question, Answer string
 	Plan             bool
 }
+type heldDraft struct {
+	text, reply, proposal, extraName, extraText string
+	mode                                        composeMode
+	refs                                        []core.ContextRef
+}
+
+func (m *Model) holdDraft() {
+	t := m.thread()
+	if m.draft != "" || len(t.attachments) > 0 || t.extraText != "" || t.reply != "" || t.proposal != "" {
+		t.held = append(t.held, heldDraft{m.draft, t.reply, t.proposal, t.extraName, t.extraText, t.mode, t.attachments})
+	}
+	m.draft, t.draft, t.reply, t.proposal, t.extraName, t.extraText = "", "", "", "", "", ""
+	t.attachments = nil
+	m.repairCode = false
+}
+func (m *Model) rotateDraft() {
+	t := m.thread()
+	if len(t.held) == 0 || !m.canSwitchRepo() {
+		return
+	}
+	m.holdDraft()
+	d := t.held[0]
+	t.held = t.held[1:]
+	m.draft, t.draft, t.reply, t.proposal, t.extraName, t.extraText = d.text, d.text, d.reply, d.proposal, d.extraName, d.extraText
+	t.mode, t.attachments = d.mode, d.refs
+	m.focusDraft = true
+}
+
 type thread struct {
+	held                   []heldDraft
 	anchorOffset           int
 	sample                 contextSample
 	extraName, extraText   string

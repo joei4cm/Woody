@@ -46,6 +46,19 @@ func tag(c *ui.Context, text string, col ui.Color) {
 	ui.Box(c).Radius(6).Padding(3, 7).Background(col.Alpha(.12)).Center().Children(func() { ui.Text(c, text).FontSize(12).TextColor(col).Bold().SingleLine() })
 }
 
+// Keep a fixed leading slot even when the title or the host picker grows.
+// In compact chat the slot itself is the entire switch-host touch target.
+const (
+	brandInset = 6
+	brandSlot  = 48
+)
+
+func headerMark(c *ui.Context) {
+	ui.Box(c).Size(brandSlot, brandSlot).Shrink(0).Center().Children(func() {
+		assets.BullseyeMark(c, 28)
+	})
+}
+
 // AppName is the client display name, independent of the host and storage IDs.
 const AppName = "Bullseye"
 
@@ -104,7 +117,13 @@ func (m *Model) View(c *ui.Context) {
 		m.selectHost(m.hosts[0])
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		windowframe.Header(c, 50, 16).AlignItems(ui.Center).Gap(10).Children(func() {
+		back := m.pairing && m.joinPageOpen() || !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0)
+		header := windowframe.Header(c, brandSlot, 16).AlignItems(ui.Center).Gap(10)
+		if !back {
+			bar := c.TitleBar()
+			header.Padding(0, 16+bar.Right, 0, brandInset+bar.Left).Gap(2)
+		}
+		header.Children(func() {
 			if m.pairing && m.joinPageOpen() {
 				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
 					m.joinBack()
@@ -114,7 +133,7 @@ func (m *Model) View(c *ui.Context) {
 					m.selectHost(nil)
 				}
 			} else {
-				assets.BullseyeMark(c, 30)
+				headerMark(c)
 			}
 			ui.Text(c, AppName).FontSize(16).Bold().Grow(1).SingleLine()
 			if glyph(c, palette, locale.T(c, "主题"), false, false) {
@@ -437,7 +456,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 	if v.CanPlan {
 		ui.Text(c, locale.T(c, "新建个人任务")).Bold()
 		ui.TextArea(c, &h.draft).Height(118).Placeholder(locale.T(c, "描述目标和验收条件…"))
-		if m.button(c, locale.T(c, "提交给主机规划"), true, h.busy || strings.TrimSpace(h.draft) == "") {
+		if m.button(c, locale.T(c, "提交给主机规划"), true, h.busy || h.outstanding != nil || strings.TrimSpace(h.draft) == "") {
 			m.poll(h, link.Plan)
 		}
 	}
@@ -445,6 +464,10 @@ func (m *Model) detail(c *ui.Context, h *host) {
 }
 func (m *Model) runControls(c *ui.Context, h *host) {
 	v := h.view
+	// Keep stop available while a lost start response is being reconciled.
+	if h.outstanding != nil && !v.CanCancel {
+		return
+	}
 	if v.CanConfirm || v.CanCancel {
 		action, title, hint := link.Confirm, locale.T(c, "确认计划"), locale.T(c, "将由主机的 Agent 执行此计划，可能写入文件、调用外部服务并产生费用。")
 		if v.CanCancel {
@@ -477,7 +500,7 @@ func (h *host) unseenPosition() bool {
 // Keep approvals separate from handoffs. Selecting a host never claims a
 // draft or approves a request. Reading positions require a fresh snapshot.
 func (h *host) pendingItem() bool {
-	return h.attention() || fullAccess(h) && (h.view.Work.Offer != nil || h.unseenPosition())
+	return h.attention() || fullAccess(h) && (h.outstanding != nil || h.view.Work.Offer != nil || h.unseenPosition())
 }
 func (m *Model) openPending(h *host) {
 	if !fullAccess(h) {

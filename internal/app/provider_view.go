@@ -47,6 +47,9 @@ func (m *Model) catalogPane(c *ui.Context, p paint, width float32) {
 			}
 		} else if glyph(c, p, iconBack, locale.T(c, "返回工作区"), locale.T(c, "返回工作区 · Esc"), false, false, true) {
 			m.page = pageDM
+			if m.settingsFromResearch {
+				m.page = pageResearch
+			}
 		}
 		pickTab := func(ic *ui.SVG, key string, active bool) bool {
 			name := locale.T(c, key)
@@ -419,7 +422,14 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 		m.brandButton(c, p, locale.T(c, "保存并开启对话"), !m.canSwitchRepo(), func() {
 			m.SaveProvider()
 			if m.editingID != "" && !m.saveFailed {
-				m.SelectAgent("provider:" + m.editingID)
+				id := "provider:" + m.editingID
+				if n := m.research.current; m.settingsFromResearch && n != nil {
+					n.selectSpeaker(id)
+					n.focus = true
+					m.page = pageResearch
+					return
+				}
+				m.SelectAgent(id)
 				m.page = pageDM
 			}
 		})

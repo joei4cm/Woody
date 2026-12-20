@@ -1069,3 +1069,21 @@ func TestUntouchedEditSurvivesRevert(t *testing.T) {
 		t.Fatal("an untouched edit blocked retry")
 	}
 }
+
+func TestAppendEventsOnlyExtendsSnapshot(t *testing.T) {
+	s := New(nil)
+	s.emitLocked("one", nil)
+	view := s.AppendEvents(nil)
+	view[0].Name = "local"
+	if s.Events()[0].Name != "one" {
+		t.Fatal("view aliases live log")
+	}
+	s.emitLocked("two", nil)
+	view = s.AppendEvents(view)
+	if len(view) != 2 || view[0].Name != "local" || view[1].Name != "two" {
+		t.Fatal(view)
+	}
+	if testing.AllocsPerRun(100, func() { view = s.AppendEvents(view) }) != 0 {
+		t.Error("unchanged events allocated")
+	}
+}

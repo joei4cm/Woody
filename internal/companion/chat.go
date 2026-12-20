@@ -149,10 +149,10 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	// panel always retains the secondary tools and the full host identity.
 	showPosition := compact && fullAccess(h) && w.SupportsPositions && !m.panels.Nav.Hidden && w.AsideQuestion == "" && width >= 365 && (!showRoute || width >= 490)
 	showPalette := width >= 384 && w.AsideQuestion == "" && !showPosition && (!showRoute || width >= 490)
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, 6).Height(48).Background(t.Background).Children(func() {
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, brandInset).Height(brandSlot).Background(t.Background).Children(func() {
 		if compact {
-			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Size(48, 48).Center()
-			host.Children(func() { assets.BullseyeMark(c, 26) })
+			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Size(brandSlot, brandSlot).Shrink(0).Center()
+			host.Children(func() { headerMark(c) })
 			if host.Clicked() {
 				m.selectHost(nil)
 			}
@@ -571,7 +571,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						disabled = disabled || !peer.Reader || f.path != "" || f.consult != nil && !f.consult.done()
 					}
 				}
-				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled, 48) {
+				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled || h.outstanding != nil, 48) {
 					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment}
 					if !remote && w.CanCode && f.mode == "execute" && f.coding {
 						o.ScopedCode = true

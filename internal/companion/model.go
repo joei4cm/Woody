@@ -16,6 +16,9 @@ import (
 )
 
 type host struct {
+	outstanding                    *writeRecord
+	receiptFloor                   uint64
+	checkingReceipt                bool
 	failures                       int
 	readCancel                     context.CancelFunc
 	switchedFrom                   string
@@ -127,7 +130,6 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			return
 		}
 	}
-	h.busy = true
 	activation := m.activation
 	positionID := h.checkingPosition
 	tap := h.tap
@@ -143,6 +145,15 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 	if action == link.Plan {
 		cmd.Goal = strings.TrimSpace(h.draft)
 	}
+	if kind := trackedWrite(cmd); kind != "" {
+		ticket, ok := h.reserveWrite(kind)
+		if !ok {
+			h.pending = nil
+			return
+		}
+		cmd.Ticket = ticket
+	}
+	h.busy = true
 	if write {
 		h.armed = ""
 		h.notice = ""
@@ -243,6 +254,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			h.view = snap
 			if snap.Work != nil && slices.Contains(m.hosts, h) {
 				m.recoverPhone(h)
+				h.observeReceipt()
 				m.refreshPush(h)
 				if h.tap != nil && m.selected == h {
 					if tap != h.tap {
@@ -275,10 +287,19 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				h.claim = nil
 			}
 		}
+		if cmd.Ticket != nil {
+			h.finishWrite(cmd.Ticket, sent)
+			if errors.Is(sent, link.ErrNetwork) && err == nil && snap.Receipt != nil && snap.Receipt.WriteTicket == *cmd.Ticket && snap.Receipt.State == link.Admitted {
+				sent = nil
+			}
+		}
 		if sent != nil {
 			h.notice = sent.Error()
 			if errors.Is(sent, link.ErrNetwork) {
-				h.notice = "请求结果未知，请核对最新状态后再操作"
+				h.notice = ""
+				if cmd.Ticket == nil {
+					h.notice = "请求结果未知，请核对最新状态后再操作"
+				}
 			}
 		} else if write && !taking {
 			if action == link.Plan && strings.TrimSpace(h.draft) == cmd.Goal {
@@ -286,7 +307,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			}
 			if op != nil {
 				h.completed(*op, active)
-			} else {
+			} else if h.outstanding == nil {
 				h.notice = "主机已接收操作"
 			}
 		}

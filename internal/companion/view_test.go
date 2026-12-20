@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"image"
 	"sync"
 	"testing"
 	"time"
@@ -261,4 +262,52 @@ func waitPreview(t *testing.T, m *Model) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("preview timed out")
+}
+
+// Test the painted mark, not just its enclosing host button. The button
+// expands on tablets, but its content should not drift with title length.
+func TestBullseyeMarkAnchored(t *testing.T) {
+	for _, tc := range []struct {
+		width int
+		bar   ui.TitleBar
+	}{
+		{320, ui.TitleBar{}}, {390, ui.TitleBar{}}, {960, ui.TitleBar{}}, {1280, ui.TitleBar{}},
+		{1080, ui.TitleBar{Left: 100, Height: 48}}, {1080, ui.TitleBar{Right: 100, Height: 48}},
+	} {
+		m, h, _ := pairedTask()
+		h.view.Project = "a-very-long-project-title-for-a-small-device"
+		tt := ui.NewTester(m.View, tc.width, 744)
+		tt.SetTitleBar(tc.bar)
+		tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+		tt.SetLocale("en")
+		check := func(screen string) {
+			t.Helper()
+			tt.Frame()
+			tt.Frame()
+			im := tt.Image()
+			left := int(tc.bar.Left)
+			// The logo is the only foreground element in this part of the header.
+			bg := im.RGBAAt(left+8, 5)
+			var bounds image.Rectangle
+			for y := 2; y < 46; y++ {
+				for x := 6; x < 53; x++ {
+					if im.RGBAAt(left+x, y) != bg {
+						bounds = bounds.Union(image.Rect(x, y, x+1, y+1))
+					}
+				}
+			}
+			if bounds.Dx() < 24 || bounds.Dx() > 28 || bounds.Dy() < 24 || bounds.Dy() > 28 || (bounds.Min.X+bounds.Max.X)/2 != 30 || (bounds.Min.Y+bounds.Max.Y)/2 != 24 {
+				t.Errorf("%+v %s: mark moved or clipped %v", tc, screen, bounds)
+			}
+		}
+		for _, tab := range []int{chat, task, collab, settings} {
+			h.goTo(tab)
+			check(tabs[tab])
+		}
+		m.selectHost(nil)
+		check("hosts")
+		m.hosts = nil
+		m.pairing = true
+		check("pairing")
+	}
 }

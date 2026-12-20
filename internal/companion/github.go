@@ -91,6 +91,11 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 		q.Revision = g.view.Revision
 	}
 	if q.Action == "confirm" {
+		ticket, ok := h.reserveWrite("github")
+		if !ok {
+			return
+		}
+		q.Ticket = ticket
 		g.submitted, g.submittedKey = g.view.Preview, g.key()
 	}
 	g.sending = true
@@ -99,6 +104,10 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 		v, e := client.GitHub(context.Background(), q)
 		m.mu.Lock()
 		defer func() { m.mu.Unlock(); m.refresh() }()
+		if q.Ticket != nil && slices.Contains(m.hosts, h) {
+			h.finishWrite(q.Ticket, e)
+			h.next = time.Time{}
+		}
 		if h.hub != g || !slices.Contains(m.hosts, h) {
 			return
 		}
@@ -107,6 +116,7 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 		if e != nil {
 			if errors.Is(e, link.ErrAccess) {
 				h.expired = true
+				m.forgetPhone(h)
 				h.view = link.Snapshot{}
 				h.desk = desk{}
 				h.problem = e.Error()
@@ -116,6 +126,9 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 			g.problem = e.Error()
 			if errors.Is(e, link.ErrNetwork) && q.Action != "" {
 				g.problem = "请求结果未知，请核对最新状态后再操作"
+				if q.Ticket != nil {
+					g.problem = ""
+				} // Receipt bar survives tab changes.
 			}
 			if q.Action != "" {
 				g.view.Preview = ""

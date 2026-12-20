@@ -54,6 +54,7 @@ type hostCheckpoint struct {
 	Message, Line, Offset                int
 	Round, Room                          bool
 	Drafts                               map[string]savedText
+	Held                                 map[string][]savedText `json:",omitempty"`
 	Turns                                []turn
 	ReviewID                             string
 	Chat                                 bool
@@ -242,6 +243,16 @@ func (m *Model) saveContinuity() bool {
 		if !ok || member == "" {
 			continue
 		}
+		for _, v := range t.held {
+			if len(v.refs) > 0 || v.extraText != "" || v.reply != "" || v.proposal != "" || !safeLocalText(v.text) {
+				r.partial = true
+				continue
+			}
+			if s.Held == nil {
+				s.Held = map[string][]savedText{}
+			}
+			s.Held[member] = append(s.Held[member], savedText{v.text, v.mode})
+		}
 		text := t.draft
 		if member == m.selectedID {
 			if m.dispatchWorkgroup && !m.inRoom || m.previousGoal() || !canCompose(m.sessionState()) {
@@ -379,6 +390,27 @@ func (m *Model) loadContinuity(p *pool) {
 		} else if s.Message > 0 && (!s.Room || m.inRoom && m.groupRoom().saved && len(m.groupRoom().posts) >= s.Message) {
 			d.chatPoint.Jump = s.Message
 			t.older = 20
+		}
+	}
+	for member, variants := range s.Held {
+		if !m.knownMember(member) {
+			continue
+		}
+		k := threadKey(m.repoPath, member)
+		if m.threads == nil {
+			m.threads = map[string]*thread{}
+		}
+		if m.threads[k] == nil {
+			m.threads[k] = &thread{showLatest: true}
+		}
+		t := m.threads[k]
+		if len(t.held) != 0 {
+			continue
+		}
+		for _, v := range variants {
+			if safeLocalText(v.Text) && v.Mode >= executeMode && v.Mode <= planMode {
+				t.held = append(t.held, heldDraft{text: v.Text, mode: v.Mode})
+			}
 		}
 	}
 	for key, a := range s.Drafts {

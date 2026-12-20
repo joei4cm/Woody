@@ -143,7 +143,10 @@ func (m *Model) palSource(c *ui.Context, p paint) {
 			assets.ProviderMark(c, source, a.ExecKind == "cli", 38)
 			ui.Column(c).Gap(3).Grow(1).Children(func() {
 				ui.Text(c, sourceLabel(c, a)).SingleLine().Bold().FontSize(14)
-				note, col := locale.T(c, "配置就绪"), p.green
+				note, col := locale.T(c, "已配置")+" · "+locale.T(c, "未验证"), p.ink2
+				if m.verifiedEndpoint() {
+					note, col = m.checkResult, p.green
+				}
 				if err != nil {
 					note, col = err.Error(), p.amber
 				}
@@ -388,8 +391,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		}
 		ui.Column(c).Gap(6).Padding(14).Background(p.subtle).Radius(12).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				col, ic := p.green, iconReady
-				label := locale.T(c, "配置就绪")
+				col, ic := p.ink2, iconUnverified
+				label := locale.T(c, "已配置") + " · " + locale.T(c, "未验证")
+				if m.verifiedEndpoint() {
+					label, col, ic = m.checkResult, p.green, iconReady
+				}
 				if err != nil {
 					col, ic = p.amber, iconKey
 					label = err.Error()
