@@ -82,6 +82,15 @@ func (m *Model) loadAlerts() {
 	if err == nil {
 		r.ledger = store
 		err = store.Load("config", &r.alerts)
+		if err == nil {
+			// Approval channels cannot survive process restart.
+			for i := range r.alerts {
+				a := &r.alerts[i]
+				if a.State == "approval" && a.Decision == "" && !slices.ContainsFunc(m.permissions, func(p *permissionPrompt) bool { return p.id == a.Request && p.active() }) {
+					a.Decision = "expired"
+				}
+			}
+		}
 	}
 	if err != nil && !os.IsNotExist(err) {
 		r.problem = "无法保存设置"
@@ -102,11 +111,12 @@ func (m *Model) publishAlert(a link.Alert, approval *permissionPrompt) {
 		return
 	}
 	r := &m.resident
+	if approval != nil {
+		a.Shared = m.activeTool() == approval
+	}
 	a.ID, a.When = rand.Text(), time.Now()
 	r.alerts = append([]link.Alert{a}, r.alerts[:min(19, len(r.alerts))]...)
-	if r.ledger != nil && r.ledger.Save("config", r.alerts) != nil {
-		r.problem = "无法保存设置"
-	}
+	m.saveAlerts()
 	if approval != nil {
 		approval.event = a
 		m.sendPendingApprovals()
@@ -126,6 +136,13 @@ func (m *Model) publishAlert(a link.Alert, approval *permissionPrompt) {
 		}()
 	}
 }
+func (m *Model) saveAlerts() {
+	r := &m.resident
+	if r.ledger != nil && r.ledger.Save("config", r.alerts) != nil {
+		r.problem = "无法保存设置"
+	}
+}
+
 func (m *Model) alerts() []link.Alert { return slices.Clone(m.resident.alerts) }
 
 // StartHost restores an existing share without creating an invitation or

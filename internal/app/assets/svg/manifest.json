@@ -538,6 +538,17 @@
       "usage": "History"
     },
     {
+      "name": "inbox",
+      "file": "svg/mono/inbox.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "inbox",
+        "pending"
+      ],
+      "usage": "Work center"
+    },
+    {
       "name": "language",
       "file": "svg/mono/language.svg",
       "mode": "mono",

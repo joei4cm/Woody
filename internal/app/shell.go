@@ -104,6 +104,9 @@ func (m *Model) header(c *ui.Context, p paint) {
 				}
 				ui.Text(c, label).Shrink(1).Tooltip(label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
 			}
+			if m.demo == demoNone && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), false, m.center.open) {
+				m.openWorkCenter()
+			}
 			if m.demo == demoNone && toolButton(c, p, iconPanels, locale.T(c, "布局"), false, m.layout.open) {
 				m.layout.open = true
 				m.commandOpen = false
@@ -255,6 +258,9 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 						m.welcome(c, p, n, size)
 						m.researchComposer(c, p, n, 0, size, height)
 						m.starters(c, p, n, size)
+						if len(m.projects) > 0 && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), true, false) {
+							m.openWorkCenter()
+						}
 						ui.Box(c).Height(1).Background(p.line)
 					} else {
 						b := assets.Control(c).Height(64).Gap(12).AlignItems(ui.Center).Padding(0, 16).Label(locale.T(c, "最近会话")).Background(p.canvas).Border(1, p.line).Radius(12)

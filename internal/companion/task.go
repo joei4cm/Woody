@@ -461,7 +461,7 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest) {
 			m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
 		})
 		ui.Row(c).Gap(10).Wrap().Children(func() {
-			locked := !fullAccess(h) || h.busy || !time.Now().Before(h.permissionUntil)
+			locked := !fullAccess(h) || h.busy || h.outstanding != nil || !time.Now().Before(h.permissionUntil)
 			for _, kind := range []string{"denyOnce", "allowOnce"} {
 				if m.button(c, locale.T(c, link.Actions[kind]), kind == "allowOnce", locked) {
 					h.confirm(link.Operation{Kind: kind, Target: req.ID})

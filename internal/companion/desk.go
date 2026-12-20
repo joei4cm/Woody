@@ -184,6 +184,24 @@ func (h *host) syncDesk(s link.Snapshot) {
 		}
 		return
 	}
+	// A different controller can consume the request without changing the
+	// surrounding task. Match the opaque alert ID, not the most recent alert.
+	if o := h.pending; o != nil && (o.Kind == "allowOnce" || o.Kind == "denyOnce") && (b.Permission == nil || b.Permission.ID != o.Target) {
+		h.pending = nil
+		h.notice = "主机状态已更新，请重新核对"
+		for _, before := range a.Alerts {
+			if before.State != "approval" || before.ID == "" || before.Request != o.Target {
+				continue
+			}
+			for _, after := range b.Alerts {
+				if after.ID == before.ID && after.State == "approval" && after.Decision != "" {
+					h.notice = after.Label()
+					break
+				}
+			}
+			break
+		}
+	}
 	if a.Revision != b.Revision {
 		if scope(a) == scope(b) && (a.Chat != b.Chat || a.Model != b.Model) {
 			if f := h.forms[scope(a)]; f != nil && f.chat == a.Chat && f.model == a.Model && f.text == "" && f.options == "" {
@@ -227,6 +245,10 @@ func (h *host) completed(o link.Operation, f *compose) {
 	h.notice = ""
 	h.pending = nil
 	switch o.Kind {
+	case "allowOnce":
+		h.notice = "已允许一次"
+	case "denyOnce":
+		h.notice = "已拒绝"
 	case "send", "discuss", "aside", "branch":
 		if strings.TrimSpace(f.text) == strings.TrimSpace(o.Text) {
 			f.text = ""
@@ -607,7 +629,8 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					if msg == "" {
 						msg = w.Problem
 					}
-					if msg == "桌面有待处理的设备草稿" || msg == "位置已发送到桌面" {
+					switch msg {
+					case "桌面有待处理的设备草稿", "位置已发送到桌面", "已允许一次", "已拒绝", "已处理", "审批已失效", "主机已接收操作":
 						ui.Row(c).Gap(6).Padding(0, 12).AlignItems(ui.Center).Background(t.Accent.Alpha(.07)).Children(func() {
 							assets.Symbol(c, monitor).TextColor(t.Accent)
 							ui.Text(c, locale.T(c, msg)).FontSize(13).Grow(1).Basis(0)
@@ -615,11 +638,11 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 								h.notice = ""
 							}
 						})
-					} else {
+					default:
 						ui.Text(c, locale.T(c, msg)).TextColor(t.Danger).Padding(8, 15).FontSize(13).MaxLines(3)
 					}
 				}
-				if w.Permission != nil && (h.tab != task || h.history != "" && h.history != "当前任务" || h.panel != "") {
+				if h.hasApproval() && (h.tab != task || h.history != "" && h.history != "当前任务" || h.panel != "") {
 					if gitActionRow(c, localIcon, locale.T(c, "工具审批")+" · "+w.Permission.Kind, false) {
 						h.goTo(task)
 					}

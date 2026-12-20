@@ -51,6 +51,9 @@ func (m *Model) askPermission(ctx context.Context, request runner.Permission) bo
 	m.poke()
 	defer func() {
 		m.mu.Lock()
+		if !p.resolved {
+			m.recordDecision(p, "expired")
+		}
 		for _, notes := range []map[*link.Device]positionNote{m.sharing.sentPositions, m.sharing.receivedPositions} {
 			for dev, n := range notes {
 				if n.point.Kind == "tool" && n.point.Target == p.id {
@@ -85,7 +88,7 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 	if !req.active() {
 		return
 	}
-	resolve := func(ok bool) { req.decide(ok) }
+	resolve := func(ok bool) { m.decidePermission(req, ok) }
 	ui.DialogBase(c.Key(req.id), &open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		styleToolPanel(back, panel, p, 540)
@@ -127,6 +130,33 @@ func (p *permissionPrompt) decide(allow bool) bool {
 	return true
 }
 
+// Under the same model lock as the one-shot decision. Only a shared
+// session may expose its outcome to the other paired controllers.
+func (m *Model) decidePermission(p *permissionPrompt, allow bool) bool {
+	if !p.decide(allow) {
+		return false
+	}
+	decision := "denyOnce"
+	if allow {
+		decision = "allowOnce"
+	}
+	m.recordDecision(p, decision)
+	return true
+}
+
+func (m *Model) recordDecision(p *permissionPrompt, decision string) {
+	r := &m.resident
+	for i := range r.alerts {
+		a := &r.alerts[i]
+		if a.State == "approval" && a.ID == p.event.ID && a.Request == p.id && a.Decision == "" {
+			a.Decision = decision
+			// Do not emit a second push or store the tool input.
+			m.saveAlerts()
+			return
+		}
+	}
+}
+
 // Session workers use the task ID. Isolated team jobs prefix the run ID
 // with their two-byte worker/attempt index. GitHub jobs have a separate
 // device-scoped approval path and never use the shared session's run ID.
@@ -157,7 +187,10 @@ func (m *Model) toolPreview(p *permissionPrompt) *link.ToolRequest {
 		if p.Repo != "" {
 			text = strings.ReplaceAll(text, p.Repo, "<worktree>")
 		}
-		return scrub(strings.ReplaceAll(text, m.repoPath, "<project>"))
+		if m.repoPath != "" {
+			text = strings.ReplaceAll(text, m.repoPath, "<project>")
+		}
+		return scrub(text)
 	}
 	return &link.ToolRequest{ID: p.id, Kind: clean(p.Kind), Title: clean(p.Title), Input: clean(p.Input)}
 }

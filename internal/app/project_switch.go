@@ -10,9 +10,9 @@ import (
 )
 
 type projectSwitch struct {
-	open                   bool
-	path, project, problem string
-	transfer               *projectTransfer
+	open                           bool
+	path, project, problem, record string
+	transfer                       *projectTransfer
 }
 
 func (m *Model) requestSwitch(target projectSwitch) {

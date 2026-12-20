@@ -143,6 +143,22 @@ func (s *Store) Workgroups(projectID string) []Workgroup {
 }
 
 // Tasks lists one project's task records, oldest first.
+// RecentTasks returns a bounded, newest-first snapshot across projects.
+func (s *Store) RecentTasks(limit int) []TaskRecord {
+	if limit <= 0 {
+		return nil
+	}
+	s.mu.Lock()
+	rows := append([]TaskRecord(nil), s.d.Tasks...)
+	s.mu.Unlock()
+	stamps := make(map[string]time.Time, len(rows))
+	for _, t := range rows {
+		stamps[t.ID], _ = time.Parse(time.RFC3339, t.UpdatedAt)
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return stamps[rows[i].ID].After(stamps[rows[j].ID]) })
+	return append([]TaskRecord(nil), rows[:min(limit, len(rows))]...)
+}
+
 func (s *Store) Tasks(projectID string) []TaskRecord {
 	s.mu.Lock()
 	defer s.mu.Unlock()

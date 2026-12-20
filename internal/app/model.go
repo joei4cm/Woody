@@ -141,6 +141,7 @@ type Model struct {
 	ws               *workspace.Store
 	projects         []workspace.Project
 	workgroups       []workspace.Workgroup
+	center           workCenter
 	taskRecords      []workspace.TaskRecord
 	currentProjectID string
 	// currentWorkgroupID is the group in view. Empty means direct-to-member.
@@ -1000,6 +1001,7 @@ func (m *Model) openTarget(target projectSwitch) {
 		m.boardOpenOnly = false
 		m.reloadWorkspace()
 		m.page = pageDM
+		m.restoreRecord(target)
 		return
 	}
 	m.opening = true
@@ -1066,6 +1068,7 @@ func (m *Model) openTarget(target projectSwitch) {
 		m.repoError = ""
 		recipient := m.selectedID
 		m.restorePool()
+		m.restoreRecord(target)
 		if transfer != nil {
 			// Restoring a different last-active agent must not change the
 			// recipient the user saw in the transfer dialog.

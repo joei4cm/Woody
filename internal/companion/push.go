@@ -203,6 +203,11 @@ func (m *Model) followAlert(h *host, id string) {
 		if w.Alerts[0].ID == id {
 			m.acknowledgeAlert(h)
 		}
+		if a.State == "approval" && a.Decision != "" {
+			h.goTo(settings)
+			h.panel = "alerts"
+			return
+		}
 		if a.State == "approval" {
 			if w.Permission != nil && a.Request != "" && a.Request == w.Permission.ID && time.Now().Before(h.permissionUntil) {
 				h.goTo(task)

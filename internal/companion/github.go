@@ -90,6 +90,9 @@ func (m *Model) exchange(h *host, q link.GitHubRequest) {
 	if q.Action != "" {
 		q.Revision = g.view.Revision
 	}
+	if (q.Action == "allow" || q.Action == "deny") && !h.reserveApproval(&q) {
+		return
+	}
 	if q.Action == "confirm" {
 		ticket, ok := h.reserveWrite("github")
 		if !ok {

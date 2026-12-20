@@ -23,6 +23,17 @@ func (m *Model) routeValid(h *host, node, peer string) bool {
 	return peer != "" && m.destination(node) != nil
 }
 func (m *Model) pairPool(h, d *host, remove string) {
+	var ticket *link.WriteTicket
+	if strings.HasPrefix(remove, "retry/") {
+		if !fullAccess(h) || h.busy {
+			return
+		}
+		var ok bool
+		ticket, ok = h.reserveWrite("pool-retry")
+		if !ok {
+			return
+		}
+	}
 	from, origin := h.client, h.view.Work.Node
 	h.busy = true
 	h.notice = ""
@@ -37,7 +48,7 @@ func (m *Model) pairPool(h, d *host, remove string) {
 		defer cancel()
 		var e error
 		if id, ok := strings.CutPrefix(remove, "retry/"); ok {
-			_, e = from.GitHub(ctx, link.GitHubRequest{Action: "pool-retry", Revision: origin, Body: id})
+			_, e = from.GitHub(ctx, link.GitHubRequest{Action: "pool-retry", Ticket: ticket, Revision: origin, Body: id})
 		} else if remove != "" {
 			_, e = from.GitHub(ctx, link.GitHubRequest{Action: "pool-remove", Revision: origin, Base: remove})
 		} else {
@@ -55,6 +66,9 @@ func (m *Model) pairPool(h, d *host, remove string) {
 			}
 		}
 		m.mu.Lock()
+		if ticket != nil && slices.Contains(m.hosts, h) {
+			h.finishWrite(ticket, e)
+		}
 		if e != nil {
 			h.notice = e.Error()
 		}
@@ -78,8 +92,14 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 	})
 	muted(c, locale.T(c, "主机可独立运行 Agent 和传输文件。断开手机不会撤销主机间的授权。"))
 	if x := w.Cluster; x != nil {
-		activities(c, x)
-		for _, a := range x.Tasks {
+		jobs := x.Tasks
+		if h.focusedTask != "" {
+			jobs = slices.Clone(jobs)
+			if i := slices.IndexFunc(jobs, func(a link.Activity) bool { return a.ID == h.focusedTask }); i > 0 {
+				jobs[0], jobs[i] = jobs[i], jobs[0]
+			}
+		}
+		for _, a := range jobs {
 			if !a.Retry {
 				continue
 			}
@@ -87,11 +107,12 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 				muted(c, locale.T(c, "执行曾中断，请先核对外部操作再重试。"))
 				ui.Text(c, a.Member+" · "+a.Scope).Bold().FontSize(13)
 				ui.Text(c, a.Goal).Selectable().FontSize(14)
-				if m.button(c, locale.T(c, "确认执行"), true, h.busy) {
+				if m.button(c, locale.T(c, "确认执行"), true, h.busy || h.outstanding != nil) {
 					m.pairPool(h, nil, "retry/"+a.ID)
 				}
 			})
 		}
+		activities(c, x)
 		for _, n := range x.Nodes {
 			card(c, func() {
 				state := locale.T(c, "离线")

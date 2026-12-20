@@ -105,8 +105,14 @@ func (m *Model) contact(src, dst *host, t *trip, d *link.Dispatch, action string
 		q.Dispatch = d
 		q.Revision = dst.view.Work.Revision
 	}
-	if t.tool != nil && (action == "peer-allow" || action == "peer-deny") {
+	if action == "peer-allow" || action == "peer-deny" {
+		if t.tool == nil {
+			return
+		}
 		q.Body = t.tool.ID
+		if !dst.reserveApproval(&q) {
+			return
+		}
 	}
 	client, origin := dst.client, src.client
 	t.busy = true
@@ -121,6 +127,10 @@ func (m *Model) contact(src, dst *host, t *trip, d *link.Dispatch, action string
 		}
 		m.mu.Lock()
 		defer func() { m.mu.Unlock(); m.refresh() }()
+		if q.Ticket != nil && slices.Contains(m.hosts, dst) {
+			dst.finishWrite(q.Ticket, e)
+			dst.next = time.Time{}
+		}
 		t.busy = false
 		t.next = time.Now().Add(2 * time.Second)
 		if e != nil || v.Result == nil || v.Result.ID != d.ID {
@@ -200,7 +210,13 @@ func (m *Model) dispatchCard(c *ui.Context, h *host, i int, j link.Assignment) {
 				}
 			case "running":
 				tag(c, locale.T(c, "执行中"), c.Theme().Accent)
-				if req := t.tool; req != nil {
+				if dst.outstanding != nil {
+					if m.button(c, locale.T(c, "核对回执"), false, t.busy) {
+						m.selectHost(dst)
+						dst.goTo(task)
+						return
+					}
+				} else if req := t.tool; req != nil {
 					ui.Text(c, req.Kind+"   ·   "+req.Title+"\n"+req.Input).FontSize(13).Selectable()
 					if m.button(c, locale.T(c, "拒绝"), false, t.busy) {
 						m.contact(h, dst, t, d, "peer-deny")

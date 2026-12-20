@@ -5,6 +5,8 @@ import "time"
 // An alert can reach a lock screen. Keep task text and filenames out of it.
 type Alert struct {
 	// Receipt is projected only for authorized workbench snapshots.
+	Decision  string    `json:",omitempty"`
+	Shared    bool      `json:",omitempty"`
 	Receipt   *Activity `json:",omitempty"`
 	Task      string    `json:",omitempty"`
 	Request   string    `json:",omitempty"`
@@ -19,6 +21,16 @@ func (a Alert) Label() string {
 	case "planned":
 		return "待确认"
 	case "approval":
+		switch a.Decision {
+		case "allowOnce":
+			return "已允许一次"
+		case "denyOnce":
+			return "已拒绝"
+		case "expired":
+			return "审批已失效"
+		case "closed":
+			return "已处理"
+		}
 		return "工具审批"
 	case "review-pending":
 		return "待复核"

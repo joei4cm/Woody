@@ -190,23 +190,24 @@ func (m *Model) peerCommand(device *link.Device, q link.GitHubRequest) (link.Git
 		if device != r.device {
 			return v, changed
 		}
-		for _, p := range m.permissions {
-			if p.Task == job.ID && p.active() && p.canPreview() {
-				clean := func(s string) string {
-					if p.Repo != "" {
-						s = strings.ReplaceAll(s, p.Repo, "<worktree>")
+		decision := q.Action == "peer-allow" || q.Action == "peer-deny"
+		if r.result.State == "running" {
+			for _, p := range m.permissions {
+				if p.Task == job.ID && p.active() && p.canPreview() {
+					if !decision {
+						v.Tool = m.toolPreview(p)
+						break
 					}
-					return scrub(s)
-				}
-				v.Tool = &link.ToolRequest{ID: p.id, Kind: clean(p.Kind), Title: clean(p.Title), Input: clean(p.Input)}
-				if q.Action == "peer-allow" || q.Action == "peer-deny" {
-					if q.Body != p.id || !p.decide(q.Action == "peer-allow") {
+					if q.Body != p.id || !m.decidePermission(p, q.Action == "peer-allow") {
 						return v, changed
 					}
-					v.Tool = nil
+					decision = false
+					break
 				}
-				break
 			}
+		}
+		if decision {
+			return v, changed
 		}
 		switch q.Action {
 		case "peer-start":
@@ -371,7 +372,11 @@ func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
 		if a.State == "approval" && (w.Permission == nil || a.Request != w.Permission.ID) {
 			// Keep the history entry, without exposing another request's IDs.
 			a.Task, a.Request = "", ""
+			if !a.Shared && a.Decision != "" {
+				a.Decision = "closed"
+			}
 		}
+		a.Shared = false
 		if !a.Peer {
 			continue
 		}
