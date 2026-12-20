@@ -53,6 +53,22 @@ func TestReviewCyclePhone(t *testing.T) {
 			if h.pending == nil || h.pending.Kind != "stopLoop" || h.busy {
 				t.Fatal("cannot stop")
 			}
+			click("取消")
+			w.Loop = &link.RepairLoop{Pending: true, CanRecheck: true, Reason: "验证未通过，已暂停返修", Writer: "Lin", Reviewer: "Mira", Round: 1, Issues: []link.ReviewIssue{{ID: 1, First: 1, Last: 1, Open: true}}}
+			tt.Frame()
+			tt.Frame()
+			if h.taskStateLabel() != "待复核" {
+				t.Fatal("asked for acceptance before verification")
+			}
+			click("独立复核")
+			if !h.reviewerOpen {
+				t.Fatal("missing history shortcut")
+			}
+			click("关闭")
+			click("复测并复核")
+			if h.pending == nil || h.pending.Kind != "recheckLoop" || h.busy {
+				t.Fatal("missing explicit check consent")
+			}
 		})
 	}
 }

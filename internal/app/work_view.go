@@ -202,6 +202,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		}
 		r.Inspection = m.currentInspection()
 	}
+	if w.Loop != nil && w.Loop.CanRecheck {
+		w.Loop.CanRecheck = w.Review != nil && w.Review.CanLoop && slices.Contains(w.Review.Reviewers, m.cycle.reader.id)
+	}
 	for _, g := range m.workgroups[:min(64, len(m.workgroups))] {
 		w.Groups = append(w.Groups, link.Group{ID: g.ID, Name: clean(g.Name, 100), Members: slices.Clone(g.MemberAgentIDs)})
 	}

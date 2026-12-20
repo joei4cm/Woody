@@ -1415,7 +1415,7 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 		}
 	})
 	if loop := m.cycleView(); loop != nil && loop.Active {
-		assets.RepairProgress(c, loop, false, m.stopCycle)
+		assets.RepairProgress(c, loop, false, m.stopCycle, nil, nil)
 	} else {
 		m.runProgress(c, p)
 	}
@@ -1576,7 +1576,10 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 		c.After(6 * time.Second)
 	}
 	if loop := m.cycleView(); loop != nil {
-		assets.RepairProgress(c, loop, false, m.stopCycle)
+		assets.RepairProgress(c, loop, false, m.stopCycle, func() {
+			m.recheckConsent = m.cycle
+			m.loopConsent, m.actionError, m.panel = "", "", "review"
+		}, nil)
 		if loop.Active {
 			ui.Scroll(c).Grow(1).Children(func() {
 				ui.Column(c).Padding(8, 12).Children(func() {

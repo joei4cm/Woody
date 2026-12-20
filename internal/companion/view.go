@@ -373,7 +373,7 @@ func (m *Model) detail(c *ui.Context, h *host) {
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, v.Project).SingleLine().FontSize(21).Bold().Grow(1)
 		if v.State != "" {
-			tag(c, locale.T(c, label(v.State)), t.Accent)
+			tag(c, locale.T(c, h.taskStateLabel()), t.Accent)
 		}
 		tag(c, role, t.TextMuted)
 	})
@@ -494,8 +494,17 @@ func (m *Model) openPending(h *host) {
 }
 
 func (h *host) taskStateLabel() string {
-	if w := h.view.Work; w != nil && w.Loop != nil && w.Loop.Active {
-		return "自动返修"
+	if w := h.view.Work; w != nil && w.Loop != nil {
+		switch {
+		case w.Loop.Active && w.Loop.CheckOnly:
+			return "复测并复核"
+		case w.Loop.Active:
+			return "自动返修"
+		case w.Loop.Pending:
+			return "待复核"
+		case w.Loop.Remaining > 0:
+			return "待审查"
+		}
 	}
 	return label(h.view.State)
 }

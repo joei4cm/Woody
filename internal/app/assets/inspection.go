@@ -67,6 +67,13 @@ func Findings(c *ui.Context, r *link.Inspection, touch bool, jump, adopt func(li
 					adopt(f)
 				}
 			})
+			if f.IssueID > 0 && f.FirstRound > 0 {
+				label := locale.T(c, "新发现")
+				if f.ReportedAgain {
+					label = locale.T(c, "仍存在")
+				}
+				ui.Text(c, fmt.Sprintf("#%02d  ·  %s  ·  %s", f.IssueID, label, fmt.Sprintf(locale.T(c, "首次发现于第 %d 轮"), f.FirstRound))).TextColor(t.TextMuted).FontSize(12)
+			}
 			ui.Text(c, f.Reason).FontSize(13).Selectable()
 			ui.Text(c, f.Fix).FontSize(13).TextColor(t.TextMuted).Selectable()
 		})

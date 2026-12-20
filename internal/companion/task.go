@@ -108,11 +108,19 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 			}
 		})
 		if w.Loop != nil && fullAccess(h) {
+			var details func()
+			if w.Review != nil && w.Review.CanInspect && len(w.Loop.Issues) > 0 {
+				details = func() { h.reviewerOpen = true }
+			}
 			assets.RepairProgress(c, w.Loop, true, func() {
 				if !h.busy {
 					h.confirm(link.Operation{Kind: "stopLoop"})
 				}
-			})
+			}, func() {
+				if !h.busy {
+					h.confirm(link.Operation{Kind: "recheckLoop"})
+				}
+			}, details)
 		}
 		if len(w.Timeline) > 0 {
 			if v.State == "running" || v.State == "planning" {
@@ -192,7 +200,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		}
 		return
 	}
-	if r.CanInspect && fullAccess(h) {
+	if r.CanInspect && fullAccess(h) && (h.view.Work.Loop == nil || len(h.view.Work.Loop.Issues) == 0) {
 		b := assets.Control(c).MinHeight(48).Padding(0, 10).Gap(8).AlignItems(ui.Center).Radius(8).Background(t.Surface).Label(locale.T(c, "独立复核"))
 		b.Children(func() {
 			assets.PressIcon(c, b, inspectIcon).TextColor(t.Accent)

@@ -255,7 +255,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 		h.groupGoal = ""
 	case "inspectReview":
 		h.reviewerOpen = true
-	case "reviewLoop":
+	case "reviewLoop", "recheckLoop":
 		h.reviewerOpen = false
 		h.goTo(task)
 	case "team", "revise", "partial", "previous", "keep", "revert":
@@ -725,8 +725,12 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			open = false
 			return
 		}
+		action := link.Actions[o.Kind]
+		if o.Kind == "stopLoop" && h.view.Work.Loop != nil && h.view.Work.Loop.CheckOnly {
+			action = "停止验证"
+		}
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-			ui.Text(c, locale.T(c, link.Actions[o.Kind])).FontSize(16).Bold().SingleLine().Basis(0).Grow(1)
+			ui.Text(c, locale.T(c, action)).FontSize(16).Bold().SingleLine().Basis(0).Grow(1)
 			if approval {
 				assets.TimeLeft(c, h.permissionUntil)
 			}
@@ -765,7 +769,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					})
 					return
 				}
-				if o.Kind != "reviewLoop" && o.Kind != "stopLoop" {
+				if o.Kind != "recheckLoop" && o.Kind != "reviewLoop" && o.Kind != "stopLoop" {
 					muted(c, h.client.Endpoint)
 				}
 				warning := map[string]string{
@@ -776,7 +780,8 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					"inspectReview":  locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。"),
 					"stopInspection": locale.T(c, "停止复核"),
 					"reviewLoop":     locale.T(c, assets.RepairNotice),
-					"stopLoop":       locale.T(c, "停止返修"),
+					"recheckLoop":    locale.T(c, assets.RecheckNotice),
+					"stopLoop":       locale.T(c, action),
 					"protectEdits":   locale.T(c, "外部改动的文件将退出待审范围。保留磁盘内容，清除旧轮次并重新核对差异。"),
 					"stopTest":       locale.T(c, "停止验证"),
 					"partial":        locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
@@ -792,6 +797,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					"revise":         locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
 				}[o.Kind]
 
+				if o.Kind == "recheckLoop" && h.view.Work.Loop != nil {
+					ui.Text(c, h.view.Work.Loop.Reviewer+" · "+h.view.Verification).FontSize(13)
+				}
 				if o.Kind == "reviewLoop" {
 					ui.Text(c, h.view.Agent+" · "+h.view.Verification).FontSize(13)
 				}
@@ -855,7 +863,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			if o.Kind == "takeDraft" {
 				disabled = !h.canTakeDraft(o.Target)
 			}
-			if m.button(c, locale.Confirm(c, link.Actions[o.Kind]), true, disabled) {
+			if m.button(c, locale.Confirm(c, action), true, disabled) {
 				m.issue(h, *o)
 				open = false
 			}
