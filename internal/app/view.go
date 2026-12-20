@@ -1414,7 +1414,11 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 			}
 		}
 	})
-	m.runProgress(c, p)
+	if loop := m.cycleView(); loop != nil && loop.Active {
+		assets.RepairProgress(c, loop, false, m.stopCycle)
+	} else {
+		m.runProgress(c, p)
+	}
 	if m.batch != nil && len(m.parts) > 0 && !m.showSteps {
 		_, h := c.Size()
 		ui.Column(c).Height(min(430, h*.49)).Padding(12, 16).Children(func() { m.flowSurface(c, p, recordedFlow(m.parts), false) })
@@ -1428,6 +1432,9 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).Padding(0, 10).Children(func() { assets.Timeline(c, m.timeline(), &m.timelineRow, false) })
 		})
+	}
+	if m.cycleActive() {
+		return
 	}
 	m.footer(c, p, func() {
 		ui.Text(c, locale.T(c, "取消会先安全停止，再恢复任务碰过的文件")).FontSize(12).TextColor(p.ink2)
@@ -1567,6 +1574,17 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 	if rev != nil && m.demo == demoNone && !rev.Stale && rev.TestStatus != core.TestRunning {
 		m.probeReview(rev)
 		c.After(6 * time.Second)
+	}
+	if loop := m.cycleView(); loop != nil {
+		assets.RepairProgress(c, loop, false, m.stopCycle)
+		if loop.Active {
+			ui.Scroll(c).Grow(1).Children(func() {
+				ui.Column(c).Padding(8, 12).Children(func() {
+					assets.Timeline(c, m.timeline(), &m.timelineRow, false)
+				})
+			})
+			return
+		}
 	}
 	if rev != nil && !rev.Stale && len(rev.Files) == 0 {
 		m.emptyReviewView(c, p, rev)

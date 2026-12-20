@@ -282,7 +282,7 @@ func (m *Model) list(c *ui.Context) {
 			if title == "" {
 				title = locale.T(c, "等待主机")
 			}
-			status, col := locale.T(c, label(h.view.State)), t.TextMuted
+			status, col := locale.T(c, h.taskStateLabel()), t.TextMuted
 			live := h.view.State == "running" || h.view.State == "planning"
 			needsAction := h.attention()
 			switch {
@@ -493,12 +493,18 @@ func (m *Model) openPending(h *host) {
 	}
 }
 
+func (h *host) taskStateLabel() string {
+	if w := h.view.Work; w != nil && w.Loop != nil && w.Loop.Active {
+		return "自动返修"
+	}
+	return label(h.view.State)
+}
 func (h *host) attention() bool {
 	if h.problem != "" || h.expired || h.rechecking || !h.view.Control || !h.client.Expires.IsZero() && !time.Now().Before(h.client.Expires) {
 		return false
 	}
 	w := h.view.Work
-	return h.view.CanConfirm || w != nil && (w.Review != nil || w.Conflict || w.Permission != nil || h.view.State == "failed" || h.view.State == "blocked")
+	return h.view.CanConfirm || w != nil && (w.Review != nil && (w.Loop == nil || !w.Loop.Active) || w.Conflict || w.Permission != nil || h.view.State == "failed" || h.view.State == "blocked")
 }
 
 // Android delivers Back and Escape together. Consume at most one level,

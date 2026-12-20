@@ -255,6 +255,9 @@ func (h *host) completed(o link.Operation, f *compose) {
 		h.groupGoal = ""
 	case "inspectReview":
 		h.reviewerOpen = true
+	case "reviewLoop":
+		h.reviewerOpen = false
+		h.goTo(task)
 	case "team", "revise", "partial", "previous", "keep", "revert":
 		h.goTo(task)
 		h.file, h.hunk = "", ""
@@ -520,7 +523,7 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 			if landscapeTabs(c) {
 				ui.Box(c).Grow(1)
 			}
-			state := locale.T(c, label(v.State))
+			state := locale.T(c, h.taskStateLabel())
 			approval := v.Work != nil && v.Work.Permission != nil
 			if approval {
 				state = locale.T(c, "工具审批")
@@ -537,6 +540,9 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 				case "planned", "reviewing":
 					col = t.Warning
 				case "running", "planning":
+					col = t.Accent
+				}
+				if v.Work != nil && v.Work.Loop != nil && v.Work.Loop.Active {
 					col = t.Accent
 				}
 				if approval {
@@ -759,7 +765,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					})
 					return
 				}
-				muted(c, h.client.Endpoint)
+				if o.Kind != "reviewLoop" && o.Kind != "stopLoop" {
+					muted(c, h.client.Endpoint)
+				}
 				warning := map[string]string{
 					"resolve":        locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
 					"tests":          locale.T(c, "更改将用于该主机项目后续任务。"),
@@ -767,6 +775,8 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					"revert":         locale.T(c, "将撤销尚未保留的变更，恢复主机工作区。"),
 					"inspectReview":  locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。"),
 					"stopInspection": locale.T(c, "停止复核"),
+					"reviewLoop":     locale.T(c, assets.RepairNotice),
+					"stopLoop":       locale.T(c, "停止返修"),
 					"protectEdits":   locale.T(c, "外部改动的文件将退出待审范围。保留磁盘内容，清除旧轮次并重新核对差异。"),
 					"stopTest":       locale.T(c, "停止验证"),
 					"partial":        locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
@@ -782,7 +792,10 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					"revise":         locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
 				}[o.Kind]
 
-				if o.Kind == "inspectReview" {
+				if o.Kind == "reviewLoop" {
+					ui.Text(c, h.view.Agent+" · "+h.view.Verification).FontSize(13)
+				}
+				if o.Kind == "inspectReview" || o.Kind == "reviewLoop" {
 					for _, a := range h.view.Work.Members {
 						if a.ID == o.Target {
 							ui.Text(c, a.Name+" · "+a.Model).Bold()

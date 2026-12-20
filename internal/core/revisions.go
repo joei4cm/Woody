@@ -36,8 +36,16 @@ func (s *Session) Revise(feedback string) error {
 	if strings.TrimSpace(feedback) == "" {
 		return errors.New("请填写修改意见")
 	}
+	s.stageRevision(feedback)
+	return nil
+}
+
+// Caller holds mu. Automated evidence stays out of the original user goal.
+func (s *Session) stageRevision(feedback string) {
 	s.history = append(s.history, checkpoint{s.base, *s.exitSnap, *s.task, *s.review, s.instructions})
-	s.task.Description += "\n\n审查反馈 · " + feedback
+	if feedback != "" {
+		s.task.Description += "\n\n审查反馈 · " + feedback
+	}
 	s.task.Plan = "根据反馈继续修改并重新验证"
 	s.task.Steps = []string{"edit"}
 	if !s.verification.Skip {
@@ -49,7 +57,6 @@ func (s *Session) Revise(feedback string) error {
 	s.observe("继续修改", "done", "")
 	s.emitLocked("task.revised", map[string]any{"task_id": s.task.ID, "round": len(s.history) + 1})
 	s.review = nil
-	return nil
 }
 func (s *Session) hasPrevious() bool { return len(s.history) > 0 }
 func (s *Session) popReview() {
@@ -57,6 +64,7 @@ func (s *Session) popReview() {
 	cp := s.history[i]
 	s.history[i] = checkpoint{}
 	s.history = s.history[:i]
+	s.phaseID = newID()
 	s.task = &cp.task
 	s.review = &cp.review
 	s.instructions = cp.instructions
@@ -151,6 +159,7 @@ func (s *Session) DecideChange(name string, hunk int, accept bool) error {
 		s.task.Writeback.TestExitCode = nil
 	}
 	s.history = nil
+	s.phaseID = newID()
 	s.task.BaselineID = s.base.ID
 	diff, files, err := baseline.DiffSnapshots(s.base, *s.exitSnap)
 	if err != nil {

@@ -54,7 +54,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		m.taskHistory(c, h)
 		return
 	}
-	h.changeBar(c)
+	if w.Loop == nil || !w.Loop.Active {
+		h.changeBar(c)
+	}
 	scroll := ui.Scroll(c).Key(fmt.Sprintf("run/%s/%d", v.State, h.runSequence)).Grow(1)
 	h.patchPoint.Begin(scroll)
 	sectionBody(c, scroll, func() {
@@ -87,7 +89,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		card(c, func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, v.Agent).SingleLine().Grow(1).Bold()
-				tag(c, locale.T(c, label(v.State)), t.Accent)
+				tag(c, locale.T(c, h.taskStateLabel()), t.Accent)
 			})
 			ui.Text(c, v.Goal).LineHeight(1.4).Selectable()
 			m.liveSteps(c, h)
@@ -105,6 +107,13 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				muted(c, locale.T(c, "引用 · ")+strings.Join(v.Scope, "，"))
 			}
 		})
+		if w.Loop != nil && fullAccess(h) {
+			assets.RepairProgress(c, w.Loop, true, func() {
+				if !h.busy {
+					h.confirm(link.Operation{Kind: "stopLoop"})
+				}
+			})
+		}
 		if len(w.Timeline) > 0 {
 			if v.State == "running" || v.State == "planning" {
 				title(c, locale.T(c, "工作时间线"))
@@ -115,6 +124,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 					assets.Timeline(c, w.Timeline, &h.timelineRow, true)
 				}
 			}
+		}
+		if w.Loop != nil && w.Loop.Active {
+			return
 		}
 		for _, j := range w.Routes {
 			if j.Dispatch != nil {
@@ -454,7 +466,7 @@ func (m *Model) pagedDiff(c *ui.Context, h *host, source, key, first string, pag
 func (m *Model) taskShortcut(c *ui.Context, h *host) {
 	t := c.Theme()
 	title := locale.T(c, "查看当前任务")
-	state := locale.T(c, label(h.view.State))
+	state := locale.T(c, h.taskStateLabel())
 	goal := h.view.Goal
 	if goal == "" {
 		goal = title

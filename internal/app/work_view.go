@@ -22,7 +22,7 @@ func (m *Model) workRevision(v link.Snapshot) string {
 	t := m.thread()
 	hash := hmac.New(sha256.New, m.sharing.revisionKey)
 	enc := json.NewEncoder(hash)
-	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review(), m.currentInspection()})
+	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review(), m.currentInspection(), m.cycleView()})
 	if m.inRoom {
 		r := m.groupRoom()
 		_ = enc.Encode([]any{len(r.posts), r.posts[max(0, len(r.posts)-1):], r.draft, r.quote})
@@ -52,6 +52,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	if t := m.session.Task(); t != nil {
 		w.CurrentTask = t.ID
+		w.Loop = m.cycleView()
 		w.Timeline = m.timeline()
 		for _, ref := range t.Source.ContextRefs {
 			if ref.Kind == "scope" {
@@ -192,6 +193,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	if r := w.Review; r != nil && !r.Stale && !r.Partial && len(r.Files) > 0 {
 		r.CanInspect = true
+		r.CanLoop = m.canCycle(m.session.Live())
 		task := m.session.Task()
 		for _, member := range w.Members {
 			if member.Reader && m.independent(member.ID, task) {

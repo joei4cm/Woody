@@ -13,6 +13,8 @@ import "context"
 // An in-process agent leaves all three nil: without a trace and without
 // process semantics, writes are never attributed (see SubprocessAgent).
 type Request struct {
+	ReviewEvidence string // Host-validated findings for this revision only. Never a grant.
+
 	Scopes        []string // Explicit per-task coding access, separate from attachment previews.
 	Repair        bool
 	Disposable    bool   // Set only for an isolated, host-created worktree.

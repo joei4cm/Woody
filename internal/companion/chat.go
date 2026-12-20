@@ -178,7 +178,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 							subtitle = hostIdentity(h)
 						}
 						if h.view.State != "repo-open" && h.view.State != "" {
-							subtitle += " · " + locale.T(c, label(h.view.State))
+							subtitle += " · " + locale.T(c, h.taskStateLabel())
 						}
 						ui.Text(c, subtitle).FontSize(11).TextColor(t.TextMuted).SingleLine()
 					}
@@ -396,7 +396,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				m.landscapeBanner(c, repo, h.view.Project)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, h.view.Agent).FontSize(14).Bold().SingleLine().Basis(0).Grow(1)
-					tag(c, locale.T(c, label(h.view.State)), t.Accent)
+					tag(c, locale.T(c, h.taskStateLabel()), t.Accent)
 				})
 				m.liveSteps(c, h)
 				ui.Text(c, h.view.Goal).FontSize(assets.ReadingSize(c, 15)).LineHeight(1.4).MaxLines(5)
