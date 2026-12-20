@@ -162,6 +162,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				}
 			}, details)
 		}
+		assets.TaskCost(c, w.TaskUsage)
 		if len(w.Timeline) > 0 {
 			if v.State == "running" || v.State == "planning" {
 				title(c, locale.T(c, "工作时间线"))
@@ -583,9 +584,13 @@ func (m *Model) liveSteps(c *ui.Context, h *host) {
 	}
 	active := !m.open && h.pending == nil && !h.positionMenu && (v.Work == nil || v.Work.Permission == nil && !v.Work.Conflict)
 	done := 0
-	current := ""
+	current, next := "", ""
 	for _, step := range v.Steps {
 		switch step.Status {
+		case "pending", "":
+			if next == "" {
+				next = locale.T(c, step.Title)
+			}
 		case "done":
 			done++
 		case "started":
@@ -604,4 +609,5 @@ func (m *Model) liveSteps(c *ui.Context, h *host) {
 		})
 	}
 	assets.StepTrack(c, done, len(v.Steps), active)
+	assets.NextStep(c, next, v.Work != nil && v.Work.Permission != nil)
 }

@@ -4,6 +4,7 @@
 
 | 设计问题 | 规范与证据 | 实现入口 |
 | --- | --- | --- |
+| 怎样在长对话里找回线索、接手运行中的任务？ | [日常工作三轮复查](daily-work.md) | [对话回归](../../internal/app/daily_work_test.go) · [接续回归](../../internal/companion/daily_work_test.go) |
 | 如何复查一次完整操作？ | [三轮 UX 对照与前后截图](ux-audit.md) | [桌面回归](../../internal/app/work_center_test.go) · [移动回归](../../internal/companion/style_test.go) |
 | 如何识别 Woody？ | [标志、留白与最小尺寸](brand.md) | [品牌文件](../../internal/app/assets/brand/) |
 | 怎样读懂项目与任务？ | [页面结构与快捷键](workbench.md) · [任务搜索](../guides/find-tasks.md) | [命令搜索](../../internal/app/palette.go) · [移动任务列表](../../internal/companion/history.go) |

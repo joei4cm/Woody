@@ -110,6 +110,7 @@ func (m *Model) studioPanel(c *ui.Context, p paint, r *core.Review) {
 					}
 				case "history":
 					ui.Text(c, locale.T(c, "工作时间线")).FontWeight(600).FontSize(13)
+					assets.TaskCost(c, m.taskUsage())
 					assets.Timeline(c, m.timeline(), &m.timelineRow, false)
 				case "review":
 					m.inspector(c, p, r)

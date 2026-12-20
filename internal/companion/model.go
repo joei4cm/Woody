@@ -111,6 +111,24 @@ func (m *Model) remove(h *host) {
 
 // One request in flight per host. Commands are never retried. If the
 // response was lost, a read refreshes state before another action.
+// Keep active work responsive. An idle host on the all-hosts screen
+// doesn't need a full snapshot every four seconds. Network changes, taps
+// and explicit selections still request an immediate refresh.
+func refreshInterval(selected, h *host, s link.Snapshot) time.Duration {
+	w := s.Work
+	active := s.CanCancel || s.State == "running" || s.State == "planning" || w != nil && (w.Waiting || w.Asking || w.Calling)
+	switch {
+	case selected == h && active:
+		return time.Second
+	case selected == h || active || s.CanConfirm || h.outstanding != nil || w != nil && w.Permission != nil:
+		return 4 * time.Second
+	case selected == nil:
+		return 12 * time.Second
+	default:
+		return 20 * time.Second
+	}
+}
+
 func (m *Model) poll(h *host, action string) {
 	m.request(h, action, nil)
 }
@@ -182,14 +200,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			m.refresh()
 			return
 		}
-		interval := 4 * time.Second
-		if m.selected != nil && m.selected != h {
-			interval = 20 * time.Second
-		}
-		h.next = time.Now().Add(interval)
-		if m.selected == h && snap.Work != nil && (snap.Work.Waiting || snap.Work.Asking || snap.Work.Calling || snap.CanCancel) {
-			h.next = time.Now().Add(time.Second)
-		}
+		h.next = time.Now().Add(refreshInterval(m.selected, h, snap))
 		// A response to a pre-lock request can settle a receipt, but may
 		// never unlock the old workspace after a suspend/resume boundary.
 		if errors.Is(err, link.ErrNetwork) {

@@ -65,6 +65,11 @@ func (m *Model) rotateDraft() {
 }
 
 type thread struct {
+	retryBase              int
+	lastReply              turn
+	replySummary           string
+	repeatable             bool
+	find                   transcriptFind
 	held                   []heldDraft
 	anchorOffset           int
 	sample                 contextSample
@@ -189,6 +194,9 @@ func fileContext(repo, name string) (string, error) {
 	return string(b), nil
 }
 func (m *Model) contextText(includeFiles, private bool) (string, error) {
+	return m.contextWithHistory(includeFiles, private, m.thread().turns)
+}
+func (m *Model) contextWithHistory(includeFiles, private bool, history []turn) (string, error) {
 	t := m.thread()
 	var content strings.Builder
 	if private && t.mode != executeMode && t.extraText != "" {
@@ -257,7 +265,7 @@ func (m *Model) contextText(includeFiles, private bool) (string, error) {
 		// Bound local prompt construction independently of an untrusted runtime report.
 		budget = min(budget, 4000000)
 		budget -= utf8.RuneCountInString(agent.ReadPrompt(memberPrompt(a), t.mode == planMode)+"\n本轮请求："+scrub(strings.TrimSpace(m.draft))) + 1
-		return fitHistory(t.turns, scrub(content.String()), budget)
+		return fitHistory(history, scrub(content.String()), budget)
 	}
 	if content.Len() > 64000 {
 		return "", errors.New("上下文超过 64 KB，请移除部分引用或清空对话")
@@ -329,7 +337,50 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 	return cliReply(id, b)
 }
 
-func (m *Model) submitMessage() {
+func (t *thread) summary() string {
+	if len(t.turns) == 0 || t.lastReply != t.turns[len(t.turns)-1] {
+		return ""
+	}
+	return t.replySummary
+}
+
+// Only replay a completed read-only prompt, never a task, hidden reference,
+// changed provider, or an intervening draft. The old answer stays readable.
+func (m *Model) canRegenerate() bool {
+	t := m.thread()
+	return t.repeatable && len(t.turns) > t.retryBase && t.turns[len(t.turns)-1] == t.lastReply &&
+		!m.inRoom && m.waiting == nil && m.draft == "" && t.pending == "" && t.reply == "" && t.extraText == "" &&
+		t.proposal == "" && len(t.attachments) == 0 && m.canSwitchRepo() && !m.session.ConflictGate() && !m.chatBlocked()
+}
+func (m *Model) regenerate() bool {
+	if !m.canRegenerate() {
+		return false
+	}
+	t := m.thread()
+	old := t.mode
+	t.mode = askMode
+	if t.lastReply.Plan {
+		t.mode = planMode
+	}
+	cfg, cli, err := m.resolvedChat()
+	if err != nil || modelSource(cfg, cli) != t.sample.source || contextModel(cfg, cli) != t.sample.model {
+		t.mode = old
+		m.toolError = "接入已变更，请重新选择"
+		return false
+	}
+	m.draft = t.lastReply.Question
+	m.submitWithHistory(t.turns[:t.retryBase])
+	if m.waiting == nil {
+		m.draft = ""
+		t.mode = old
+		return false
+	}
+	return true
+}
+
+func (m *Model) submitMessage() { m.submitWithHistory(m.thread().turns) }
+
+func (m *Model) submitWithHistory(history []turn) {
 	if m.waiting != nil || m.chatBlocked() || m.session.ConflictGate() {
 		return
 	}
@@ -343,7 +394,7 @@ func (m *Model) submitMessage() {
 	if q == "" {
 		return
 	}
-	content, err := m.contextText(true, true)
+	content, err := m.contextWithHistory(true, true, history)
 	if err != nil {
 		m.toolError = err.Error()
 		return
@@ -356,6 +407,7 @@ func (m *Model) submitMessage() {
 		bin = cfg.CLIPath
 	}
 	plan := t.mode == planMode
+	repeatable := len(t.attachments) == 0 && t.extraText == "" && t.reply == "" && t.proposal == ""
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	m.waiting = cancel
 	t.pending, m.draft = q, ""
@@ -363,8 +415,8 @@ func (m *Model) submitMessage() {
 	m.toolError = ""
 	go func() {
 		defer cancel()
-		var answer, usage string
-		var sample contextSample
+		var answer, usage, summary string
+		sample := contextSample{window: cfg.Route.Window, source: modelSource(cfg, cli), model: contextModel(cfg, cli)}
 		var err error
 		if bin == "fake" {
 			answer = "演示 · 示例模块的加法实现位于 add.go。"
@@ -374,8 +426,9 @@ func (m *Model) submitMessage() {
 		} else {
 			res, e := readReply(ctx, cli, bin, cfg, agent.ReadPrompt(memberPrompt(cfg), plan), content+"\n本轮请求："+scrub(q), func(part string) { m.mu.Lock(); t.stream = scrub(part); t.follow = true; m.mu.Unlock(); m.poke() })
 			answer, err = scrub(res.Text), e
-			sample = contextSample{window: cfg.Route.Window, source: modelSource(cfg, cli), model: contextModel(cfg, cli), usage: res.Usage}
-			if cli == "" {
+			sample.usage = res.Usage
+			summary = scrub(res.Summary)
+			if cli == "" || res.Usage.Reported {
 				usage = res.Usage.Label()
 			}
 		}
@@ -394,8 +447,11 @@ func (m *Model) submitMessage() {
 			t.extraName, t.extraText = "", ""
 			t.usage = usage
 			t.sample = sample
-			t.showLatest = true
-			t.turns = append(t.turns, turn{q, answer, plan})
+			t.follow = true
+			t.retryBase = len(history)
+			t.lastReply = turn{q, answer, plan}
+			t.repeatable, t.replySummary = repeatable, summary
+			t.turns = append(t.turns, t.lastReply)
 			t.pending = ""
 		}
 		// Keep a follow-up typed while waiting. On failure the previous

@@ -22,6 +22,23 @@ func networkName(address string) string {
 	return "HTTPS"
 }
 
+// Use the paired endpoint for recognition even when the active route changes.
+func (h *host) shortHost() string {
+	host := strings.TrimPrefix(h.client.Endpoint, "https://")
+	if host == "" {
+		host = strings.TrimPrefix(h.client.ActiveEndpoint(), "https://")
+	}
+	host = strings.TrimSuffix(host, ".ts.net")
+	if addr, err := netip.ParseAddrPort(host); err == nil {
+		host = addr.Addr().String()
+	}
+	r := []rune(host)
+	if len(r) > 16 {
+		return string(r[:8]) + "…" + string(r[len(r)-6:])
+	}
+	return host
+}
+
 func routeLabel(address string) string {
 	if !link.DirectAddress(address) {
 		return strings.TrimPrefix(address, "https://")

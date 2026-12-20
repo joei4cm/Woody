@@ -155,6 +155,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			m.currentModelButton(c, p, ui.Element{}, false, false)
 		}
 		ui.Box(c).Grow(1)
+		if t := m.thread(); len(t.turns) > 0 {
+			t.find.toggle(c, p, !m.overlayOpen() && pressedOnce(c, ui.Cmd, ui.KeyF))
+		}
 		if _, ok := m.activeWorkgroup(); ok {
 			if glyph(c, p, iconRelay, locale.T(c, "自动接力"), locale.T(c, "工作组自动接力"), false, !m.canSwitchRepo(), true) {
 				m.openTeam()

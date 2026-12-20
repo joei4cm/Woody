@@ -43,6 +43,7 @@ func (u Usage) Label() string {
 }
 
 type CallResult struct {
+	Summary               string // Public provider summary, separate from text and subsequent prompts.
 	Actions               []Action
 	workspace             bool
 	Text, Model, Endpoint string
@@ -186,6 +187,7 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		return result, kind.Wrap(fmt.Errorf("接口返回 HTTP %d，请核对协议、模型、授权及配额", resp.StatusCode))
 	}
 	var lastDelta time.Time
+	var sent int
 	var text strings.Builder
 	parseFrame := decode
 	if native {
@@ -198,8 +200,9 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		}
 		if part != "" {
 			text.WriteString(part)
-			if delta != nil && (text.Len() < 256 || time.Since(lastDelta) >= 40*time.Millisecond) {
+			if delta != nil && (sent == 0 || time.Since(lastDelta) >= 40*time.Millisecond) {
 				lastDelta = time.Now()
+				sent = text.Len()
 				delta(rd.String(text.String()))
 			}
 		}
@@ -256,6 +259,11 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	if result.Text == "" && len(result.Edits) == 0 && len(result.Actions) == 0 {
 		return result, agent.Unavailable.Wrap(errors.New("模型没有返回文本或工具操作"))
 	}
+	// Always flush the final complete answer after a burst of tokens.
+	if delta != nil && sent < text.Len() {
+		delta(result.Text)
+	}
+	result.Summary = rd.String(strings.TrimSpace(result.Summary))
 	result.Model = a.ModelID
 	result.Endpoint = r.Protocol
 	result.DurationMs = time.Since(start).Milliseconds()
@@ -299,6 +307,9 @@ func request(r Route, model, system, user string, stream, tools bool) (string, o
 		switch r.Protocol {
 		case Responses:
 			body["reasoning"] = obj{"effort": e}
+			if !tools && e != "none" && strings.TrimRight(r.Base, "/") == "https://api.openai.com/v1" {
+				body["reasoning"].(obj)["summary"] = "auto"
+			}
 		case Messages:
 			body["output_config"] = obj{"effort": e}
 		case Gemini:

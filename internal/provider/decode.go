@@ -28,7 +28,8 @@ type block struct {
 		Name string
 		Args json.RawMessage
 	}
-	Content []block
+	Content, Summary []block
+	Thought          bool
 }
 type message struct {
 	Content   string
@@ -53,6 +54,18 @@ type packet struct {
 	}
 	PromptFeedback struct{ BlockReason string }
 	Stop           string `json:"stop_reason"`
+}
+
+// Never surface raw reasoning, tool input or provider-private thought blocks.
+func (r *CallResult) addSummary(s string) {
+	const limit = 4096
+	if len(r.Summary) >= limit {
+		return
+	}
+	if n := limit - len(r.Summary); len(s) > n {
+		s = strings.ToValidUTF8(s[:n], "") + "…"
+	}
+	r.Summary += s
 }
 
 func decode(b []byte, r *CallResult) (string, bool, error) {
@@ -116,6 +129,11 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 			return "", false, truncated
 		}
 		text.WriteString(d.Text)
+	case "response.reasoning_summary_text.delta":
+		var summary string
+		if json.Unmarshal(p.Delta, &summary) == nil {
+			r.addSummary(summary)
+		}
 	case "response.output_text.delta":
 		var t string
 		if json.Unmarshal(p.Delta, &t) != nil {
@@ -135,6 +153,14 @@ func decode(b []byte, r *CallResult) (string, bool, error) {
 	}
 	for _, part := range blocks {
 		switch {
+		case part.Thought || part.Type == "thinking" || part.Type == "redacted_thinking":
+			continue
+		case part.Type == "reasoning":
+			for _, s := range part.Summary {
+				if s.Type == "summary_text" {
+					r.addSummary(s.Text + "\n")
+				}
+			}
 		case part.Type == "tool_use":
 			if err := add(part.Name, part.Input); err != nil {
 				return "", false, err

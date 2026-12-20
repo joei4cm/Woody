@@ -263,6 +263,6 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 }
 
 func styleToolPanel(back, panel ui.Element, p paint, width float32) {
-	back.Background(ui.RGBA(10, 20, 36, .36))
-	panel.Width(width).Padding(22).Radius(16).Gap(14).Background(p.elevated).Border(1, p.line).Shadow(0, 12, 42, 0, ui.RGBA(8, 12, 26, .18))
+	back.Background(ui.RGBA(10, 20, 36, .28))
+	panel.Width(width).Padding(18).Radius(12).Gap(12).Background(p.elevated).Border(1, p.line).Shadow(0, 9, 32, 0, ui.RGBA(8, 12, 26, .15))
 }

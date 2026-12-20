@@ -22,6 +22,8 @@ type compose struct {
 	expanded, expandedBase                                     int
 	expandedMessage                                            link.Message
 	width, height                                              float32
+	readingAnchor                                              string
+	base                                                       int
 	saved                                                      *compose
 	text, mode, quote, target, path, model, attachment, search string
 	options                                                    string
@@ -251,7 +253,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 	case "denyOnce":
 		h.notice = "已拒绝"
 	case "send", "discuss", "aside", "branch":
-		if strings.TrimSpace(f.text) == strings.TrimSpace(o.Text) {
+		if o.Mode != "regenerate" && strings.TrimSpace(f.text) == strings.TrimSpace(o.Text) {
 			f.text = ""
 			f.quote = ""
 			f.attachment = ""
@@ -414,7 +416,7 @@ func choice(c *ui.Context, label string, active bool) bool {
 
 func field(c *ui.Context, label string, value *string) {
 	muted(c, label)
-	ui.TextInput(c, value).Label(label).Border(1, assets.InputBorder(c)).Height(48).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+	assets.Field(c, value, 48).Label(label).Capitalize(ui.CapitalizeNone).Autocorrect(false)
 }
 
 func pick(c *ui.Context, id *string, ids, labels []string, placeholder string) {

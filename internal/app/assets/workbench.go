@@ -70,15 +70,37 @@ func InputBorder(c *ui.Context) ui.Color {
 	return t.TextMuted.Mix(t.Surface, .28)
 }
 
+// A quiet outline at rest, with one consistent focus treatment across form fields.
+func Field(c *ui.Context, value *string, height float32) ui.Element {
+	t := c.Theme()
+	field := Feedback(c, ui.TextInput(c, value)).Height(height).Padding(0, 9).Radius(7).Background(t.Surface)
+	edge := InputBorder(c)
+	if field.Focused() {
+		edge = t.Accent
+		if !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+			field.Shadow(0, 0, 0, 2, t.Accent.Alpha(.10))
+		}
+	} else if !c.Preferences().HighContrast && !field.Hovered() {
+		edge = edge.Mix(t.Surface, .48)
+	}
+	return field.Border(1, edge)
+}
+
 func Composer(c *ui.Context) ui.Element {
 	t := c.Theme()
 	edge := InputBorder(c)
 	if !c.Preferences().HighContrast {
 		edge = edge.Mix(t.Surface, .47)
 	}
-	box := Feedback(c, ui.Column(c)).Padding(7, 10, 6, 10).Gap(2).Radius(14).Background(t.Surface).Border(1, edge).Shadow(0, 3, 10, 0, ui.RGBA(14, 24, 36, .055))
+	box := Feedback(c, ui.Column(c)).Padding(7, 10, 6, 10).Gap(2).Radius(12).Background(t.Surface).Border(1, edge)
+	if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+		box.Shadow(0, 2, 8, 0, ui.RGBA(14, 24, 36, .05))
+	}
 	if box.FocusWithin() || c.Preferences().HighContrast {
-		box.Border(1, t.Accent).Shadow(0, 0, 0, 3, t.Accent.Alpha(.09))
+		box.Border(1, t.Accent)
+		if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+			box.Shadow(0, 0, 0, 2, t.Accent.Alpha(.10))
+		}
 	}
 	return box
 }

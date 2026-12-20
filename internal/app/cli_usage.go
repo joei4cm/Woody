@@ -58,6 +58,7 @@ func cliReply(id string, data []byte) (provider.CallResult, error) {
 			}
 			// Codex already counts cached_input_tokens in input_tokens.
 			if input > 0 && u.Output >= 0 {
+				result.Usage.Input, result.Usage.Output = input, u.Output
 				result.Usage.Used = input + u.Output
 				result.Usage.Reported = true
 			}

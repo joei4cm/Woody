@@ -61,8 +61,9 @@ func (m *Model) View(c *ui.Context) {
 	if d := m.picker; d != nil && d.open && !d.editor && (m.page != pageDM || m.inRoom || d.owner != m.thread() || d.owner.mode == executeMode || m.waiting != nil) {
 		d.open = false
 	}
-	if st := m.sessionState(); (st == core.StateRunning || st == core.StatePlanning) && len(m.permissions) == 0 {
-		c.After(150 * time.Millisecond)
+	if st := m.sessionState(); (st == core.StateRunning || st == core.StatePlanning) && len(m.permissions) == 0 && c.WindowActive() {
+		// Agent events invalidate the view. Only the elapsed labels need a clock.
+		c.After(time.Second)
 	}
 	m.EndClick("ui.click_response")
 	p := paints(c, d, src)
@@ -1386,9 +1387,16 @@ func (m *Model) stepList(c *ui.Context, p paint) {
 
 func (m *Model) runProgress(c *ui.Context, p paint) {
 	done := 0
-	current := ""
+	current, next := "", ""
 	for _, id := range m.stepOrder {
 		switch m.stepState[id].Status {
+		case "pending":
+			if next == "" {
+				next = locale.T(c, stepLabel(id))
+				if id == "go-test" {
+					next = locale.T(c, testLabel(m.verify))
+				}
+			}
 		case "done":
 			done++
 		case "started":
@@ -1412,6 +1420,8 @@ func (m *Model) runProgress(c *ui.Context, p paint) {
 			})
 		}
 		assets.StepTrack(c, done, len(m.stepOrder), active)
+		assets.NextStep(c, next, len(m.permissions) > 0)
+		assets.TaskCost(c, m.taskUsage())
 	})
 }
 

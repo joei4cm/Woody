@@ -34,7 +34,8 @@ func actionPaint(c *ui.Context, target, face ui.Element, primary, disabled bool)
 	}
 	hot := target.Hovered() || target.Focused()
 	if !primary {
-		base = t.Surface.Mix(t.Text, .058)
+		base = t.Surface.Mix(t.Text, .033)
+		edge = t.Border.Mix(t.Surface, .24)
 	}
 	if hot {
 		if primary {
@@ -52,9 +53,7 @@ func actionPaint(c *ui.Context, target, face ui.Element, primary, disabled bool)
 		}
 		edge = edge.Mix(t.Text, .18)
 	}
-	if primary || hot || pressed {
-		face.Border(1, edge)
-	}
+	face.Border(1, edge)
 	if prefs.ReduceTransparency {
 		face.Background(base)
 		return ink
@@ -62,8 +61,8 @@ func actionPaint(c *ui.Context, target, face ui.Element, primary, disabled bool)
 	// Use a shallow falloff. Keep the lightest part of a filled action
 	// close to the theme's contrast-tested accent.
 	white, black := ui.RGB(255, 255, 255), ui.RGB(0, 0, 0)
-	top, bottom := base, base.Mix(t.Text, .035)
-	rim := float32(.4)
+	top, bottom := base, base.Mix(t.Text, .024)
+	rim := float32(.72)
 	if t.Dark {
 		top, bottom = base.Mix(white, .085), base.Mix(white, .034)
 		rim = .05

@@ -118,7 +118,11 @@ func (m *Model) currentModelButton(c *ui.Context, p paint, box ui.Element, inlin
 
 func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) {
 	t := m.thread()
-	if t.showLatest || t.follow && t.scroll.MaxY-t.scroll.Y < 44 {
+	t.find.bar(c, p, len(t.turns), func(i int) (string, string) { return t.turns[i].Question, t.turns[i].Answer })
+	if t.find.jump > 0 {
+		t.older = max(t.older, len(t.turns)-t.find.jump+1-6)
+	}
+	if t.showLatest || !t.find.open && t.follow && t.scroll.MaxY-t.scroll.Y < 44 {
 		t.scroll.Y = math.MaxFloat32
 	}
 	t.follow, t.showLatest = false, false
@@ -150,8 +154,12 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 				if latest {
 					msg.Usage = t.usage
 				}
-				point.Observe(c, m.question(c, p, nil, post{Text: item.Question, Phase: msg.Phase}, false), i*2+1)
-				point.Observe(c, m.answer(c, p, nil, msg, latest, item.Question), i*2+2)
+				question := m.question(c, p, nil, post{Text: item.Question, Phase: msg.Phase}, false)
+				t.find.reveal(c, question, i, false)
+				point.Observe(c, question, i*2+1)
+				answer := m.answer(c, p, nil, msg, latest, item.Question)
+				t.find.reveal(c, answer, i, true)
+				point.Observe(c, answer, i*2+2)
 			}
 			if t.pending != "" {
 				m.question(c, p, nil, post{Text: t.pending}, false)
@@ -162,6 +170,11 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 			m.composerNotices(c, p, st)
 		})
 	})
+	if t.scroll.MaxY-t.scroll.Y >= 48 {
+		ui.Row(c).Center().Children(func() {
+			m.actionButton(c, p, locale.T(c, "回到最新"), iconDown, false, false, func() { t.showLatest = true; t.find.open = false })
+		})
+	}
 	ui.Column(c).Padding(4, pad, 12, pad).Gap(5).Children(func() {
 		ui.Scroll(c).MaxHeight(min(215, h*.3)).Children(func() { ui.Column(c).Gap(6).Children(func() { m.composeContext(c, p) }) })
 		m.editor(c, p, 80, true)
