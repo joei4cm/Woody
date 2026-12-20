@@ -111,6 +111,52 @@ func (m *Model) openInboxItem(item inboxItem) {
 	}
 }
 
+var inboxIcon = assets.Icon("inbox")
+
+// Keep the host rail available on tablets. Pairing is explicit and never
+// replaces the task list simply because there is no selected host.
+func (m *Model) tabletInbox(c *ui.Context, items []inboxItem) {
+	m.landscapeBanner(c, inboxIcon, locale.T(c, "工作中心"))
+	if len(items) > 0 {
+		title(c, fmt.Sprintf(locale.T(c, "待处理 %d"), len(items)))
+		m.inboxRows(c, items)
+	}
+	if m.onlyPending {
+		return
+	}
+	live := 0
+	for _, h := range m.hosts {
+		if !fullAccess(h) || h.hasApproval() || h.view.State != "running" && h.view.State != "planning" {
+			continue
+		}
+		if live == 0 {
+			title(c, locale.T(c, "执行中"))
+		}
+		live++
+		b := assets.Control(c).Key(h).Label(h.view.Project+" · "+locale.T(c, h.taskStateLabel())).Radius(11).MinHeight(60).AlignItems(ui.Center).Gap(12).Padding(9, 14).Background(c.Theme().SurfaceHover).Disabled(m.waiting)
+		b.Children(func() {
+			assets.Symbol(c, monitor).TextColor(c.Theme().Accent)
+			ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
+				ui.Text(c, h.view.Project).FontSize(14).FontWeight(600).SingleLine()
+				ui.Text(c, h.view.Goal).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted)
+			})
+			assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
+		})
+		if b.Clicked() {
+			m.selectHost(h)
+			h.goTo(task)
+			return
+		}
+	}
+	if live == 0 && len(items) == 0 {
+		ui.Column(c).Height(164).Center().Gap(9).Children(func() {
+			assets.Heading(c, inboxIcon).TextColor(c.Theme().TextMuted)
+			title(c, locale.T(c, "暂无任务"))
+			muted(c, locale.T(c, "选择左侧主机，继续对话或开始新任务。"))
+		})
+	}
+}
+
 var inboxIcons = [...]*ui.SVG{assets.Icon("history"), assets.Icon("key"), assets.Icon("board"), assets.Icon("retry"), assets.Icon("devices"), assets.Icon("compose-note")}
 
 func (m *Model) inboxRows(c *ui.Context, items []inboxItem) {

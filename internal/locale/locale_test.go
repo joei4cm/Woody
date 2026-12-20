@@ -45,7 +45,7 @@ func TestCatalogs(t *testing.T) {
 				t.Errorf("%s: no action %s", tag, label)
 			}
 		}
-		for _, pair := range [][2]string{{"保留变更", "回退变更"}, {"保留所选", "撤销所选"}, {"取消", "确认"}, {"回到上一轮", "回退变更"}} {
+		for _, pair := range [][2]string{{"保留变更", "回退变更"}, {"保留所选", "撤销所选"}, {"取消", "确认"}, {"待验收", "待审查"}, {"回到上一轮", "回退变更"}} {
 			if d[pair[0]] == d[pair[1]] {
 				t.Errorf("%s: ambiguous actions %q", tag, pair)
 			}

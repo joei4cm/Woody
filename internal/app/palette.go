@@ -18,6 +18,37 @@ type commandSearch struct {
 	started bool
 }
 
+// Use the same IME-safe keyboard behavior for local work and commands.
+func (s *commandSearch) navigate(field ui.Element) (move, submit bool) {
+	if !s.started {
+		field.Focus()
+		s.started = true
+	}
+	if field.Changed() {
+		s.index = 0
+		move = true
+	}
+	if field.Shortcut(0, ui.KeyDown) {
+		s.index++
+		move = true
+	}
+	if field.Shortcut(0, ui.KeyUp) {
+		s.index = max(0, s.index) - 1
+		move = true
+	}
+	// A single-line editor consumes Enter before overlay shortcuts.
+	// Wait for submission so accepting IME text cannot navigate.
+	plain := ui.Local(field, "plain-enter", func() bool { return false })
+	field.ObserveInput(func(e ui.InputEvent) {
+		if e.Kind == ui.InputKeyDown && e.Key == ui.KeyEnter {
+			*plain = e.Mods == 0 && !e.Repeat
+		}
+	})
+	submit = field.Submitted() && *plain
+	*plain = false
+	return move, submit
+}
+
 type paletteItem struct {
 	icon                *ui.SVG
 	title, detail, hint string
@@ -55,6 +86,7 @@ func (m *Model) destinations(c *ui.Context, query string) []paletteItem {
 	if d := &m.sharing; d.host != nil && m.canChooseDevice(d.host.Devices()) {
 		add(iconDevices, "交给设备继续", "", func() { d.open, d.choosing, d.settings, d.history = true, true, false, false })
 	}
+	add(iconInbox, "工作中心", "Ctrl Shift I", m.openWorkCenter)
 	add(iconPanels, "布局", "", func() { m.layout.open = true })
 	add(iconPalette, "自然主题", "", func() { m.themeOpen = true })
 	mode, key := "dark", "切换到深色"
@@ -125,32 +157,7 @@ func (m *Model) commandPalette(c *ui.Context, p paint) {
 		ui.Row(c).Height(54).Gap(10).Padding(0, 14).AlignItems(ui.Center).Children(func() {
 			assets.Heading(c, iconSearch).TextColor(p.ink2)
 			field := ui.TextInputBase(c, &s.query).Label(name).Placeholder(name).Grow(1).Basis(0).Height(42).FontSize(assets.LabelSize(c, 15))
-			if !s.started {
-				field.Focus()
-				s.started = true
-			}
-			if field.Changed() {
-				s.index = 0
-				move = true
-			}
-			if field.Shortcut(0, ui.KeyDown) {
-				s.index++
-				move = true
-			}
-			if field.Shortcut(0, ui.KeyUp) {
-				s.index--
-				move = true
-			}
-			// A single-line editor consumes Enter before overlay shortcuts.
-			// Wait for submission so accepting IME text cannot navigate.
-			plain := ui.Local(field, "plain-enter", func() bool { return false })
-			field.ObserveInput(func(e ui.InputEvent) {
-				if e.Kind == ui.InputKeyDown && e.Key == ui.KeyEnter {
-					*plain = e.Mods == 0 && !e.Repeat
-				}
-			})
-			submit = field.Submitted() && *plain
-			*plain = false
+			move, submit = s.navigate(field)
 			if glyph(c, p, iconClose, locale.T(c, "关闭"), locale.T(c, "Esc 关闭"), false, false, true) {
 				m.commandOpen = false
 			}

@@ -175,7 +175,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	ui.Scroll(c).Grow(1).Children(func() {
 		top := float32(20)
 		if len(m.taskRecords) == 0 && !m.chatBlocked() {
-			top = max(top, min(112, (h-500)*.36))
+			// Rest a fresh composer just above the visual midpoint. Leave
+			// room below for file references and expanded drafts.
+			top = max(top, (h-364)*.39)
 		}
 		ui.Column(c).Padding(top, pad, 20, pad).Gap(14).Children(func() {
 			title := locale.T(c, "开始新任务")
@@ -192,11 +194,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			} else if t.mode == planMode {
 				title, caption = locale.T(c, "规划任务"), locale.T(c, "只读生成方案，可以修改后再执行。")
 			}
-			if len(t.turns) == 0 {
-				m.hero(c, p, title, caption)
-			} else {
-				ui.Text(c, caption).FontSize(12).TextColor(p.ink2)
-			}
+			m.hero(c, p, title, caption)
 			m.composeContext(c, p)
 			m.composerNotices(c, p, st)
 			if m.chatBlocked() {
@@ -207,36 +205,57 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 				})
 			}
 			m.editor(c, p, min(108, max(88, h*.118)), true)
-			if len(t.turns) == 0 {
-				ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locale.T(c, "快速起草")).FontSize(12).Bold().TextColor(p.ink2)
-					for _, t := range []struct {
-						title, body string
-						icon        *ui.SVG
-					}{
-						{locale.T(c, "补充测试"), locale.T(c, "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。"), iconTest},
-						{locale.T(c, "修复问题"), locale.T(c, "定位问题的根因，做最小修复，并添加对应的回归测试。"), iconDiff},
-						{locale.T(c, "重构代码"), locale.T(c, "简化重复逻辑，保留公开接口和现有行为，运行测试验证。"), iconBranch},
-					} {
-						b := assets.Control(c).Height(30).Padding(0, 10).Gap(6).Center().Radius(7).Background(p.chrome).Label(t.title).Tooltip(locale.T(c, "追加到草稿 · ") + t.body)
-						if b.Hovered() {
-							b.Background(p.subtle)
-						}
-						b.Children(func() {
-							assets.Symbol(c, t.icon).TextColor(p.brand)
-							ui.Text(c, t.title).FontSize(12).LetterSpacing(p.fonts.Spacing(t.title)).TextColor(p.ink2).SingleLine()
-						})
-						if b.Clicked() {
-							m.appendDraft(t.body)
-							c.After(0)
-						}
-					}
-				})
-				if tasks := m.projectTasks(); len(tasks) > 0 {
-					m.recentActivity(c, p, tasks, 4)
-				}
+			if !m.panels().Editor.Hidden {
+				m.draftIdeas(c, p, t.mode)
+			}
+			if tasks := m.projectTasks(); len(tasks) > 0 {
+				m.recentActivity(c, p, tasks, 4)
 			}
 		})
+	})
+}
+
+// Suggestions always populate the draft. Read-only modes must not
+// promise edits, tool calls or a verification run.
+func (m *Model) draftIdeas(c *ui.Context, p paint, mode composeMode) {
+	type idea struct {
+		label, body string
+		icon        *ui.SVG
+	}
+	var ideas []idea
+	switch mode {
+	case askMode:
+		ideas = []idea{{"解释这段代码", "", iconSource}, {"哪里可能出错？", "", iconDiff}, {"还缺哪些测试？", "", iconTest}}
+	case planMode:
+		ideas = []idea{{"拆解项目需求", "", iconFlow}, {"梳理约束与验收条件", "", iconPlan}, {"起草一次方案评审", "", iconPrompt}}
+	default:
+		ideas = []idea{
+			{"补充测试", "为目标函数补充边界用例，覆盖异常输入，并运行相关测试。", iconTest},
+			{"修复问题", "定位问题的根因，做最小修复，并添加对应的回归测试。", iconDiff},
+			{"重构代码", "简化重复逻辑，保留公开接口和现有行为，运行测试验证。", iconBranch},
+		}
+	}
+	ui.Row(c).Gap(5).Wrap().AlignItems(ui.Center).Children(func() {
+		for _, it := range ideas {
+			label := locale.T(c, it.label)
+			body := label
+			if it.body != "" {
+				body = locale.T(c, it.body)
+			}
+			b := assets.Control(c).Label(label).Height(26).Padding(0, 8).Gap(5).Center().Radius(7).Tooltip(locale.T(c, "追加到草稿 · ") + body)
+			if b.Hovered() || b.Pressed() {
+				b.Background(p.active)
+			}
+			b.Children(func() {
+				assets.Inline(c, it.icon).TextColor(p.ink2)
+				ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine()
+			})
+			if b.Clicked() {
+				m.appendDraft(body)
+				m.focusDraft = true
+				c.After(0)
+			}
+		}
 	})
 }
 

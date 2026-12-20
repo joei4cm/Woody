@@ -24,7 +24,15 @@ func TestProjectOverviewDrilldown(t *testing.T) {
 	b.Goal = "Unsaved"
 	tt := ui.NewTester(m.View, 1180, 800)
 	tt.Frame()
-	clickSave(t, tt, "待验收")
+	// The matching task now carries the same status text as the filter.
+	// Exercise the summary button, not the first text label on the page.
+	filter, ok := tt.AccessByRole(ui.RoleButton, "待验收")
+	if !ok {
+		t.Fatal("missing acceptance filter")
+	}
+	r := filter.Bounds
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
 	if b.tab != 2 || b.filter != "待验收" || tt.HasText("Fix index") || !tt.HasText("Review callback") {
 		t.Fatalf("wrong project filter: %+v", b)
 	}
