@@ -27,32 +27,16 @@ func label(s string) string {
 	return s
 }
 func (m *Model) button(c *ui.Context, text string, primary, disabled bool) bool {
-	t := c.Theme()
-	b := assets.Control(c).Label(text).Radius(8).Center().MinHeight(48).MinWidth(48).Shrink(1).Padding(6, 9).Disabled(disabled)
-	fg := t.Text
-	if primary && disabled {
-		b.DimDisabled(false).Background(t.SurfaceHover).Border(1, t.Border)
-		fg = t.TextMuted
-	} else if primary {
-		b.Background(t.Accent)
-		fg = t.AccentText
-		if b.Hovered() {
-			b.Background(t.AccentHover)
-		}
-	} else {
-		b.Background(t.Surface).Border(1, t.Border)
-		if b.Hovered() {
-			b.Background(t.SurfaceHover)
-		}
+	return m.action(c, text, nil, primary, disabled)
+}
+
+func (m *Model) action(c *ui.Context, text string, icon *ui.SVG, primary, disabled bool) bool {
+	label := text
+	if strings.HasPrefix(text, "＋ ") || strings.HasPrefix(text, "+ ") {
+		icon = add
+		label = strings.TrimSpace(strings.TrimLeft(text, "＋+"))
 	}
-	b.Children(func() {
-		if strings.HasPrefix(text, "＋ ") || strings.HasPrefix(text, "+ ") {
-			b.Gap(4)
-			assets.PressIcon(c, b, add).TextColor(fg)
-			text = strings.TrimSpace(strings.TrimLeft(text, "＋+"))
-		}
-		ui.Text(c, text).LetterSpacing(m.typePicker.Active.Spacing(text)).FontWeight(500).FontSize(assets.LabelSize(c, 13.5)).TextAlign(ui.Center).Shrink(1).TextColor(fg)
-	})
+	b := m.typePicker.Active.TouchAction(c, label, icon, primary, disabled).Label(text)
 	return b.Clicked() && !disabled
 }
 func muted(c *ui.Context, text string) {

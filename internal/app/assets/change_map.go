@@ -117,8 +117,9 @@ func ChangeMap(c *ui.Context, files []string, points []link.ChangePoint, at int,
 		if count > 0 {
 			title := locale.T(c, "定位测试输出中的行")
 			destName := changeName(files[points[trace].File], points[trace])
-			b := Control(c).Height(size).MinWidth(size).Center().Gap(4).Radius(7).Background(t.Danger.Alpha(.09)).Padding(0, 6).Disabled(busy).Label(title).Tooltip(title + " · " + destName)
+			b := Control(c).Height(size).MinWidth(size).Center().Gap(4).Radius(7).Padding(0, 6).Disabled(busy).Label(title).Tooltip(title + " · " + destName)
 			b.Children(func() {
+				iconFace(c, b, size, t.Danger.Alpha(.09))
 				PressIcon(c, b, testLocation).TextColor(t.Danger)
 				if !touch {
 					ui.Text(c, fmt.Sprint(count)).FontSize(12).TextColor(t.Danger)

@@ -31,12 +31,9 @@ var (
 // Keep hit targets stable while revealing tools on hover and keyboard focus.
 func glyph(c *ui.Context, p paint, ic *ui.SVG, name, hint string, on, disabled, visible bool) bool {
 	b := assets.Control(c).Size(26, 26).Radius(6).Center().Label(name).Tooltip(hint).Disabled(disabled)
-	fg := p.ink2
+	fg := assets.Selection(c, b, b, on)
 	opacity := float32(1)
-	if b.Hovered() || b.Focused() || on {
-		fg = p.brand
-		b.Background(p.active)
-	} else if !visible {
+	if !visible && !on && !b.Hovered() && !b.Focused() && !b.Pressed() {
 		opacity = 0
 	}
 	if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast && !c.Preferences().ReduceMotion && !b.Focused() {

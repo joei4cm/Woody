@@ -84,8 +84,11 @@ func RepairProgress(c *ui.Context, p *link.RepairLoop, touch bool, stop, recheck
 				} else if p.CheckOnly {
 					name = locale.T(c, "停止验证")
 				}
-				b := Control(c).Size(size, size).Label(name).Tooltip(name).Disabled(p.Stopping).Radius(8).Background(t.Surface).Center()
-				b.Children(func() { PressIcon(c, b, repairStop).TextColor(t.Danger) })
+				b := Control(c).Size(size, size).Label(name).Tooltip(name).Disabled(p.Stopping).Radius(8).Center()
+				b.Children(func() {
+					iconFace(c, b, size, t.Surface)
+					PressIcon(c, b, repairStop).TextColor(t.Danger)
+				})
 				if b.Clicked() {
 					stop()
 				}

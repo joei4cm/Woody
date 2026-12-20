@@ -198,12 +198,16 @@ func checkColor(c *ui.Context, state string) ui.Color {
 }
 func gitActionRow(c *ui.Context, icon *ui.SVG, name string, disabled bool) bool {
 	t := c.Theme()
-	b := assets.Control(c).Label(name).Gap(10).Padding(7, 12).MinHeight(48).Radius(8).Background(t.Background).AlignItems(ui.Center).Disabled(disabled)
+	b := assets.Control(c).Label(name).Gap(8).Padding(11, 10).MinHeight(48).Radius(8).AlignItems(ui.Center).Disabled(disabled)
 	fg := t.Accent
 	if disabled {
 		fg = t.TextMuted
 	}
 	b.Children(func() {
+		face := assets.Feedback(c, ui.Box(c).Absolute().ZIndex(-1).IgnoreInput(true).Top(8).Bottom(8).Left(0).Right(0).Radius(8).Background(t.SurfaceHover))
+		if b.Pressed() || b.Hovered() {
+			face.Background(t.SurfacePressed)
+		}
 		assets.PressIcon(c, b, icon).TextColor(fg)
 		ui.Text(c, name).FontSize(13).FontWeight(550).TextColor(fg).Basis(0).Grow(1)
 		assets.Inline(c, nextIcon).TextColor(t.TextMuted)

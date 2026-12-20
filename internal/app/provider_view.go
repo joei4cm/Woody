@@ -105,15 +105,7 @@ func (m *Model) catalogPane(c *ui.Context, p paint, width float32) {
 }
 
 func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
-	btn := assets.Control(c)
-	btn.Height(26).Padding(0, 8).Center().Radius(7)
-	if m.editMods[mode] {
-		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, locale.T(c, mode)).FontSize(12).TextColor(p.onPrimary).SingleLine() })
-	} else {
-		btn.Border(1, p.lineStrong)
-		btn.Children(func() { ui.Text(c, locale.T(c, mode)).FontSize(12).SingleLine() })
-	}
+	btn := compactOption(c, locale.T(c, mode), ui.RoleCheckBox, m.editMods[mode])
 	if btn.Clicked() {
 		if m.editMods == nil {
 			m.editMods = map[string]bool{}
@@ -123,19 +115,11 @@ func (m *Model) modalityToggle(c *ui.Context, p paint, mode string) {
 }
 
 func (m *Model) modalityChip(c *ui.Context, p paint, mode string) {
-	btn := assets.Control(c)
-	btn.Height(26).Padding(0, 8).Center().Radius(7)
 	label := locale.T(c, mode)
 	if m.route[mode] != "" {
 		label = locale.T(c, mode) + locale.T(c, " 已设")
 	}
-	if m.routeFocus == mode {
-		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, label).FontSize(12).TextColor(p.onPrimary).SingleLine() })
-	} else {
-		btn.Border(1, p.lineStrong)
-		btn.Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
-	}
+	btn := compactOption(c, label, ui.RoleRadio, m.routeFocus == mode)
 	if btn.Clicked() {
 		m.routeFocus = mode
 	}
@@ -326,21 +310,18 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 							})
 							ui.Box(c).Grow(1)
 							pick := assets.Control(c)
-							pick.Height(30).Padding(0, 10).Radius(p.radius).Gap(6).Border(1, p.lineStrong).AlignItems(ui.Center)
-							if m.avatarPickerOpen {
-								pick.Background(p.subtle)
-							}
+							pick.Height(26).Label(locale.T(c, "更换头像")).Padding(0, 8).Radius(6).Center().Gap(5)
 							pick.Children(func() {
-								ui.Text(c, locale.T(c, "更换头像")).FontSize(12).SingleLine()
+								fg := assets.ActionFace(c, pick, false, false, 2, 5)
+								ui.Text(c, locale.T(c, "更换头像")).FontSize(12).SingleLine().TextColor(fg)
 								assets.Inline(c, iconDown).TextColor(p.ink3)
 							})
 							if pick.Clicked() {
 								m.avatarPickerOpen = !m.avatarPickerOpen
 							}
 							if m.editAvatarID != "" {
-								reset := assets.Control(c)
-								reset.Height(30).Padding(0, 10).Radius(p.radius).Border(1, p.lineStrong).AlignItems(ui.Center)
-								reset.Children(func() { ui.Text(c, locale.T(c, "恢复自动")).FontSize(12).SingleLine() })
+								label := locale.T(c, "恢复自动")
+								reset := m.command(c, p, label, label, nil, false, false)
 								if reset.Clicked() {
 									m.editAvatarID = ""
 								}
@@ -479,15 +460,7 @@ func (m *Model) appearanceSection(c *ui.Context, p paint) {
 	ui.Row(c).Gap(8).Children(func() {
 		for _, d := range []density{densityCompact, densityStandard, densityComfortable} {
 			d := d
-			btn := assets.Control(c)
-			btn.Height(30).Padding(0, 12).Center().Radius(8)
-			if m.density == d {
-				btn.Background(p.primaryBg)
-				btn.Children(func() { ui.Text(c, locale.T(c, d.label())).FontSize(12).TextColor(p.onPrimary) })
-			} else {
-				btn.Border(1, p.lineStrong)
-				btn.Children(func() { ui.Text(c, locale.T(c, d.label())).FontSize(12) })
-			}
+			btn := compactOption(c, locale.T(c, d.label()), ui.RoleRadio, m.density == d)
 			if btn.Clicked() {
 				m.setDensity(d)
 			}

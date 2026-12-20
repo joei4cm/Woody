@@ -476,9 +476,7 @@ func (m *Model) newProjectDialog(c *ui.Context, p paint) {
 			formField(c, p, locale.T(c, "本地路径"), locale.T(c, "项目绑定的本地目录。"), func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					singleInput(c, &m.newProjectRoot, m.currentDensity(), p).Grow(1).Placeholder("/path/to/project")
-					if ui.Button(c, locale.T(c, "选择目录")).Clicked() {
-						m.pickProjectRoot()
-					}
+					m.actionButton(c, p, locale.T(c, "选择目录"), iconRepo, false, false, m.pickProjectRoot)
 				})
 			})
 			if m.newProjectError != "" {
@@ -486,26 +484,29 @@ func (m *Model) newProjectDialog(c *ui.Context, p paint) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				if ui.Button(c, locale.T(c, "取消")).Clicked() {
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() {
 					m.newProjectOpen = false
 					m.newProjectError = ""
-				}
+				})
 				m.brandButton(c, p, locale.T(c, "创建项目"), false, m.CreateProject)
 			})
 		})
 	})
 }
 
+// compactOption draws a short selection inside a stable keyboard and pointer target.
+func compactOption(c *ui.Context, label string, role ui.Role, active bool) ui.Element {
+	b := assets.Control(c).Label(label).Role(role).Checked(active).Height(26).Padding(0, 8).Radius(6).Center()
+	b.Children(func() {
+		face := assets.Feedback(c, ui.Box(c).Absolute().ZIndex(-1).IgnoreInput(true).Top(2).Bottom(2).Left(0).Right(0).Radius(5))
+		fg := assets.Selection(c, b, face, active)
+		ui.Text(c, label).FontSize(12).SingleLine().TextColor(fg)
+	})
+	return b
+}
+
 func (m *Model) projectKindChip(c *ui.Context, p paint, kind, label string) {
-	btn := assets.Control(c)
-	btn.Padding(4, 10).Radius(999)
-	if m.newProjectKind == kind {
-		btn.Background(p.primaryBg)
-		btn.Children(func() { ui.Text(c, label).FontSize(12).TextColor(p.onPrimary) })
-	} else {
-		btn.Border(1, p.lineStrong)
-		btn.Children(func() { ui.Text(c, label).FontSize(12) })
-	}
+	btn := compactOption(c, label, ui.RoleRadio, m.newProjectKind == kind)
 	if btn.Clicked() {
 		m.newProjectKind = kind
 	}
@@ -559,10 +560,10 @@ func (m *Model) newWorkgroupDialog(c *ui.Context, p paint) {
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Grow(1)
-				if ui.Button(c, locale.T(c, "取消")).Clicked() {
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() {
 					m.newWorkgroupOpen = false
 					m.newWorkgroupError = ""
-				}
+				})
 				m.brandButton(c, p, locale.T(c, "创建工作组"), false, m.CreateWorkgroup)
 			})
 		})
@@ -1719,14 +1720,9 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 // button that always fits. The command it runs is shown in the drawer, not
 // here, where a long one was clipped off the window's edge.
 func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
-	btn := ui.Button(c, "")
-	btn.Shrink(0).Height(m.currentDensity().controlHeight()).Padding(0, 12).Center()
-	btn.Children(func() { iconText(c, iconTest, locale.T(c, "运行测试")) })
-	btn.Tooltip(command)
 	review := m.session.Review()
-	if m.demo == demoNone && (command == "" || review == nil || review.TestStatus == core.TestRunning) {
-		btn.Disabled(true)
-	}
+	disabled := m.demo == demoNone && (command == "" || review == nil || review.TestStatus == core.TestRunning)
+	btn := m.command(c, p, locale.T(c, "运行测试"), command, iconTest, false, disabled).Shrink(0)
 	if btn.Clicked() && m.demo == demoNone {
 		go func() {
 			_ = m.session.RerunTests(m.poke)
@@ -2084,46 +2080,33 @@ func (m *Model) footer(c *ui.Context, p paint, fn func()) {
 
 // actionButton pairs a label with an optional monochrome icon.
 func (m *Model) actionButton(c *ui.Context, p paint, label string, icon *ui.SVG, primary, disabled bool, fn func()) {
-	btn := assets.Control(c).Label(label).Tooltip(label).Shrink(1).Height(m.currentDensity().controlHeight()).Padding(0, 11).Gap(6).Radius(7).Center().Disabled(disabled)
-	fg := p.ink
-	if primary {
-		fg = p.onBrand
-		btn.Background(p.brand)
-		if btn.Hovered() && !disabled {
-			btn.Background(p.primaryHover)
-		}
-	} else {
-		btn.Background(p.canvas).Border(1, p.line.Mix(p.control, .4))
-		if btn.Hovered() && !disabled {
-			btn.Background(p.hover)
-		}
+	btn := m.command(c, p, label, label, icon, primary, disabled)
+	if btn.Clicked() && !disabled && fn != nil {
+		fn()
 	}
+}
+
+func (m *Model) command(c *ui.Context, p paint, label, hint string, icon *ui.SVG, primary, disabled bool) ui.Element {
+	height := m.currentDensity().controlHeight()
+	// Keep 28/32/36 dp hit targets while painting 22/24/26 dp controls.
+	inset := height/4 - 4
+	btn := assets.Control(c).Label(label).Tooltip(hint).Shrink(1).Height(height).Padding(0, 8).Gap(5).Radius(7).Center().Disabled(disabled).DimDisabled(false)
 	btn.Children(func() {
+		fg := assets.ActionFace(c, btn, primary, disabled, inset, 5)
 		if icon != nil {
 			mark := assets.PressIcon(c, btn, icon).TextColor(fg)
 			if icon == iconScan && disabled && m.checking {
 				assets.Spin(c, mark, true)
 			}
 		}
-		ui.Text(c, label).Shrink(1).LetterSpacing(p.fonts.Spacing(label)).FontWeight(500).FontSize(13.5).TextColor(fg).SingleLine()
+		ui.Text(c, label).Shrink(1).LetterSpacing(p.fonts.Spacing(label)).FontWeight(500).FontSize(13).TextColor(fg).SingleLine()
 	})
-	if btn.Clicked() && !disabled && fn != nil {
-		fn()
-	}
+	return btn
 }
 
 // brandButton uses the theme accent for the main form action.
 func (m *Model) brandButton(c *ui.Context, p paint, label string, disabled bool, fn func()) {
-	btn := assets.Control(c)
-	btn.Height(m.currentDensity().controlHeight()).Padding(0, 12).Center().Radius(p.radius).
-		Background(p.brand).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14))
-	btn.Children(func() { ui.Text(c, label).LetterSpacing(p.fonts.Spacing(label)).TextColor(p.onBrand).SingleLine() })
-	if disabled {
-		btn.Disabled(true)
-	}
-	if btn.Clicked() && fn != nil {
-		fn()
-	}
+	m.actionButton(c, p, label, nil, true, disabled, fn)
 }
 
 // confirmDialog is the second confirmation for keeping a failing test, the

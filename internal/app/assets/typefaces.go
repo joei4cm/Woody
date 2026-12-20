@@ -315,13 +315,17 @@ func (p *TypePicker) View(c *ui.Context) {
 	t := c.Theme()
 	f := p.Active
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		b := Control(c).Label(locale.T(c, "返回")).Size(48, 48).Center().Radius(8).Background(t.SurfaceHover)
-		b.Children(func() { PressIcon(c, b, typeBack) })
+		b := Control(c).Label(locale.T(c, "返回")).Size(48, 48).Radius(9).Center()
+		b.Children(func() {
+			face := Feedback(c, ui.Box(c).Size(28, 28).Radius(7).Center())
+			fg := Selection(c, b, face, false)
+			face.Children(func() { PressIcon(c, b, typeBack).TextColor(fg) })
+		})
 		if b.Clicked() {
 			p.Open = false
 		}
 		ui.Text(c, locale.T(c, "字体与间距")).FontSize(16).Bold().Basis(0).Grow(1)
-		if ui.Button(c, locale.T(c, "重置")).Height(48).Clicked() {
+		if f.TouchAction(c, locale.T(c, "重置"), nil, false, false).Clicked() {
 			p.Active = Typefaces{}
 		}
 	})
@@ -400,7 +404,7 @@ func (p *TypePicker) View(c *ui.Context) {
 			if p.busy == face.family {
 				label = "…"
 			}
-			b := ui.Button(c, label).Label(label + " " + face.family).Height(40).Disabled(p.result != nil)
+			b := f.TouchAction(c, label, nil, false, p.result != nil).Label(label + " " + face.family)
 			if b.Clicked() && p.result == nil {
 				p.start(face)
 				c.After(0)

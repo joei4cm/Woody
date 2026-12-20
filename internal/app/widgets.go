@@ -7,16 +7,6 @@ import (
 	"woody/internal/locale"
 )
 
-// iconText is a mono icon followed by a label, both in the current text
-// color. The gap is the shared 6dp: icon-and-text pairs across buttons and
-// titles keep one rhythm (Peter's icon/type audit, item 7).
-func iconText(c *ui.Context, svg *ui.SVG, label string) {
-	ui.Row(c).Gap(6).Center().Children(func() {
-		assets.Symbol(c, svg)
-		ui.Text(c, label).FontSize(13).SingleLine()
-	})
-}
-
 // banner is a full-width note. tone is "info", "warn", "bad" or "good".
 // The semantic colors come from the tokens, so light and dark share it.
 // The title row centers icon and text on one midline, and the body aligns

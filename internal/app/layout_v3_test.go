@@ -36,6 +36,34 @@ func TestV3DensityGeometry(t *testing.T) {
 	}
 }
 
+func TestCommandHeight(t *testing.T) {
+	for _, tc := range []struct {
+		density      density
+		face, target int
+	}{
+		{densityCompact, 22, 28}, {densityStandard, 24, 32}, {densityComfortable, 26, 36},
+	} {
+		m := &Model{density: tc.density}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Center().Background(c.Theme().Surface).Children(func() {
+				m.command(c, paint{}, "Save", "Save", nil, true, false)
+			})
+		}, 120, 80)
+		tt.Frame()
+		button, ok := tt.AccessByRole(ui.RoleButton, "Save")
+		if !ok || button.Bounds.H != float32(tc.target) {
+			t.Fatalf("expected %d dp click target, got %+v", tc.target, button.Bounds)
+		}
+		im := tt.Image()
+		bg := im.At(60, 0)
+		for y := 0; y < 80; y++ {
+			if (im.At(60, y) != bg) != (y >= 40-tc.face/2 && y < 40+tc.face/2) {
+				t.Fatalf("expected %d dp face, unexpected pixel at y=%d", tc.face, y)
+			}
+		}
+	}
+}
+
 func TestV3FooterButtonAlignment(t *testing.T) {
 	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
 	m.SetDemo("dm")

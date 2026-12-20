@@ -218,13 +218,7 @@ func effortSlider(c *ui.Context, caps modelopts.Controls, value *string, touch b
 						for _, v := range levels[start:min(start+perRow, len(levels))] {
 							name := locale.T(c, v.Label)
 							on := v.Value == *value
-							b := Control(c).Role(ui.RoleRadio).Checked(on).Label(title + " · " + name).MinHeight(48).Basis(0).Grow(1).Radius(8).Center()
-							fg := t.TextMuted
-							if on {
-								b.Background(t.SurfacePressed)
-								fg = t.Accent
-							}
-							b.Children(func() { ui.Text(c, name).Shrink(1).TextAlign(ui.Center).FontSize(LabelSize(c, 12)).TextColor(fg) })
+							b := TouchChoice(c, title+" · "+name, name, on, 12)
 							if b.Clicked() {
 								*value = v.Value
 							}

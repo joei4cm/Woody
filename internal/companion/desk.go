@@ -359,17 +359,12 @@ var (
 )
 
 func glyph(c *ui.Context, ico *ui.SVG, name string, on, disabled bool) bool {
-	t := c.Theme()
 	b := assets.Control(c).Label(name).Tooltip(name).Size(48, 48).Radius(10).Center().Disabled(disabled)
-	fg := t.TextMuted
-	if on {
-		fg = t.AccentText
-		b.Background(t.Accent)
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-		fg = t.Accent
-	}
-	b.Children(func() { assets.PressIcon(c, b, ico).TextColor(fg) })
+	b.Children(func() {
+		face := assets.Feedback(c, ui.Box(c).Size(28, 28).Radius(7).Center())
+		fg := assets.Selection(c, b, face, on)
+		face.Children(func() { assets.PressIcon(c, b, ico).TextColor(fg) })
+	})
 	return b.Clicked() && !disabled
 }
 
@@ -390,17 +385,7 @@ func sectionBody(c *ui.Context, scroll ui.Element, body func()) {
 }
 
 func choice(c *ui.Context, label string, active bool) bool {
-	t := c.Theme()
-	b := assets.Control(c).Label(label).Tooltip(label).Role(ui.RoleRadio).Checked(active).Grow(1).Basis(0).MinHeight(48).Radius(7).Center()
-	col := t.TextMuted
-	if active {
-		b.Background(t.Accent.Alpha(.12))
-		col = t.Accent
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-	}
-	b.Children(func() { ui.Text(c, label).FontSize(13).Shrink(1).TextAlign(ui.Center).TextColor(col) })
-	return b.Clicked()
+	return assets.TouchChoice(c, label, label, active, 13).Clicked()
 }
 
 func field(c *ui.Context, label string, value *string) {

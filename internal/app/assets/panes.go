@@ -82,8 +82,9 @@ func (p *Pane) Controls(c *ui.Context, name string, auto, low, high, step float3
 		}
 		ui.Text(c, name).FontSize(13).Basis(0).Grow(1)
 		adjust := func(symbol, desc string, disabled bool, action func()) {
-			b := Control(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(48, 48).Radius(7).Center().Background(t.SurfaceHover)
+			b := Control(c).Label(desc+name).Tooltip(desc+name).Disabled(disabled).Size(48, 48).Radius(7).Center()
 			b.Children(func() {
+				iconFace(c, b, 48, t.SurfaceHover)
 				if symbol != "" {
 					ui.Text(c, symbol).FontSize(16).TextColor(t.Text)
 					return

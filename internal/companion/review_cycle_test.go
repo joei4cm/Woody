@@ -9,6 +9,35 @@ import (
 	"woody/internal/locale"
 )
 
+func TestReviewHeaderActions(t *testing.T) {
+	for _, tc := range []struct{ label, tests, kind string }{
+		{"重新验证", "failed", "retest"},
+		{"保存审查", "passed", "save"},
+		{"停止验证", "running", "stopTest"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			m, h := reviewFixture()
+			h.view.Tests = tc.tests
+			h.view.Work.Review.CanRetest = true
+			tt := ui.NewTester(m.View, 320, 660)
+			tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+			tt.Frame()
+			tt.Frame()
+			b, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+			if !ok || b.Offscreen || b.Bounds.H < 48 || b.Bounds.W < 48 || b.Bounds.X+b.Bounds.W > 320 {
+				t.Fatalf("%s: %v", tc.label, b.Bounds)
+			}
+			if err := tt.Click(tc.label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if h.pending == nil || h.pending.Kind != tc.kind || h.busy {
+				t.Fatalf("expected confirmation for %s, got %+v", tc.kind, h.pending)
+			}
+		})
+	}
+}
+
 func TestReviewCyclePhone(t *testing.T) {
 	for _, tag := range locale.Tags() {
 		t.Run(tag, func(t *testing.T) {

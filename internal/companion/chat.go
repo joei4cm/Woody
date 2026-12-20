@@ -645,12 +645,8 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 		iconOnly := tw+9 > slot
 		b.MaxWidth(slot).Tooltip(mode[1])
 		b.Children(func() {
-			bg := ui.Row(c).Height(30).MinWidth(42).Padding(0, 4).Radius(6).Gap(4).Center()
-			fg := t.TextMuted
-			if active {
-				bg.Background(t.SurfacePressed)
-				fg = t.Accent
-			}
+			bg := assets.Feedback(c, ui.Row(c).Height(26).MinWidth(42).Padding(0, 4).Radius(7).Gap(4).Center())
+			fg := assets.Selection(c, b, bg, active)
 			bg.Children(func() {
 				if iconOnly || withIcon {
 					assets.Symbol(c, icons[mode[0]]).TextColor(fg)
