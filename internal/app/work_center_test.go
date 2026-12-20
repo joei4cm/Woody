@@ -146,3 +146,82 @@ func TestApprovalSecondaryRoutes(t *testing.T) {
 		t.Fatal("issue approval not single use")
 	}
 }
+
+func TestWorkCenterKeyboard(t *testing.T) {
+	m := workspaceModel(t)
+	for _, rec := range []workspace.TaskRecord{
+		{ID: "one", ProjectID: m.currentProjectID, Description: "Check storage", Pull: 107, Status: "kept"},
+		{ID: "two", ProjectID: m.currentProjectID, Description: "Check shipping", Issue: 107, Pull: 1070, Status: "kept"},
+	} {
+		if err := m.ws.RecordTask(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.reloadWorkspace()
+	tt := ui.NewTester(m.View, 960, 700)
+	tt.Frame()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyI)
+	tt.Frame()
+	if !m.center.open {
+		t.Fatal("shortcut did not open center")
+	}
+	tt.Type("PR #107")
+	tt.Frame()
+	if !tt.HasText("Check storage · 已保留") || tt.HasText("Check shipping · 已保留") {
+		t.Fatalf("filtered %q: %v", m.center.find.query, tt.Texts())
+	}
+	tt.KeyRepeat(0, ui.KeyEnter)
+	tt.Frame()
+	if !m.center.open {
+		t.Fatal("repeated key navigated")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if m.center.open || m.boardDetail != "one" || m.page != pageBoard {
+		t.Fatalf("did not open record %q", m.boardDetail)
+	}
+}
+
+func TestWorkCenterTracksSelection(t *testing.T) {
+	c := workCenter{}
+	a, b := workEntry{key: "a"}, workEntry{key: "b"}
+	c.track([]workEntry{a, b}, true)
+	c.track([]workEntry{b, a}, false)
+	if c.selected != "a" || c.find.index != 1 {
+		t.Fatal("selection lost during refresh")
+	}
+	c.track([]workEntry{b}, false)
+	c.track([]workEntry{b}, false)
+	if c.selected != "" || c.find.index != -1 {
+		t.Fatal("selected a different item without user input")
+	}
+}
+
+func TestDraftIdeas(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageDM
+	m.fixture = false
+	m.thread().turns = nil
+	m.draft = ""
+	m.thread().mode = askMode
+	tt := ui.NewTester(m.View, 1920, 1080)
+	tt.Frame()
+	b, ok := tt.AccessByRole(ui.RoleButton, "还缺哪些测试？")
+	if !ok || b.Bounds.H > 28 || b.Bounds.Y < 480 || b.Bounds.Y > 680 {
+		t.Fatal("oversized or misplaced starter", b.Bounds)
+	}
+	tt.SetSize(1120, 760)
+	tt.Frame()
+	if tt.HasText("修复问题") {
+		t.Fatal("read-only suggestions promised edits")
+	}
+	clickSave(t, tt, "还缺哪些测试？")
+	if m.draft != "还缺哪些测试？" || len(m.thread().turns) != 0 {
+		t.Fatal("unexpected send or lost draft", m.draft)
+	}
+	m.thread().mode = planMode
+	tt.Frame()
+	if !tt.HasText("梳理约束与验收条件") || tt.HasText("哪里可能出错？") {
+		t.Fatal("planning suggestions", tt.Texts())
+	}
+}

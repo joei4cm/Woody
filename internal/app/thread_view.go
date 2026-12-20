@@ -67,7 +67,7 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 		if glyph(c, p, iconHistory, label, label, false, false, true) {
 			m.openSaves(false)
 		}
-		if !textOnly && glyph(c, p, iconTest, locale.T(c, "项目测试"), locale.T(c, "项目测试"), false, false, true) {
+		if !textOnly && t.mode == executeMode && glyph(c, p, iconTest, locale.T(c, "项目测试"), locale.T(c, "项目测试"), false, false, true) {
 			m.editVerify = m.verify
 			m.verifyError = ""
 			m.testsOpen = true

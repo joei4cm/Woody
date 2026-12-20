@@ -117,7 +117,7 @@ func (m *Model) View(c *ui.Context) {
 		m.selectHost(m.hosts[0])
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		back := m.pairing && m.joinPageOpen() || !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0)
+		back := m.pairing && (m.joinPageOpen() || len(m.hosts) > 0) || !wide && m.selected != nil
 		header := windowframe.Header(c, brandSlot, 16).AlignItems(ui.Center).Gap(10)
 		if !back {
 			bar := c.TitleBar()
@@ -128,7 +128,7 @@ func (m *Model) View(c *ui.Context) {
 				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
 					m.joinBack()
 				}
-			} else if !wide && (m.selected != nil || m.pairing && len(m.hosts) > 0) {
+			} else if back {
 				if m.button(c, locale.T(c, "返回"), false, m.waiting) {
 					m.selectHost(nil)
 				}
@@ -139,7 +139,7 @@ func (m *Model) View(c *ui.Context) {
 			if glyph(c, palette, locale.T(c, "主题"), false, false) {
 				m.open = true
 			}
-			if !m.pairing && (!wide || m.selected != nil) && m.button(c, locale.T(c, "＋ 主机"), false, false) {
+			if !m.pairing && m.button(c, locale.T(c, "＋ 主机"), false, false) {
 				m.selectHost(nil)
 				m.pairing = true
 				m.problem = ""
@@ -149,14 +149,16 @@ func (m *Model) View(c *ui.Context) {
 		ui.Row(c).Grow(1).AlignItems(ui.Stretch).Children(func() {
 			// First pairing has no host list to navigate. Center the form on tablets.
 			showHosts := !m.pairing && m.selected == nil || wide && len(m.hosts) > 0
+			var items []inboxItem
 			if showHosts {
+				items = m.inbox()
 				list := ui.Scroll(c)
 				if wide {
 					list.Width(268)
 				} else {
 					list.Grow(1)
 				}
-				list.Children(func() { m.list(c) })
+				list.Children(func() { m.list(c, items) })
 				if wide {
 					ui.Box(c).Width(1).Background(t.Border)
 				}
@@ -173,7 +175,9 @@ func (m *Model) View(c *ui.Context) {
 				}
 				scroll.Children(func() {
 					ui.Column(c).Padding(16, pad, 24, pad).Gap(11).Children(func() {
-						if m.pairing || m.selected == nil {
+						if !m.pairing && m.selected == nil && len(m.hosts) > 0 {
+							m.tabletInbox(c, items)
+						} else if m.pairing || m.selected == nil {
 							m.form(c)
 						} else {
 							m.detail(c, m.selected)
@@ -251,14 +255,19 @@ func (m *Model) joinBack() {
 		m.endpoint = ""
 	}
 }
-func (m *Model) list(c *ui.Context) {
+func (m *Model) list(c *ui.Context, items []inboxItem) {
 	t := c.Theme()
 	ui.Column(c).Padding(15).Gap(10).Children(func() {
-		m.landscapeBanner(c, monitor, fmt.Sprintf(locale.T(c, "我的主机   %d"), len(m.hosts)))
+		workbench := m.split && !m.pairing && m.selected == nil
+		heading := fmt.Sprintf(locale.T(c, "我的主机   %d"), len(m.hosts))
+		if workbench {
+			title(c, heading)
+		} else {
+			m.landscapeBanner(c, monitor, heading)
+		}
 		if len(m.hosts) == 0 {
 			muted(c, locale.T(c, "连接后可在这里切换项目和查看各台主机的状态。"))
 		}
-		items := m.inbox()
 		pending := len(items)
 		if pending == 0 {
 			m.onlyPending = false
@@ -273,11 +282,14 @@ func (m *Model) list(c *ui.Context) {
 				}
 			})
 		}
-		if m.onlyPending {
+		if m.onlyPending && !workbench {
 			m.inboxRows(c, items)
 			return
 		}
 		for _, h := range m.hosts {
+			if workbench && m.onlyPending && !h.pendingItem() {
+				continue
+			}
 			title := h.view.Project
 			if title == "" {
 				title = locale.T(c, "等待主机")
@@ -320,7 +332,7 @@ func (m *Model) list(c *ui.Context) {
 						})
 						assets.Change(c, ui.Column(c).MaxWidth(105).Clip(), status).Children(func() { tag(c, status, col) })
 					})
-					if h.problem != "" || h.expired || h.rechecking {
+					if workbench || h.problem != "" || h.expired || h.rechecking {
 						return
 					}
 					if h.unseenPosition() {

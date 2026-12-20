@@ -19,7 +19,8 @@ type compose struct {
 	consult                                                    *consultation
 	more                                                       bool
 	chat                                                       link.ChatOptions
-	expanded                                                   int
+	expanded, expandedBase                                     int
+	expandedMessage                                            link.Message
 	width, height                                              float32
 	saved                                                      *compose
 	text, mode, quote, target, path, model, attachment, search string

@@ -433,8 +433,13 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			if len(visible) == 0 && query != "" {
 				muted(c, locale.T(c, "没有找到匹配的消息"))
 			}
+			// A refreshed host can replace the visible history in place.
+			if i := f.expanded - 1; i >= 0 && (w.MessageBase != f.expandedBase || !slices.Contains(visible, i) || w.Messages[i] != f.expandedMessage) {
+				f.expanded, f.expandedMessage = 0, link.Message{}
+			}
+			automatic := height >= 490 && f.expanded == 0
 			for _, i := range visible {
-				h.chatPoint.Observe(c, m.message(c, h, f, w.Messages[i], i+1, i == latest && height >= 490), i+1)
+				h.chatPoint.Observe(c, m.message(c, h, f, w.Messages[i], i+1, i == latest && automatic && f.expanded == 0), i+1)
 			}
 			if f.consult != nil {
 				m.consultCard(c, h, f)
@@ -684,7 +689,7 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 
 func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, index int, showActions bool) ui.Element {
 	t := c.Theme()
-	row := ui.Row(c)
+	row := ui.Row(c).Key(fmt.Sprintf("%d:%s", h.view.Work.MessageBase+index, msg.Anchor))
 	if msg.Mine {
 		row.Children(func() {
 			ui.Box(c).Grow(1)
@@ -714,11 +719,14 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 				if msg.Pending {
 					muted(c, locale.T(c, "正在回复…"))
 				}
-				if !showActions && !msg.Pending && glyph(c, more, locale.T(c, "消息操作"), false, false) {
-					if f.expanded == index {
-						f.expanded = 0
-					} else {
-						f.expanded = index
+				if !showActions && !msg.Pending {
+					ui.Box(c).Grow(1)
+					if glyph(c, more, locale.T(c, "消息操作"), f.expanded == index, false) {
+						if f.expanded == index {
+							f.expanded, f.expandedMessage = 0, link.Message{}
+						} else {
+							f.expanded, f.expandedMessage, f.expandedBase = index, msg, h.view.Work.MessageBase
+						}
 					}
 				}
 			})

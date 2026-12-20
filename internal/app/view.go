@@ -1138,7 +1138,9 @@ func taskStatusLabel(s string) string {
 		return "执行中"
 	case "review-pending":
 		return "待复核"
-	case "review-findings", "reviewing":
+	case "reviewing":
+		return "待验收"
+	case "review-findings":
 		return "待审查"
 	case "kept":
 		return "已保留"

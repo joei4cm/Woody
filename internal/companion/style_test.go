@@ -294,3 +294,64 @@ func TestCompactChatCodexWindow(t *testing.T) {
 		t.Fatal(f.chat)
 	}
 }
+
+func TestTabletInbox(t *testing.T) {
+	m, _, _ := pairedTask()
+	m.selected = nil
+	tt := ui.NewTester(m.View, 1024, 744)
+	tt.Frame()
+	if !tt.HasText("工作中心") || tt.HasText("连接一台主机") {
+		t.Fatal(tt.Texts())
+	}
+	for _, width := range []int{1024, 768} {
+		tt.SetSize(width, 744)
+		tt.Frame()
+		item, ok := tt.AccessByRole(ui.RoleButton, "Atlas · 待确认")
+		if !ok || item.Bounds.X < 269+15 || item.Bounds.X+item.Bounds.W > float32(width)-15 || item.Bounds.H < 48 {
+			t.Fatalf("tablet action at %d: %+v", width, item.Bounds)
+		}
+	}
+	if err := tt.Click("＋ 主机"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !m.pairing || !tt.HasText("连接一台主机") {
+		t.Fatal(tt.Texts())
+	}
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if m.pairing || m.selected != nil || !tt.HasText("工作中心") {
+		t.Fatal("did not return to the inbox", tt.Texts())
+	}
+}
+
+func TestMessageActions(t *testing.T) {
+	m, _, h := pairedTask()
+	m.selectHost(h)
+	h.next = time.Now().Add(time.Hour)
+	w := h.view.Work
+	w.Messages = []link.Message{{Anchor: "a", Name: "Kai", Text: "old"}, {Anchor: "b", Name: "Kai", Text: "new"}}
+	tt := ui.NewTester(m.View, 390, 844)
+	tt.Frame()
+	if err := tt.Click("消息操作"); err != nil {
+		t.Fatal(err, tt.Texts())
+	}
+	tt.Frame()
+	if h.formFor().expanded != 1 {
+		t.Fatal("missing old actions")
+	}
+	if err := tt.Click("引用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if h.formFor().text != "「old」\n" {
+		t.Fatal("wrong quote", h.formFor().text)
+	}
+	w.Messages[0] = link.Message{Anchor: "c", Name: "Kai", Text: "replacement"}
+	tt.Frame()
+	if h.formFor().expanded != 0 {
+		t.Fatal("actions migrated to replacement message")
+	}
+}

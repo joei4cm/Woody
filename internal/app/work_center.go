@@ -17,9 +17,12 @@ import (
 var iconInbox = assets.Icon("inbox")
 
 type workCenter struct {
-	open    bool
-	tab     int
-	history []workspace.TaskRecord
+	height   float32
+	find     commandSearch
+	selected string
+	open     bool
+	tab      int
+	history  []workspace.TaskRecord
 }
 
 const (
@@ -37,7 +40,7 @@ type workEntry struct {
 
 func (m *Model) openWorkCenter() {
 	m.commandOpen, m.projectMenuOpen = false, false
-	m.center = workCenter{open: true, history: m.taskRecords}
+	m.center = workCenter{open: true, find: commandSearch{index: -1}, history: m.taskRecords}
 	if m.ws != nil {
 		m.center.history = m.ws.RecentTasks(24)
 	}
@@ -203,6 +206,9 @@ func (m *Model) workEntries(tag string) []workEntry {
 				status = taskStatusLabel(t.Status)
 			}
 			detail := pr.Name
+			if refs := assets.TaskRefs(t.Issue, t.Pull); refs != "" {
+				detail += "  ·  " + refs
+			}
 			if stamp, err := time.Parse(time.RFC3339, t.UpdatedAt); err == nil {
 				detail += "  ·  " + stamp.Local().Format("01-02 15:04")
 			}
@@ -221,60 +227,139 @@ func (m *Model) workCenterDialog(c *ui.Context, p paint) {
 	}
 	ui.DialogBase(c, &center.open, func(back, panel ui.Element) {
 		w, h := c.Size()
-		styleToolPanel(back, panel, p, min(w-32, 680))
-		panel.Height(min(h-36, 562)).Padding(12).Gap(10)
-		assets.Enter(c, panel)
-		rows := m.workEntries(c.Locale())
-		var count [4]int
-		for _, r := range rows {
-			count[r.group]++
+		if !center.open || back.OverlayShortcut(ui.Cmd|ui.Shift, ui.KeyI) && !c.ShortcutRepeated() {
+			center.open = false
+			return
 		}
-		assets.PanoramaActive(c, ui.Column(c).Height(78).Radius(10).Clip().Justify(ui.Center).Padding(0, 16).Gap(5), m.appearance.landscape().ID, len(m.permissions) == 0).Children(func() {
-			ui.Text(c, locale.T(c, "工作中心")).FontSize(19).FontWeight(600)
-			ui.Text(c, fmt.Sprintf(locale.T(c, "待处理 %d"), count[workPending])+"    ·    "+locale.T(c, "执行中")+fmt.Sprintf(" %d", count[workRunning])).FontSize(12).TextColor(p.ink2)
-			ui.Row(c).Absolute().Top(9).Right(9).Children(func() {
-				if toolButton(c, p, iconClose, locale.T(c, "关闭"), false, false) {
-					center.open = false
-				}
-			})
+		width := min(w-32, 660)
+		styleToolPanel(back, panel, p, width)
+		rows := m.workEntries(c.Locale())
+		// Keep the search field still as results change.
+		if center.height == 0 {
+			center.height = min(590, max(318, float32(181+len(rows)*51)))
+		}
+		panel.Height(min(h-36, center.height)).Padding(12).Gap(9)
+		assets.Enter(c, panel)
+		assets.PanoramaActive(c, ui.Row(c).Height(62).Radius(10).Clip().AlignItems(ui.Center).Padding(0, 13).Gap(10), m.appearance.landscape().ID, len(m.permissions) == 0).Children(func() {
+			assets.Heading(c, iconInbox).TextColor(p.brand)
+			ui.Text(c, locale.T(c, "工作中心")).FontSize(17).FontWeight(600).Grow(1).Basis(0).SingleLine()
+			if toolButton(c, p, iconClose, locale.T(c, "关闭"), false, false) {
+				center.open = false
+			}
 		})
-		ui.Row(c).AlignItems(ui.Center).Padding(0, 4).Gap(5).Children(func() {
+		s := &center.find
+		var move, submit, reset bool
+		ui.Row(c).AlignItems(ui.Center).Padding(0, 6).Gap(7).Children(func() {
+			assets.Symbol(c, iconSearch).TextColor(p.ink2)
+			label := locale.T(c, "搜索工作中心")
+			field := ui.TextInputBase(c, &s.query).Label(label).Placeholder(label).Grow(1).Basis(0).Height(30).FontSize(13)
+			move, submit = s.navigate(field)
+			if s.query != "" {
+				clear := locale.T(c, "清除搜索")
+				if glyph(c, p, iconClose, clear, clear, false, false, true) {
+					s.query = ""
+					field.Focus()
+					reset = true
+				}
+			}
+		})
+		q := assets.SearchTerms(s.query)
+		var count [4]int
+		matched := rows[:0]
+		for _, r := range rows {
+			if q.Matches(r.title, r.detail, locale.T(c, r.status), locale.Text("en", r.status)) {
+				count[0]++
+				count[r.group]++
+				matched = append(matched, r)
+			}
+		}
+		ui.Row(c).AlignItems(ui.Center).Padding(0, 3).Gap(3).Children(func() {
 			for i, key := range []string{"全部", "待处理", "执行中", "最近"} {
 				label := locale.T(c, key)
-				b := assets.Control(c).Key(key).Label(label).Center().Height(28).Radius(7).Padding(0, 10)
+				b := assets.Control(c).Key(key).Label(label).Center().Gap(5).Height(26).Radius(7).Padding(0, 8).Shrink(1)
 				fg := assets.Selection(c, b, b, center.tab == i)
-				b.Children(func() { ui.Text(c, label).FontWeight(500).FontSize(12).TextColor(fg).SingleLine() })
+				b.Children(func() {
+					ui.Text(c, label).FontWeight(500).FontSize(12).TextColor(fg).Shrink(1).SingleLine()
+					if width >= 490 {
+						ui.Text(c, fmt.Sprint(count[i])).FontSize(11).TextColor(p.ink2)
+					}
+				})
 				if b.Clicked() {
 					center.tab = i
+					reset = true
 				}
 			}
 		})
 		ui.Box(c).Height(1).Background(p.line)
+		if center.tab != 0 {
+			matched = slices.DeleteFunc(matched, func(r workEntry) bool { return r.group != center.tab })
+		}
+		if reset {
+			s.index = -1
+			center.selected = ""
+			move, submit = false, false
+		}
+		move = center.track(matched, move)
+		var visit func()
 		assets.Change(c, ui.Scroll(c).Key(fmt.Sprint(center.tab)).Grow(1), center.tab).Children(func() {
-			if len(rows) == 0 || center.tab > 0 && count[center.tab] == 0 {
-				ui.Column(c).Height(180).Center().Gap(10).Children(func() {
+			if len(matched) == 0 {
+				ui.Column(c).Height(116).Center().Gap(10).Children(func() {
 					assets.Symbol(c, iconInbox).TextColor(p.ink2)
-					ui.Text(c, locale.T(c, "暂无任务")).FontSize(13).TextColor(p.ink2)
+					title := locale.T(c, "暂无任务")
+					if len(q) > 0 {
+						title = locale.T(c, "没有匹配项")
+					}
+					ui.Text(c, title).FontSize(13).TextColor(p.ink2)
 				})
 			}
-			for _, r := range rows {
-				if center.tab == 0 || center.tab == r.group {
-					m.centerRow(c, p, r)
+			for _, r := range matched {
+				selected := center.selected == r.key
+				if m.centerRow(c, p, r, selected, move) || selected && submit {
+					visit = r.visit
 				}
 			}
 		})
+		if center.open && visit != nil {
+			center.open = false
+			visit()
+		}
 	})
 }
 
-func (m *Model) centerRow(c *ui.Context, p paint, r workEntry) {
+// Only explicit keyboard navigation or a new query selects a result.
+// A background completion can reorder the list between Down and Enter.
+// Track the key and never substitute another record if the row disappears.
+func (center *workCenter) track(rows []workEntry, move bool) bool {
+	s := &center.find
+	if move && len(rows) > 0 {
+		s.index = (s.index + len(rows)) % len(rows)
+		center.selected = rows[s.index].key
+		return true
+	}
+	idx := slices.IndexFunc(rows, func(r workEntry) bool { return r.key == center.selected })
+	if idx < 0 {
+		center.selected = ""
+	}
+	changed := idx != s.index
+	s.index = idx
+	return changed
+}
+
+func (m *Model) centerRow(c *ui.Context, p paint, r workEntry, selected, move bool) bool {
 	label := locale.T(c, r.status)
 	title := cmp.Or(strings.TrimSpace(r.title), label)
 	tip := title
 	if r.visit == nil {
 		tip = locale.T(c, "先处理当前任务")
 	}
-	b := assets.Control(c).Key(r.key).Label(title+" · "+label).Tooltip(tip).Height(56).Shrink(0).Gap(10).AlignItems(ui.Center).Padding(0, 10).Radius(9).Disabled(r.visit == nil)
-	if b.Hovered() {
+	b := assets.Control(c).Key(r.key).Label(title+" · "+label).Tooltip(tip).Height(51).Shrink(0).Gap(10).AlignItems(ui.Center).Padding(0, 10).Radius(9).Disabled(r.visit == nil)
+	if selected {
+		if move {
+			b.ScrollIntoView()
+		}
+		b.Background(p.active)
+	}
+	if !selected && b.Hovered() {
 		b.Background(p.subtle)
 	}
 	if b.Pressed() {
@@ -288,7 +373,7 @@ func (m *Model) centerRow(c *ui.Context, p paint, r workEntry) {
 		fg, bg = p.brand, p.active
 	}
 	b.Children(func() {
-		ui.Box(c).Size(32, 32).Radius(9).Background(bg).Center().Children(func() { assets.Symbol(c, r.icon).TextColor(fg) })
+		ui.Box(c).Size(29, 29).Radius(8).Background(bg).Center().Children(func() { assets.Symbol(c, r.icon).TextColor(fg) })
 		ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
 			ui.Text(c, title).SingleLine().FontWeight(500).FontSize(13)
 			ui.Text(c, r.detail).SingleLine().FontSize(12).TextColor(p.ink2)
@@ -296,8 +381,5 @@ func (m *Model) centerRow(c *ui.Context, p paint, r workEntry) {
 		ui.Text(c, label).SingleLine().MaxWidthPercent(34).FontSize(12).TextColor(fg)
 		assets.Inline(c, iconForward).TextColor(p.ink3)
 	})
-	if b.Clicked() && r.visit != nil {
-		m.center.open = false
-		r.visit()
-	}
+	return b.Clicked() && r.visit != nil
 }
