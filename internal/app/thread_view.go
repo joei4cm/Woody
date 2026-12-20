@@ -179,6 +179,15 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 		if canCode && m.codingPanel {
 			ui.Text(c, locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。")).FontSize(13).TextColor(p.ink2)
 			singleInput(c, &m.pathInput, m.currentDensity(), p).Placeholder("internal/app")
+			enabled, lexical := languageSummary()
+			ui.Column(c).Gap(4).Children(func() {
+				if enabled != "" {
+					ui.Text(c, locale.T(c, "已配置本地语言服务")+" · "+enabled).FontSize(12).TextColor(p.brand)
+				}
+				if lexical != "" {
+					ui.Text(c, locale.T(c, "仅文本检索")+" · "+lexical).FontSize(12).TextColor(p.ink2)
+				}
+			})
 			if m.contextError != "" {
 				ui.Text(c, locale.T(c, m.contextError)).FontSize(12).TextColor(p.red)
 			}

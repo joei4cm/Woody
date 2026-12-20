@@ -11,6 +11,7 @@ import (
 
 	"woody/internal/agent"
 	"woody/internal/baseline"
+	"woody/internal/lsp"
 	"woody/internal/provider"
 	"woody/internal/team"
 )
@@ -22,6 +23,11 @@ func codingRun(parent context.Context, cfg provider.ConfiguredAgent, q agent.Req
 	defer cancel()
 	q.Role = memberPrompt(cfg)
 	prompt := agent.WorkPrompt(q) + fmt.Sprintf("\n编码授权（仓库相对路径）%q，另有单文件 %q。首轮先读取所需原文。", q.Scopes, q.Allowed)
+	if servers, _ := languageSummary(); servers != "" {
+		prompt += "\n已配置的本地 LSP（每个快照最多查询 6 次） · " + servers
+	} else {
+		prompt += "\n当前仅 Go 支持语义查询。其他语言使用文本检索。"
+	}
 	prompt = scrub(prompt)
 	r := cfg.Connection()
 	budget := min(20000, r.Context-r.MaxOutput-utf8.RuneCountInString(prompt+agent.CodingPrompt)-1200)
@@ -75,15 +81,27 @@ func codingRun(parent context.Context, cfg provider.ConfiguredAgent, q agent.Req
 				writes = append(writes, a)
 			default:
 				semanticQuery := a.Name == "inspect_symbol" || a.Name == "find_references" || a.Name == "find_symbol" || a.Name == "diagnostics"
+				label := "symbols"
+				external := (a.Name == "inspect_symbol" || a.Name == "diagnostics") && !strings.HasSuffix(a.Path, ".go")
+				if external {
+					if lang := lsp.For(a.Path); lang.Configured() {
+						label = "LSP · " + string(lang)
+					} else {
+						label = "lexical"
+					}
+				}
 				if semanticQuery {
-					step("symbols", "started")
+					step(label, "started")
 				}
 				value, e := v.query(ctx, a)
 				if e != nil {
 					return stop(e)
 				}
 				if semanticQuery {
-					step("symbols", "done")
+					step(label, "done")
+					if external && label != "lexical" && value == lexicalFallback {
+						step("lexical", "done")
+					}
 				}
 				note := fmt.Sprintf("%s %q %q L%d → %q", a.Name, a.Path, a.Query, a.Line, scrub(value))
 				if !queries[note] {

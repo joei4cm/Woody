@@ -331,6 +331,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					if f.mode == "execute" && w.CanCode {
 						ui.Checkbox(c, &f.coding, locale.T(c, "授权编码范围"))
 						if f.coding {
+							languageServices(c, w)
 							muted(c, locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。"))
 							if !w.SkipTests {
 								ui.Checkbox(c, &f.repair, locale.T(c, "自动返修"))
@@ -863,5 +864,14 @@ func (f *compose) connection(c *ui.Context, w *link.Workbench) {
 	assets.GenerationFields(c, &f.chat, cli, &f.more, window, caps)
 	if f.more || f.options == "all" {
 		muted(c, locale.T(c, "留空使用成员默认模型。执行任务时始终使用主机配置。"))
+	}
+}
+
+func languageServices(c *ui.Context, w *link.Workbench) {
+	if w.ConfiguredLSP != "" {
+		muted(c, locale.T(c, "已配置本地语言服务")+" · "+w.ConfiguredLSP)
+	}
+	if w.TextOnlyLanguages != "" {
+		muted(c, locale.T(c, "仅文本检索")+" · "+w.TextOnlyLanguages)
 	}
 }

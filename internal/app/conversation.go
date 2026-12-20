@@ -356,6 +356,9 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 				if m.selectedID != "fake" && m.batch == nil {
 					hint := locale.T(c, "以下为执行说明。具体文件由 CLI 决定，可返回草稿选择「规划」生成详细方案。")
 					if task := m.session.Task(); task != nil && slices.ContainsFunc(task.Source.ContextRefs, func(r core.ContextRef) bool { return r.Kind == "scope" }) {
+						if enabled, _ := languageSummary(); enabled != "" {
+							ui.Text(c, locale.T(c, "已配置本地语言服务")+" · "+enabled).FontSize(12).TextColor(p.brand)
+						}
 						hint = locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。")
 						if slices.ContainsFunc(task.Source.ContextRefs, func(r core.ContextRef) bool { return r.Kind == "repair" }) {
 							hint += " " + locale.T(c, "测试失败时发送输出摘录，最多自动返修两次")
@@ -430,6 +433,8 @@ func (m *Model) blockRemoteDraft() bool {
 
 func stepLabel(id string) string {
 	switch id {
+	case "lexical":
+		return "仅文本检索"
 	case "symbols":
 		return "分析代码引用"
 	case "read_file":
