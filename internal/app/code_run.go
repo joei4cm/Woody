@@ -171,7 +171,9 @@ func codingRun(parent context.Context, cfg provider.ConfiguredAgent, q agent.Req
 		v = next
 		clear(queries)
 		// No stale source or previously issued read capability survives a repair.
-		notes = []string{fmt.Sprintf("第 %d 次验证失败 · %q · exit %d。重新读取当前版本，避免重复相同的修改。输出摘录 %q", attempts, q.Verification.Label(), code, limited(scrub(tail), min(2400, budget/2)))}
+		excerpt := limited(scrub(tail), min(2400, budget/2))
+		notes = []string{fmt.Sprintf("第 %d 次验证失败 · %q · exit %d。重新读取当前版本，避免重复相同的修改。输出摘录 %q", attempts, q.Verification.Label(), code, excerpt)}
+		notes = append(notes, v.repairLocations(excerpt))
 	}
 	return stop(errors.New("已达到调用上限"))
 }

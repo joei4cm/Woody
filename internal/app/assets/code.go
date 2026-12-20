@@ -106,46 +106,61 @@ func (fonts Typefaces) PatchAt(c *ui.Context, src string, point *ReadingPoint) {
 	t := c.Theme()
 	rows := PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n"))
 	fonts.Monospace(ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch)).FontSize(fonts.CodeSize(c, 13)).LineHeight(1.55).TabSize(4).Children(func() {
-		if len(rows) > 256 {
-			var spans []ui.Span
-			for i, r := range rows {
-				bg, fg := r.Colors(t)
-				if len(spans) > 0 {
-					spans = append(spans, ui.Span{Text: "\n"})
-				}
-				spans = append(spans, ui.Span{Text: r.Text, Color: fg, Background: bg})
-				if i%64 == 63 || i == len(rows)-1 || point != nil && (i%16 == 15 || point.Break(i+1)) {
-					start := i - len(spans)/2 + 1
-					row := ui.RichText(c, spans...).Padding(0, 10).Selectable()
-					if point != nil {
-						point.Observe(c, row, start)
-					}
-					spans = nil
-				}
-			}
-			return
-		}
+		large := len(rows) > 256
 		for i := 0; i < len(rows); {
-			r := rows[i]
 			j := i + 1
-			for j < len(rows) && rows[j].Kind == r.Kind && (point == nil || j-i < 16 && !point.Break(j)) {
+			for j < len(rows) && j-i < 64 && (large || rows[j].Kind == rows[i].Kind) && (point == nil || j-i < 16 && !point.Break(j)) {
 				j++
 			}
-			var b strings.Builder
-			for k := i; k < j; k++ {
-				if k > i {
-					b.WriteByte('\n')
-				}
-				b.WriteString(rows[k].Text)
-			}
-			bg, fg := r.Colors(t)
-			row := ui.Text(c, b.String()).Padding(1, 10).Background(bg).TextColor(fg).Selectable()
+			row := patchGroup(c, rows, i, j, large, t)
 			if point != nil {
 				point.Observe(c, row, i+1)
 			}
 			i = j
 		}
 	})
+}
+
+// Row coordinates never depend on how many spans the highlighter emits.
+func patchGroup(c *ui.Context, rows []PatchLine, from, to int, mixed bool, t *ui.Theme) ui.Element {
+	var spans []ui.Span
+	var plain strings.Builder
+	for i := from; i < to; i++ {
+		bg, fg := rows[i].Colors(t)
+		parts := InlinePatch(rows, i, true, t)
+		if !mixed && len(parts) == 0 && len(spans) == 0 {
+			if i != from {
+				plain.WriteByte('\n')
+			}
+			plain.WriteString(rows[i].Text)
+			continue
+		}
+		if i != from {
+			if len(spans) == 0 {
+				spans = append(spans, ui.Span{Text: plain.String(), Color: fg})
+			}
+			spans = append(spans, ui.Span{Text: "\n"})
+		}
+		if len(parts) == 0 {
+			spans = append(spans, ui.Span{Text: rows[i].Text, Color: fg, Background: bg})
+			continue
+		}
+		for j := range parts {
+			if parts[j].Background == (ui.Color{}) {
+				parts[j].Background = bg
+			}
+		}
+		spans = append(spans, parts...)
+	}
+	bg, fg := rows[from].Colors(t)
+	if len(spans) == 0 {
+		return ui.Text(c, plain.String()).Padding(1, 10).Background(bg).TextColor(fg).Selectable()
+	}
+	row := ui.RichText(c, spans...).Padding(0, 10).Selectable()
+	if !mixed {
+		row.Padding(1, 10).Background(bg)
+	}
+	return row
 }
 
 func isPatch(text string) bool {

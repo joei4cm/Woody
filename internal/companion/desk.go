@@ -204,9 +204,15 @@ func (h *host) syncDesk(s link.Snapshot) {
 			h.node = 0
 			h.goal = ""
 		}
+		if a.Review != nil && b.Review != nil && a.Review.Output != b.Review.Output {
+			h.withLog = false
+			h.changes.logOpen = false
+		}
 		if a.Review != nil && (b.Review == nil || a.Review.PatchID != b.Review.PatchID || a.Review.Diff != b.Review.Diff) {
 			h.file, h.hunk = "", ""
 			h.feedback = ""
+			h.withLog = false
+			h.changes = changeNavigation{}
 			h.round = false
 		}
 	}
@@ -251,6 +257,8 @@ func (h *host) completed(o link.Operation, f *compose) {
 		h.goTo(task)
 		h.file, h.hunk = "", ""
 		h.feedback = ""
+		h.withLog = false
+		h.changes = changeNavigation{}
 		h.round = false
 	case "member", "delete":
 		h.editor = nil
@@ -782,6 +790,14 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 				}
 				if h.view.Tests == "failed" {
 					ui.Text(c, locale.T(c, "注意 · 当前测试失败")).TextColor(t.Danger)
+				}
+				if o.Kind == "revise" {
+					if o.Quote != "" {
+						muted(c, o.Quote)
+					}
+					if o.Mode == "log" {
+						muted(c, locale.T(c, "附上测试输出"))
+					}
 				}
 				if o.Text != "" && o.Kind != "call" {
 					ui.Text(c, o.Text).MaxLines(3).FontSize(13).TextColor(t.TextMuted)

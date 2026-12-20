@@ -131,6 +131,18 @@ func TestPositionReview(t *testing.T) {
 	if w.Position != nil || w.Review == nil || len(w.Review.Files) == 0 {
 		t.Fatal("plan survived execution")
 	}
+	if len(w.Review.Changes) == 0 {
+		t.Fatal("missing navigation in device review")
+	}
+	for _, pt := range w.Review.Changes {
+		pos := link.Position{Kind: "diff", Target: w.CurrentTask, Stamp: w.Review.PatchID, Page: pt.Page, Line: pt.Row}
+		m.mu.Lock()
+		name, row := m.patchPosition(w, &pos, false)
+		m.mu.Unlock()
+		if !pos.Matches(w) || name != w.Review.Files[pt.File] || row <= 0 {
+			t.Fatalf("device location did not resolve to desktop review: %+v %q %d", pt, name, row)
+		}
+	}
 	file := w.Review.Files[len(w.Review.Files)-1]
 	m.mu.Lock()
 	m.diffFile = file
