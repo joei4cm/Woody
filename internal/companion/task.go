@@ -14,6 +14,33 @@ import (
 	"woody/internal/locale"
 )
 
+// taskTab marks the current view with a short rule below the label. The
+// entire cell stays tappable, including the whitespace around the text.
+func taskTab(c *ui.Context, label string, active bool) bool {
+	t := c.Theme()
+	b := assets.Control(c).Role(ui.RoleTab).AccessSelected(active).Label(label).Tooltip(label).
+		Grow(1).Basis(0).MinHeight(48).Padding(5, 2).Center().Radius(5)
+	fg := t.TextMuted
+	if active || b.Hovered() || b.Focused() || b.Pressed() {
+		fg = t.Accent
+	}
+	b.Children(func() {
+		ui.Column(c).Shrink(1).Center().Gap(4).Children(func() {
+			ui.Text(c, label).TextAlign(ui.Center).FontSize(assets.LabelSize(c, 13)).FontWeight(500).TextColor(fg)
+			target := float32(0)
+			if active {
+				target = 1
+			}
+			k := target
+			if !c.Preferences().ReduceMotion {
+				k = b.Animate("underline", target, assets.ChangeTime)
+			}
+			ui.Box(c).Size(26, 2).Radius(1).Background(t.Accent).TransformOrigin(.5, .5).Scale(k, 1).Opacity(k)
+		})
+	})
+	return b.Clicked()
+}
+
 func (m *Model) taskPage(c *ui.Context, h *host) {
 	v, w, t := h.view, h.view.Work, c.Theme()
 	if h.history == "GitHub" && w.GitHub {
@@ -25,23 +52,25 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		section(c, "permission", func() { m.permissionCard(c, h, w.Permission) })
 		return
 	}
-	ui.Row(c).Gap(5).Padding(3, 14).Children(func() {
-		for _, s := range []string{"当前任务", "协作板", "交付物"} {
-			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
-				h.focusedTask = ""
-				if h.resumeHistory == s && (h.history == "" || h.history == "当前任务") {
-					h.restoreHistory()
+	ui.Row(c).Padding(0, 10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Role(ui.RoleTabList).Basis(0).Grow(1).Children(func() {
+			for _, s := range []string{"当前任务", "协作板", "交付物"} {
+				if taskTab(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
+					h.focusedTask = ""
+					if h.resumeHistory == s && (h.history == "" || h.history == "当前任务") {
+						h.restoreHistory()
+						h.armed = ""
+						continue
+					}
+					h.resumeHistory, h.resumeRecord = "", ""
+					if h.history != s {
+						h.taskScroll = nil
+					}
+					h.history = s
 					h.armed = ""
-					continue
 				}
-				h.resumeHistory, h.resumeRecord = "", ""
-				if h.history != s {
-					h.taskScroll = nil
-				}
-				h.history = s
-				h.armed = ""
 			}
-		}
+		})
 		if w.GitHub {
 			b := assets.Control(c).Label("GitHub").Tooltip("GitHub").Center().Size(48, 48).Radius(9)
 			b.Children(func() {
@@ -63,7 +92,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 	}
 	scroll := ui.Scroll(c).Key(fmt.Sprintf("run/%s/%d", v.State, h.runSequence)).Grow(1)
 	h.patchPoint.Begin(scroll)
-	sectionBody(c, scroll, func() {
+	sectionBody(c, scroll, 3, func() {
 		if w.Conflict {
 			ui.Text(c, locale.T(c, "工作区存在冲突，请先核对并处理文件。")).TextColor(t.Danger)
 			muted(c, strings.Join(w.Conflicts, "\n"))
