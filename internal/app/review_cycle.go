@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"reflect"
+	"strings"
 
 	"woody/internal/core"
 	"woody/internal/link"
@@ -18,6 +19,9 @@ type repairCycle struct {
 	session               *core.Session
 	task, phase, language string
 	reader                speaker
+	second                []speaker
+	diff                  string
+	reviewRound           int
 	view                  link.RepairLoop
 	seen                  map[[32]byte]bool
 	cancel                context.CancelFunc
@@ -39,16 +43,22 @@ func (m *Model) cycleView() *link.RepairLoop {
 		return nil
 	}
 	p := l.view
-	if !p.Active && (v.State != core.StateReviewing || v.Phase != l.phase || v.Review == nil || v.Review.Stale) {
+	if !p.Active && (v.State != core.StateReviewing || v.Review == nil || v.Review.Diff != l.diff || v.Review.Round != l.reviewRound || v.Review.Stale) {
 		return nil
 	}
 	if p.Active && p.Stage == "edit" && v.Status["go-test"] == "started" {
 		p.Stage = "test"
 	}
-	p.CanRecheck = !p.Active && p.Pending && p.Reason != "仅覆盖部分差异" && m.canCycle(v)
+	if !p.Active && v.Phase != l.phase {
+		p.Pending = true
+		p.Reason = "待复核"
+	}
+	p.CanRecheck = !p.Active && p.Pending && l.view.Reason != "仅覆盖部分差异" && m.canCycle(v)
+	if p.CanRecheck && l.reader.id == "" {
+		p.CanRecheck = false
+	}
 	if p.CanRecheck {
-		reader, ok := m.readSpeaker(l.reader.id)
-		p.CanRecheck = ok && l.sameReader(reader) && m.independent(reader.id, v.Task)
+		p.CanRecheck = m.readersMatch(l.reader, l.second, v.Task)
 	}
 	return &p
 }
@@ -60,13 +70,17 @@ func (m *Model) canCycle(v core.LiveView) bool {
 		!m.resident.shuttingDown && !m.feedbackOpen && !m.decisionOpen && !m.confirmKeep && !m.confirmRevert
 }
 
-func (m *Model) startCycle(id, language string) error {
+func (m *Model) startCycle(id, language string, extra ...string) error {
 	v := m.session.Live()
 	if !m.canCycle(v) || !m.independent(id, v.Task) {
 		return changed
 	}
 	reader, ok := m.readSpeaker(id)
 	if !ok {
+		return changed
+	}
+	second, valid := m.secondReader(id, extra, v.Task)
+	if !valid {
 		return changed
 	}
 	report := m.currentInspection()
@@ -76,18 +90,19 @@ func (m *Model) startCycle(id, language string) error {
 	if err := m.session.CheckReview(); err != nil {
 		return err
 	}
-	l := &repairCycle{session: m.session, task: v.Task.ID, phase: v.Phase, language: locale.Tag(language), reader: reader,
+	l := &repairCycle{session: m.session, task: v.Task.ID, phase: v.Phase, language: locale.Tag(language), reader: reader, second: second,
 		seen: map[[32]byte]bool{sha256.Sum256([]byte(v.Review.Diff)): true},
-		view: link.RepairLoop{Pending: true, Active: true, Stage: "review", Writer: limited(scrub(v.Task.AgentRef.Name), 96), Reviewer: limited(scrub(reader.name), 96)}}
+		view: link.RepairLoop{Pending: true, Active: true, Stage: "review", Writer: limited(scrub(v.Task.AgentRef.Name), 96), Reviewer: readerNames(reader, second)}}
+	previous := m.cycle
 	m.cycle = l
 	m.panel = "review"
 	m.reader = id
-	if report != nil && report.Error == "" && len(report.Findings) > 0 && l.sameReader(m.inspection.reader) {
+	if report != nil && !report.Historical && reflect.DeepEqual(second, m.inspection.second) && report.Error == "" && len(report.Findings) > 0 && l.sameReader(m.inspection.reader) {
 		m.afterInspection(l, m.inspection)
 		return nil
 	}
 	if err := m.inspect(id, l.language, l); err != nil {
-		m.cycle = nil
+		m.cycle = previous
 		return err
 	}
 	return nil
@@ -139,6 +154,7 @@ func (m *Model) handleReport(l *repairCycle, run *inspectionRun, v core.LiveView
 	switch {
 	case n == 0:
 		if v.Review.TestStatus != core.TestPassed {
+			l.view.Pending = true
 			m.finishCycle(l, "验证未通过，已暂停返修")
 		} else {
 			m.finishCycle(l, "等待人工验收")
@@ -152,6 +168,14 @@ func (m *Model) handleReport(l *repairCycle, run *inspectionRun, v core.LiveView
 		m.finishCycle(l, "问题重复或没有新改动")
 	default:
 		evidence := repairEvidence(r.Findings)
+		if m.batch != nil {
+			owners, err := m.batch.RepairOwners(l.task, evidence)
+			if err != nil {
+				m.finishCycle(l, "请核对返修负责人和文件范围")
+				return
+			}
+			l.view.Writer = limited(scrub(strings.Join(owners, " · ")), 160)
+		}
 		l.view.Pending = true
 		l.session.RecordInspection(run.phase, r.Name, run.started, run.finished, false)
 		l.view.Round++
@@ -242,11 +266,15 @@ func (m *Model) finishCycle(l *repairCycle, reason string) {
 		return
 	}
 	l.phase = v.Phase
+	if v.Review != nil {
+		l.diff = v.Review.Diff
+		l.reviewRound = v.Review.Round
+	}
 	m.recordTask(v.State)
 	if reason == "等待人工验收" {
 		m.alert("reviewing", 0)
 	} else if reason != "已取消" {
-		m.alert("failed", 0)
+		m.alert(l.view.AlertState(), 0)
 	}
 	m.scheduleContinuity()
 }
@@ -259,6 +287,8 @@ func (m *Model) recheckLoop() error {
 		return changed
 	}
 	next := *m.cycle
+	next.phase = next.session.Live().Phase
+	next.view.Pending = true
 	if err := next.session.CheckReview(); err != nil {
 		return err
 	}

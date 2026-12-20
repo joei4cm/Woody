@@ -24,7 +24,7 @@ import (
 // Exercise the real provider edit tool, project tests, host protocol and
 // independent reviewer. Only the two external model responses are scripted.
 func TestReviewerLoop(t *testing.T) {
-	for _, mode := range []string{"recheck", "recheck-clean", "recheck-stop", "clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
+	for _, mode := range []string{"zero", "pair", "recheck", "recheck-clean", "recheck-stop", "clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
 		t.Run(mode, func(t *testing.T) {
 			m := workspaceModel(t)
 			var reads, writes atomic.Int32
@@ -35,6 +35,9 @@ func TestReviewerLoop(t *testing.T) {
 				if strings.Contains(b, "replace_text") {
 					n := writes.Add(1)
 					old, next := "a + b", "b + a"
+					if mode == "zero" {
+						next = "b - a"
+					}
 					if n > 1 {
 						if !strings.Contains(b, "限次返修") || !strings.Contains(b, "evidence") || !strings.Contains(b, "func Add") {
 							t.Error("missing repair evidence")
@@ -61,14 +64,14 @@ func TestReviewerLoop(t *testing.T) {
 				if !strings.Contains(b, "独立的只读代码审查员") || strings.Contains(b, "PRIVATE") || strings.Contains(b, `"tools"`) {
 					t.Error("review scope")
 				}
-				if n > 1 && (!strings.Contains(b, "Previous hypotheses") || !strings.Contains(b, "verification=passed")) {
+				if mode != "pair" && n > 1 && (!strings.Contains(b, "Previous hypotheses") || !strings.Contains(b, "verification=passed")) {
 					t.Error("missing fresh validation")
 				}
 				if mode == "stop" || mode == "stale" || mode == "recheck-stop" && n == 3 {
 					<-wait
 				}
 				reply := `{"findings":[]}`
-				if n == 1 || mode == "repeat" || mode == "limit" {
+				if mode == "pair" || n == 1 && mode != "zero" || mode == "repeat" || mode == "limit" {
 					idx := int32(1)
 					if mode == "limit" {
 						idx = n
@@ -96,6 +99,11 @@ func TestReviewerLoop(t *testing.T) {
 				{ID: "dev", DisplayName: "Lin", ModelID: "writer", Route: provider.Route{Base: server.URL, Edit: true}},
 				{ID: "qa", DisplayName: "Mira", ProviderID: "openai", ModelID: "reviewer", Route: provider.Route{Base: server.URL, Protocol: provider.Chat, NoStream: true}},
 			}
+			if mode == "pair" {
+				second := m.own[1]
+				second.ID, second.DisplayName, second.ModelID = "check", "Bo", "another"
+				m.own = append(m.own, second)
+			}
 			m.SelectAgent("provider:dev")
 			s := m.session
 			const goal = "检查加法边界 PRIVATE"
@@ -104,12 +112,21 @@ func TestReviewerLoop(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if s.Review() == nil || s.Review().TestStatus != core.TestPassed {
+			if s.Review() == nil || mode != "zero" && s.Review().TestStatus != core.TestPassed {
 				t.Fatal("fixture", s.Failure())
 			}
 			first := s.Review().Diff
 			c := grantWork(t, m, true)
 			start := link.Operation{Kind: "reviewLoop", Target: "provider:qa", Confirmed: true, Revision: fetchWork(t, c).Work.Revision}
+			if mode == "pair" {
+				for _, ids := range [][]string{{start.Target}, {"provider:dev"}, {"bogus"}, {"provider:check", "provider:dev"}} {
+					start.Members = ids
+					if c.Send(t.Context(), link.Command{Op: &start}) == nil {
+						t.Fatal("invalid reviewer accepted", ids)
+					}
+				}
+				start.Members = []string{"provider:check"}
+			}
 			if mode == "reuse" {
 				operate(t, c, link.Operation{Kind: "inspectReview", Target: start.Target, Confirmed: true})
 				waitFor(t, func() bool { v := fetchWork(t, c).Work.Review.Inspection; return v != nil && !v.Running })
@@ -169,6 +186,38 @@ func TestReviewerLoop(t *testing.T) {
 			}
 			if l == nil {
 				t.Fatal("missing result")
+			}
+			if mode == "zero" {
+				if v.Tests != "failed" || !l.CanRecheck || !l.Pending || l.Remaining != 0 || writes.Load() != 1 {
+					t.Fatal("lost recovery without findings", l)
+				}
+				return
+			}
+			if mode == "pair" {
+				r := v.Work.Review.Inspection
+				if reads.Load() != 4 || writes.Load() != 2 || r == nil || r.Readers != 2 || r.Partial || r.Covered != r.Total || len(r.Findings) != 1 || r.Findings[0].By != "Mira · Bo" {
+					t.Fatalf("invalid joint report %+v", r)
+				}
+				if !v.Work.Review.NeedsRiskAck || l.AlertState() != "review-findings" {
+					t.Fatal("hidden risk")
+				}
+				bad := link.Operation{Kind: "keep", Confirmed: true, Revision: v.Work.Revision}
+				if c.Send(t.Context(), link.Command{Op: &bad}) == nil {
+					t.Fatal("accepted without explicit risk acknowledgement")
+				}
+				m.mu.Lock()
+				m.AskKeep()
+				blocked := m.confirmKeep
+				m.confirmKeep = false
+				m.mu.Unlock()
+				if !blocked || m.sessionState() != core.StateReviewing {
+					t.Fatal("desktop skipped risk prompt")
+				}
+				operate(t, c, link.Operation{Kind: "keep", Confirmed: true, AcceptRisk: true})
+				if m.sessionState() != core.StateKept {
+					t.Fatal("valid acknowledgement rejected")
+				}
+				return
 			}
 			if strings.HasPrefix(mode, "recheck") {
 				if !l.Pending || !l.CanRecheck || len(l.Issues) != 1 || !l.Issues[0].Open {
@@ -270,6 +319,13 @@ func TestReviewerLoop(t *testing.T) {
 			case "limit":
 				if reads.Load() != 3 || writes.Load() != 3 {
 					t.Fatal("incorrect budget")
+				}
+				before := s.Review().Diff
+				operate(t, c, link.Operation{Kind: "retest", Confirmed: true})
+				waitFor(t, func() bool { return s.Review().TestStatus != core.TestRunning })
+				after := fetchWork(t, c).Work
+				if s.Review().Diff != before || after.Loop == nil || !after.Loop.Pending || !after.Loop.CanRecheck || len(after.Loop.Issues) != 3 || after.Review.Inspection != nil || after.Review.History == nil || !after.Review.History.Historical {
+					t.Fatal("retest lost or trusted old evidence")
 				}
 			default:
 				if s.Review().Diff != first || reads.Load() != 1 || s.Review().Round != 1 {

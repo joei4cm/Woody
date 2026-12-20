@@ -43,6 +43,16 @@ func TestReviewCyclePhone(t *testing.T) {
 				t.Fatal("no confirmation")
 			}
 			click("取消")
+			w.Members = append(w.Members, link.Member{ID: "check", Name: "Bo", Model: "second"})
+			r.Reviewers = append(r.Reviewers, "check")
+			h.secondReviewer = "check"
+			r.TeamRepair = true
+			click("独立复核")
+			click("自动返修")
+			if h.pending == nil || len(h.pending.Members) != 1 || h.pending.Members[0] != "check" || h.pending.Target != "qa" {
+				t.Fatal("lost second reviewer")
+			}
+			click("取消")
 			w.Loop = &link.RepairLoop{Active: true, Writer: "Lin", Reviewer: "Mira", Stage: "review", Round: 1}
 			tt.Frame()
 			tt.Frame()
@@ -54,6 +64,7 @@ func TestReviewCyclePhone(t *testing.T) {
 				t.Fatal("cannot stop")
 			}
 			click("取消")
+			r.History = &link.Inspection{Name: "Mira · Bo", Historical: true, Total: 677, Covered: 677, Batches: 3, Readers: 2, Completed: 3}
 			w.Loop = &link.RepairLoop{Pending: true, CanRecheck: true, Reason: "验证未通过，已暂停返修", Writer: "Lin", Reviewer: "Mira", Round: 1, Issues: []link.ReviewIssue{{ID: 1, First: 1, Last: 1, Open: true}}}
 			tt.Frame()
 			tt.Frame()

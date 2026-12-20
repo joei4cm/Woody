@@ -107,6 +107,13 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				muted(c, locale.T(c, "引用 · ")+strings.Join(v.Scope, "，"))
 			}
 		})
+		if r := w.Review; r != nil && fullAccess(h) && !r.Stale {
+			report := r.Inspection
+			if report == nil {
+				report = r.History
+			}
+			assets.DeliverySummary(c, report, len(r.Files), h.view.Tests, true)
+		}
 		if w.Loop != nil && fullAccess(h) {
 			var details func()
 			if w.Review != nil && w.Review.CanInspect && len(w.Loop.Issues) > 0 {

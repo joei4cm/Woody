@@ -85,6 +85,8 @@ type Journal interface {
 	Finish(bool)
 }
 type Batch struct {
+	reviewBase    revision
+	reviewTask    string
 	Journal       Journal
 	Contributions []Contribution
 	// Issue delivery pins the exact staged tree before tests. Failed tests
@@ -204,7 +206,11 @@ type output struct {
 
 func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step)) (agent.Result, error) {
 	b.VerifiedTree = ""
+	if req.Revision && req.ReviewEvidence != "" {
+		return b.repair(ctx, req, emit)
+	}
 	b.Contributions = nil
+	b.reviewTask = ""
 	if req.Revision && b.Leader != nil {
 		for _, j := range b.Jobs {
 			if j.Scope != "" {
@@ -438,6 +444,7 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 		return agent.Result{}, err
 	}
 	b.VerifiedTree = candidate
+	b.reviewBase, b.reviewTask = checkout, req.TaskID
 	for _, r := range results {
 		b.Contributions = append(b.Contributions, r.Contribution)
 	}
@@ -543,6 +550,12 @@ func runJob(ctx context.Context, path string, req agent.Request, i int, j Job, a
 	}
 	if j.Scope != "" {
 		sub.Allowed = []string{j.Scope}
+	}
+	if req.ReviewEvidence != "" {
+		sub.Revision = true
+		sub.ReviewEvidence = req.ReviewEvidence
+		sub.Allowed = slices.Clone(req.Allowed)
+		sub.Assignment += " 这是定向返修。仅修改主机指定的问题文件，禁止重做其他成员的任务。"
 	}
 	if _, err = j.Worker.Plan(ctx, sub); err != nil {
 		return output{}, err

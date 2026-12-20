@@ -16,6 +16,7 @@ type reviewTools struct {
 	navigator                                         reviewMap
 	recheckConsent                                    *repairCycle
 	loopConsent                                       string
+	secondReaderID                                    string
 	panel, reader                                     string
 	sideBySide                                        bool
 	read                                              map[string]bool
@@ -166,6 +167,9 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 				})
 			})
 			ui.Text(c, locale.T(c, "保留后该部分将从待审查范围中移除。撤销会改动磁盘，需要重新测试。局部处理后不能再回到上一轮。")).FontSize(13)
+			if m.riskAck() {
+				ui.Text(c, locale.T(c, assets.RiskNotice)).FontSize(12).TextColor(p.red)
+			}
 			if r.TestStatus == core.TestFailed {
 				ui.Text(c, locale.T(c, "当前测试失败，请确认是否仍要保留。")).TextColor(p.amber)
 			}

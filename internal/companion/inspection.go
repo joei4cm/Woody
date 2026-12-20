@@ -67,11 +67,29 @@ func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 						names = append(names, fmt.Sprintf("%d · %s", i+1, name))
 					}
 					pick(c, &h.reviewer, r.Reviewers, names, locale.T(c, "选择成员"))
+					var extra []string
+					if h.secondReviewer == h.reviewer || !slices.Contains(r.Reviewers, h.secondReviewer) {
+						h.secondReviewer = ""
+					}
+					if len(r.Reviewers) > 1 {
+						options := []string{""}
+						labels := []string{locale.T(c, "第二位审查成员（可选）")}
+						for i, id := range r.Reviewers {
+							if id != h.reviewer {
+								options = append(options, id)
+								labels = append(labels, names[i])
+							}
+						}
+						pick(c, &h.secondReviewer, options, labels, labels[0])
+						if h.secondReviewer != "" {
+							extra = []string{h.secondReviewer}
+						}
+					}
 					ui.Row(c).Gap(8).Children(func() {
 						action := func(label, kind string, primary bool) {
 							ui.Column(c).Grow(1).Basis(0).Children(func() {
 								if m.button(c, locale.T(c, label), primary, h.busy || h.view.Tests == "running") {
-									h.confirm(link.Operation{Kind: kind, Target: h.reviewer, Mode: locale.Tag(c.Locale())})
+									h.confirm(link.Operation{Kind: kind, Target: h.reviewer, Members: extra, Mode: locale.Tag(c.Locale())})
 									h.reviewerOpen = false
 								}
 							})
@@ -83,7 +101,14 @@ func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 					})
 				}
 				assets.IssueHistory(c, w.Loop, true)
-				assets.Findings(c, r.Inspection, true, func(f link.Finding) {
+				report := r.Inspection
+				if report == nil {
+					report = r.History
+				}
+				if report != nil && report.Historical {
+					muted(c, locale.T(c, "历史报告"))
+				}
+				assets.Findings(c, report, true, func(f link.Finding) {
 					target := link.Position{Kind: "diff", Stamp: r.PatchID, Target: w.CurrentTask, Page: f.Page, Line: f.PageRow}
 					if target.Matches(w) {
 						h.round = false

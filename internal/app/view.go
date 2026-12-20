@@ -327,10 +327,18 @@ func (m *Model) deliveryCurrent(c *ui.Context, p paint) {
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, task.Description).FontSize(15).Bold().Grow(1)
-			statusPill(c, p, string(st))
+			state := string(st)
+			if st == core.StateReviewing && m.demo == demoNone {
+				state = m.reviewStatus()
+			}
+			statusPill(c, p, state)
 		})
 		if st == core.StateReviewing && rev != nil && len(rev.Files) > 0 {
-			ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个文件待验收"), len(rev.Files))).FontSize(12).TextColor(p.ink2)
+			if r := m.reviewReport(); r != nil && m.demo == demoNone {
+				assets.DeliverySummary(c, r, len(rev.Files), string(rev.TestStatus), false)
+			} else {
+				ui.Text(c, fmt.Sprintf(locale.T(c, "%d 个文件待验收"), len(rev.Files))).FontSize(12).TextColor(p.ink2)
+			}
 			sections := splitDiff(rev.Diff)
 			for _, f := range rev.Files {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -1121,7 +1129,9 @@ func taskStatusLabel(s string) string {
 		return "已规划"
 	case "running":
 		return "执行中"
-	case "reviewing":
+	case "review-pending":
+		return "待复核"
+	case "review-findings", "reviewing":
 		return "待审查"
 	case "kept":
 		return "已保留"
@@ -1146,7 +1156,7 @@ type boardColumn struct {
 var boardColumns = []boardColumn{
 	{"待办", []string{"task-draft", "planning", "planned", "waiting"}},
 	{"进行中", []string{"running"}},
-	{"待验收", []string{"reviewing", "assembled"}},
+	{"待验收", []string{"reviewing", "assembled", "review-findings", "review-pending"}},
 	{"已交付", []string{"kept"}},
 	{"已收尾", []string{"reverted", "cancelled", "failed", "blocked"}},
 }
@@ -1581,6 +1591,9 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 			m.loopConsent, m.actionError, m.panel = "", "", "review"
 		}, nil)
 		if loop.Active {
+			if rev != nil {
+				assets.DeliverySummary(c, m.reviewReport(), len(rev.Files), string(rev.TestStatus), false)
+			}
 			ui.Scroll(c).Grow(1).Children(func() {
 				ui.Column(c).Padding(8, 12).Children(func() {
 					assets.Timeline(c, m.timeline(), &m.timelineRow, false)
@@ -1618,6 +1631,9 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 				m.actionButton(c, p, locale.T(c, "保护外部编辑"), iconDiff, false, false, func() { m.openDecision("保护外部编辑") })
 			})
 		} else if m.demo == demoNone {
+			if r := m.reviewReport(); r != nil {
+				assets.DeliverySummary(c, r, len(rev.Files), string(rev.TestStatus), false)
+			}
 			m.reviewBar(c, p, rev)
 		}
 		display := *rev
@@ -1634,8 +1650,13 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 	}
 	m.footer(c, p, func() {
 		busy := rev != nil && (rev.TestStatus == core.TestRunning || rev.Stale)
+		if r := m.currentInspection(); r != nil && r.Running {
+			busy = true
+		}
 		hint := locale.T(c, "保留到工作区")
-		if rev != nil && rev.TestStatus == core.TestFailed {
+		if m.riskAck() {
+			hint = locale.T(c, "核对风险后保留")
+		} else if rev != nil && rev.TestStatus == core.TestFailed {
 			hint = locale.T(c, "测试失败，保留需确认")
 		}
 		ui.Text(c, hint).FontSize(12).TextColor(p.ink2).Grow(1)
@@ -2117,6 +2138,12 @@ func (m *Model) confirmDialog(c *ui.Context) {
 	yes := locale.T(c, "仍保留改动")
 	no := locale.T(c, "返回修复")
 	switch {
+	case m.confirmKeep && m.riskAck():
+		title = locale.T(c, "核对风险后保留")
+		body = locale.T(c, assets.RiskNotice) + " " + body
+		if r := m.session.Review(); r != nil && r.TestStatus == core.TestFailed {
+			body = locale.T(c, "仍有测试失败") + " · " + body
+		}
 	case m.confirmRevert:
 		title = locale.T(c, "撤销全部待审查改动")
 		body = locale.T(c, "撤销各轮尚未保留的改动，开工前已有的未提交改动不受影响。若遇到同文件冲突，会停下并列出冲突文件。")

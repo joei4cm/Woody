@@ -445,19 +445,32 @@ func (m *Model) reviewAction(v link.Snapshot, o link.Operation) error {
 	if (o.Kind == "keep" || o.Kind == "revert" || o.Kind == "partial") && m.workView(v).Review.Partial {
 		return errors.New("差异过长或含被隐藏的路径，请在主机核对")
 	}
+	if o.Kind == "keep" || o.Kind == "partial" && o.Mode == "keep" {
+		if report := m.currentInspection(); report != nil && report.Running {
+			return changed
+		}
+		if m.riskAck() && !o.AcceptRisk {
+			return changed
+		}
+	}
 	switch o.Kind {
 	case "inspectReview", "reviewLoop":
 		projection := m.workView(v).Review
 		if projection == nil || !projection.CanInspect || !slices.Contains(projection.Reviewers, o.Target) {
 			return changed
 		}
+		for _, id := range o.Members {
+			if !slices.Contains(projection.Reviewers, id) {
+				return changed
+			}
+		}
 		if o.Kind == "reviewLoop" {
 			if !projection.CanLoop {
 				return changed
 			}
-			return m.startCycle(o.Target, o.Mode)
+			return m.startCycle(o.Target, o.Mode, o.Members...)
 		}
-		return m.inspectReview(o.Target, o.Mode)
+		return m.inspectReview(o.Target, o.Mode, o.Members...)
 	case "stopInspection":
 		if run := m.currentInspection(); run == nil || !run.Running {
 			return changed

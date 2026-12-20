@@ -22,6 +22,7 @@ type savedConversation struct {
 	Mode            composeMode
 }
 type localSave struct {
+	Evidence     *reviewArchive
 	Version      int
 	Scope        string
 	Saved        time.Time
@@ -118,6 +119,7 @@ func (m *Model) writeSave(review bool) error {
 			return errors.New("无法登记任务，请检查工作区配置")
 		}
 		s.Review, err = m.safeReview()
+		s.Evidence = m.archiveReport()
 		if err != nil {
 			return err
 		}
@@ -165,7 +167,11 @@ func (m *Model) restoreSave(review bool) error {
 		m.draft, m.focusDraft, m.toolError = c.Draft, true, ""
 		return nil
 	}
-	return m.restoreReview(s.Review)
+	if err := m.restoreReview(s.Review); err != nil {
+		return err
+	}
+	m.restoreReport(s.Evidence)
+	return nil
 }
 
 func (m *Model) safeReview() (*core.ReviewSave, error) {
@@ -196,7 +202,7 @@ func (m *Model) restoreReview(review *core.ReviewSave) error {
 	task := review.Rounds[len(review.Rounds)-1].Task
 	pending := false
 	for _, row := range m.taskRecords {
-		if row.ID == task.ID && row.Status == string(core.StateReviewing) && scrub(row.Description) == task.Description {
+		if row.ID == task.ID && (row.Status == string(core.StateReviewing) || row.Status == "review-findings" || row.Status == "review-pending") && scrub(row.Description) == task.Description {
 			pending = true
 			break
 		}

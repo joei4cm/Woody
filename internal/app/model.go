@@ -111,7 +111,7 @@ type Model struct {
 	reviewTools
 	nextReviewProbe                            time.Time
 	probingReview                              bool
-	inspection                                 *inspectionRun
+	inspection, lastReport                     *inspectionRun
 	cycle                                      *repairCycle
 	timelineRow                                string
 	checking                                   bool
@@ -723,6 +723,11 @@ func (m *Model) recordTask(status core.State) {
 		Description:  scrub(task.Description),
 		Status:       string(status),
 	}
+	if status == core.StateReviewing {
+		if !m.cycleActive() {
+			rec.Status = m.reviewStatus()
+		}
+	}
 	m.recordParts(&rec)
 	m.scheduleContinuity()
 	if err := m.ws.RecordTask(rec); err != nil {
@@ -737,6 +742,19 @@ func (m *Model) projectTasks() []workspace.TaskRecord {
 	// use its current state without writing to disk on each frame.
 	if task := m.session.Task(); task != nil && task.ID != "" && task.ProjectID == m.currentProjectID {
 		st := m.sessionState()
+		if st == core.StateReviewing {
+			for i, t := range m.taskRecords {
+				if t.ID == task.ID {
+					status := m.reviewStatus()
+					if t.Status == status {
+						return m.taskRecords
+					}
+					rows := slices.Clone(m.taskRecords)
+					rows[i].Status = status
+					return rows
+				}
+			}
+		}
 		if st == core.StateRunning || st == core.StatePlanning {
 			rows := append([]workspace.TaskRecord(nil), m.taskRecords...)
 			for i, t := range rows {
@@ -1259,11 +1277,7 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 		if ran {
 			switch st {
 			case core.StateReviewing:
-				if review := m.session.Review(); review != nil && review.TestStatus == core.TestFailed {
-					m.alert("failed", 0)
-				} else {
-					m.alert("reviewing", 0)
-				}
+				m.alert(m.reviewStatus(), 0)
 			case core.StateFailed, core.StateCancelled:
 				m.alert(string(st), 0)
 			}
@@ -1353,7 +1367,10 @@ func (m *Model) AskKeep() {
 	if rev == nil || len(rev.Files) == 0 {
 		return
 	}
-	if rev.TestStatus == core.TestFailed {
+	if report := m.currentInspection(); report != nil && report.Running {
+		return
+	}
+	if rev.TestStatus == core.TestFailed || m.riskAck() {
 		m.confirmKeep = true
 		return
 	}

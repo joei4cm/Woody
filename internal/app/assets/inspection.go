@@ -10,6 +10,87 @@ import (
 	"woody/internal/locale"
 )
 
+const (
+	RiskNotice  = "仍有高风险问题或复核尚未完成。请核对后再保留改动。"
+	OwnerNotice = "团队返修只派给原文件的本机执行成员，归属不明时暂停。"
+	BatchNotice = "每位成员每轮最多复核 8 批脱敏差异，可能分别计费。不发送测试日志。"
+)
+
+// DeliverySummary counts validated changed lines, not tokens or estimated progress.
+func DeliverySummary(c *ui.Context, r *link.Inspection, files int, tests string, touch bool) {
+	if r == nil || r.Batches < 1 {
+		return
+	}
+	t := c.Theme()
+	color := t.Accent
+	status := locale.T(c, "独立复核")
+	if r.Historical {
+		status = locale.T(c, "历史报告")
+	} else if r.Partial && !r.Running {
+		status = locale.T(c, "仅覆盖部分差异")
+		color = t.Danger
+	}
+	var high, medium, low int
+	for _, f := range r.Findings {
+		switch f.Severity {
+		case "high":
+			high++
+		case "medium":
+			medium++
+		default:
+			low++
+		}
+	}
+	switch {
+	case r.Historical:
+		color = t.TextMuted
+	case high > 0 || tests == "failed":
+		color = t.Danger
+	case medium > 0:
+		color = t.Warning
+	}
+	test := locale.T(c, "未验证")
+	if tests == "passed" {
+		test = locale.T(c, "测试通过")
+	} else if tests == "failed" {
+		test = locale.T(c, "仍有测试失败")
+	} else if tests == "running" {
+		test = locale.T(c, "运行验证")
+	}
+	data := fmt.Sprintf("%s %d  ·  %s", locale.T(c, "文件变更"), files, test)
+	counts := fmt.Sprintf("%s %d/%d  ·  %s %d/%d", locale.T(c, "复核批次"), r.Completed, r.Batches, locale.T(c, "已复核变更行"), r.Covered, r.Total)
+	if r.Running {
+		counts = fmt.Sprintf("%s %d/%d", locale.T(c, "复核批次"), r.Completed, r.Batches)
+	}
+	ui.Column(c).Gap(5).Padding(6, 10).Radius(8).Background(color.Alpha(.055)).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			value := data
+			if !touch {
+				value += "    ·    " + counts
+			}
+			ui.Text(c, value).FontSize(12).FontFeatures("tnum").Basis(0).Grow(1)
+			if high > 0 {
+				ui.Text(c, fmt.Sprintf("P0  %d", high)).Bold().TextColor(t.Danger).FontSize(12)
+			}
+			if medium > 0 {
+				ui.Text(c, fmt.Sprintf("P1  %d", medium)).TextColor(t.Accent).FontSize(12)
+			}
+			if low > 0 {
+				ui.Text(c, fmt.Sprintf("P2  %d", low)).TextColor(t.TextMuted).FontSize(12)
+			}
+		})
+		if touch {
+			ui.Text(c, counts).FontSize(12).FontFeatures("tnum")
+		}
+		if r.Historical || r.Partial && !r.Running {
+			ui.Text(c, status).FontSize(12).TextColor(color)
+		}
+		if r.Running {
+			StepTrack(c, r.Completed, r.Batches, true)
+		}
+	})
+}
+
 func FindingLocation(c *ui.Context, f link.Finding) string {
 	if f.Line < 0 {
 		return f.File + " · " + fmt.Sprintf(locale.T(c, "原文件第 %d 行"), -f.Line)
@@ -29,12 +110,18 @@ func Findings(c *ui.Context, r *link.Inspection, touch bool, jump, adopt func(li
 	}
 	if r.Error != "" {
 		ui.Text(c, locale.T(c, r.Error)).TextColor(t.Danger).FontSize(13)
-		return
 	}
 	if r.Partial {
 		ui.Text(c, locale.T(c, "仅覆盖部分差异")).FontSize(12).TextColor(t.TextMuted)
 	}
-	if len(r.Findings) == 0 {
+	if len(r.Missing) > 0 {
+		names := strings.Join(r.Missing[:min(6, len(r.Missing))], " · ")
+		if len(r.Missing) > 6 {
+			names += " …"
+		}
+		ui.Text(c, names).FontSize(12).TextColor(t.TextMuted)
+	}
+	if len(r.Findings) == 0 && !r.Partial && !r.Historical && r.Error == "" {
 		ui.Text(c, locale.T(c, "摘录中未发现明确问题，仍需人工验收。")).FontSize(13)
 	}
 	size := float32(30)
@@ -52,6 +139,10 @@ func Findings(c *ui.Context, r *link.Inspection, touch bool, jump, adopt func(li
 					tone, priority = t.Accent, "P1"
 				}
 				ui.Text(c, priority).FontSize(12).TextColor(tone).Bold()
+				if r.Historical {
+					ui.Text(c, loc).FontSize(12).TextColor(t.TextMuted).Grow(1).Basis(0)
+					return
+				}
 				target := Control(c).MinHeight(size).Label(loc).Tooltip(loc).Basis(0).Grow(1).AlignItems(ui.Center).Gap(4)
 				target.Children(func() {
 					ui.Text(c, loc).Basis(0).Grow(1).FontSize(12).TextColor(t.Accent)
@@ -67,6 +158,9 @@ func Findings(c *ui.Context, r *link.Inspection, touch bool, jump, adopt func(li
 					adopt(f)
 				}
 			})
+			if r.Readers > 1 && f.By != "" {
+				ui.Text(c, f.By).FontSize(12).TextColor(t.TextMuted)
+			}
 			if f.IssueID > 0 && f.FirstRound > 0 {
 				label := locale.T(c, "新发现")
 				if f.ReportedAgain {

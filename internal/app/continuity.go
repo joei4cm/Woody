@@ -21,13 +21,15 @@ import (
 var errContinuity = resume.ErrStore
 
 type reviewMark struct {
+	evidence   [32]byte
 	task, diff string
 	round      int
 	accepted   bool
 }
 type storedReview struct {
-	ID   string
-	Data *core.ReviewSave
+	Evidence *reviewArchive
+	ID       string
+	Data     *core.ReviewSave
 }
 type hostRecovery struct {
 	reviewStore                        *resume.Store
@@ -200,13 +202,14 @@ func (m *Model) checkpointReview() string {
 	if rev == nil || task == nil || r.reviewStore == nil {
 		return ""
 	}
-	key := reviewMark{task.ID, rev.Diff, rev.Round, m.session.HasAccepted()}
+	archive := m.archiveReport()
+	key := reviewMark{archive.key(), task.ID, rev.Diff, rev.Round, m.session.HasAccepted()}
 	if key == r.review && r.reviewID != "" {
 		return r.reviewID
 	}
 	data, err := m.safeReview()
 	id := rand.Text()
-	if err != nil || r.reviewStore.Save(storedReview{id, data}) != nil {
+	if err != nil || r.reviewStore.Save(storedReview{archive, id, data}) != nil {
 		return ""
 	}
 	r.review, r.reviewID = key, id
@@ -363,7 +366,8 @@ func (m *Model) loadContinuity(p *pool) {
 			var review storedReview
 			if r.reviewStore.Load(&review) == nil && review.ID == s.ReviewID && review.Data != nil && len(review.Data.Rounds) > 0 && m.restoreReview(review.Data) == nil {
 				rev := m.session.Review()
-				r.review = reviewMark{m.session.Task().ID, rev.Diff, rev.Round, m.session.HasAccepted()}
+				m.restoreReport(review.Evidence)
+				r.review = reviewMark{review.Evidence.key(), m.session.Task().ID, rev.Diff, rev.Round, m.session.HasAccepted()}
 				m.diffFile, m.roundOnly = s.File, s.Round
 				d.patchRows = &ui.ListState{}
 				d.patchFile, d.patchRound = s.File, s.Round

@@ -116,7 +116,7 @@ func (m *Model) studioPanel(c *ui.Context, p paint, r *core.Review) {
 }
 
 func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
-	view := m.currentInspection()
+	view := m.reviewReport()
 	if view != nil && view.Running {
 		m.actionButton(c, p, locale.T(c, "停止复核"), iconStop, false, false, m.stopInspection)
 	} else {
@@ -129,7 +129,16 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 				m.reader = ids[0]
 			}
 			v := m.session.Live()
-			token := v.Phase + "|" + m.reader
+			var extra []string
+			if m.secondReaderID == m.reader || !slices.Contains(ids, m.secondReaderID) {
+				m.secondReaderID = ""
+			}
+			names := scrub(m.agentDisplayName(m.reader))
+			if m.secondReaderID != "" {
+				extra = []string{m.secondReaderID}
+				names += " · " + scrub(m.agentDisplayName(m.secondReaderID))
+			}
+			token := v.Phase + "|" + m.reader + "|" + m.secondReaderID
 			can := m.canCycle(v)
 			if loop := m.cycleView(); loop != nil && loop.CanRecheck && m.recheckConsent == m.cycle {
 				assets.Enter(c, ui.Column(c).Gap(6).Padding(8, 10).Radius(9).Background(p.canvas).Border(1, p.line)).Children(func() {
@@ -148,7 +157,11 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 				})
 			} else if can && m.loopConsent == token {
 				assets.Enter(c, ui.Column(c).Gap(5).Padding(8, 10).Radius(9).Background(p.canvas).Border(1, p.line)).Children(func() {
-					ui.Text(c, scrub(task.AgentRef.Name)+"   →   "+scrub(m.agentDisplayName(m.reader))).FontSize(13).FontWeight(600)
+					ui.Text(c, scrub(task.AgentRef.Name)+"   →   "+names).FontSize(13).FontWeight(600)
+					if m.batch != nil {
+						ui.Text(c, locale.T(c, assets.OwnerNotice)).FontSize(12).TextColor(p.ink2)
+					}
+					ui.Text(c, locale.T(c, assets.BatchNotice)).FontSize(12).TextColor(p.ink2)
 					ui.Text(c, locale.T(c, assets.RepairNotice)).FontSize(12).TextColor(p.ink2)
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 						p.fonts.Monospace(ui.Text(c, scrub(r.TestCommand)).FontSize(12).Basis(0).Grow(1))
@@ -156,7 +169,7 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 						m.actionButton(c, p, locale.Confirm(c, "自动返修"), iconPlay, true, false, func() {
 							m.loopConsent = ""
 							m.actionError = ""
-							if err := m.startCycle(m.reader, c.Locale()); err != nil {
+							if err := m.startCycle(m.reader, c.Locale(), extra...); err != nil {
 								m.actionError = err.Error()
 							}
 						})
@@ -167,17 +180,30 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 					choose(c, m.reader, m.memberOptions(ids), func(id string) { m.reader = id; m.loopConsent = "" })
 				}
 				width, _ := c.Size()
-				if width < 1150 {
+				if len(ids) > 1 {
+					options := []option{{"", locale.T(c, "第二位审查成员（可选）")}}
+					for _, opt := range m.memberOptions(ids) {
+						if opt.key != m.reader {
+							options = append(options, opt)
+						}
+					}
+					ui.Row(c).Height(32).Gap(6).Children(func() {
+						ui.Row(c).Basis(0).Grow(1).Children(picker)
+						ui.Row(c).Basis(0).Grow(1).Children(func() {
+							choose(c, m.secondReaderID, options, func(id string) { m.secondReaderID = id; m.loopConsent = "" })
+						})
+					})
+				} else if width < 1150 {
 					ui.Row(c).Height(32).Children(picker)
 				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if width >= 1150 {
+					if width >= 1150 && len(ids) == 1 {
 						ui.Row(c).Grow(1).Basis(0).Height(32).Children(picker)
 					}
 					m.actionButton(c, p, locale.T(c, "复核差异与风险"), iconScan, false, r.TestStatus == core.TestRunning, func() {
 						m.actionError = ""
 						m.loopConsent = ""
-						if err := m.inspectReview(m.reader, c.Locale()); err != nil {
+						if err := m.inspectReview(m.reader, c.Locale(), extra...); err != nil {
 							m.actionError = err.Error()
 						}
 					})
@@ -185,7 +211,7 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 						m.actionButton(c, p, locale.T(c, "自动返修"), iconPlay, false, false, func() { m.loopConsent = token })
 					}
 				})
-				ui.Text(c, locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。")).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, assets.BatchNotice)).FontSize(12).TextColor(p.ink2)
 			}
 			if m.actionError != "" {
 				ui.Text(c, locale.T(c, m.actionError)).TextColor(p.red).FontSize(12)
