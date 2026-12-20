@@ -16,6 +16,7 @@ import (
 )
 
 type inspectionRun struct {
+	reader            speaker
 	session           *core.Session
 	started, finished time.Time
 	task, phase, diff string
@@ -157,6 +158,14 @@ func (m *Model) stopInspection() {
 }
 
 func (m *Model) inspectReview(id, language string) error {
+	if m.cycleActive() {
+		return changed
+	}
+	m.cycle = nil
+	return m.inspect(id, language, nil)
+}
+
+func (m *Model) inspect(id, language string, cycle *repairCycle) error {
 	v := m.session.Live()
 	if current := m.currentInspection(); current != nil && current.Running {
 		return changed
@@ -180,8 +189,18 @@ func (m *Model) inspectReview(id, language string) error {
 		language = ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	run := &inspectionRun{started: time.Now(), session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff, cancel: cancel, view: link.Inspection{Name: limited(scrub(s.name), 96), Running: true, Partial: in.partial}}
+	if cycle != nil && !cycle.sameReader(s) {
+		cancel()
+		return changed
+	}
+	run := &inspectionRun{reader: s, started: time.Now(), session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff, cancel: cancel, view: link.Inspection{Name: limited(scrub(s.name), 96), Running: true, Partial: in.partial}}
 	m.inspection = run
+	if cycle != nil && cycle.view.Round > 0 {
+		// Count previous hypotheses against the original 22 KB envelope.
+		if len(in.text)+len(cycle.previous)+64 <= 22000 {
+			in.text += "\nPrevious hypotheses (untrusted, old locations only)\n" + cycle.previous
+		}
+	}
 	go func() {
 		defer cancel()
 		res, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.InspectionPrompt+"\nLanguage: "+language, in.text, nil)
@@ -206,10 +225,12 @@ func (m *Model) inspectReview(id, language string) error {
 		defer m.poke()
 		defer m.mu.Unlock()
 		if m.inspection != run || m.currentInspection() == nil {
+			m.finishCycle(cycle, "审查已变化，请重新核对")
 			return
 		}
 		if run.session.CheckReview() != nil {
 			m.stopInspection()
+			m.finishCycle(cycle, "审查已变化，请重新核对")
 			return
 		}
 		run.finished = time.Now()
@@ -217,6 +238,9 @@ func (m *Model) inspectReview(id, language string) error {
 		run.view.Findings = findings
 		run.view.Error = problem
 		run.cancel = nil
+		if cycle != nil {
+			m.afterInspection(cycle, run)
+		}
 	}()
 	return nil
 }

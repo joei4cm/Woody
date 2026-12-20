@@ -14,6 +14,7 @@ import (
 type reviewTools struct {
 	folded                                            map[string]bool
 	navigator                                         reviewMap
+	loopConsent                                       string
 	panel, reader                                     string
 	sideBySide                                        bool
 	read                                              map[string]bool

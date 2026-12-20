@@ -86,6 +86,7 @@ func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.resident.shuttingDown = true
+	m.stopCycle()
 	m.endSharing(true)
 }
 func (m *Model) startSharing() {
@@ -226,6 +227,10 @@ func (m *Model) linkAction(cmd link.Command) bool {
 		m.confirmAt(phase, ack)
 		return <-ack
 	case link.Cancel:
+		if m.cycleActive() && v.CanCancel && phase != "" {
+			m.stopCycle()
+			return true
+		}
 		return v.CanCancel && phase != "" && m.session.CancelAt(phase) == nil
 	}
 	return false

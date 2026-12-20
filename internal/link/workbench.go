@@ -24,7 +24,18 @@ type DraftOffer struct {
 	ID, Member, Text string
 }
 
+// RepairLoop is display-only. No model output or user instructions are
+// accepted from the client when starting a cycle.
+type RepairLoop struct {
+	Reviewer, Writer, Stage, Reason string
+	Round, Found, Remaining         int
+	Active, Stopping                bool
+}
+
+const MaxRepairs = 2
+
 type Workbench struct {
+	Loop     *RepairLoop    `json:",omitempty"`
 	Timeline []TimelineItem `json:",omitempty"`
 	// Display names only. Empty on older hosts.
 	ConfiguredLSP, TextOnlyLanguages string      `json:",omitempty"`
@@ -111,6 +122,7 @@ type ChangePoint struct {
 }
 
 type Review struct {
+	CanLoop                                 bool          `json:",omitempty"`
 	CanInspect                              bool          `json:",omitempty"`
 	Reviewers                               []string      `json:",omitempty"`
 	Inspection                              *Inspection   `json:",omitempty"`
@@ -143,6 +155,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"reviewLoop": "自动返修", "stopLoop": "停止返修",
 	"inspectReview": "独立复核", "stopInspection": "停止复核",
 	"protectEdits": "保护外部编辑", "stopTest": "停止验证",
 	"position":  "跨设备接续",

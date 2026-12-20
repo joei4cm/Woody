@@ -45,6 +45,19 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 
 func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation) error {
 	text := strings.TrimSpace(o.Text)
+	if o.Kind == "stopLoop" {
+		if device == nil || !device.Full || !o.Confirmed || !m.cycleActive() || m.cycle.view.Stopping {
+			return changed
+		}
+		m.stopCycle()
+		return nil
+	}
+	if m.cycleActive() && o.Kind != "allowOnce" && o.Kind != "denyOnce" {
+		return changed
+	}
+	if o.Kind == "reviewLoop" && (device == nil || !device.Full || o.Text != "" || o.Quote != "" || o.Path != "") {
+		return changed
+	}
 	switch o.Kind {
 	case "allowOnce", "denyOnce":
 		p, _ := m.deviceTool(device)
@@ -89,7 +102,7 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		m.recordTask(m.sessionState())
 		m.conflictNote = ""
 		return nil
-	case "inspectReview", "stopInspection", "protectEdits", "stopTest", "revise", "keep", "revert", "previous", "partial", "retest":
+	case "reviewLoop", "inspectReview", "stopInspection", "protectEdits", "stopTest", "revise", "keep", "revert", "previous", "partial", "retest":
 		return m.reviewAction(v, o)
 	case "cancelTool":
 		if d := m.sharing.tools; d != nil && d.cancel != nil {
@@ -423,10 +436,16 @@ func (m *Model) reviewAction(v link.Snapshot, o link.Operation) error {
 		return errors.New("差异过长或含被隐藏的路径，请在主机核对")
 	}
 	switch o.Kind {
-	case "inspectReview":
+	case "inspectReview", "reviewLoop":
 		projection := m.workView(v).Review
 		if projection == nil || !projection.CanInspect || !slices.Contains(projection.Reviewers, o.Target) {
 			return changed
+		}
+		if o.Kind == "reviewLoop" {
+			if !projection.CanLoop {
+				return changed
+			}
+			return m.startCycle(o.Target, o.Mode)
 		}
 		return m.inspectReview(o.Target, o.Mode)
 	case "stopInspection":

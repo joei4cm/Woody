@@ -16,7 +16,7 @@ var inspectIcon = assets.Icon("scan")
 
 func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 	w := h.view.Work
-	if w == nil || w.Review == nil || !w.Review.CanInspect || h.tab != task || h.pending != nil || !fullAccess(h) {
+	if w == nil || w.Review == nil || !w.Review.CanInspect || w.Loop != nil && w.Loop.Active || h.tab != task || h.pending != nil || !fullAccess(h) {
 		h.reviewerOpen = false
 		return
 	}
@@ -67,10 +67,20 @@ func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 						names = append(names, fmt.Sprintf("%d · %s", i+1, name))
 					}
 					pick(c, &h.reviewer, r.Reviewers, names, locale.T(c, "选择成员"))
-					if m.button(c, locale.T(c, "复核差异与风险"), true, h.busy || h.view.Tests == "running") {
-						h.confirm(link.Operation{Kind: "inspectReview", Target: h.reviewer, Mode: locale.Tag(c.Locale())})
-						h.reviewerOpen = false
-					}
+					ui.Row(c).Gap(8).Children(func() {
+						action := func(label, kind string, primary bool) {
+							ui.Column(c).Grow(1).Basis(0).Children(func() {
+								if m.button(c, locale.T(c, label), primary, h.busy || h.view.Tests == "running") {
+									h.confirm(link.Operation{Kind: kind, Target: h.reviewer, Mode: locale.Tag(c.Locale())})
+									h.reviewerOpen = false
+								}
+							})
+						}
+						action("复核差异与风险", "inspectReview", true)
+						if r.CanLoop {
+							action("自动返修", "reviewLoop", false)
+						}
+					})
 				}
 				assets.Findings(c, r.Inspection, true, func(f link.Finding) {
 					target := link.Position{Kind: "diff", Stamp: r.PatchID, Target: w.CurrentTask, Page: f.Page, Line: f.PageRow}

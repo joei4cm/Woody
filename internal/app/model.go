@@ -112,6 +112,7 @@ type Model struct {
 	nextReviewProbe                            time.Time
 	probingReview                              bool
 	inspection                                 *inspectionRun
+	cycle                                      *repairCycle
 	timelineRow                                string
 	checking                                   bool
 	checkedSource, checkResult                 string
@@ -912,6 +913,9 @@ func (m *Model) rebuildSteps() {
 // ---- repo ---------------------------------------------------------------
 
 func (m *Model) canSwitchRepo() bool {
+	if m.cycleActive() {
+		return false
+	}
 	st := m.sessionState()
 	return !m.peerBusy() && m.gitWriter == nil && (m.github == nil || !m.github.writing) && m.waiting == nil && !m.opening && !m.session.ConflictGate() && (st == core.StateIdle || canCompose(st))
 }
@@ -1294,6 +1298,10 @@ func (m *Model) BackToDraft() {
 
 // CancelTask asks the plan or the run to stop.
 func (m *Model) CancelTask() {
+	if m.cycleActive() {
+		m.stopCycle()
+		return
+	}
 	_ = m.session.Cancel()
 }
 

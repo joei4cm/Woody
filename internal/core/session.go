@@ -468,21 +468,57 @@ func (s *Session) Confirm(ctx context.Context) error {
 // confirmation cannot start another plan, even if it has the same task ID.
 // started runs after the transition and before any agent work.
 func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) error {
+	return s.confirm(ctx, phase, "", started)
+}
+
+// RepairAt claims only this exact reviewed phase. There is no public planned
+// state for another device to confirm and no change to the user's task text.
+func (s *Session) RepairAt(ctx context.Context, phase, evidence string, started func()) error {
+	if phase == "" || evidence == "" || len(evidence) > 48000 {
+		return ErrState
+	}
+	return s.confirm(ctx, phase, evidence, started)
+}
+
+func (s *Session) confirm(ctx context.Context, phase, evidence string, started func()) error {
 	s.mu.Lock()
-	if s.state != StatePlanned || s.task == nil || (phase != "" && phase != s.phaseID) {
+	if s.task == nil || (phase != "" && phase != s.phaseID) {
 		s.mu.Unlock()
 		return ErrState
 	}
-	// A confirmed run owns a distinct baseline, including all earlier kept
-	// changes and any edits made while considering the plan.
-	base, err := baseline.CaptureBaseline(s.repo)
-	if err != nil {
-		s.mu.Unlock()
-		return fmt.Errorf("执行前快照失败: %w", err)
-	}
-	if s.hasPrevious() && s.history[len(s.history)-1].exit.ID != base.ID {
-		s.mu.Unlock()
-		return errors.New("工作区已变更，请返回审查并核对后再执行")
+	var base baseline.Baseline
+	if evidence != "" {
+		if ctx.Err() != nil || s.verification.Skip || len(s.history)+1 >= maxReviewRounds || s.agent == nil || s.agentRef.ID != s.task.AgentRef.ID {
+			s.mu.Unlock()
+			return ErrState
+		}
+		if err := s.reviewReady(); err != nil {
+			s.mu.Unlock()
+			return err
+		}
+		if ctx.Err() != nil {
+			s.mu.Unlock()
+			return ctx.Err()
+		}
+		base = *s.exitSnap
+		s.stageRevision("")
+	} else {
+		if s.state != StatePlanned {
+			s.mu.Unlock()
+			return ErrState
+		}
+		// A confirmed run owns a distinct baseline, including all earlier kept
+		// changes and any edits made while considering the plan.
+		var err error
+		base, err = baseline.CaptureBaseline(s.repo)
+		if err != nil {
+			s.mu.Unlock()
+			return fmt.Errorf("执行前快照失败: %w", err)
+		}
+		if s.hasPrevious() && s.history[len(s.history)-1].exit.ID != base.ID {
+			s.mu.Unlock()
+			return errors.New("工作区已变更，请返回审查并核对后再执行")
+		}
 	}
 	s.base = base
 	s.task.BaselineID = base.ID
@@ -546,6 +582,10 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 		},
 	}
 	applyGrants(&req, task.Source.ContextRefs)
+	if evidence != "" {
+		req.ReviewEvidence = evidence
+		req.Repair = false // Never nest the separate log-driven retry budget.
+	}
 	res, runErr := worker.Run(ctx, req, func(step agent.Step) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

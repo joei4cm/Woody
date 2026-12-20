@@ -24,6 +24,7 @@ func (m *Model) studioButtons(c *ui.Context, p paint) {
 	} {
 		active := m.panel == tool.key
 		if glyph(c, p, tool.icon, tool.label, tool.label, active || tool.key == "review" && m.inspection != nil, false, true) {
+			m.loopConsent = ""
 			m.panel = tool.key
 			if active {
 				m.panel = ""
@@ -126,16 +127,50 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 			if !slices.Contains(ids, m.reader) {
 				m.reader = ids[0]
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Grow(1).Basis(0).Height(32).Children(func() { choose(c, m.reader, m.memberOptions(ids), func(id string) { m.reader = id }) })
-				m.actionButton(c, p, locale.T(c, "复核差异与风险"), iconScan, false, r.TestStatus == core.TestRunning, func() {
-					m.actionError = ""
-					if err := m.inspectReview(m.reader, c.Locale()); err != nil {
-						m.actionError = err.Error()
+			v := m.session.Live()
+			token := v.Phase + "|" + m.reader
+			can := m.canCycle(v)
+			if can && m.loopConsent == token {
+				assets.Enter(c, ui.Column(c).Gap(5).Padding(8, 10).Radius(9).Background(p.canvas).Border(1, p.line)).Children(func() {
+					ui.Text(c, scrub(task.AgentRef.Name)+"   →   "+scrub(m.agentDisplayName(m.reader))).FontSize(13).FontWeight(600)
+					ui.Text(c, locale.T(c, assets.RepairNotice)).FontSize(12).TextColor(p.ink2)
+					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+						p.fonts.Monospace(ui.Text(c, scrub(r.TestCommand)).FontSize(12).Basis(0).Grow(1))
+						m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.loopConsent = "" })
+						m.actionButton(c, p, locale.Confirm(c, "自动返修"), iconPlay, true, false, func() {
+							m.loopConsent = ""
+							m.actionError = ""
+							if err := m.startCycle(m.reader, c.Locale()); err != nil {
+								m.actionError = err.Error()
+							}
+						})
+					})
+				})
+			} else {
+				picker := func() {
+					choose(c, m.reader, m.memberOptions(ids), func(id string) { m.reader = id; m.loopConsent = "" })
+				}
+				width, _ := c.Size()
+				if width < 1150 {
+					ui.Row(c).Height(32).Children(picker)
+				}
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					if width >= 1150 {
+						ui.Row(c).Grow(1).Basis(0).Height(32).Children(picker)
+					}
+					m.actionButton(c, p, locale.T(c, "复核差异与风险"), iconScan, false, r.TestStatus == core.TestRunning, func() {
+						m.actionError = ""
+						m.loopConsent = ""
+						if err := m.inspectReview(m.reader, c.Locale()); err != nil {
+							m.actionError = err.Error()
+						}
+					})
+					if can {
+						m.actionButton(c, p, locale.T(c, "自动返修"), iconPlay, false, false, func() { m.loopConsent = token })
 					}
 				})
-			})
-			ui.Text(c, locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。")).FontSize(12).TextColor(p.ink2)
+				ui.Text(c, locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。")).FontSize(12).TextColor(p.ink2)
+			}
 			if m.actionError != "" {
 				ui.Text(c, locale.T(c, m.actionError)).TextColor(p.red).FontSize(12)
 			}
@@ -174,6 +209,7 @@ func (m *Model) probeReview(r *core.Review) {
 		if drift && session == m.session && session.CheckReview() == core.ErrReviewChanged {
 			m.confirmKeep, m.confirmRevert, m.includeLog = false, false, false
 			m.stopInspection()
+			m.finishCycle(m.cycle, "审查已变化，请重新核对")
 			m.poke()
 		}
 	}()

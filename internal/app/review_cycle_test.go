@@ -1,0 +1,206 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/agent"
+	"woody/internal/core"
+	"woody/internal/link"
+	"woody/internal/provider"
+)
+
+// Exercise the real provider edit tool, project tests, host protocol and
+// independent reviewer. Only the two external model responses are scripted.
+func TestReviewerLoop(t *testing.T) {
+	for _, mode := range []string{"clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
+		t.Run(mode, func(t *testing.T) {
+			m := workspaceModel(t)
+			var reads, writes atomic.Int32
+			wait := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				b := string(body)
+				if strings.Contains(b, "replace_text") {
+					n := writes.Add(1)
+					old, next := "a + b", "b + a"
+					if n > 1 {
+						if !strings.Contains(b, "限次返修") || !strings.Contains(b, "evidence") || !strings.Contains(b, "func Add") {
+							t.Error("missing repair evidence")
+						}
+						old, next = "b + a", "a + b + 0"
+						if mode == "failed" {
+							next = "b - a"
+						}
+						if mode == "writer-error" {
+							io.WriteString(w, `{"content":[]}`)
+							return
+						}
+						if mode == "stop-edit" {
+							<-wait
+						}
+						if n == 3 {
+							old, next = "a + b + 0", "(b + a)"
+						}
+					}
+					fmt.Fprintf(w, `{"content":[{"type":"tool_use","name":"replace_text","input":{"path":"add.go","old":%q,"new":%q}}]}`, old, next)
+					return
+				}
+				n := reads.Add(1)
+				if !strings.Contains(b, "独立的只读代码审查员") || strings.Contains(b, "PRIVATE") || strings.Contains(b, `"tools"`) {
+					t.Error("review scope")
+				}
+				if n > 1 && (!strings.Contains(b, "Previous hypotheses") || !strings.Contains(b, "verification=passed")) {
+					t.Error("missing fresh validation")
+				}
+				if mode == "stop" || mode == "stale" {
+					<-wait
+				}
+				reply := `{"findings":[]}`
+				if n == 1 || mode == "repeat" || mode == "limit" {
+					idx := int32(1)
+					if mode == "limit" {
+						idx = n
+					}
+					reply = fmt.Sprintf(`{"findings":[{"ref":2,"severity":"high","reason":"evidence %d","fix":"Check operands"}]}`, idx)
+				}
+				if mode == "invalid" {
+					reply = `{"findings":[{"ref":999,"severity":"high","reason":"bad","fix":"bad"}]}`
+				}
+				raw, _ := json.Marshal(reply)
+				fmt.Fprintf(w, `{"choices":[{"message":{"content":%s}}]}`, raw)
+			}))
+			defer server.Close()
+			defer func() {
+				select {
+				case <-wait:
+				default:
+					close(wait)
+				}
+			}()
+			m.own = []provider.ConfiguredAgent{
+				{ID: "dev", DisplayName: "Lin", ModelID: "writer", Route: provider.Route{Base: server.URL, Edit: true}},
+				{ID: "qa", DisplayName: "Mira", ProviderID: "openai", ModelID: "reviewer", Route: provider.Route{Base: server.URL, Protocol: provider.Chat, NoStream: true}},
+			}
+			m.SelectAgent("provider:dev")
+			s := m.session
+			const goal = "检查加法边界 PRIVATE"
+			for _, err := range []error{s.DraftTask(goal), s.ConfigureDraft(agent.Verification{}, "", []core.ContextRef{{Kind: "path", ID: "add.go"}}), s.Plan(t.Context()), s.Confirm(t.Context())} {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if s.Review() == nil || s.Review().TestStatus != core.TestPassed {
+				t.Fatal("fixture", s.Failure())
+			}
+			first := s.Review().Diff
+			c := grantWork(t, m, true)
+			start := link.Operation{Kind: "reviewLoop", Target: "provider:qa", Confirmed: true, Revision: fetchWork(t, c).Work.Revision}
+			if mode == "reuse" {
+				operate(t, c, link.Operation{Kind: "inspectReview", Target: start.Target, Confirmed: true})
+				waitFor(t, func() bool { v := fetchWork(t, c).Work.Review.Inspection; return v != nil && !v.Running })
+				tt := ui.NewTester(m.View, 1280, 800)
+				tt.Frame()
+				for _, label := range []string{"独立复核", "自动返修", "确认自动返修"} {
+					if err := tt.Click(label); err != nil {
+						t.Fatal(err)
+					}
+					tt.Frame()
+					tt.Advance(time.Second)
+					tt.Frame()
+				}
+			} else {
+				for _, bad := range []link.Operation{{Kind: start.Kind, Target: start.Target}, {Kind: start.Kind, Target: "provider:dev", Confirmed: true}, {Kind: start.Kind, Target: start.Target, Confirmed: true, Text: "untrusted"}} {
+					bad.Revision = start.Revision
+					if c.Send(t.Context(), link.Command{Op: &bad}) == nil {
+						t.Fatal("accepted unsafe operation")
+					}
+				}
+				if err := c.Send(t.Context(), link.Command{Op: &start}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "stop" || mode == "stale" || mode == "stop-edit" {
+				waitFor(t, func() bool { return reads.Load() > 0 && (mode != "stop-edit" || writes.Load() == 2) })
+				if c.Send(t.Context(), link.Command{Op: &start}) == nil {
+					t.Fatal("accepted replay")
+				}
+				v := fetchWork(t, c).Work
+				if v.Loop == nil || !v.Loop.Active {
+					t.Fatal("invisible loop")
+				}
+				if err := c.Send(t.Context(), link.Command{Op: &link.Operation{Kind: "keep", Revision: v.Revision, Confirmed: true}}); err == nil {
+					t.Fatal("accepted during loop")
+				}
+				if mode == "stale" {
+					if err := os.WriteFile(filepath.Join(m.repoPath, "add.go"), []byte("external"), 0644); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					operate(t, c, link.Operation{Kind: "stopLoop", Confirmed: true})
+				}
+				close(wait)
+			}
+			waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.cycle != nil && !m.cycleActive() })
+			v := fetchWork(t, c)
+			l := v.Work.Loop
+			if v.State != "reviewing" || s.Task().Description != goal || v.Work.Review == nil {
+				t.Fatal("lost review or changed goal", v.State)
+			}
+			if mode == "stale" {
+				if !v.Work.Review.Stale || string(mustReadEvidence(t, m.repoPath, "add.go")) != "external" || writes.Load() != 1 {
+					t.Fatal("clobbered external edit")
+				}
+				return
+			}
+			if l == nil {
+				t.Fatal("missing result")
+			}
+			expected := map[string]string{"clean": "等待人工验收", "reuse": "等待人工验收", "repeat": "问题重复或没有新改动", "limit": "已达返修上限", "failed": "验证未通过，已暂停返修", "invalid": "审查结果无法定位，请重试", "writer-error": "返修失败，请检查执行记录", "stop": "已取消", "stop-edit": "已取消"}
+			if l.Reason != expected[mode] {
+				t.Fatalf("%+v reads %d writes %d", l, reads.Load(), writes.Load())
+			}
+			switch mode {
+			case "clean", "reuse", "repeat":
+				if reads.Load() != 2 || writes.Load() != 2 || v.Tests != "passed" || s.Review().Round != 2 || first == s.Review().Diff {
+					t.Fatal("wrong verification or counts", l)
+				}
+				var reviews int
+				for _, it := range v.Work.Timeline {
+					if it.Name == "独立复核" {
+						reviews++
+					}
+				}
+				if reviews != 2 {
+					t.Fatal("missing review history", reviews)
+				}
+				if err := s.PreviousReview(); err != nil || s.Review().Diff != first {
+					t.Fatal("rollback", err)
+				}
+			case "failed":
+				if v.Tests != "failed" || reads.Load() != 1 || writes.Load() != 2 {
+					t.Fatal("kept retrying after failed test")
+				}
+			case "limit":
+				if reads.Load() != 3 || writes.Load() != 3 {
+					t.Fatal("incorrect budget")
+				}
+			default:
+				if s.Review().Diff != first || reads.Load() != 1 || s.Review().Round != 1 {
+					t.Fatal("lost starting patch")
+				}
+			}
+		})
+	}
+}
