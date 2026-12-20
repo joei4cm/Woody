@@ -31,6 +31,8 @@ func RepairProgress(c *ui.Context, p *link.RepairLoop, touch bool, stop, recheck
 		}
 	} else if p.Stopping {
 		label = locale.T(c, "正在安全停止…")
+	} else if p.InspectOnly() {
+		label = locale.T(c, "独立复核")
 	} else if p.CheckOnly {
 		label = locale.T(c, "复测并复核")
 	}
@@ -77,7 +79,9 @@ func RepairProgress(c *ui.Context, p *link.RepairLoop, touch bool, stop, recheck
 					size = 48
 				}
 				name := locale.T(c, "停止返修")
-				if p.CheckOnly {
+				if p.InspectOnly() {
+					name = locale.T(c, "停止复核")
+				} else if p.CheckOnly {
 					name = locale.T(c, "停止验证")
 				}
 				b := Control(c).Size(size, size).Label(name).Tooltip(name).Disabled(p.Stopping).Radius(8).Background(t.Surface).Center()
@@ -103,6 +107,9 @@ func RepairProgress(c *ui.Context, p *link.RepairLoop, touch bool, stop, recheck
 				}
 				retry()
 			}
+			return
+		}
+		if p.InspectOnly() {
 			return
 		}
 		ui.Row(c).Gap(5).Children(func() {

@@ -12,18 +12,18 @@ import (
 )
 
 type readingState struct {
-	secondReviewer                 string
-	timelineRow, reviewer          string
-	timelineOpen, reviewerOpen     bool
-	changes                        changeNavigation
-	chatPoint, patchPoint          assets.ReadingPoint
-	positionMenu                   bool
-	checkingPosition, seenPosition string
-	jumpPatch                      *link.Position
-	patchPage                      int
-	patchStamp                     string
-	patchRound                     bool
-	runSequence                    int
+	secondReviewer, chooseForReport string
+	timelineRow, reviewer           string
+	timelineOpen, reviewerOpen      bool
+	changes                         changeNavigation
+	chatPoint, patchPoint           assets.ReadingPoint
+	positionMenu                    bool
+	checkingPosition, seenPosition  string
+	jumpPatch                       *link.Position
+	patchPage                       int
+	patchStamp                      string
+	patchRound                      bool
+	runSequence                     int
 }
 
 func (h *host) readingPosition() link.Position {

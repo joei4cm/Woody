@@ -21,6 +21,7 @@ func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 		return
 	}
 	if !h.reviewerOpen {
+		h.chooseForReport = ""
 		return
 	}
 	r := w.Review
@@ -44,7 +45,24 @@ func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 		})
 		ui.Scroll(c).Shrink(1).MaxHeight(max(70, height-108)).Children(func() {
 			ui.Column(c).Gap(8).Children(func() {
-				if r.Inspection != nil && r.Inspection.Running {
+				if report := r.Inspection; report != nil && report.RetryID != "" && report.RetryID != h.chooseForReport {
+					ui.Column(c).Gap(7).Padding(10).Radius(10).Background(c.Theme().Surface).Children(func() {
+						assets.ReaderTracks(c, report)
+						ui.Row(c).Gap(6).Children(func() {
+							ui.Column(c).Basis(0).Grow(1).Children(func() {
+								if m.button(c, locale.T(c, "选择成员"), false, h.busy) {
+									h.chooseForReport = report.RetryID
+								}
+							})
+							ui.Column(c).Basis(0).Grow(1).Children(func() {
+								if m.button(c, locale.T(c, "重试失败批次"), true, h.busy || h.view.Tests == "running") {
+									h.confirm(link.Operation{Kind: "retryInspection", Target: report.RetryID})
+									h.reviewerOpen = false
+								}
+							})
+						})
+					})
+				} else if r.Inspection != nil && r.Inspection.Running {
 					if m.button(c, locale.T(c, "停止复核"), false, h.busy) {
 						h.confirm(link.Operation{Kind: "stopInspection"})
 						h.reviewerOpen = false

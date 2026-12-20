@@ -42,6 +42,8 @@ func (m *Model) archiveReport() *reviewArchive {
 	}
 	if r != nil && !r.Running {
 		r.Historical = true
+		r.RetryID = ""
+		r.Progress = nil
 		r.Findings = slices.Clone(r.Findings)
 		for i := range r.Findings {
 			f := &r.Findings[i]
@@ -74,6 +76,8 @@ func (m *Model) restoreReport(a *reviewArchive) {
 			return
 		}
 		r.Historical, r.Running = true, false
+		r.RetryID = ""
+		r.Progress = nil
 		r.Name = limited(scrub(r.Name), 200)
 		r.Missing = nil
 		if r.Error != "" {

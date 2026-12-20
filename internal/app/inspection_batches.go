@@ -130,76 +130,101 @@ func inspectionBatches(r *core.Review, root string, prior []link.ReviewIssue) in
 	return plan
 }
 
-// At most two in-flight model calls. A batch counts towards coverage only
-// after every selected reviewer has returned valid, locally bound evidence.
-func (p inspectionPlan) review(ctx context.Context, root, language string, run *inspectionRun, progress func(int)) link.Inspection {
-	readers := append([]speaker{run.reader}, run.second...)
-	report := link.Inspection{Name: readerNames(run.reader, run.second), Batches: len(p.inputs), Readers: len(readers), Total: p.total, Missing: p.missing, Partial: p.partial}
-	type result struct {
-		rows    []link.Finding
-		problem string
+// Cache only validated rows, never raw model responses. The position in
+// results is bound to the original batch and reader, including empty reviews.
+type inspectionResult struct {
+	rows    []link.Finding
+	valid   bool
+	problem string
+}
+
+type inspectionRetry struct {
+	plan     inspectionPlan
+	results  []inspectionResult
+	language string
+}
+
+func (p inspectionPlan) progress(readers []speaker, results []inspectionResult) link.Inspection {
+	r := link.Inspection{Name: readerNames(readers[0], readers[1:]), Batches: len(p.inputs), Readers: len(readers), Total: p.total, Partial: p.partial, Running: true}
+	for _, s := range readers {
+		r.Progress = append(r.Progress, link.ReaderProgress{Name: limited(scrub(s.name), 80)})
 	}
-	results := make([]result, len(p.inputs)*len(readers))
-	var wg sync.WaitGroup
-	finished := make(chan int, len(results))
+	for i, in := range p.inputs {
+		complete := true
+		for j := range readers {
+			slot := results[i*len(readers)+j]
+			if slot.valid {
+				r.Progress[j].Done |= 1 << i
+			} else {
+				complete = false
+				if slot.problem != "" {
+					r.Progress[j].Failed |= 1 << i
+				}
+			}
+		}
+		if complete {
+			r.Completed++
+			r.Covered += len(in.refs)
+		}
+	}
+	return r
+}
+
+// A single collector owns the result slice. A deadline cannot invalidate
+// responses already verified. Only the missing pairs are sent on retry.
+func (p inspectionPlan) review(ctx context.Context, root, language string, run *inspectionRun, results []inspectionResult, progress func(link.Inspection)) link.Inspection {
+	readers := append([]speaker{run.reader}, run.second...)
+	type response struct {
+		index  int
+		result inspectionResult
+	}
+	finished := make(chan response, len(results))
 	queue := make(chan int, len(results))
-	for range min(2, len(results)) {
+	for i, slot := range results {
+		if !slot.valid {
+			queue <- i
+		}
+	}
+	close(queue)
+	var wg sync.WaitGroup
+	for range min(2, len(queue)) {
 		wg.Go(func() {
 			for i := range queue {
-				if ctx.Err() != nil {
-					finished <- i
-					continue
-				}
 				s := readers[i%len(readers)]
 				in := p.inputs[i/len(readers)]
-				reply, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.InspectionPrompt+"\nLanguage: "+language, in.text, nil)
-				if err != nil {
-					results[i].problem = "复核失败，请检查成员连接"
-					finished <- i
-					continue
+				result := inspectionResult{problem: "复核失败，请检查成员连接"}
+				if ctx.Err() == nil {
+					reply, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.InspectionPrompt+"\nLanguage: "+language, in.text, nil)
+					if err == nil && ctx.Err() == nil {
+						rows, err := in.parse(reply.Text, root)
+						if err != nil {
+							result.problem = err.Error()
+						} else {
+							for k := range rows {
+								rows[k].By = limited(scrub(s.name), 80)
+							}
+							result = inspectionResult{rows: rows, valid: true}
+						}
+					}
 				}
-				rows, err := in.parse(reply.Text, root)
-				if err != nil {
-					results[i].problem = err.Error()
-					finished <- i
-					continue
-				}
-				for k := range rows {
-					rows[k].By = limited(scrub(s.name), 80)
-				}
-				results[i].rows = rows
-				finished <- i
+				finished <- response{i, result}
 			}
 		})
 	}
-	for i := range results {
-		queue <- i
+	go func() { wg.Wait(); close(finished) }()
+	for item := range finished {
+		results[item.index] = item.result
+		progress(p.progress(readers, results))
 	}
-	close(queue)
-	counts := make([]int, len(p.inputs))
-	done := 0
-	for range results {
-		i := <-finished
-		k := i / len(readers)
-		if results[i].problem == "" && ctx.Err() == nil {
-			counts[k]++
-		}
-		if counts[k] == len(readers) {
-			done++
-			if progress != nil {
-				progress(done)
-			}
-		}
-	}
-	wg.Wait()
+	report := p.progress(readers, results)
+	report.Running = false
+	report.Missing = slices.Clone(p.missing)
 	patch := reviewPatch(run.diff, "", root)
 	used := map[int]bool{}
 	for i, in := range p.inputs {
-		ok := true
 		for j := range readers {
 			result := results[i*len(readers)+j]
-			if result.problem != "" || ctx.Err() != nil {
-				ok = false
+			if !result.valid {
 				report.Error = result.problem
 				for _, ref := range in.refs {
 					if !slices.Contains(report.Missing, ref.File) {
@@ -229,10 +254,6 @@ func (p inspectionPlan) review(ctx context.Context, root, language string, run *
 				f.Page, f.PageRow = link.PatchPoint(patch, f.PageRow)
 				report.Findings = append(report.Findings, f)
 			}
-		}
-		if ok {
-			report.Covered += len(in.refs)
-			report.Completed++
 		}
 	}
 	if len(report.Findings) > maxReportFindings {

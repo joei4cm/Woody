@@ -170,7 +170,7 @@ type Operation struct {
 
 var Actions = map[string]string{
 	"recheckLoop": "复测并复核", "reviewLoop": "自动返修", "stopLoop": "停止返修",
-	"inspectReview": "独立复核", "stopInspection": "停止复核",
+	"retryInspection": "重试失败批次", "inspectReview": "独立复核", "stopInspection": "停止复核",
 	"protectEdits": "保护外部编辑", "stopTest": "停止验证",
 	"position":  "跨设备接续",
 	"takeDraft": "接收桌面草稿",
@@ -199,8 +199,18 @@ type Finding struct {
 	Line, Row, Page, PageRow int
 	Severity, Reason, Fix    string
 }
+
+// Bits are indexed by the original batch number, starting at zero.
+// A pending bit has neither an accepted response nor an error.
+type ReaderProgress struct {
+	Name         string
+	Done, Failed uint8
+}
+
 type Inspection struct {
-	Historical                                  bool `json:",omitempty"`
+	Progress                                    []ReaderProgress `json:",omitempty"`
+	RetryID                                     string           `json:",omitempty"`
+	Historical                                  bool             `json:",omitempty"`
 	Total, Covered, Batches, Completed, Readers int
 	Missing                                     []string `json:",omitempty"`
 
@@ -208,6 +218,11 @@ type Inspection struct {
 	Running, Partial bool
 	Error            string    `json:",omitempty"`
 	Findings         []Finding `json:",omitempty"`
+}
+
+// InspectOnly distinguishes a read from a grant to rerun project tests.
+func (l RepairLoop) InspectOnly() bool {
+	return l.CheckOnly && l.Stage == "inspect"
 }
 
 func (l RepairLoop) AlertState() string {

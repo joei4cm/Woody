@@ -24,10 +24,11 @@ import (
 // Exercise the real provider edit tool, project tests, host protocol and
 // independent reviewer. Only the two external model responses are scripted.
 func TestReviewerLoop(t *testing.T) {
-	for _, mode := range []string{"zero", "pair", "recheck", "recheck-clean", "recheck-stop", "clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
+	for _, mode := range []string{"zero", "retry-pair", "pair", "recheck", "recheck-clean", "recheck-stop", "clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
 		t.Run(mode, func(t *testing.T) {
 			m := workspaceModel(t)
-			var reads, writes atomic.Int32
+			var reads, writes, secondReads atomic.Int32
+			pair := mode == "pair" || mode == "retry-pair"
 			wait := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
@@ -64,14 +65,14 @@ func TestReviewerLoop(t *testing.T) {
 				if !strings.Contains(b, "独立的只读代码审查员") || strings.Contains(b, "PRIVATE") || strings.Contains(b, `"tools"`) {
 					t.Error("review scope")
 				}
-				if mode != "pair" && n > 1 && (!strings.Contains(b, "Previous hypotheses") || !strings.Contains(b, "verification=passed")) {
+				if !pair && n > 1 && (!strings.Contains(b, "Previous hypotheses") || !strings.Contains(b, "verification=passed")) {
 					t.Error("missing fresh validation")
 				}
 				if mode == "stop" || mode == "stale" || mode == "recheck-stop" && n == 3 {
 					<-wait
 				}
 				reply := `{"findings":[]}`
-				if mode == "pair" || n == 1 && mode != "zero" || mode == "repeat" || mode == "limit" {
+				if pair || n == 1 && mode != "zero" || mode == "repeat" || mode == "limit" {
 					idx := int32(1)
 					if mode == "limit" {
 						idx = n
@@ -81,7 +82,7 @@ func TestReviewerLoop(t *testing.T) {
 				if mode == "recheck" && n == 3 {
 					reply = `{"findings":[{"ref":2,"severity":"medium","reason":"new risk","fix":"Check bounds"}]}`
 				}
-				if mode == "invalid" || strings.HasPrefix(mode, "recheck") && n == 2 {
+				if mode == "retry-pair" && strings.Contains(b, "another") && secondReads.Add(1) <= 2 || mode == "invalid" || strings.HasPrefix(mode, "recheck") && n == 2 {
 					reply = `{"findings":[{"ref":999,"severity":"high","reason":"bad","fix":"bad"}]}`
 				}
 				raw, _ := json.Marshal(reply)
@@ -99,7 +100,7 @@ func TestReviewerLoop(t *testing.T) {
 				{ID: "dev", DisplayName: "Lin", ModelID: "writer", Route: provider.Route{Base: server.URL, Edit: true}},
 				{ID: "qa", DisplayName: "Mira", ProviderID: "openai", ModelID: "reviewer", Route: provider.Route{Base: server.URL, Protocol: provider.Chat, NoStream: true}},
 			}
-			if mode == "pair" {
+			if pair {
 				second := m.own[1]
 				second.ID, second.DisplayName, second.ModelID = "check", "Bo", "another"
 				m.own = append(m.own, second)
@@ -118,7 +119,7 @@ func TestReviewerLoop(t *testing.T) {
 			first := s.Review().Diff
 			c := grantWork(t, m, true)
 			start := link.Operation{Kind: "reviewLoop", Target: "provider:qa", Confirmed: true, Revision: fetchWork(t, c).Work.Revision}
-			if mode == "pair" {
+			if pair {
 				for _, ids := range [][]string{{start.Target}, {"provider:dev"}, {"bogus"}, {"provider:check", "provider:dev"}} {
 					start.Members = ids
 					if c.Send(t.Context(), link.Command{Op: &start}) == nil {
@@ -190,6 +191,54 @@ func TestReviewerLoop(t *testing.T) {
 			if mode == "zero" {
 				if v.Tests != "failed" || !l.CanRecheck || !l.Pending || l.Remaining != 0 || writes.Load() != 1 {
 					t.Fatal("lost recovery without findings", l)
+				}
+				return
+			}
+			if mode == "retry-pair" {
+				r := v.Work.Review.Inspection
+				if !l.Pending || r == nil || !r.Partial || r.RetryID == "" || len(r.Progress) != 2 || r.Progress[0].Done != 1 || r.Progress[1].Failed != 1 || len(r.Findings) != 1 || r.Covered != 0 || writes.Load() != 1 {
+					t.Fatalf("incomplete result %+v", r)
+				}
+				id := r.RetryID
+				for _, op := range []link.Operation{
+					{Target: id}, {Confirmed: true, Target: "stale"}, {Confirmed: true, Target: id, Members: []string{"provider:qa"}}, {Confirmed: true, Target: id, Mode: "edit"},
+				} {
+					op.Kind, op.Revision = "retryInspection", v.Work.Revision
+					if c.Send(t.Context(), link.Command{Op: &op}) == nil {
+						t.Fatal("accepted unsafe retry")
+					}
+				}
+				m.mu.Lock()
+				m.own[2].ModelID = "changed"
+				changedBinding := m.retryInspection(id)
+				m.own[2].ModelID = "another"
+				m.mu.Unlock()
+				if changedBinding == nil {
+					t.Fatal("reused a different model")
+				}
+				operate(t, c, link.Operation{Kind: "retryInspection", Target: id, Confirmed: true})
+				waitFor(t, func() bool { return !fetchWork(t, c).Work.Loop.Active })
+				retry := fetchWork(t, c).Work
+				r = retry.Review.Inspection
+				if r.RetryID == "" || r.RetryID == id || r.Progress[0].Done != 1 || reads.Load() != 3 || writes.Load() != 1 {
+					t.Fatalf("invalid repeated failure %+v", r)
+				}
+				replay := link.Operation{Kind: "retryInspection", Target: id, Confirmed: true, Revision: retry.Revision}
+				if c.Send(t.Context(), link.Command{Op: &replay}) == nil {
+					t.Fatal("accepted obsolete retry")
+				}
+				tt := ui.NewTester(m.View, 1280, 800)
+				tt.Frame()
+				tt.Frame()
+				if err := tt.Click("重试失败批次"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				waitFor(t, func() bool { return !fetchWork(t, c).Work.Loop.Active })
+				done := fetchWork(t, c).Work
+				r = done.Review.Inspection
+				if r == nil || r.Partial || r.Error != "" || r.RetryID != "" || r.Covered != r.Total || len(r.Findings) != 1 || r.Findings[0].By != "Mira · Bo" || !done.Loop.InspectOnly() || done.Loop.Pending || !done.Review.NeedsRiskAck || reads.Load() != 4 || secondReads.Load() != 3 || writes.Load() != 1 || s.Review().Diff != first {
+					t.Fatalf("retry lost findings or granted edits %+v %+v", r, done.Loop)
 				}
 				return
 			}

@@ -26,6 +26,7 @@ func (m *Model) studioButtons(c *ui.Context, p paint) {
 		if glyph(c, p, tool.icon, tool.label, tool.label, active || tool.key == "review" && m.inspection != nil, false, true) {
 			m.loopConsent = ""
 			m.recheckConsent = nil
+			m.chooseForReport = ""
 			m.panel = tool.key
 			if active {
 				m.panel = ""
@@ -49,6 +50,9 @@ func (m *Model) studioPanel(c *ui.Context, p paint, r *core.Review) {
 	}
 	_, height := c.Size()
 	limit := min(240, height*.30)
+	if m.panel == "review" && m.inspection != nil && m.inspection.view.RetryID != "" {
+		limit = min(308, height*.34)
+	}
 	assets.Enter(c, ui.Column(c).Padding(4, 12).Gap(4).Background(p.subtle)).Children(func() {
 		ui.Scroll(c).Key(m.panel).MaxHeight(limit).Children(func() {
 			ui.Column(c).Gap(5).Padding(4).Children(func() {
@@ -117,7 +121,21 @@ func (m *Model) studioPanel(c *ui.Context, p paint, r *core.Review) {
 
 func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 	view := m.reviewReport()
-	if view != nil && view.Running {
+	if view != nil && view.RetryID != "" && view.RetryID != m.chooseForReport && m.recheckConsent == nil && m.loopConsent == "" {
+		assets.Enter(c, ui.Column(c).Gap(5).Padding(7, 10).Radius(8).Background(p.canvas).Border(1, p.line)).Children(func() {
+			assets.ReaderTracks(c, view)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locale.T(c, assets.RetryNotice)).FontSize(12).TextColor(p.ink2).Basis(0).Grow(1)
+				m.actionButton(c, p, locale.T(c, "选择成员"), nil, false, false, func() { m.chooseForReport = view.RetryID })
+				m.actionButton(c, p, locale.T(c, "重试失败批次"), iconRetry, true, r.TestStatus == core.TestRunning, func() {
+					m.actionError = ""
+					if err := m.retryInspection(view.RetryID); err != nil {
+						m.actionError = err.Error()
+					}
+				})
+			})
+		})
+	} else if view != nil && view.Running {
 		m.actionButton(c, p, locale.T(c, "停止复核"), iconStop, false, false, m.stopInspection)
 	} else {
 		task := m.session.Task()
@@ -213,10 +231,10 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 				})
 				ui.Text(c, locale.T(c, assets.BatchNotice)).FontSize(12).TextColor(p.ink2)
 			}
-			if m.actionError != "" {
-				ui.Text(c, locale.T(c, m.actionError)).TextColor(p.red).FontSize(12)
-			}
 		}
+	}
+	if m.actionError != "" {
+		ui.Text(c, locale.T(c, m.actionError)).TextColor(p.red).FontSize(12)
 	}
 	assets.IssueHistory(c, m.cycleView(), false)
 	assets.Findings(c, view, false, func(f link.Finding) {
