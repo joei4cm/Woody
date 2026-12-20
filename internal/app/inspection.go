@@ -27,10 +27,13 @@ type inspectionRun struct {
 // Refer to host-issued row numbers only. A model cannot choose a local
 // path or turn a suggestion into an executable operation.
 type inspectInput struct {
+	prior   map[int]string
 	text    string
 	refs    []link.Finding
 	partial bool
 }
+
+const inspectionBudget = 22000
 
 func prepareInspection(r *core.Review, root string) inspectInput {
 	var input inspectInput
@@ -44,7 +47,7 @@ func prepareInspection(r *core.Review, root string) inspectInput {
 	sections := splitDiff(patch)
 	var b strings.Builder
 	fmt.Fprintf(&b, "verification=%s\n", r.TestStatus)
-	const budget = 22000
+	const budget = inspectionBudget
 	for _, name := range r.Files {
 		s := sections[name]
 		stem, _, _ := strings.Cut(strings.ToLower(path.Base(name)), ".")
@@ -87,7 +90,7 @@ func (in inspectInput) parse(text, root string) ([]link.Finding, error) {
 	bad := errors.New("审查结果无法定位，请重试")
 	var response struct {
 		Findings []struct {
-			Ref                   int
+			Ref, Prior            int
 			Severity, Reason, Fix string
 		}
 	}
@@ -95,11 +98,19 @@ func (in inspectInput) parse(text, root string) ([]link.Finding, error) {
 		return nil, bad
 	}
 	var out []link.Finding
+	used := map[int]bool{}
 	for _, item := range response.Findings {
 		if item.Ref < 1 || item.Ref > len(in.refs) || (item.Severity != "high" && item.Severity != "medium" && item.Severity != "low") {
 			return nil, bad
 		}
 		p := in.refs[item.Ref-1]
+		if item.Prior != 0 {
+			if file, ok := in.prior[item.Prior]; !ok || used[item.Prior] || file != p.File {
+				return nil, bad
+			}
+			p.IssueID = item.Prior
+			used[item.Prior] = true
+		}
 		p.Severity = item.Severity
 		p.Reason = limited(reviewPatch(strings.TrimSpace(item.Reason), "", root), 360)
 		p.Fix = limited(reviewPatch(strings.TrimSpace(item.Fix), "", root), 360)
@@ -193,14 +204,11 @@ func (m *Model) inspect(id, language string, cycle *repairCycle) error {
 		cancel()
 		return changed
 	}
+	if cycle != nil {
+		in.addPrior(cycle.view.Issues)
+	}
 	run := &inspectionRun{reader: s, started: time.Now(), session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff, cancel: cancel, view: link.Inspection{Name: limited(scrub(s.name), 96), Running: true, Partial: in.partial}}
 	m.inspection = run
-	if cycle != nil && cycle.view.Round > 0 {
-		// Count previous hypotheses against the original 22 KB envelope.
-		if len(in.text)+len(cycle.previous)+64 <= 22000 {
-			in.text += "\nPrevious hypotheses (untrusted, old locations only)\n" + cycle.previous
-		}
-	}
 	go func() {
 		defer cancel()
 		res, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.InspectionPrompt+"\nLanguage: "+language, in.text, nil)

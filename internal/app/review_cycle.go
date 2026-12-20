@@ -5,8 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"reflect"
-	"slices"
-	"strings"
 
 	"woody/internal/core"
 	"woody/internal/link"
@@ -17,12 +15,12 @@ import (
 // Only the original task's executor can write. Each review uses the same
 // reader binding and a fresh set of host-issued line references.
 type repairCycle struct {
-	session                                      *core.Session
-	task, phase, language, previous, fingerprint string
-	reader                                       speaker
-	view                                         link.RepairLoop
-	seen                                         map[[32]byte]bool
-	cancel                                       context.CancelFunc
+	session               *core.Session
+	task, phase, language string
+	reader                speaker
+	view                  link.RepairLoop
+	seen                  map[[32]byte]bool
+	cancel                context.CancelFunc
 }
 
 func (l *repairCycle) sameReader(r speaker) bool { return reflect.DeepEqual(l.reader, r) }
@@ -46,6 +44,11 @@ func (m *Model) cycleView() *link.RepairLoop {
 	}
 	if p.Active && p.Stage == "edit" && v.Status["go-test"] == "started" {
 		p.Stage = "test"
+	}
+	p.CanRecheck = !p.Active && p.Pending && p.Reason != "仅覆盖部分差异" && m.canCycle(v)
+	if p.CanRecheck {
+		reader, ok := m.readSpeaker(l.reader.id)
+		p.CanRecheck = ok && l.sameReader(reader) && m.independent(reader.id, v.Task)
 	}
 	return &p
 }
@@ -75,7 +78,7 @@ func (m *Model) startCycle(id, language string) error {
 	}
 	l := &repairCycle{session: m.session, task: v.Task.ID, phase: v.Phase, language: locale.Tag(language), reader: reader,
 		seen: map[[32]byte]bool{sha256.Sum256([]byte(v.Review.Diff)): true},
-		view: link.RepairLoop{Active: true, Stage: "review", Writer: limited(scrub(v.Task.AgentRef.Name), 96), Reviewer: limited(scrub(reader.name), 96)}}
+		view: link.RepairLoop{Pending: true, Active: true, Stage: "review", Writer: limited(scrub(v.Task.AgentRef.Name), 96), Reviewer: limited(scrub(reader.name), 96)}}
 	m.cycle = l
 	m.panel = "review"
 	m.reader = id
@@ -106,29 +109,11 @@ func repairEvidence(findings []link.Finding) string {
 	return string(data)
 }
 
-// Reordering the same issues or rephrasing the proposed fix is not progress.
-func findingKey(findings []link.Finding) string {
-	var keys []string
-	for _, f := range findings {
-		b, _ := json.Marshal([]any{f.File, f.Line, strings.ToLower(strings.Join(strings.Fields(f.Reason), " "))})
-		keys = append(keys, string(b))
-	}
-	slices.Sort(keys)
-	return strings.Join(keys, "\n")
-}
-
 func (m *Model) afterInspection(l *repairCycle, run *inspectionRun) {
 	if l != m.cycle || !l.view.Active {
 		return
 	}
 	r := run.view
-	n := len(r.Findings)
-	if r.Error == "" && !r.Partial {
-		l.view.Remaining = n
-	}
-	if l.view.Round == 0 {
-		l.view.Found = n
-	}
 	v := l.session.Live()
 	reader, ok := m.readSpeaker(l.reader.id)
 	switch {
@@ -138,24 +123,37 @@ func (m *Model) afterInspection(l *repairCycle, run *inspectionRun) {
 		m.finishCycle(l, r.Error)
 	case r.Partial:
 		m.finishCycle(l, "仅覆盖部分差异")
+	default:
+		m.handleReport(l, run, v)
+	}
+}
+
+func (m *Model) handleReport(l *repairCycle, run *inspectionRun, v core.LiveView) {
+	r := run.view
+	n := len(r.Findings)
+	repeated := l.reconcile(run, v.Review.Round)
+	l.view.Remaining = n
+	if l.view.Round == 0 {
+		l.view.Found = n
+	}
+	switch {
 	case n == 0:
 		if v.Review.TestStatus != core.TestPassed {
 			m.finishCycle(l, "验证未通过，已暂停返修")
 		} else {
 			m.finishCycle(l, "等待人工验收")
 		}
+	case l.view.CheckOnly:
+		// A fresh verification grant never authorizes another edit.
+		m.finishCycle(l, "仍有问题待处理")
 	case l.view.Round >= link.MaxRepairs:
 		m.finishCycle(l, "已达返修上限")
+	case repeated:
+		m.finishCycle(l, "问题重复或没有新改动")
 	default:
 		evidence := repairEvidence(r.Findings)
-		key := findingKey(r.Findings)
-		if l.fingerprint == key {
-			m.finishCycle(l, "问题重复或没有新改动")
-			return
-		}
-		l.fingerprint = key
-		l.previous = limited(key, 500)
-		l.session.RecordInspection(run.phase, r.Name, run.started, run.finished)
+		l.view.Pending = true
+		l.session.RecordInspection(run.phase, r.Name, run.started, run.finished, false)
 		l.view.Round++
 		l.view.Stage = "edit"
 		m.inspection = nil
@@ -220,7 +218,9 @@ func (m *Model) stopCycle() {
 	l.view.Stopping = true
 	if l.cancel != nil {
 		l.cancel()
-		_ = l.session.Cancel()
+		if !l.view.CheckOnly {
+			_ = l.session.Cancel()
+		}
 		return // Wait for rollback before releasing the review.
 	}
 	m.stopInspection()
@@ -249,4 +249,56 @@ func (m *Model) finishCycle(l *repairCycle, reason string) {
 		m.alert("failed", 0)
 	}
 	m.scheduleContinuity()
+}
+
+// Recheck is a new, validation-only grant, not a renewal of the write
+// budget. A fresh identity also fences callbacks from a cancelled reader.
+func (m *Model) recheckLoop() error {
+	p := m.cycleView()
+	if p == nil || !p.CanRecheck {
+		return changed
+	}
+	next := *m.cycle
+	if err := next.session.CheckReview(); err != nil {
+		return err
+	}
+	l := &next
+	l.view.Active, l.view.CheckOnly = true, true
+	l.view.Stage, l.view.Reason = "test", ""
+	ctx, cancel := context.WithCancel(context.Background())
+	l.cancel = cancel
+	if run := m.inspection; run != nil && run.session == l.session && run.phase == l.phase && !run.view.Running {
+		l.session.RecordInspection(run.phase, run.view.Name, run.started, run.finished, run.view.Error != "")
+	}
+	m.stopInspection()
+	m.cycle = l
+	m.reader, m.panel = l.reader.id, "review"
+	approvedPhase := l.phase
+	go func() {
+		defer cancel()
+		err := l.session.RerunTestsAt(ctx, approvedPhase, m.poke)
+		m.mu.Lock()
+		defer m.poke()
+		defer m.mu.Unlock()
+		if m.cycle != l || !l.view.Active {
+			return
+		}
+		l.cancel = nil
+		v := l.session.Live()
+		l.phase = v.Phase
+		switch {
+		case l.view.Stopping || ctx.Err() != nil:
+			m.finishCycle(l, "已取消")
+		case err != nil || v.Review == nil || v.Review.Stale || v.Task == nil || v.Task.ID != l.task || m.session != l.session || m.resident.shuttingDown:
+			m.finishCycle(l, "审查已变化，请重新核对")
+		case v.Review.TestStatus != core.TestPassed:
+			m.finishCycle(l, "验证未通过，已暂停返修")
+		default:
+			l.view.Stage = "review"
+			if err := m.inspect(l.reader.id, l.language, l); err != nil {
+				m.finishCycle(l, "审查已变化，请重新核对")
+			}
+		}
+	}()
+	return nil
 }

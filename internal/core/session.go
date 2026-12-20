@@ -710,7 +710,16 @@ func (s *Session) Wait() {
 // RerunTests reruns the supported test command for the current review.
 // It keeps the review locked against keep and revert until the process exits.
 func (s *Session) RerunTests(onRunning func()) error {
+	return s.RerunTestsAt(context.Background(), "", onRunning)
+}
+
+// RerunTestsAt binds a delegated test to the exact phase the user approved.
+func (s *Session) RerunTestsAt(parent context.Context, phase string, onRunning func()) error {
 	s.mu.Lock()
+	if parent.Err() != nil || phase != "" && phase != s.phaseID {
+		s.mu.Unlock()
+		return ErrState
+	}
 	if s.state != StateReviewing || s.review == nil || s.review.TestStatus == TestRunning || s.review.TestCommand == "" || s.review.TestCommand != s.verification.Label() {
 		s.mu.Unlock()
 		return ErrState
@@ -719,7 +728,7 @@ func (s *Session) RerunTests(onRunning func()) error {
 		s.mu.Unlock()
 		return err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	s.testCancel = cancel
 	review, repo, spec := s.review, s.repo, s.verification

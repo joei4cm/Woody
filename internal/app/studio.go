@@ -25,6 +25,7 @@ func (m *Model) studioButtons(c *ui.Context, p paint) {
 		active := m.panel == tool.key
 		if glyph(c, p, tool.icon, tool.label, tool.label, active || tool.key == "review" && m.inspection != nil, false, true) {
 			m.loopConsent = ""
+			m.recheckConsent = nil
 			m.panel = tool.key
 			if active {
 				m.panel = ""
@@ -130,7 +131,22 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 			v := m.session.Live()
 			token := v.Phase + "|" + m.reader
 			can := m.canCycle(v)
-			if can && m.loopConsent == token {
+			if loop := m.cycleView(); loop != nil && loop.CanRecheck && m.recheckConsent == m.cycle {
+				assets.Enter(c, ui.Column(c).Gap(6).Padding(8, 10).Radius(9).Background(p.canvas).Border(1, p.line)).Children(func() {
+					ui.Text(c, loop.Reviewer).FontSize(13).FontWeight(600)
+					ui.Text(c, locale.T(c, assets.RecheckNotice)).FontSize(12).TextColor(p.ink2)
+					p.fonts.Monospace(ui.Text(c, scrub(r.TestCommand)).FontSize(12))
+					ui.Row(c).Gap(6).Children(func() {
+						m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.recheckConsent = nil })
+						m.actionButton(c, p, locale.Confirm(c, "复测并复核"), iconPlay, true, false, func() {
+							m.recheckConsent = nil
+							if err := m.recheckLoop(); err != nil {
+								m.actionError = err.Error()
+							}
+						})
+					})
+				})
+			} else if can && m.loopConsent == token {
 				assets.Enter(c, ui.Column(c).Gap(5).Padding(8, 10).Radius(9).Background(p.canvas).Border(1, p.line)).Children(func() {
 					ui.Text(c, scrub(task.AgentRef.Name)+"   →   "+scrub(m.agentDisplayName(m.reader))).FontSize(13).FontWeight(600)
 					ui.Text(c, locale.T(c, assets.RepairNotice)).FontSize(12).TextColor(p.ink2)
@@ -176,6 +192,7 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 			}
 		}
 	}
+	assets.IssueHistory(c, m.cycleView(), false)
 	assets.Findings(c, view, false, func(f link.Finding) {
 		m.roundOnly = false
 		m.panel = ""

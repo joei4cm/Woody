@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -98,5 +99,19 @@ func TestTimelineBounded(t *testing.T) {
 	got[0].Name = "other"
 	if s.Activity()[0].Name == "other" {
 		t.Fatal("aliased activity")
+	}
+}
+
+func TestRecheckBoundToApprovedPhase(t *testing.T) {
+	s, _ := reviewedCandidate(t)
+	phase := s.Live().Phase
+	never := func() { t.Fatal("unauthorized retest started") }
+	if !errors.Is(s.RerunTestsAt(t.Context(), "wrong", never), ErrState) {
+		t.Fatal("stale phase")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if !errors.Is(s.RerunTestsAt(ctx, phase, never), ErrState) || s.Live().Phase != phase {
+		t.Fatal("cancelled request changed review")
 	}
 }

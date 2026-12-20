@@ -82,6 +82,7 @@ func (m *Model) inspectionSheet(c *ui.Context, h *host) {
 						}
 					})
 				}
+				assets.IssueHistory(c, w.Loop, true)
 				assets.Findings(c, r.Inspection, true, func(f link.Finding) {
 					target := link.Position{Kind: "diff", Stamp: r.PatchID, Target: w.CurrentTask, Page: f.Page, Line: f.PageRow}
 					if target.Matches(w) {

@@ -40,12 +40,16 @@ func (s *Session) observe(name, status, detail string) {
 }
 
 // RecordInspection retains the completed read-only step when the live report
-// is retired to start a repair. Never retain suggestions in timeline metadata.
-func (s *Session) RecordInspection(phase, name string, start, end time.Time) {
+// is retired to start a repair or a recheck. Never retain suggestions in timeline metadata.
+func (s *Session) RecordInspection(phase, name string, start, end time.Time, failed bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state == StateReviewing && s.phaseID == phase && len(name) <= 512 {
-		s.addActivity(Activity{Name: "独立复核", Detail: name, Status: "done", Started: start, Finished: end})
+		status := "done"
+		if failed {
+			status = "failed"
+		}
+		s.addActivity(Activity{Name: "独立复核", Detail: name, Status: status, Started: start, Finished: end})
 	}
 }
 

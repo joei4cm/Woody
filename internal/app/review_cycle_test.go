@@ -24,7 +24,7 @@ import (
 // Exercise the real provider edit tool, project tests, host protocol and
 // independent reviewer. Only the two external model responses are scripted.
 func TestReviewerLoop(t *testing.T) {
-	for _, mode := range []string{"clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
+	for _, mode := range []string{"recheck", "recheck-clean", "recheck-stop", "clean", "reuse", "repeat", "limit", "failed", "stop", "stale", "invalid", "writer-error", "stop-edit"} {
 		t.Run(mode, func(t *testing.T) {
 			m := workspaceModel(t)
 			var reads, writes atomic.Int32
@@ -64,7 +64,7 @@ func TestReviewerLoop(t *testing.T) {
 				if n > 1 && (!strings.Contains(b, "Previous hypotheses") || !strings.Contains(b, "verification=passed")) {
 					t.Error("missing fresh validation")
 				}
-				if mode == "stop" || mode == "stale" {
+				if mode == "stop" || mode == "stale" || mode == "recheck-stop" && n == 3 {
 					<-wait
 				}
 				reply := `{"findings":[]}`
@@ -75,7 +75,10 @@ func TestReviewerLoop(t *testing.T) {
 					}
 					reply = fmt.Sprintf(`{"findings":[{"ref":2,"severity":"high","reason":"evidence %d","fix":"Check operands"}]}`, idx)
 				}
-				if mode == "invalid" {
+				if mode == "recheck" && n == 3 {
+					reply = `{"findings":[{"ref":2,"severity":"medium","reason":"new risk","fix":"Check bounds"}]}`
+				}
+				if mode == "invalid" || strings.HasPrefix(mode, "recheck") && n == 2 {
 					reply = `{"findings":[{"ref":999,"severity":"high","reason":"bad","fix":"bad"}]}`
 				}
 				raw, _ := json.Marshal(reply)
@@ -167,6 +170,60 @@ func TestReviewerLoop(t *testing.T) {
 			if l == nil {
 				t.Fatal("missing result")
 			}
+			if strings.HasPrefix(mode, "recheck") {
+				if !l.Pending || !l.CanRecheck || len(l.Issues) != 1 || !l.Issues[0].Open {
+					t.Fatalf("lost pending review %+v", l)
+				}
+				for _, op := range []link.Operation{
+					{Revision: v.Work.Revision},
+					{Confirmed: true, Revision: start.Revision},
+					{Confirmed: true, Revision: v.Work.Revision, Target: "provider:dev"},
+				} {
+					op.Kind = "recheckLoop"
+					if c.Send(t.Context(), link.Command{Op: &op}) == nil {
+						t.Fatal("accepted invalid verification request")
+					}
+				}
+				operate(t, c, link.Operation{Kind: "recheckLoop", Confirmed: true})
+				if mode == "recheck-stop" {
+					waitFor(t, func() bool { return reads.Load() == 3 })
+					operate(t, c, link.Operation{Kind: "stopLoop", Confirmed: true})
+					close(wait)
+				}
+				waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return !m.cycleActive() })
+				after := fetchWork(t, c).Work
+				a := after.Loop
+				if a == nil || !a.CheckOnly || reads.Load() != 3 || writes.Load() != 2 || after.Review == nil {
+					t.Fatalf("bad verification %+v, reads %d writes %d", a, reads.Load(), writes.Load())
+				}
+				failed := false
+				for _, it := range after.Timeline {
+					if it.Name == "独立复核" && it.Status == "failed" {
+						failed = true
+					}
+				}
+				if !failed {
+					t.Fatal("lost prior failure")
+				}
+				switch mode {
+				case "recheck-stop":
+					if !a.Pending || !a.CanRecheck || a.Reason != "已取消" || !a.Issues[0].Open {
+						t.Fatal("stop lost unresolved review", a)
+					}
+				case "recheck-clean":
+					if a.Pending || a.CanRecheck || a.Reason != "等待人工验收" || a.Issues[0].Open {
+						t.Fatal("clean check did not await acceptance", a)
+					}
+				default:
+					if a.Pending || a.CanRecheck || a.Reason != "仍有问题待处理" || len(a.Issues) != 2 || a.Issues[0].Open || !a.Issues[1].Open {
+						t.Fatal("incorrect issue status", a)
+					}
+					if r := after.Review.Inspection; r == nil || len(r.Findings) != 1 || r.Findings[0].IssueID != 2 {
+						t.Fatal("missing new issue id")
+					}
+				}
+				return
+			}
 			expected := map[string]string{"clean": "等待人工验收", "reuse": "等待人工验收", "repeat": "问题重复或没有新改动", "limit": "已达返修上限", "failed": "验证未通过，已暂停返修", "invalid": "审查结果无法定位，请重试", "writer-error": "返修失败，请检查执行记录", "stop": "已取消", "stop-edit": "已取消"}
 			if l.Reason != expected[mode] {
 				t.Fatalf("%+v reads %d writes %d", l, reads.Load(), writes.Load())
@@ -191,6 +248,24 @@ func TestReviewerLoop(t *testing.T) {
 			case "failed":
 				if v.Tests != "failed" || reads.Load() != 1 || writes.Load() != 2 {
 					t.Fatal("kept retrying after failed test")
+				}
+				if !l.CanRecheck || !l.Pending {
+					t.Fatalf("cannot retry: %+v", l)
+				}
+				tt := ui.NewTester(m.View, 1280, 800)
+				tt.Frame()
+				for _, label := range []string{"复测并复核", "确认复测并复核"} {
+					if err := tt.Click(label); err != nil {
+						t.Fatal(err)
+					}
+					tt.Frame()
+					tt.Advance(time.Second)
+					tt.Frame()
+				}
+				waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return !m.cycleActive() })
+				after := fetchWork(t, c).Work.Loop
+				if after == nil || !after.CheckOnly || !after.CanRecheck || reads.Load() != 1 || writes.Load() != 2 {
+					t.Fatalf("failed check escalated %+v", after)
 				}
 			case "limit":
 				if reads.Load() != 3 || writes.Load() != 3 {

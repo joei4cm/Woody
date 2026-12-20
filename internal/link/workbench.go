@@ -27,9 +27,19 @@ type DraftOffer struct {
 // RepairLoop is display-only. No model output or user instructions are
 // accepted from the client when starting a cycle.
 type RepairLoop struct {
+	Issues                          []ReviewIssue `json:",omitempty"`
+	Pending, CheckOnly, CanRecheck  bool          `json:",omitempty"`
 	Reviewer, Writer, Stage, Reason string
 	Round, Found, Remaining         int
 	Active, Stopping                bool
+}
+
+// ReviewIssue holds a historical label only. Jump and quote always require
+// a Finding with coordinates validated against the current patch.
+type ReviewIssue struct {
+	ID, First, Last, Line  int
+	File, Reason, Severity string
+	Open                   bool
 }
 
 const MaxRepairs = 2
@@ -155,7 +165,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
-	"reviewLoop": "自动返修", "stopLoop": "停止返修",
+	"recheckLoop": "复测并复核", "reviewLoop": "自动返修", "stopLoop": "停止返修",
 	"inspectReview": "独立复核", "stopInspection": "停止复核",
 	"protectEdits": "保护外部编辑", "stopTest": "停止验证",
 	"position":  "跨设备接续",
@@ -178,6 +188,8 @@ type TimelineItem struct {
 }
 
 type Finding struct {
+	ReportedAgain            bool `json:",omitempty"`
+	IssueID, FirstRound      int  `json:",omitempty"`
 	File                     string
 	Line, Row, Page, PageRow int
 	Severity, Reason, Fix    string
