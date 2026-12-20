@@ -12,6 +12,8 @@ import (
 )
 
 type readingState struct {
+	timelineRow, reviewer          string
+	timelineOpen, reviewerOpen     bool
 	changes                        changeNavigation
 	chatPoint, patchPoint          assets.ReadingPoint
 	positionMenu                   bool

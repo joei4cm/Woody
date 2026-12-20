@@ -42,3 +42,17 @@ func TestInlinePatch(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitCoordinates(t *testing.T) {
+	lines := PatchLines([]string{"@@ -1,4 +1,5 @@", " a", "-old", "+new", "+more", " b", "-gone", "+next"})
+	pairs := PairRows(lines)
+	if len(pairs) != 6 || pairs[2] != (Pair{2, 3}) || pairs[3] != (Pair{-1, 4}) || pairs[5] != (Pair{6, 7}) {
+		t.Fatal(pairs)
+	}
+	for i := range lines {
+		p := pairs[PairIndex(pairs, i)]
+		if p.Old != i && p.New != i {
+			t.Fatal("lost source row", i)
+		}
+	}
+}

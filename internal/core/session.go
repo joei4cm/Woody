@@ -37,6 +37,10 @@ var ErrNoChanges = errors.New("no file changes to keep")
 
 // Session is one open repository and, at most, one task.
 type Session struct {
+	activity []Activity
+
+	staleID      string
+	testCancel   context.CancelFunc
 	phaseID      string // rotated for every new plan and run, including same-task revisions
 	history      []checkpoint
 	accepted     bool
@@ -401,6 +405,8 @@ func (s *Session) Plan(ctx context.Context) error {
 	s.runCancel = cancel
 	s.done = make(chan struct{})
 	done := s.done
+	s.activity = nil
+	s.observe("规划中", "started", "")
 	s.emitLocked("task.started", map[string]any{
 		"task_id":     task.ID,
 		"baseline_id": task.BaselineID,
@@ -444,6 +450,7 @@ func (s *Session) Plan(ctx context.Context) error {
 	s.phaseID = newID()
 	s.state = StatePlanned
 	s.task.Writeback.Status = string(StatePlanned)
+	s.observe("规划中", "done", "")
 	s.emitLocked("task.plan_ready", map[string]any{
 		"task_id": task.ID,
 		"steps":   append([]string(nil), steps...),
@@ -484,6 +491,7 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 	revision := s.hasPrevious()
 	s.phaseID = runID
 	s.state = StateRunning
+	s.observe("确认并执行", "done", "")
 	s.seenSteps = make(map[string]struct{})
 	s.notedSteps = make(map[string]struct{})
 	task := *s.task
@@ -552,6 +560,15 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 		if status == "" {
 			status = "started"
 		}
+		if step.Observation {
+			s.observe(name, status, step.SummaryLine)
+			return
+		}
+		detail := ""
+		if name == "go-test" {
+			detail = s.verification.Label()
+		}
+		s.observe(name, status, detail)
 		// A step callback bounds the writes of the work it reports. A step
 		// that is starting work is always a new boundary: the runner reports
 		// one per assistant round, so a repeated step id bounds a new write.
@@ -664,17 +681,46 @@ func (s *Session) RerunTests(onRunning func()) error {
 		s.mu.Unlock()
 		return ErrState
 	}
+	if err := s.reviewReady(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.testCancel = cancel
 	review, repo, spec := s.review, s.repo, s.verification
+	s.phaseID = newID()
+	review.OutputTail = ""
+	s.task.Writeback.TestExitCode = nil
 	review.TestStatus = TestRunning
+	s.observe("重新验证", "started", spec.Label())
 	s.mu.Unlock()
 	if onRunning != nil {
 		onRunning()
 	}
 
-	code, output, _ := spec.Verify(context.Background(), repo)
+	code, output, _ := spec.Verify(ctx, repo)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.review == review && s.state == StateReviewing {
+		s.testCancel = nil
+		status := "done"
+		if code != 0 {
+			status = "failed"
+		}
+		if ctx.Err() != nil {
+			status = "cancelled"
+		}
+		if err := s.checkSnapshot(); err != nil {
+			s.observe("重新验证", "failed", ErrReviewChanged.Error())
+			return err
+		}
+		s.observe("重新验证", status, spec.Label())
+		if ctx.Err() != nil {
+			review.TestStatus = TestIdle
+			review.ExitCode = 0
+			return nil
+		}
 		review.ExitCode, review.OutputTail = code, output
 		review.TestStatus = verificationStatus(code, output)
 		s.task.Writeback.TestExitCode = &review.ExitCode
@@ -699,6 +745,9 @@ func (s *Session) Keep() error {
 	}
 	if s.review == nil || len(s.review.Files) == 0 {
 		return ErrNoChanges
+	}
+	if err := s.reviewReady(); err != nil {
+		return err
 	}
 	s.history = nil
 	s.state = StateKept
@@ -899,6 +948,7 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 		s.task.BaselineID = s.base.ID
 	}
 	s.state = StateReviewing
+	s.observe("文件变更", "done", strings.Join(files[:min(6, len(files))], " · "))
 	s.task.Writeback.Status = string(StateReviewing)
 	s.task.Writeback.DiffSummary = summarize(files)
 	s.task.Writeback.TestExitCode = res.TestExit
@@ -908,6 +958,7 @@ func (s *Session) finishReviewLocked(base baseline.Baseline, res agent.Result) {
 		"empty":   len(files) == 0,
 	})
 	if res.TestExit != nil {
+		s.observe("验证", string(status), s.review.TestCommand)
 		s.emitLocked("test.finished", map[string]any{
 			"task_id":   s.task.ID,
 			"exit_code": code,

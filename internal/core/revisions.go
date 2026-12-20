@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"strings"
+
 	"woody/internal/baseline"
 )
 
@@ -21,10 +22,7 @@ func (s *Session) reviewReady() error {
 	if s.traceLost || len(s.runClashes) != 0 {
 		return ErrConflictGate
 	}
-	if ok, _ := baseline.BaselineEqual(s.repo, *s.exitSnap); !ok {
-		return errors.New("工作区有额外修改，为保护你的编辑已暂停此操作，请先核对文件")
-	}
-	return nil
+	return s.checkSnapshot()
 }
 
 // Revise stages feedback under the same task ID. Confirm remains the only
@@ -48,6 +46,7 @@ func (s *Session) Revise(feedback string) error {
 	s.task.Writeback = Writeback{Status: string(StatePlanned), Decision: DecisionPending}
 	s.phaseID = newID()
 	s.state = StatePlanned
+	s.observe("继续修改", "done", "")
 	s.emitLocked("task.revised", map[string]any{"task_id": s.task.ID, "round": len(s.history) + 1})
 	s.review = nil
 	return nil
@@ -101,6 +100,19 @@ func (s *Session) HasAccepted() bool {
 	return s.accepted
 }
 
+// SupportsHunks distinguishes a pure insertion into an existing file from
+// a newly created file. Counts in the displayed patch cannot tell them apart.
+func (s *Session) SupportsHunks(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateReviewing || s.exitSnap == nil {
+		return false
+	}
+	old, existed := s.base.Files[name]
+	next, exists := s.exitSnap.Files[name]
+	return existed && exists && !old.IsLink && !next.IsLink
+}
+
 // DecideChange moves an accepted change into the protected baseline, or
 // reverses a rejected change on disk. Future undo covers only pending edits.
 func (s *Session) DecideChange(name string, hunk int, accept bool) error {
@@ -140,7 +152,7 @@ func (s *Session) DecideChange(name string, hunk int, accept bool) error {
 	}
 	s.history = nil
 	s.task.BaselineID = s.base.ID
-	diff, files, err := baseline.UnifiedDiff(s.repo, s.base)
+	diff, files, err := baseline.DiffSnapshots(s.base, *s.exitSnap)
 	if err != nil {
 		return err
 	}

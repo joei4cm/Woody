@@ -94,6 +94,20 @@ func codingRun(parent context.Context, cfg provider.ConfiguredAgent, q agent.Req
 					step(label, "started")
 				}
 				value, e := v.query(ctx, a)
+				if emit != nil {
+					state := "done"
+					if e != nil {
+						state = "failed"
+					}
+					detail := ""
+					if sourcePath(a.Path) {
+						detail = a.Path
+						if a.Line > 0 {
+							detail += fmt.Sprintf(":%d", a.Line)
+						}
+					}
+					emit(agent.Step{Observation: true, StepID: "↳ " + a.Name, Status: state, SummaryLine: detail})
+				}
 				if e != nil {
 					return stop(e)
 				}
@@ -135,6 +149,9 @@ func codingRun(parent context.Context, cfg provider.ConfiguredAgent, q agent.Req
 			return result, e
 		}
 		step("edit", "done")
+		if emit != nil {
+			emit(agent.Step{Observation: true, StepID: "文件变更", Status: "done", SummaryLine: fmt.Sprintf("× %d", len(batch))})
+		}
 		attempts++
 		summary = append(summary, fmt.Sprintf("#%d · %d · %s\n%s", attempts, len(batch), reply.Usage.Label(), scrub(reply.Text)))
 		result.AgentOutput = strings.Join(summary, "\n")

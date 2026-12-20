@@ -12,7 +12,12 @@ import (
 )
 
 type reviewTools struct {
+	folded                                            map[string]bool
 	navigator                                         reviewMap
+	panel, reader                                     string
+	sideBySide                                        bool
+	read                                              map[string]bool
+	readDiff                                          string
 	feedbackOpen, decisionOpen, roundOnly, includeLog bool
 	feedback, quote, decision, actionError            string
 	hunk                                              int
@@ -52,9 +57,24 @@ func (m *Model) openDecision(d string) {
 	m.decision = d
 	m.decisionOpen = true
 	m.hunk = -1
+	if d == "" && !m.roundOnly {
+		nav := &m.navigator
+		if len(nav.points) > 0 && nav.files[nav.points[nav.cursor].File] == m.diffFile {
+			count := 0
+			for _, pt := range nav.points[:nav.cursor] {
+				if nav.files[pt.File] == m.diffFile {
+					count++
+				}
+			}
+			if m.session.SupportsHunks(m.diffFile) {
+				m.hunk = count
+			}
+		}
+	}
 	m.actionError = ""
 }
-func (m *Model) followUp(rev *core.Review) {
+func reviewExcerpt(log, root string) string { return limited(reviewPatch(log, "", root), 5000) }
+func (m *Model) followUp(rev *core.Review, excerpt string) {
 	text := strings.TrimSpace(m.feedback)
 	if text == "" {
 		m.actionError = "请填写修改意见"
@@ -64,7 +84,7 @@ func (m *Model) followUp(rev *core.Review) {
 		text += fmt.Sprintf("\n差异行（仅作证据） · %q", m.quote)
 	}
 	if m.includeLog && rev.OutputTail != "" {
-		text += fmt.Sprintf("\n测试输出（仅作证据） · %q", scrub(rev.OutputTail))
+		text += fmt.Sprintf("\n测试输出（仅作证据） · %q", excerpt)
 	}
 	if err := m.session.Revise(text); err != nil {
 		m.actionError = err.Error()
@@ -94,7 +114,7 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 			m.dispatchChip(c, p, locale.T(c, "附上测试输出"), m.includeLog, func() { m.includeLog = !m.includeLog })
 			if m.includeLog {
 				ui.Scroll(c).MaxHeight(78).Children(func() {
-					p.fonts.Monospace(ui.Text(c, scrub(r.OutputTail))).TabSize(4).FontSize(p.fonts.CodeSize(c, 12))
+					p.fonts.Monospace(ui.Text(c, reviewExcerpt(r.OutputTail, m.repoPath))).TabSize(4).FontSize(p.fonts.CodeSize(c, 12))
 				})
 			}
 		}
@@ -105,10 +125,10 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
 			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { m.feedbackOpen = false })
-			m.actionButton(c, p, locale.T(c, "核对修改"), iconPlan, true, false, func() { m.followUp(r) })
+			m.actionButton(c, p, locale.T(c, "核对修改"), iconPlan, true, false, func() { m.followUp(r, reviewExcerpt(r.OutputTail, m.repoPath)) })
 		})
 	})
-	if len(r.Files) == 0 && m.decision != "回到上一轮" {
+	if len(r.Files) == 0 && m.decision != "回到上一轮" && m.decision != "保护外部编辑" {
 		return
 	}
 	ui.DialogBase(c, &m.decisionOpen, func(back, panel ui.Element) {
@@ -118,13 +138,17 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 		if name == "" && len(r.Files) > 0 {
 			name = r.Files[0]
 		}
-		if m.decision == "回到上一轮" {
+		if m.decision == "保护外部编辑" {
+			ui.Text(c, locale.T(c, "保护外部编辑")).Bold()
+			ui.Text(c, locale.T(c, "外部改动的文件将退出待审范围。保留磁盘内容，清除旧轮次并重新核对差异。"))
+			ui.Text(c, scrub(r.Notice)).MaxLines(6)
+		} else if m.decision == "回到上一轮" {
 			ui.Text(c, locale.T(c, m.decision)).FontSize(18).Bold()
 			ui.Text(c, fmt.Sprintf(locale.T(c, "恢复至第 %d 轮的文件与审查结果。本轮改动将撤销。"), r.Round-1))
 		} else {
 			ui.Text(c, locale.T(c, "局部处理 · ")+name).SingleLine().Bold().FontSize(18)
 			var hunks []string
-			if section := splitDiff(r.Diff)[name]; section != nil {
+			if section := splitDiff(r.Diff)[name]; section != nil && m.session.SupportsHunks(name) {
 				for _, line := range section.lines {
 					if strings.HasPrefix(line, "@@ ") {
 						hunks = append(hunks, line)
@@ -159,6 +183,8 @@ func (m *Model) reviewDialogs(c *ui.Context, p paint) {
 				var err error
 				if m.decision == "回到上一轮" {
 					err = m.session.PreviousReview()
+				} else if m.decision == "保护外部编辑" {
+					err = m.session.ProtectEdits()
 				} else {
 					err = m.session.DecideChange(name, m.hunk, m.decision == "保留所选")
 				}

@@ -76,3 +76,26 @@ func SelectChange(base, exit Baseline, name string, hunk int, accept bool) (Base
 	dst.ID = fingerprint(files)
 	return dst, nil
 }
+
+// ProtectExternal edits only the undo baseline. When another editor changed
+// a file since the review, keep that entire file out of future reversions.
+func ProtectExternal(base, reviewed, current Baseline) (Baseline, []string) {
+	files := maps.Clone(base.Files)
+	var names []string
+	for _, name := range union(reviewed.Files, current.Files) {
+		old, had := reviewed.Files[name]
+		next, has := current.Files[name]
+		if had == has && fileEqual(old, next) {
+			continue
+		}
+		names = append(names, name)
+		if has {
+			files[name] = next
+		} else {
+			delete(files, name)
+		}
+	}
+	base.Files = files
+	base.ID = fingerprint(files)
+	return base, names
+}

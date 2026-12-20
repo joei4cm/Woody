@@ -105,6 +105,17 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				muted(c, locale.T(c, "引用 · ")+strings.Join(v.Scope, "，"))
 			}
 		})
+		if len(w.Timeline) > 0 {
+			if v.State == "running" || v.State == "planning" {
+				title(c, locale.T(c, "工作时间线"))
+				assets.Timeline(c, w.Timeline, &h.timelineRow, true)
+			} else {
+				reviewDisclosure(c, historyIcon, locale.T(c, "工作时间线"), &h.timelineOpen)
+				if h.timelineOpen {
+					assets.Timeline(c, w.Timeline, &h.timelineRow, true)
+				}
+			}
+		}
 		for _, j := range w.Routes {
 			if j.Dispatch != nil {
 				card(c, func() {
@@ -162,6 +173,33 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		}
 		tag(c, locale.T(c, "测试 · ")+locale.T(c, label(h.view.Tests)), col)
 	})
+	if r.Stale {
+		ui.Text(c, locale.T(c, "工作区有额外修改，为保护你的编辑已暂停此操作，请先核对文件")).TextColor(t.Danger)
+		if m.button(c, locale.T(c, "保护外部编辑"), false, h.busy) {
+			h.confirm(link.Operation{Kind: "protectEdits"})
+		}
+		return
+	}
+	if r.CanInspect && fullAccess(h) {
+		b := assets.Control(c).MinHeight(48).Padding(0, 10).Gap(8).AlignItems(ui.Center).Radius(8).Background(t.Surface).Label(locale.T(c, "独立复核"))
+		b.Children(func() {
+			assets.PressIcon(c, b, inspectIcon).TextColor(t.Accent)
+			ui.Text(c, locale.T(c, "独立复核")).Grow(1).FontSize(13)
+			if a := r.Inspection; a != nil {
+				status := fmt.Sprint(len(a.Findings))
+				if a.Running {
+					status = locale.T(c, "进行中")
+				} else if a.Error != "" {
+					status = locale.T(c, "失败")
+				}
+				tag(c, status, t.Accent)
+			}
+			assets.Inline(c, nextIcon).TextColor(t.TextMuted)
+		})
+		if b.Clicked() {
+			h.reviewerOpen = true
+		}
+	}
 	if r.Notice != "" {
 		muted(c, r.Notice)
 	}
@@ -178,13 +216,17 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		})
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if r.CanRetest && m.button(c, locale.T(c, "重新验证"), false, busy) {
+		if h.view.Tests == "running" && m.button(c, locale.T(c, "停止验证"), false, h.busy) {
+			h.confirm(link.Operation{Kind: "stopTest"})
+		}
+		if h.view.Tests != "running" && r.CanRetest && m.button(c, locale.T(c, "重新验证"), false, busy) {
 			h.confirm(link.Operation{Kind: "retest"})
 		}
 		if m.button(c, locale.T(c, "保存审查"), false, busy) {
 			h.confirm(link.Operation{Kind: "save"})
 		}
 	})
+	wasRound := h.round
 	if r.Round > 1 {
 		ui.Row(c).Gap(5).Children(func() {
 			if choice(c, locale.T(c, "累计差异"), !h.round) {
@@ -198,6 +240,12 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			h.confirm(link.Operation{Kind: "previous"})
 		}
 	}
+	if wasRound != h.round {
+		h.file, h.hunk = "", ""
+		h.changes.citation = ""
+		h.jumpPatch = nil
+		h.withLog = false
+	}
 	diff := r.Diff
 	if h.round {
 		diff = r.RoundDiff
@@ -206,10 +254,12 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		ui.Text(c, locale.T(c, "差异未完整显示，请在主机核对并验收。")).TextColor(t.Danger)
 	}
 	if len(r.Files) > 0 {
-		if len(r.Files) > 5 {
+		if r.CanInspect {
+			h.fileReview(c, r)
+		} else if len(r.Files) > 5 {
 			reviewDisclosure(c, filesChanged, fmt.Sprintf("%s · %d", locale.T(c, "文件变更"), len(r.Files)), &h.changes.filesOpen)
 		}
-		if len(r.Files) <= 5 || h.changes.filesOpen {
+		if !r.CanInspect && (len(r.Files) <= 5 || h.changes.filesOpen) {
 			muted(c, strings.Join(r.Files, "\n"))
 		}
 		if diff != "" {
@@ -222,8 +272,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		if !r.Partial && !h.round {
 			if r.Pages <= 1 && m.button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
 				if h.file == "" {
-					h.file = r.Files[0]
-					h.hunk = "-1"
+					h.selectChange(r)
 				} else {
 					h.file = ""
 				}
@@ -232,7 +281,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 				old := h.file
 				pick(c, &h.file, r.Files, r.Files, locale.T(c, "选择文件"))
 				if old != h.file {
-					h.hunk = "-1"
+					h.hunk = ""
 				}
 				ids, names := []string{"-1"}, []string{locale.T(c, "整个文件")}
 				for i, name := range r.Hunks[h.file] {
@@ -240,10 +289,10 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 					names = append(names, fmt.Sprintf("%d  %s", i+1, name))
 				}
 				pick(c, &h.hunk, ids, names, locale.T(c, "选择范围"))
-				i, _ := strconv.Atoi(h.hunk)
+				i, invalid := strconv.Atoi(h.hunk)
 				ui.Row(c).Gap(8).Children(func() {
 					for _, pair := range [][2]string{{"keep", locale.T(c, "保留所选")}, {"revert", locale.T(c, "撤销所选")}} {
-						if m.button(c, pair[1], false, busy) {
+						if m.button(c, pair[1], false, busy || invalid != nil || i < -1 || i >= len(r.Hunks[h.file])) {
 							h.confirm(link.Operation{Kind: "partial", Mode: pair[0], Target: h.file, Hunk: i})
 						}
 					}
@@ -271,7 +320,11 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			}
 		})
 	}
-	feedback := ui.TextArea(c, &h.feedback).Height(88).Placeholder(locale.T(c, "写下修改意见，让成员继续处理…"))
+	height := float32(88)
+	if strings.Count(h.feedback, "\n") >= 2 || len(h.feedback) > 120 {
+		height = 146
+	}
+	feedback := ui.TextArea(c, &h.feedback).Height(height).Placeholder(locale.T(c, "写下修改意见，让成员继续处理…"))
 	if h.changes.revealFeedback {
 		feedback.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		h.changes.revealFeedback = false
@@ -346,7 +399,7 @@ func (m *Model) pagedDiff(c *ui.Context, h *host, source, key, first string, pag
 			h.patchPoint.Jump = target.Line
 			h.jumpPatch = nil
 		}
-		ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { m.typePicker.Active.PatchAt(c, body, &h.patchPoint) })
+		ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { m.reviewPatch(c, h, body) })
 	}
 	if pages <= 1 {
 		draw(1, first)

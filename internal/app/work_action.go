@@ -89,7 +89,7 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		m.recordTask(m.sessionState())
 		m.conflictNote = ""
 		return nil
-	case "revise", "keep", "revert", "previous", "partial", "retest":
+	case "inspectReview", "stopInspection", "protectEdits", "stopTest", "revise", "keep", "revert", "previous", "partial", "retest":
 		return m.reviewAction(v, o)
 	case "cancelTool":
 		if d := m.sharing.tools; d != nil && d.cancel != nil {
@@ -409,6 +409,9 @@ func (m *Model) planWork(device *link.Device, o link.Operation) error {
 }
 
 func (m *Model) reviewAction(v link.Snapshot, o link.Operation) error {
+	if o.Kind == "stopTest" && o.Confirmed && v.State == "reviewing" {
+		return m.session.StopRetest()
+	}
 	if v.State != "reviewing" || v.Tests == "running" || !o.Confirmed || m.confirmKeep || m.confirmRevert || m.decisionOpen || m.feedbackOpen {
 		return changed
 	}
@@ -420,6 +423,22 @@ func (m *Model) reviewAction(v link.Snapshot, o link.Operation) error {
 		return errors.New("差异过长或含被隐藏的路径，请在主机核对")
 	}
 	switch o.Kind {
+	case "inspectReview":
+		projection := m.workView(v).Review
+		if projection == nil || !projection.CanInspect || !slices.Contains(projection.Reviewers, o.Target) {
+			return changed
+		}
+		return m.inspectReview(o.Target, o.Mode)
+	case "stopInspection":
+		if run := m.currentInspection(); run == nil || !run.Running {
+			return changed
+		}
+		m.stopInspection()
+	case "protectEdits":
+		if err := m.session.ProtectEdits(); err != nil {
+			return err
+		}
+		m.finishDecision()
 	case "keep":
 		m.Keep()
 		if m.sessionState() != core.StateKept {
@@ -435,7 +454,9 @@ func (m *Model) reviewAction(v link.Snapshot, o link.Operation) error {
 			return changed
 		}
 		m.feedback, m.quote, m.includeLog = o.Text, o.Quote, o.Mode == "log"
-		m.followUp(r)
+		excerpt := m.workView(v).Review.Output
+		m.actionError = ""
+		m.followUp(r, excerpt)
 		if m.actionError != "" {
 			return errors.New(m.actionError)
 		}

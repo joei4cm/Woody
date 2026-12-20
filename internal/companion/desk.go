@@ -253,6 +253,8 @@ func (h *host) completed(o link.Operation, f *compose) {
 			h.goal = h.groupGoal
 		}
 		h.groupGoal = ""
+	case "inspectReview":
+		h.reviewerOpen = true
 	case "team", "revise", "partial", "previous", "keep", "revert":
 		h.goTo(task)
 		h.file, h.hunk = "", ""
@@ -687,6 +689,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 		}
 	})
 	m.positionsDialog(c, h)
+	m.inspectionSheet(c, h)
 	if o := h.pending; o != nil {
 		m.confirmSheet(c, h, o)
 	}
@@ -758,24 +761,47 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 				}
 				muted(c, h.client.Endpoint)
 				warning := map[string]string{
-					"resolve":  locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
-					"tests":    locale.T(c, "更改将用于该主机项目后续任务。"),
-					"keep":     locale.T(c, "将接受本轮全部待审查变更，不会提交 Git。"),
-					"revert":   locale.T(c, "将撤销尚未保留的变更，恢复主机工作区。"),
-					"partial":  locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
-					"previous": locale.T(c, "当前轮次的修改将被撤销。"),
-					"list":     locale.T(c, "只信任已知服务。列出工具可能在主机启动本地程序。"),
-					"call":     locale.T(c, "将调用外部工具 ") + o.Mode + locale.T(c, "，可能修改主机或发送数据。"),
-					"delete":   locale.T(c, "该成员将从主机移除。"),
-					"member":   locale.T(c, "成员设置将更新到主机，并影响使用该成员的其他项目。"),
-					"save":     locale.T(c, "在主机保存当前进度，将覆盖之前的存档。"),
-					"restore":  locale.T(c, "将从主机载入已有进度并替换当前会话。"),
-					"retest":   locale.T(c, "将运行主机的项目测试。"),
-					"redraft":  locale.T(c, "将返回草稿或上一轮审查。"),
-					"revise":   locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
+					"resolve":        locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
+					"tests":          locale.T(c, "更改将用于该主机项目后续任务。"),
+					"keep":           locale.T(c, "将接受本轮全部待审查变更，不会提交 Git。"),
+					"revert":         locale.T(c, "将撤销尚未保留的变更，恢复主机工作区。"),
+					"inspectReview":  locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。"),
+					"stopInspection": locale.T(c, "停止复核"),
+					"protectEdits":   locale.T(c, "外部改动的文件将退出待审范围。保留磁盘内容，清除旧轮次并重新核对差异。"),
+					"stopTest":       locale.T(c, "停止验证"),
+					"partial":        locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
+					"previous":       locale.T(c, "当前轮次的修改将被撤销。"),
+					"list":           locale.T(c, "只信任已知服务。列出工具可能在主机启动本地程序。"),
+					"call":           locale.T(c, "将调用外部工具 ") + o.Mode + locale.T(c, "，可能修改主机或发送数据。"),
+					"delete":         locale.T(c, "该成员将从主机移除。"),
+					"member":         locale.T(c, "成员设置将更新到主机，并影响使用该成员的其他项目。"),
+					"save":           locale.T(c, "在主机保存当前进度，将覆盖之前的存档。"),
+					"restore":        locale.T(c, "将从主机载入已有进度并替换当前会话。"),
+					"retest":         locale.T(c, "将运行主机的项目测试。"),
+					"redraft":        locale.T(c, "将返回草稿或上一轮审查。"),
+					"revise":         locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
 				}[o.Kind]
 
+				if o.Kind == "inspectReview" {
+					for _, a := range h.view.Work.Members {
+						if a.ID == o.Target {
+							ui.Text(c, a.Name+" · "+a.Model).Bold()
+						}
+					}
+				}
 				ui.Text(c, warning).FontSize(15)
+				if r := h.view.Work.Review; r != nil {
+					switch o.Kind {
+					case "partial":
+						partialPreview(c, r, o)
+					case "protectEdits":
+						muted(c, r.Notice)
+					case "revise":
+						if o.Mode == "log" {
+							ui.Text(c, r.Output).FontSize(12).Selectable()
+						}
+					}
+				}
 				if o.Kind == "call" || o.Kind == "list" {
 					for _, e := range h.view.Work.Extensions {
 						if e.ID == o.Target {

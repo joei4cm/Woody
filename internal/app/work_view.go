@@ -22,7 +22,7 @@ func (m *Model) workRevision(v link.Snapshot) string {
 	t := m.thread()
 	hash := hmac.New(sha256.New, m.sharing.revisionKey)
 	enc := json.NewEncoder(hash)
-	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review()})
+	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review(), m.currentInspection()})
 	if m.inRoom {
 		r := m.groupRoom()
 		_ = enc.Encode([]any{len(r.posts), r.posts[max(0, len(r.posts)-1):], r.draft, r.quote})
@@ -52,6 +52,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	if t := m.session.Task(); t != nil {
 		w.CurrentTask = t.ID
+		w.Timeline = m.timeline()
 		for _, ref := range t.Source.ContextRefs {
 			if ref.Kind == "scope" {
 				w.ScopedCode = true
@@ -90,7 +91,8 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		}
 	}
 	if r := m.session.Review(); r != nil && v.State == "reviewing" {
-		review := &link.Review{Round: r.Round, Answer: clean(r.Answer, 8000), Notice: clean(r.Notice, 500), Output: clean(reviewPatch(r.OutputTail, "", m.repoPath), 5000), CanRetest: r.TestCommand != ""}
+		m.probeReview(r)
+		review := &link.Review{Round: r.Round, Answer: clean(r.Answer, 8000), Notice: clean(r.Notice, 500), Stale: r.Stale, Output: clean(reviewExcerpt(r.OutputTail, m.repoPath), 5001), CanRetest: r.TestCommand != ""}
 		full := red.String(r.Diff)
 		review.Diff, review.Pages = link.DiffPage(strings.ReplaceAll(full, m.repoPath, "<project>"), 1)
 		review.Partial = len(r.Files) > 256 || strings.Contains(full, m.repoPath)
@@ -109,6 +111,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		review.Hunks = map[string][]string{}
 		if !review.Partial && review.Pages == 1 {
 			for name, section := range splitDiff(review.Diff) {
+				if !m.session.SupportsHunks(name) {
+					continue
+				}
 				for _, l := range section.lines {
 					if strings.HasPrefix(l, "@@ ") {
 						review.Hunks[name] = append(review.Hunks[name], limited(l, 120))
@@ -184,6 +189,16 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	for _, a := range m.own[:min(len(m.own), 64)] {
 		add("provider:" + a.ID)
+	}
+	if r := w.Review; r != nil && !r.Stale && !r.Partial && len(r.Files) > 0 {
+		r.CanInspect = true
+		task := m.session.Task()
+		for _, member := range w.Members {
+			if member.Reader && m.independent(member.ID, task) {
+				r.Reviewers = append(r.Reviewers, member.ID)
+			}
+		}
+		r.Inspection = m.currentInspection()
 	}
 	for _, g := range m.workgroups[:min(64, len(m.workgroups))] {
 		w.Groups = append(w.Groups, link.Group{ID: g.ID, Name: clean(g.Name, 100), Members: slices.Clone(g.MemberAgentIDs)})

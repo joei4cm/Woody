@@ -37,6 +37,10 @@ type Request struct {
 
 // Step is one progress event. StepID matches an id from Plan.
 type Step struct {
+	// Observation is display-only metadata. Unlike an execution step it
+	// cannot start a write attribution boundary.
+	Observation bool `json:"-"`
+
 	StepID      string
 	StepName    string
 	Status      string

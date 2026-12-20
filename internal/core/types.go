@@ -60,6 +60,7 @@ const (
 
 // Review is the diff and the test result. A failing test stays here.
 type Review struct {
+	Stale      bool     `json:"stale,omitempty"`
 	Round      int      `json:"round,omitempty"`
 	RoundDiff  string   `json:"round_diff,omitempty"`
 	RoundFiles []string `json:"round_files,omitempty"`
