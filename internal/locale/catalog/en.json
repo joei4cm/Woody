@@ -982,6 +982,7 @@
   "更改接入": "Change connection",
   "更新项目测试": "Update tests",
   "更早的对话 · %d": "Earlier messages · %d",
+  "替换全部匹配项": "Replace all matches",
   "替换越界、重复或无法唯一定位，未写入文件": "Nothing written. The replacement was ambiguous, repeated or out of scope.",
   "最近": "Recent",
   "最近任务": "Recent tasks",

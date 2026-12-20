@@ -68,6 +68,7 @@ func (m *Model) refresh() {
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
+		m.selected.approvalBack = nil
 		m.selected.recovery.comparing = false
 		m.selected.positionMenu = false
 		m.selected.checkingPosition = ""

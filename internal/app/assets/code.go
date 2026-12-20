@@ -103,8 +103,11 @@ func (fonts Typefaces) Patch(c *ui.Context, src string) {
 // PatchAt keeps syntax grouping intact while allowing a mobile review
 // to reveal a line without building a control for every line of a large file.
 func (fonts Typefaces) PatchAt(c *ui.Context, src string, point *ReadingPoint) {
+	fonts.patchRows(c, PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n")), point)
+}
+
+func (fonts Typefaces) patchRows(c *ui.Context, rows []PatchLine, point *ReadingPoint) {
 	t := c.Theme()
-	rows := PatchLines(strings.Split(strings.TrimSuffix(src, "\n"), "\n"))
 	fonts.Monospace(ui.Column(c).Direction(ui.LeftToRight).AlignSelf(ui.Stretch)).FontSize(fonts.CodeSize(c, 13)).LineHeight(1.55).TabSize(4).Children(func() {
 		large := len(rows) > 256
 		for i := 0; i < len(rows); {

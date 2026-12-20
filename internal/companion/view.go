@@ -592,6 +592,8 @@ func (m *Model) back(c *ui.Context) {
 		h.focusedTask = ""
 	case h.history != "":
 		h.history = ""
+	case h.tab == task && h.approvalBack != nil:
+		m.returnFromApproval(h)
 	case h.tab == task && h.resumeHistory != "":
 		h.restoreHistory()
 	case h.tab == chat && h.formFor().options != "":

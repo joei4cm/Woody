@@ -156,7 +156,9 @@ func (h *host) openReading(p link.Position) bool {
 		h.round = p.RoundOnly
 		h.jumpPatch = &p
 		h.diffView = pageView{}
-	case "task", "tool", "plan":
+	case "tool":
+		h.openApproval(false)
+	case "task", "plan":
 		h.goTo(task)
 	default:
 		return false

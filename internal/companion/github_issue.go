@@ -151,7 +151,8 @@ func (m *Model) gitPreview(c *ui.Context, h *host) {
 		if req := v.Tool; req != nil {
 			card(c, func() {
 				title(c, locale.T(c, "工具审批")+" · "+req.Kind)
-				ui.Text(c, req.Title+"\n"+req.Input).Selectable().FontSize(13)
+				ui.Text(c, req.Title).Selectable().FontSize(13)
+				m.typePicker.Active.ToolInput(c, req.ID, req.Kind, req.Input, true)
 				ui.Row(c).Gap(8).Children(func() {
 					for _, act := range []string{"deny", "allow"} {
 						label := locale.T(c, "拒绝")

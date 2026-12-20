@@ -91,18 +91,23 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 	resolve := func(ok bool) { m.decidePermission(req, ok) }
 	ui.DialogBase(c.Key(req.id), &open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
-		styleToolPanel(back, panel, p, 540)
+		width, height := c.Size()
+		styleToolPanel(back, panel, p, min(560, max(260, width-32)))
 		panel.Padding(18).Gap(12).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				assets.Heading(c, iconUnverified).TextColor(p.amber)
 				ui.Text(c, locale.T(c, "工具审批")+" · "+req.Kind).SingleLine().Bold().FontSize(16).Grow(1).Basis(0)
 				assets.TimeLeft(c, req.until)
 			})
-			m.permissionPositions(c, p, req)
-			ui.Text(c, req.Repo+" · "+req.Task).TextColor(p.ink2).FontSize(12).Selectable()
-			ui.Text(c, req.Title).FontSize(14).FontWeight(600).MaxLines(3)
-			ui.Scroll(c).MaxHeight(205).Background(p.subtle).Radius(9).Children(func() {
-				p.fonts.Monospace(ui.Text(c, req.Input)).Padding(12).FontSize(13).Selectable()
+			ui.Scroll(c).Key(req.id).MaxHeight(min(368, max(56, height-168))).Children(func() {
+				ui.Column(c).Gap(9).Children(func() {
+					m.permissionPositions(c, p, req)
+					ui.Text(c, req.Repo+" · "+req.Task).TextColor(p.ink2).FontSize(12).Selectable()
+					ui.Text(c, req.Title).FontSize(14).FontWeight(600).Selectable()
+					ui.Column(c).Background(p.subtle).Radius(8).Padding(10).Children(func() {
+						p.fonts.ToolInput(c, req.id, req.Kind, req.Input, false)
+					})
+				})
 			})
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Spacer(c)
