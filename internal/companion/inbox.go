@@ -97,6 +97,8 @@ func (m *Model) openInboxItem(item inboxItem) {
 		return
 	}
 	switch item.kind {
+	case inboxApproval:
+		h.openApproval(true)
 	case inboxPosition:
 		m.checkPosition(h)
 	case inboxDraft:

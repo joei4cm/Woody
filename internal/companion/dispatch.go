@@ -217,7 +217,8 @@ func (m *Model) dispatchCard(c *ui.Context, h *host, i int, j link.Assignment) {
 						return
 					}
 				} else if req := t.tool; req != nil {
-					ui.Text(c, req.Kind+"   ·   "+req.Title+"\n"+req.Input).FontSize(13).Selectable()
+					ui.Text(c, req.Kind+"   ·   "+req.Title).FontSize(13).Selectable()
+					m.typePicker.Active.ToolInput(c, req.ID, req.Kind, req.Input, true)
 					if m.button(c, locale.T(c, "拒绝"), false, t.busy) {
 						m.contact(h, dst, t, d, "peer-deny")
 					}

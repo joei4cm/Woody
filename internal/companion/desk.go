@@ -33,6 +33,7 @@ type compose struct {
 	followTail, jumpToTail bool
 }
 type desk struct {
+	approvalBack *approvalOrigin
 	readingState
 	claim                                                                     *draftClaim
 	resumeHistory, resumeRecord                                               string
@@ -135,6 +136,7 @@ func (h *host) restoreHistory() {
 }
 
 func (h *host) goTo(tab int) {
+	h.approvalBack = nil
 	h.positionMenu = false
 	h.checkingPosition = ""
 	h.jumpPatch = nil
@@ -563,7 +565,11 @@ func (m *Model) header(c *ui.Context, h *host, wide bool) {
 				}
 			})
 			if status.Clicked() {
-				h.goTo(task)
+				if h.hasApproval() {
+					h.openApproval(false)
+				} else {
+					h.goTo(task)
+				}
 			}
 			showPositions := v.Work != nil && v.Work.SupportsPositions && h.panel == "" && h.history != "GitHub" && (h.tab == task || h.tab == chat && wide)
 			if showPositions && glyph(c, monitor, locale.T(c, "跨设备接续"), h.hasPosition() && h.seenPosition != v.Work.PositionID, !fullAccess(h)) {
@@ -621,7 +627,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				if !phoneChat(c, h) {
 					m.positionRow(c, h)
 				}
-				if h.newAlert && len(w.Alerts) > 0 && h.panel != "alerts" {
+				if h.newAlert && len(w.Alerts) > 0 && h.panel != "alerts" && !(h.hasApproval() && w.Alerts[0].State == "approval" && w.Alerts[0].Request == w.Permission.ID) {
 					if gitActionRow(c, localIcon, locale.T(c, "任务通知")+" · "+locale.T(c, w.Alerts[0].Label()), false) {
 						m.followAlert(h, w.Alerts[0].ID)
 					}
@@ -647,7 +653,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				}
 				if h.hasApproval() && (h.tab != task || h.history != "" && h.history != "当前任务" || h.panel != "") {
 					if gitActionRow(c, localIcon, locale.T(c, "工具审批")+" · "+w.Permission.Kind, false) {
-						h.goTo(task)
+						h.openApproval(false)
 					}
 				}
 				if g := h.hub; g != nil && g.view.Cancelable && h.history != "GitHub" {
@@ -732,7 +738,7 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 		panel.Width(min(448, width-20)).MaxHeight(limit).Gap(gap).Padding(padding).Radius(16).Background(t.Background)
 		approval := o.Kind == "allowOnce" || o.Kind == "denyOnce"
 		req := h.view.Work.Permission
-		if o.Revision != h.view.Work.Revision || approval && (req == nil || req.ID != o.Target || !time.Now().Before(h.permissionUntil)) {
+		if o.Revision != h.view.Work.Revision || approval && (!h.hasApproval() || req.ID != o.Target) {
 			open = false
 			return
 		}

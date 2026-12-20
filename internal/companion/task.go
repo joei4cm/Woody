@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -48,9 +47,16 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		return
 	}
 	_, height := viewport(c)
-	if w.Permission != nil && height < 410 && (h.history == "" || h.history == "当前任务") {
-		section(c, "permission", func() { m.permissionCard(c, h, w.Permission) })
+	current := h.history == "" || h.history == "当前任务"
+	if current && w.Permission != nil && !w.Conflict {
+		m.permissionCard(c, h, w.Permission, height)
 		return
+	}
+	if current && h.approvalBack != nil {
+		if gitActionRow(c, back, locale.T(c, "返回")+" · "+locale.T(c, h.approvalBack.label()), false) {
+			m.returnFromApproval(h)
+			return
+		}
 	}
 	ui.Row(c).Padding(0, 10).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Role(ui.RoleTabList).Basis(0).Grow(1).Children(func() {
@@ -64,6 +70,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 					}
 					h.resumeHistory, h.resumeRecord = "", ""
 					if h.history != s {
+						h.approvalBack = nil
 						h.taskScroll = nil
 					}
 					h.history = s
@@ -99,10 +106,6 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 			if m.button(c, locale.T(c, "标记冲突已处理"), false, h.busy) {
 				h.confirm(link.Operation{Kind: "resolve"})
 			}
-			return
-		}
-		if req := w.Permission; req != nil {
-			m.permissionCard(c, h, req)
 			return
 		}
 		if w.Cluster != nil && (v.State == "running" || w.Cluster.Warning != "") {
@@ -439,37 +442,6 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 
 func (m *Model) diff(c *ui.Context, diff string) {
 	ui.Column(c).Radius(9).Clip().Border(1, c.Theme().Border).Padding(6, 0).Children(func() { m.typePicker.Active.Patch(c, diff) })
-}
-
-func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest) {
-	t := c.Theme()
-	assets.Enter(c, ui.Column(c).Key(req.ID).Padding(15).Gap(12).Radius(14).Background(t.Background).Border(1, t.Accent.Alpha(.32))).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
-			assets.Heading(c, localIcon).TextColor(t.Accent)
-			ui.Text(c, locale.T(c, "工具审批")).FontWeight(600).Grow(1).Basis(0).SingleLine()
-			assets.TimeLeft(c, h.permissionUntil)
-		})
-		if goal := h.view.Work.PermissionGoal; goal != "" {
-			muted(c, req.Kind)
-			ui.Text(c, goal).FontSize(assets.ReadingSize(c, 13)).MaxLines(3)
-		} else {
-			muted(c, h.view.Agent+" · "+req.Kind)
-			ui.Text(c, h.view.Goal).FontSize(assets.ReadingSize(c, 13)).MaxLines(3)
-		}
-		line(c)
-		ui.Text(c, req.Title).FontSize(assets.ReadingSize(c, 15)).FontWeight(600).Selectable()
-		ui.Column(c).Padding(12).Radius(9).Background(t.Surface).Children(func() {
-			m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
-		})
-		ui.Row(c).Gap(10).Wrap().Children(func() {
-			locked := !fullAccess(h) || h.busy || h.outstanding != nil || !time.Now().Before(h.permissionUntil)
-			for _, kind := range []string{"denyOnce", "allowOnce"} {
-				if m.button(c, locale.T(c, link.Actions[kind]), kind == "allowOnce", locked) {
-					h.confirm(link.Operation{Kind: kind, Target: req.ID})
-				}
-			}
-		})
-	})
 }
 
 type pageView struct {

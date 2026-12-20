@@ -1,0 +1,134 @@
+package companion
+
+import (
+	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
+	"woody/internal/link"
+	"woody/internal/locale"
+)
+
+// A host-local navigation hint, never an operation or an approval token.
+// Returning must not reopen a confirmation or restore an earlier draft.
+type approvalOrigin struct {
+	inbox, alerts   bool
+	tab             int
+	history, record string
+}
+
+func (a approvalOrigin) label() string {
+	switch {
+	case a.inbox:
+		return "工作中心"
+	case a.alerts:
+		return "任务通知"
+	case a.history != "":
+		return a.history
+	default:
+		return tabs[a.tab]
+	}
+}
+
+func (h *host) openApproval(inbox bool) {
+	if !inbox && h.tab == task && (h.history == "" || h.history == "当前任务") && h.panel == "" {
+		return
+	}
+	origin := approvalOrigin{inbox: inbox, tab: h.tab, alerts: h.tab == settings && h.panel == "alerts"}
+	if h.tab == task && h.history == "GitHub" {
+		origin.history = "GitHub"
+	} else if h.tab == task && (h.history == "协作板" || h.history == "交付物") {
+		origin.history, origin.record = h.history, h.focusedTask
+	}
+	h.goTo(task)
+	h.approvalBack = &origin
+}
+
+func (m *Model) returnFromApproval(h *host) {
+	a := h.approvalBack
+	if a == nil || m.selected != h || h.pending != nil {
+		return
+	}
+	if a.inbox {
+		m.selectHost(nil)
+		return
+	}
+	h.goTo(a.tab)
+	if a.alerts {
+		h.panel = "alerts"
+	}
+	if a.history == "GitHub" {
+		// Re-enter the live hub only. Its normal refresh discards any
+		// outstanding preview, and no previous action is replayed.
+		if h.hub != nil && fullAccess(h) && h.view.Work.GitHub {
+			h.enterGitHub(0)
+		}
+		return
+	}
+	if a.history != "" {
+		h.resumeHistory, h.resumeRecord = a.history, a.record
+		h.restoreHistory()
+	}
+}
+
+// Pin both the deadline and decisions. An untrusted title or a long tool
+// argument may scroll, but cannot move the action targets off the screen.
+func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest, height float32) {
+	t := c.Theme()
+	width, _ := viewport(c)
+	margin := float32(12)
+	if height < 410 {
+		margin = 4
+	}
+	assets.Enter(c, ui.Column(c).Key(req.ID).Grow(1).Basis(0).Margin(margin).Radius(12).Background(t.Background).Border(1, t.Border).Clip()).Children(func() {
+		ui.Row(c).Height(48).Padding(0, 12, 0, 6).Gap(6).AlignItems(ui.Center).Children(func() {
+			if h.approvalBack != nil {
+				if glyph(c, back, locale.T(c, "返回")+" · "+locale.T(c, h.approvalBack.label()), false, false) {
+					m.returnFromApproval(h)
+				}
+			} else {
+				assets.Heading(c, localIcon).TextColor(t.Accent).Margin(0, 6)
+			}
+			ui.Text(c, locale.T(c, "工具审批")).FontSize(15).FontWeight(600).Basis(0).Grow(1).SingleLine()
+			assets.TimeLeft(c, h.permissionUntil)
+		})
+		line(c)
+		ui.Scroll(c).Key(req.ID).Grow(1).Basis(0).Children(func() {
+			details := func() {
+				goal := h.view.Work.PermissionGoal
+				if goal != "" {
+					muted(c, req.Kind)
+				} else {
+					muted(c, h.view.Agent+" · "+req.Kind)
+					goal = h.view.Goal
+				}
+				if goal != "" {
+					ui.Text(c, goal).FontSize(assets.ReadingSize(c, 13)).Selectable()
+				}
+				ui.Text(c, req.Title).FontSize(assets.ReadingSize(c, 15)).FontWeight(600).Selectable()
+			}
+			input := func() { m.typePicker.Active.ToolInput(c, req.ID, req.Kind, req.Input, true) }
+			if width >= 620 && height < 410 {
+				ui.Row(c).Padding(8, 12).Gap(12).AlignItems(ui.Start).Children(func() {
+					ui.Column(c).Basis(0).Grow(1).Gap(6).Children(details)
+					ui.Column(c).Basis(0).Grow(2).Padding(10).Radius(8).Background(t.Surface).Children(input)
+				})
+			} else {
+				ui.Column(c).Padding(14).Gap(10).Children(func() {
+					details()
+					ui.Column(c).Padding(10).Radius(8).Background(t.Surface).Children(input)
+				})
+			}
+		})
+		line(c)
+		ui.Row(c).AlignItems(ui.Center).Justify(ui.End).Padding(2, 12).Gap(10).Children(func() {
+			if width >= 375 {
+				ui.Text(c, h.shortHost()).Tooltip(hostIdentity(h)).SingleLine().Grow(1).Basis(0).FontSize(12).TextColor(t.TextMuted)
+			}
+			locked := !h.hasApproval() || h.busy || h.outstanding != nil || h.pending != nil || m.selected != h
+			for _, kind := range []string{"denyOnce", "allowOnce"} {
+				if m.button(c, locale.T(c, link.Actions[kind]), kind == "allowOnce", locked) {
+					h.confirm(link.Operation{Kind: kind, Target: req.ID})
+				}
+			}
+		})
+	})
+}
