@@ -250,6 +250,7 @@ func (o options) run(ctx context.Context, t task) (r score) {
 		return
 	}
 	priced := true
+	metered := true
 	var cost float64
 	var mu sync.Mutex
 	ctx = provider.ObserveUsage(ctx, func(u provider.Usage) {
@@ -257,12 +258,16 @@ func (o options) run(ctx context.Context, t task) (r score) {
 		defer mu.Unlock()
 		r.Calls++
 		r.Tokens += u.Input + u.Output
+		metered = metered && u.Input+u.Output > 0
 		priced = priced && u.Priced
 		cost += u.Cost
 	})
 	r.Failure = "execution"
 	e = session.Confirm(ctx)
-	if priced && r.Calls > 0 {
+	if !metered {
+		r.Tokens = 0
+	}
+	if metered && priced && r.Calls > 0 {
 		r.EstimatedUSD = &cost
 	}
 	review := session.Review()
@@ -317,6 +322,7 @@ func (o options) run(ctx context.Context, t task) (r score) {
 
 func main() {
 	var o options
+	compareOnly := flag.Bool("compare", false, "compare saved JSON reports without running any task")
 	flag.StringVar(&o.mode, "mode", "replay", "replay (offline), api or codex (live)")
 	flag.StringVar(&o.model, "model", "", "live model ID")
 	flag.StringVar(&o.provider, "provider", "openai", "Woody provider preset for api")
@@ -325,6 +331,17 @@ func main() {
 	flag.Float64Var(&o.inputRate, "input-rate", 0, "API input USD per million tokens")
 	flag.Float64Var(&o.outputRate, "output-rate", 0, "API output USD per million tokens")
 	flag.Parse()
+	if *compareOnly {
+		if err := compare(os.Stdout, flag.Args()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		return
+	}
+	if flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "unexpected arguments (use -compare for report files)")
+		os.Exit(2)
+	}
 	if o.mode == "replay" {
 		o.model = "scripted"
 		o.provider = ""

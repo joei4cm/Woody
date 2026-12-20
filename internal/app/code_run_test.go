@@ -123,12 +123,15 @@ func TestCodeScopeGuards(t *testing.T) {
 	}
 }
 func TestRemoteCodingConsent(t *testing.T) {
+	t.Setenv("WOODY_LSP_RUST", filepath.Join(t.TempDir(), "private-binary"))
+	t.Setenv("WOODY_LSP_PYTHON", "")
+	t.Setenv("WOODY_LSP_TYPESCRIPT", "")
 	m := workspaceModel(t)
 	m.own = []provider.ConfiguredAgent{{ID: "native", DisplayName: "Native", ModelID: "m", Route: provider.Route{Base: "http://127.0.0.1:1", Edit: true}}}
 	m.SelectAgent("provider:native")
 	full := grantWork(t, m, true)
 	w := fetchWork(t, full).Work
-	if !w.CanCode {
+	if !w.CanCode || w.ConfiguredLSP != "Rust" || w.TextOnlyLanguages != "TS/JS · Python" {
 		t.Fatal("missing capabilities")
 	}
 	op := link.Operation{Kind: "send", Text: "update", Mode: "execute", Path: "add.go", ScopedCode: true, AutoRepair: true}

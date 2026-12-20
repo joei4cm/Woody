@@ -94,6 +94,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				muted(c, locale.T(c, "验证 · ")+v.Verification)
 			}
 			if w.ScopedCode {
+				languageServices(c, w)
 				muted(c, locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。"))
 				if w.AutoRepair {
 					muted(c, locale.T(c, "测试失败时发送输出摘录，最多自动返修两次"))

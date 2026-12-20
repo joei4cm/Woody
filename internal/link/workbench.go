@@ -25,14 +25,16 @@ type DraftOffer struct {
 }
 
 type Workbench struct {
-	CanCode, ScopedCode, AutoRepair bool        `json:",omitempty"`
-	SupportsPositions               bool        `json:",omitempty"`
-	Position                        *Position   `json:",omitempty"`
-	PositionID, PlanID              string      `json:",omitempty"`
-	MessageBase                     int         `json:",omitempty"`
-	DeviceLabel                     string      `json:",omitempty"`
-	Offer                           *DraftOffer `json:",omitempty"`
-	TakenDraft                      string      `json:",omitempty"`
+	// Display names only. Empty on older hosts.
+	ConfiguredLSP, TextOnlyLanguages string      `json:",omitempty"`
+	CanCode, ScopedCode, AutoRepair  bool        `json:",omitempty"`
+	SupportsPositions                bool        `json:",omitempty"`
+	Position                         *Position   `json:",omitempty"`
+	PositionID, PlanID               string      `json:",omitempty"`
+	MessageBase                      int         `json:",omitempty"`
+	DeviceLabel                      string      `json:",omitempty"`
+	Offer                            *DraftOffer `json:",omitempty"`
+	TakenDraft                       string      `json:",omitempty"`
 	// Empty for older hosts. The pending text stays on the receiving desktop.
 	DraftInbox                                                               string `json:",omitempty"`
 	Push                                                                     PushStatus

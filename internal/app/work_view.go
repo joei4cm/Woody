@@ -43,6 +43,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	w := &link.Workbench{SupportsPositions: true, Node: m.sharing.node, GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
 	cfg, cli := m.selection()
 	w.CanCode = cfg.Route.Edit && cli == "" && cfg.Route.Engine == "" && !w.InRoom
+	if w.CanCode {
+		w.ConfiguredLSP, w.TextOnlyLanguages = languageSummary()
+	}
 	if v.CanConfirm {
 		w.PlanID = v.Version
 	}

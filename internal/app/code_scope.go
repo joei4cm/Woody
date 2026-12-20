@@ -106,6 +106,7 @@ func checkCodeGrant(repo, grant string) error {
 
 type codeView struct {
 	goIndex *semantic.Index
+	answers map[symbolAt]string
 	base    baseline.Baseline
 	paths   []string
 	dirs    []string
@@ -217,7 +218,7 @@ func (v *codeView) query(ctx context.Context, a provider.Action) (string, error)
 		}
 		if a.Name != "read_file" {
 			if !strings.HasSuffix(a.Path, ".go") {
-				return "Go only. Use search_code for other languages.", nil
+				return v.externalSymbol(ctx, a)
 			}
 			idx, e := v.index(ctx)
 			if e != nil {
