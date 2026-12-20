@@ -48,6 +48,9 @@ func (m *Model) View(c *ui.Context) {
 	}
 	c.SetTheme(m.cachedTheme)
 	m.refresh()
+	if m.inspection != nil {
+		m.currentInspection()
+	}
 	m.checkDelivery()
 	if m.page != pageProvider {
 		m.settingsFromResearch = m.page == pageResearch
@@ -1418,7 +1421,14 @@ func (m *Model) runningView(c *ui.Context, p paint) {
 	} else {
 		ui.Scroll(c).MaxHeight(220).Children(func() { ui.Column(c).Padding(p.spacing*2, p.spacing*3).Children(func() { m.stepList(c, p) }) })
 	}
-	m.eventList(c, p)
+	if m.demo != demoNone || m.demoLong {
+		m.eventList(c, p)
+	} else {
+		ui.Text(c, locale.T(c, "工作时间线")).Padding(6, 16).FontSize(12).FontWeight(600).TextColor(p.ink2)
+		ui.Scroll(c).Grow(1).Children(func() {
+			ui.Column(c).Padding(0, 10).Children(func() { assets.Timeline(c, m.timeline(), &m.timelineRow, false) })
+		})
+	}
 	m.footer(c, p, func() {
 		ui.Text(c, locale.T(c, "取消会先安全停止，再恢复任务碰过的文件")).FontSize(12).TextColor(p.ink2)
 		ui.Box(c).Grow(1)
@@ -1554,15 +1564,26 @@ func eventSummary(ev core.Event) string {
 func (m *Model) reviewView(c *ui.Context, p paint) { m.reviewContent(c, p, m.session.Review()) }
 
 func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
-	if rev != nil && len(rev.Files) == 0 {
+	if rev != nil && m.demo == demoNone && !rev.Stale && rev.TestStatus != core.TestRunning {
+		m.probeReview(rev)
+		c.After(6 * time.Second)
+	}
+	if rev != nil && !rev.Stale && len(rev.Files) == 0 {
 		m.emptyReviewView(c, p, rev)
 		return
 	}
 	m.subHeader(c, p, false, func() {
 		assets.Symbol(c, iconDiff)
-		ui.Text(c, locale.T(c, "差异审查与测试")).Bold().Grow(1)
+		ui.Text(c, locale.T(c, "差异审查与测试")).Bold().SingleLine().Basis(0).Grow(1)
+		if rev != nil && !rev.Stale {
+			m.studioButtons(c, p)
+		}
 		if rev != nil && rev.TestCommand != "" {
-			m.runTestsButton(c, p, rev.TestCommand)
+			if rev.TestStatus == core.TestRunning {
+				m.actionButton(c, p, locale.T(c, "停止验证"), iconStop, false, false, func() { _ = m.session.StopRetest() })
+			} else if !rev.Stale {
+				m.runTestsButton(c, p, rev.TestCommand)
+			}
 		}
 	})
 	if rev == nil {
@@ -1570,13 +1591,19 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 			ui.Text(c, locale.T(c, "没有差异")).TextColor(p.ink2)
 		})
 	} else {
-		if m.demo == demoNone {
+		if rev.Stale {
+			ui.Row(c).Gap(8).Padding(6, 12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locale.T(c, core.ErrReviewChanged.Error())).FontSize(12).TextColor(p.amber).Basis(0).Grow(1)
+				m.actionButton(c, p, locale.T(c, "保护外部编辑"), iconDiff, false, false, func() { m.openDecision("保护外部编辑") })
+			})
+		} else if m.demo == demoNone {
 			m.reviewBar(c, p, rev)
 		}
 		display := *rev
 		if m.roundOnly && rev.Round > 1 {
 			display.Files, display.Diff = rev.RoundFiles, rev.RoundDiff
 		}
+		m.studioPanel(c, p, rev)
 		m.diffView(c, p, &display)
 		m.testDrawer(c, p, rev)
 		if !m.presentedReview {
@@ -1585,7 +1612,7 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 		}
 	}
 	m.footer(c, p, func() {
-		busy := rev != nil && rev.TestStatus == core.TestRunning
+		busy := rev != nil && (rev.TestStatus == core.TestRunning || rev.Stale)
 		hint := locale.T(c, "保留到工作区")
 		if rev != nil && rev.TestStatus == core.TestFailed {
 			hint = locale.T(c, "测试失败，保留需确认")
@@ -1599,7 +1626,7 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 			perf.MarkEnd("ui.diff_open")
 		})
 	})
-	if m.panels().Footer.Hidden || m.overlayOpen() || rev != nil && rev.TestStatus == core.TestRunning {
+	if m.panels().Footer.Hidden || m.overlayOpen() || rev != nil && (rev.Stale || rev.TestStatus == core.TestRunning) {
 		return
 	}
 	if pressedOnce(c, ui.Cmd|ui.Shift, ui.KeyR) {
@@ -1615,7 +1642,9 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 	m.subHeader(c, p, false, func() {
 		assets.Symbol(c, iconDiff)
 		ui.Text(c, locale.T(c, "Agent 已完成，但工作区没有文件改动")).Bold().Grow(1)
-		if rev.TestCommand != "" {
+		if rev.TestStatus == core.TestRunning {
+			m.actionButton(c, p, locale.T(c, "停止验证"), iconStop, false, false, func() { _ = m.session.StopRetest() })
+		} else if rev.TestCommand != "" {
 			m.runTestsButton(c, p, rev.TestCommand)
 		}
 	})
@@ -1765,6 +1794,36 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 		d.patchRows = &ui.ListState{}
 		d.patchPoint = assets.ReadingPoint{}
 	}
+	if m.sideBySide && len(lines) <= 50000 {
+		if section.pairs == nil {
+			section.pairs = assets.PairRows(lines)
+		}
+		if d.pairs == nil || d.patchPoint.Jump > 0 {
+			index, _ := d.patchRows.Visible()
+			if d.patchPoint.Jump > 0 {
+				index = d.patchPoint.Jump - 1
+			}
+			d.patchRows = &ui.ListState{}
+			d.patchRows.ScrollTo(assets.PairIndex(section.pairs, index), ui.Start)
+		}
+		d.pairs = section.pairs
+		ui.List(c, d.patchRows, len(section.pairs)).Grow(1).Rows(func(row ui.ListRow) {
+			p.fonts.SplitRow(row.Context, lines, section.pairs[row.Index], &d.patchPoint, false, func(i int) {
+				if m.demo == demoNone && !rev.Stale && rev.TestStatus != core.TestRunning {
+					m.commentLine(c, selected, lines[i], i)
+				}
+			})
+		})
+		return
+	}
+	if d.pairs != nil {
+		index, _ := d.patchRows.Visible()
+		if index >= 0 && index < len(d.pairs) && d.patchPoint.Jump == 0 && len(section.pairs) > 0 && &d.pairs[0] == &section.pairs[0] {
+			d.patchRows = &ui.ListState{}
+			d.patchRows.ScrollTo(d.pairs[index].Index(), ui.Start)
+		}
+		d.pairs = nil
+	}
 	ui.List(c, d.patchRows, len(lines)).Grow(1).Padding(0, 0, 16, 0).Rows(func(row ui.ListRow) {
 		r := lines[row.Index]
 		line := r.Text
@@ -1778,14 +1837,8 @@ func (m *Model) diffView(c *ui.Context, p paint, rev *core.Review) {
 			b.Background(p.active)
 		}
 		d.patchPoint.Mark(row.Context, b, row.Index+1)
-		if b.Clicked() && m.demo == demoNone && rev.TestStatus != core.TestRunning {
-			location := fmt.Sprintf(locale.T(c, "补丁第 %d 行"), row.Index+1)
-			if r.New > 0 {
-				location = fmt.Sprintf(locale.T(c, "新文件第 %d 行"), r.New)
-			} else if r.Old > 0 {
-				location = fmt.Sprintf(locale.T(c, "原文件第 %d 行"), r.Old)
-			}
-			m.openFeedback(fmt.Sprintf(locale.T(c, "%s · 差异行 · %s · %s"), selected, location, line))
+		if b.Clicked() && m.demo == demoNone && !rev.Stale && rev.TestStatus != core.TestRunning {
+			m.commentLine(c, selected, r, row.Index)
 		}
 		b.Children(func() {
 			for _, num := range []int{r.Old, r.New} {
@@ -2077,4 +2130,14 @@ func (m *Model) confirmDialog(c *ui.Context) {
 // One physical key press can only act on one state, even for very fast runs.
 func pressedOnce(c *ui.Context, mods ui.Modifiers, key ui.Key) bool {
 	return c.Shortcut(mods, key) && !c.ShortcutRepeated()
+}
+
+func (m *Model) commentLine(c *ui.Context, selected string, r assets.PatchLine, index int) {
+	location := fmt.Sprintf(locale.T(c, "补丁第 %d 行"), index+1)
+	if r.New > 0 {
+		location = fmt.Sprintf(locale.T(c, "新文件第 %d 行"), r.New)
+	} else if r.Old > 0 {
+		location = fmt.Sprintf(locale.T(c, "原文件第 %d 行"), r.Old)
+	}
+	m.openFeedback(fmt.Sprintf(locale.T(c, "%s · 差异行 · %s · %s"), selected, location, r.Text))
 }

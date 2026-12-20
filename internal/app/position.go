@@ -23,6 +23,7 @@ type positionNote struct {
 }
 
 type positions struct {
+	pairs                            []assets.Pair
 	reviewChanges                    deviceChangeMap
 	sentPositions, receivedPositions map[*link.Device]positionNote
 	pickingPosition                  bool
@@ -84,6 +85,9 @@ func (m *Model) patchPosition(w *link.Workbench, p *link.Position, fromDesktop b
 		row := 0
 		if rows := m.sharing.patchRows; rows != nil {
 			row, _ = rows.Visible()
+			if row >= 0 && row < len(m.sharing.pairs) {
+				row = m.sharing.pairs[row].Index()
+			}
 		}
 		if m.sharing.patchFile != name || m.sharing.patchRound != p.RoundOnly || row < 0 || row >= len(s.lines) {
 			row = 0

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/link"
 	"woody/internal/locale"
 )
@@ -96,5 +97,99 @@ func TestReviewMapLanguages(t *testing.T) {
 				t.Errorf("%s %s %v", tag, name, r)
 			}
 		}
+	}
+}
+
+func TestReviewTargetFollowsLocation(t *testing.T) {
+	m, h := reviewFixture()
+	h.view.Work.Review.Hunks = map[string][]string{"b.ts": {"@@ -3 +3 @@"}}
+	tt := ui.NewTester(m.View, 390, 844)
+	tt.Frame()
+	for _, label := range []string{"定位测试输出中的行", "按文件或差异块处理", "撤销所选"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+	}
+	if h.pending == nil || h.pending.Target != "b.ts" || h.pending.Hunk != 0 || h.busy {
+		t.Fatalf("wrong target %+v", h.pending)
+	}
+}
+
+func TestStudioMobileReview(t *testing.T) {
+	for _, width := range []int{340, 850} {
+		for _, adopt := range []bool{true, false} {
+			m, h := reviewFixture()
+			w := h.view.Work
+			r := w.Review
+			w.Members = []link.Member{{ID: "qa", Name: "Reviewer", Model: "test"}}
+			r.CanInspect = true
+			r.Reviewers = []string{"qa"}
+			r.Inspection = &link.Inspection{Name: "Reviewer", Findings: []link.Finding{{File: "b.ts", Line: 3, Page: 1, PageRow: 10, Severity: "high", Reason: "Check totals", Fix: "Recalculate"}}}
+			w.Timeline = []link.TimelineItem{{Name: "规划中", Status: "done", At: 1700000000000}}
+			tt := ui.NewTester(m.View, width, 844)
+			tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+			tt.Frame()
+			tt.Frame()
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+			}
+			click("工作时间线")
+			if !h.timelineOpen {
+				t.Fatal("hidden timeline")
+			}
+			click("工作时间线")
+			if width >= 760 {
+				click("并排差异")
+				if !h.changes.split {
+					t.Fatal("unavailable split diff")
+				}
+			}
+			click("独立复核")
+			if adopt {
+				click("加入修改意见")
+				if !strings.Contains(h.feedback, "Recalculate") || h.busy || h.pending != nil || h.withLog {
+					t.Fatal("unexpected send")
+				}
+				continue
+			}
+			click("复核差异与风险")
+			if h.pending == nil || h.pending.Kind != "inspectReview" || h.pending.Target != "qa" || h.busy {
+				t.Fatal("missing inspection confirmation")
+			}
+		}
+	}
+}
+
+func TestStudioHunkStart(t *testing.T) {
+	points := []link.ChangePoint{{StartPage: 1, StartRow: 3, Page: 1, Row: 8}, {StartPage: 1, StartRow: 15, Page: 2, Row: 2}}
+	if changeAt(points, 1, 16) != 1 || changeAt(points, 1, 7) != 0 {
+		t.Fatal("misplaced finding")
+	}
+}
+
+func TestStudioPhoneInlineCitation(t *testing.T) {
+	m, h := reviewFixture()
+	tt := ui.NewTester(m.View, 340, 844)
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+	tt.Frame()
+	for _, label := range []string{"定位测试输出中的行", "代码引用 · b.ts · 新文件第 3 行"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+	}
+	if h.changes.index != 1 || h.changes.citation != "b.ts · 新文件第 3 行" {
+		t.Fatal(h.changes)
 	}
 }

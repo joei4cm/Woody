@@ -2,10 +2,12 @@ package app
 
 import (
 	"strings"
+
 	"woody/internal/app/assets"
 )
 
 type fileDiff struct {
+	pairs          []assets.Pair
 	rows           []assets.PatchLine
 	start          int
 	lines          []string

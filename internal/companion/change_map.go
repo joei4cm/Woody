@@ -1,14 +1,21 @@
 package companion
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
+
 	"woody/internal/app/assets"
 	"woody/internal/link"
+	"woody/internal/locale"
 )
 
 var filesChanged = assets.Icon("diff")
 
 type changeNavigation struct {
+	read               map[string]bool
+	split              bool
 	citation           string
 	revealFeedback     bool
 	stamp              string
@@ -22,7 +29,7 @@ type changeNavigation struct {
 func (h *host) changeBar(c *ui.Context) {
 	w := h.view.Work
 	r := w.Review
-	if r == nil || r.Partial || r.PatchID == "" || !w.SupportsPositions {
+	if r == nil || r.Stale || r.Partial || r.PatchID == "" || !w.SupportsPositions {
 		h.changes.citation = ""
 		return
 	}
@@ -46,12 +53,8 @@ func (h *host) changeBar(c *ui.Context) {
 	// An incoming position is authoritative. Never let a stale page or
 	// another round retarget a local jump.
 	if p := h.jumpPatch; p != nil && p.Matches(w) && p.RoundOnly == h.round {
-		n.index = 0
-		for i, pt := range points {
-			if pt.Page < p.Page || pt.Page == p.Page && pt.Row <= p.Line {
-				n.index = i
-			}
-		}
+		n.index = changeAt(points, p.Page, p.Line)
+		h.file, h.hunk = "", ""
 	}
 	n.index = min(n.index, len(points)-1)
 	var cite func(string)
@@ -96,4 +99,75 @@ func reviewDisclosure(c *ui.Context, icon *ui.SVG, label string, open *bool) {
 	if b.Clicked() {
 		*open = !*open
 	}
+}
+
+// Use the selected hunk within its file. If the host cannot address a
+// hunk, require an explicit choice rather than widening to the whole file.
+func (h *host) selectChange(r *link.Review) {
+	h.file, h.hunk = r.Files[0], ""
+	at := h.changes.index
+	if at < 0 || at >= len(r.Changes) {
+		return
+	}
+	pt := r.Changes[at]
+	if pt.File < 0 || pt.File >= len(r.Files) {
+		return
+	}
+	h.file = r.Files[pt.File]
+	n := 0
+	for _, other := range r.Changes[:at] {
+		if other.File == pt.File {
+			n++
+		}
+	}
+	if n < len(r.Hunks[h.file]) {
+		h.hunk = strconv.Itoa(n)
+	}
+}
+
+func partialPreview(c *ui.Context, r *link.Review, o *link.Operation) {
+	label := locale.T(c, "整个文件")
+	if o.Hunk >= 0 && o.Hunk < len(r.Hunks[o.Target]) {
+		label = r.Hunks[o.Target][o.Hunk]
+	}
+	ui.Text(c, label).Bold().FontSize(13)
+	active, idx := false, -1
+	var preview []string
+	for line := range strings.SplitSeq(r.Diff, "\n") {
+		if strings.HasPrefix(line, "--- a/") {
+			active = line == "--- a/"+o.Target
+			idx = -1
+			continue
+		}
+		if !active {
+			continue
+		}
+		if strings.HasPrefix(line, "@@ ") {
+			idx++
+		}
+		if idx >= 0 && (o.Hunk < 0 || o.Hunk == idx) && (strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-")) {
+			preview = append(preview, line)
+			if len(preview) == 6 {
+				break
+			}
+		}
+	}
+	if len(preview) > 0 {
+		ui.Text(c, strings.Join(preview, "\n")).FontSize(12).MaxLines(6)
+	}
+}
+
+// A finding may precede the selected test line in the same hunk.
+func changeAt(points []link.ChangePoint, page, row int) int {
+	at := 0
+	for i, pt := range points {
+		from, line := pt.StartPage, pt.StartRow
+		if from == 0 {
+			from, line = pt.Page, pt.Row
+		}
+		if from < page || from == page && line <= row {
+			at = i
+		}
+	}
+	return at
 }

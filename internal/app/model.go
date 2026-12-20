@@ -109,6 +109,10 @@ type Model struct {
 	cooperation
 	toolsState
 	reviewTools
+	nextReviewProbe                            time.Time
+	probingReview                              bool
+	inspection                                 *inspectionRun
+	timelineRow                                string
 	checking                                   bool
 	checkedSource, checkResult                 string
 	checkOK                                    bool

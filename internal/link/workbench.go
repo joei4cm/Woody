@@ -25,6 +25,7 @@ type DraftOffer struct {
 }
 
 type Workbench struct {
+	Timeline []TimelineItem `json:",omitempty"`
 	// Display names only. Empty on older hosts.
 	ConfiguredLSP, TextOnlyLanguages string      `json:",omitempty"`
 	CanCode, ScopedCode, AutoRepair  bool        `json:",omitempty"`
@@ -104,11 +105,16 @@ type Part struct {
 // the new source line (negative for a deletion in the original). Row is
 // one-based in the displayed diff page. Trace means cited by failed output.
 type ChangePoint struct {
+	StartPage, StartRow                   int `json:",omitempty"`
 	File, Line, Added, Removed, Page, Row int
 	Trace                                 bool `json:",omitempty"`
 }
 
 type Review struct {
+	CanInspect                              bool          `json:",omitempty"`
+	Reviewers                               []string      `json:",omitempty"`
+	Inspection                              *Inspection   `json:",omitempty"`
+	Stale                                   bool          `json:",omitempty"`
 	Changes, RoundChanges                   []ChangePoint `json:",omitempty"`
 	PatchID                                 string        `json:",omitempty"`
 	RoundPages                              int           `json:",omitempty"`
@@ -137,6 +143,8 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"inspectReview": "独立复核", "stopInspection": "停止复核",
+	"protectEdits": "保护外部编辑", "stopTest": "停止验证",
 	"position":  "跨设备接续",
 	"takeDraft": "接收桌面草稿",
 	"handoff":   "交给桌面继续",
@@ -147,4 +155,23 @@ var Actions = map[string]string{
 	"team": "编排协作", "revise": "继续修改", "redraft": "返回草稿", "keep": "保留变更", "revert": "回退变更", "previous": "回到上一轮", "partial": "局部审查", "retest": "重新验证",
 	"member": "保存成员", "delete": "删除成员", "save": "保存进度", "restore": "恢复进度",
 	"scan": "扫描扩展", "list": "读取工具", "call": "调用工具", "cancelTool": "停止工具",
+}
+
+// TimelineItem is safe display metadata from the host. No model reasoning,
+// command output, credentials or approval arguments are included.
+type TimelineItem struct {
+	Name, Status, Detail string
+	At, Duration         int64
+}
+
+type Finding struct {
+	File                     string
+	Line, Row, Page, PageRow int
+	Severity, Reason, Fix    string
+}
+type Inspection struct {
+	Name             string
+	Running, Partial bool
+	Error            string    `json:",omitempty"`
+	Findings         []Finding `json:",omitempty"`
 }

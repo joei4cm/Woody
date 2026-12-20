@@ -162,6 +162,9 @@ func TestReviewFeedbackAndPartial(t *testing.T) {
 		t.Fatal(m.actionError)
 	}
 	click("局部处理")
+	if m.hunk != 0 || m.diffFile != "add.go" {
+		t.Fatalf("pure insertion widened to whole file: %q hunk %d", m.diffFile, m.hunk)
+	}
 	click("保留所选")
 	click("确认保留所选")
 	if len(m.session.Review().Files) != 1 {

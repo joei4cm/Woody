@@ -175,7 +175,7 @@ func mapChanges(diff string, sections map[string]*fileDiff, files []string, hits
 		for j, r := range s.rows {
 			if r.Kind == '@' {
 				flush()
-				p = link.ChangePoint{File: i}
+				p = link.ChangePoint{File: i, StartRow: j + 1}
 				continue
 			}
 			switch r.Kind {
@@ -230,6 +230,11 @@ func projectChanges(patch, log, repo string, files []string) []link.ChangePoint 
 		if row < 1 || row > len(offsets) {
 			return nil
 		}
+		start := sections[files[p.File]].start + p.StartRow - 1
+		if start < 1 || start > row {
+			return nil
+		}
+		points[i].StartPage, points[i].StartRow = link.PatchOffset(patch, offsets[start-1])
 		points[i].Page, points[i].Row = link.PatchOffset(patch, offsets[row-1])
 	}
 	return points
