@@ -38,6 +38,9 @@ type ownedFile struct {
 // A change to a file the agent never wrote, with no open step, is the
 // user's and is left out of the footprint.
 type Footprint struct {
+	// Serialize capture AND publication across the watcher and step callbacks.
+	// The event drain still needs mu while a scan is in flight.
+	sampleMu  sync.Mutex
 	published map[string]ownedFile
 	mu        sync.Mutex
 	base      map[string]File
@@ -98,6 +101,29 @@ func (f *Footprint) NeedsStepSample() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.stepAttr && !f.traceOn
+}
+
+// OpenStep orders the boundary with intermediate watcher scans. A slow
+// scan started before a synchronous sample must never replace it afterwards.
+func (f *Footprint) OpenStep(repo string) {
+	f.sampleMu.Lock()
+	defer f.sampleMu.Unlock()
+	if !f.NeedsStepSample() {
+		return
+	}
+	pending := f.PendingOpen()
+	if !pending {
+		f.NoteStep()
+	}
+	if cur, err := CaptureBaseline(repo); err == nil {
+		f.Sync(cur)
+	} else {
+		// A failed scan is not evidence of a deletion.
+		f.NoteOverflow()
+	}
+	if pending {
+		f.NoteStep()
+	}
 }
 
 // NoteStep opens an ownership boundary. The next observed change belongs

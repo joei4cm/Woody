@@ -583,14 +583,8 @@ func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) e
 		// callback covers, while anything a sample already saw stays where
 		// it was put.
 		_, noted := s.notedSteps[name]
-		if (!noted || stepOpens(status)) && fp.NeedsStepSample() {
-			if fp.PendingOpen() {
-				fp.Sync(capture(repo))
-				fp.NoteStep()
-			} else {
-				fp.NoteStep()
-				fp.Sync(capture(repo))
-			}
+		if !noted || stepOpens(status) {
+			fp.OpenStep(repo)
 		}
 		if !noted {
 			if s.notedSteps == nil {
@@ -1007,16 +1001,6 @@ func sampleFootprint(repo string, fp *baseline.Footprint, stop chan struct{}) {
 			tick.Reset(footprintSample)
 		}
 	}
-}
-
-// capture reads the worktree once, ignoring read errors the way the
-// sampler does; the next sample retries.
-func capture(repo string) baseline.Baseline {
-	cur, err := baseline.CaptureBaseline(repo)
-	if err != nil {
-		return baseline.Baseline{}
-	}
-	return cur
 }
 
 // stepOpens reports whether a step status starts work and therefore opens

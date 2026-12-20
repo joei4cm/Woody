@@ -81,6 +81,8 @@ type sample struct {
 
 func NewSampler(root string) *Sampler { return &Sampler{root: root, skip: generated(root)} }
 func (s *Sampler) Observe(fp *Footprint) {
+	fp.sampleMu.Lock()
+	defer fp.sampleMu.Unlock()
 	cur, err := captureTree(s.root, s.skip, s)
 	if err == nil {
 		fp.Observe(cur)

@@ -74,3 +74,42 @@ func BenchmarkWorkspaceObservation(b *testing.B) {
 		}
 	})
 }
+
+func TestReviewStepAndWatcherSampling(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "add.go")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("initial")
+	base, err := CaptureBaseline(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := NewFootprint(base)
+	fp.Observe(base)
+	watcher := NewSampler(root)
+	drains := 0
+	fp.SetFlush(func() {
+		drains++
+		// Both scans must hold the same lock through event drain and publication.
+		if fp.sampleMu.TryLock() {
+			fp.sampleMu.Unlock()
+			t.Error("sample may be overtaken during event drain")
+		}
+	})
+	fp.OpenStep(root)
+	write("agent")
+	watcher.Observe(fp)
+	if drains != 2 || len(fp.Clashes()) != 0 || string(fp.Exit().Files["add.go"].Content) != "agent" {
+		t.Fatal("missing agent sample")
+	}
+	write("external")
+	watcher.Observe(fp)
+	if len(fp.Clashes()) != 1 {
+		t.Fatal("lost concurrent user edit")
+	}
+}
