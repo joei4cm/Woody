@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -804,14 +805,21 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					ui.Text(c, h.view.Agent+" · "+h.view.Verification).FontSize(13)
 				}
 				if o.Kind == "inspectReview" || o.Kind == "reviewLoop" {
+					ui.Text(c, locale.T(c, assets.BatchNotice)).FontSize(13)
+					if r := h.view.Work.Review; o.Kind == "reviewLoop" && r != nil && r.TeamRepair {
+						ui.Text(c, locale.T(c, assets.OwnerNotice)).FontSize(13)
+					}
 					for _, a := range h.view.Work.Members {
-						if a.ID == o.Target {
+						if a.ID == o.Target || slices.Contains(o.Members, a.ID) {
 							ui.Text(c, a.Name+" · "+a.Model).Bold()
 						}
 					}
 				}
 				ui.Text(c, warning).FontSize(15)
 				if r := h.view.Work.Review; r != nil {
+					if r.NeedsRiskAck && (o.Kind == "keep" || o.Kind == "partial" && o.Mode == "keep") {
+						ui.Text(c, locale.T(c, assets.RiskNotice)).FontSize(14).TextColor(t.Danger)
+					}
 					switch o.Kind {
 					case "partial":
 						partialPreview(c, r, o)
@@ -864,6 +872,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 				disabled = !h.canTakeDraft(o.Target)
 			}
 			if m.button(c, locale.Confirm(c, action), true, disabled) {
+				if r := h.view.Work.Review; r != nil && r.NeedsRiskAck && (o.Kind == "keep" || o.Kind == "partial" && o.Mode == "keep") {
+					o.AcceptRisk = true
+				}
 				m.issue(h, *o)
 				open = false
 			}

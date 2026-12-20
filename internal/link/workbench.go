@@ -132,6 +132,9 @@ type ChangePoint struct {
 }
 
 type Review struct {
+	TeamRepair                              bool          `json:",omitempty"`
+	History                                 *Inspection   `json:",omitempty"`
+	NeedsRiskAck                            bool          `json:",omitempty"`
 	CanLoop                                 bool          `json:",omitempty"`
 	CanInspect                              bool          `json:",omitempty"`
 	Reviewers                               []string      `json:",omitempty"`
@@ -152,6 +155,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	AcceptRisk                                             bool      `json:",omitempty"`
 	ScopedCode, AutoRepair                                 bool      `json:",omitempty"`
 	Position                                               *Position `json:",omitempty"`
 	Node, Peer                                             string    `json:",omitempty"`
@@ -188,15 +192,44 @@ type TimelineItem struct {
 }
 
 type Finding struct {
-	ReportedAgain            bool `json:",omitempty"`
-	IssueID, FirstRound      int  `json:",omitempty"`
+	By                       string `json:",omitempty"`
+	ReportedAgain            bool   `json:",omitempty"`
+	IssueID, FirstRound      int    `json:",omitempty"`
 	File                     string
 	Line, Row, Page, PageRow int
 	Severity, Reason, Fix    string
 }
 type Inspection struct {
+	Historical                                  bool `json:",omitempty"`
+	Total, Covered, Batches, Completed, Readers int
+	Missing                                     []string `json:",omitempty"`
+
 	Name             string
 	Running, Partial bool
 	Error            string    `json:",omitempty"`
 	Findings         []Finding `json:",omitempty"`
+}
+
+func (l RepairLoop) AlertState() string {
+	if l.Pending {
+		return "review-pending"
+	}
+	if l.Remaining > 0 {
+		return "review-findings"
+	}
+	return "reviewing"
+}
+func (r *Inspection) Risk() bool {
+	if r == nil {
+		return false
+	}
+	if r.Historical || r.Partial || r.Running || r.Error != "" {
+		return true
+	}
+	for _, f := range r.Findings {
+		if f.Severity == "high" {
+			return true
+		}
+	}
+	return false
 }

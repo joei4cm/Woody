@@ -97,7 +97,7 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 		ui.Column(c).Padding(8, 14).Gap(3).Children(func() {
 			count := 0
 			for _, r := range w.Tasks {
-				review := r.State == "reviewing" || r.State == "assembled"
+				review := r.State == "review-pending" || r.State == "review-findings" || r.State == "reviewing" || r.State == "assembled"
 				if !board && !review && r.State != "kept" && r.State != "reverted" {
 					continue
 				}
@@ -133,7 +133,7 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 						col = t.Danger
 					case "kept":
 						col = t.Success
-					case "reviewing", "assembled", "planned":
+					case "review-pending", "review-findings", "reviewing", "assembled", "planned":
 						col = t.Warning
 					case "running", "planning":
 						col = t.Accent

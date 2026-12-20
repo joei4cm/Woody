@@ -4,19 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"path"
+	"reflect"
+
 	"strings"
 	"time"
 
-	"woody/internal/agent"
-	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/link"
 )
 
 type inspectionRun struct {
 	reader            speaker
+	second            []speaker
+	round             int
 	session           *core.Session
 	started, finished time.Time
 	task, phase, diff string
@@ -36,54 +36,13 @@ type inspectInput struct {
 const inspectionBudget = 22000
 
 func prepareInspection(r *core.Review, root string) inspectInput {
-	var input inspectInput
-	if len(r.Diff) > navigationBytes || len(r.Files) > 256 || strings.Count(r.Diff, "\n") > 50000 {
-		return input
+	plan := inspectionBatches(r, root, nil)
+	if len(plan.inputs) == 0 {
+		return inspectInput{partial: true}
 	}
-	patch := reviewPatch(r.Diff, "", root)
-	if strings.Count(patch, "\n") != strings.Count(r.Diff, "\n") {
-		return input
-	}
-	sections := splitDiff(patch)
-	var b strings.Builder
-	fmt.Fprintf(&b, "verification=%s\n", r.TestStatus)
-	const budget = inspectionBudget
-	for _, name := range r.Files {
-		s := sections[name]
-		stem, _, _ := strings.Cut(strings.ToLower(path.Base(name)), ".")
-		if s == nil || !sourcePath(name) || stem == "credentials" || stem == "secrets" || len(name) > 300 || s.added+s.removed == 0 {
-			input.partial = true
-			continue
-		}
-		if b.Len()+len(name)+16 > budget {
-			input.partial = true
-			break
-		}
-		fmt.Fprintf(&b, "\nfile %q\n", name)
-		for j, row := range assets.PatchLines(s.lines) {
-			if b.Len()+len(row.Text)+32 > budget || len(input.refs) >= 512 {
-				input.partial = true
-				input.text = b.String()
-				return input
-			}
-			switch row.Kind {
-			case '+', '-':
-				line := row.New
-				if row.Kind == '-' {
-					line = -row.Old
-				}
-				if line == 0 {
-					continue
-				}
-				input.refs = append(input.refs, link.Finding{File: name, Line: line, Row: j + 1, PageRow: s.start + j})
-				fmt.Fprintf(&b, "[%d] %s\n", len(input.refs), row.Text)
-			case ' ', '@':
-				fmt.Fprintln(&b, row.Text)
-			}
-		}
-	}
-	input.text = b.String()
-	return input
+	in := plan.inputs[0]
+	in.partial = plan.partial || len(plan.inputs) > 1
+	return in
 }
 
 func (in inspectInput) parse(text, root string) ([]link.Finding, error) {
@@ -148,35 +107,92 @@ func (m *Model) independent(id string, task *core.Task) bool {
 }
 
 func (m *Model) currentInspection() *link.Inspection {
+	r := m.reviewReport()
+	if r != nil && r.Historical {
+		return nil
+	}
+	return r
+}
+
+func (m *Model) reviewReport() *link.Inspection {
 	run := m.inspection
 	if run == nil {
 		return nil
 	}
 	v := m.session.Live()
-	if run.session != m.session || v.Task == nil || v.Review == nil || v.Task.ID != run.task || v.Phase != run.phase || v.Review.Diff != run.diff || v.Review.Stale {
+	if run.session != m.session || v.Task == nil || v.Review == nil || v.Task.ID != run.task || run.round != v.Review.Round || run.view.Running && v.Phase != run.phase || v.Review.Diff != run.diff || v.Review.Stale {
 		m.stopInspection()
 		return nil
 	}
 	// Never mutate an already projected snapshot.
 	result := run.view
+	result.Historical = result.Historical || v.Phase != run.phase
 	return &result
 }
 func (m *Model) stopInspection() {
 	if m.inspection != nil && m.inspection.cancel != nil {
 		m.inspection.cancel()
+		m.inspection, m.lastReport = m.lastReport, nil
+		return
 	}
 	m.inspection = nil
 }
 
-func (m *Model) inspectReview(id, language string) error {
+// Additional reviewers must be explicitly selected for each grant.
+func (m *Model) secondReader(id string, extra []string, task *core.Task) ([]speaker, bool) {
+	if len(extra) == 0 {
+		return nil, true
+	}
+	if len(extra) != 1 || extra[0] == id || !m.independent(extra[0], task) {
+		return nil, false
+	}
+	s, ok := m.readSpeaker(extra[0])
+	if !ok {
+		return nil, false
+	}
+	return []speaker{s}, true
+}
+func (m *Model) readersMatch(first speaker, second []speaker, t *core.Task) bool {
+	for _, s := range append([]speaker{first}, second...) {
+		curr, ok := m.readSpeaker(s.id)
+		if !ok || !reflect.DeepEqual(curr, s) || !m.independent(s.id, t) {
+			return false
+		}
+	}
+	return true
+}
+func readerNames(first speaker, second []speaker) string {
+	names := []string{limited(scrub(first.name), 96)}
+	for _, s := range second {
+		names = append(names, limited(scrub(s.name), 96))
+	}
+	return strings.Join(names, " · ")
+}
+func (m *Model) inspectReview(id, language string, extra ...string) error {
 	if m.cycleActive() {
 		return changed
 	}
+	// Repeating a read with the exact same participants may reuse the
+	// hypotheses, never the prior write grant or an archived reader.
+	if p := m.cycleView(); p != nil && m.cycle.reader.id == id && len(extra) == len(m.cycle.second) && (len(extra) == 0 || extra[0] == m.cycle.second[0].id) && m.readersMatch(m.cycle.reader, m.cycle.second, m.session.Task()) && len(p.Issues) <= 2*maxReportFindings {
+		next := *m.cycle
+		next.view.CheckOnly, next.view.Active, next.view.Pending = true, true, true
+		next.view.Stage, next.view.Reason = "review", ""
+		next.phase = next.session.Live().Phase
+		if err := m.inspect(id, language, &next); err != nil {
+			return err
+		}
+		m.cycle = &next
+		return nil
+	}
+	if err := m.inspect(id, language, nil, extra...); err != nil {
+		return err
+	}
 	m.cycle = nil
-	return m.inspect(id, language, nil)
+	return nil
 }
 
-func (m *Model) inspect(id, language string, cycle *repairCycle) error {
+func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string) error {
 	v := m.session.Live()
 	if current := m.currentInspection(); current != nil && current.Running {
 		return changed
@@ -192,43 +208,43 @@ func (m *Model) inspect(id, language string, cycle *repairCycle) error {
 		return err
 	}
 	root := m.repoPath
-	in := prepareInspection(v.Review, root)
-	if len(in.refs) == 0 {
+	var prior []link.ReviewIssue
+	var second []speaker
+	if cycle != nil {
+		if !cycle.sameReader(s) || !m.readersMatch(s, cycle.second, v.Task) {
+			return changed
+		}
+		prior = cycle.view.Issues
+		second = cycle.second
+	} else {
+		second, ok = m.secondReader(id, extra, v.Task)
+		if !ok {
+			return changed
+		}
+	}
+	plan := inspectionBatches(v.Review, root, prior)
+	if len(plan.inputs) == 0 {
 		return errors.New("没有可复核的文本差异")
 	}
 	if len(language) > 16 || strings.IndexFunc(language, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-') }) >= 0 {
 		language = ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	if cycle != nil && !cycle.sameReader(s) {
-		cancel()
-		return changed
+	run := &inspectionRun{reader: s, second: second, round: v.Review.Round, started: time.Now(), session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff, cancel: cancel, view: link.Inspection{Name: readerNames(s, second), Running: true, Partial: plan.partial, Total: plan.total, Batches: len(plan.inputs), Readers: 1 + len(second)}}
+	if old := m.reviewReport(); old != nil && !old.Running {
+		m.lastReport = m.inspection
 	}
-	if cycle != nil {
-		in.addPrior(cycle.view.Issues)
-	}
-	run := &inspectionRun{reader: s, started: time.Now(), session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff, cancel: cancel, view: link.Inspection{Name: limited(scrub(s.name), 96), Running: true, Partial: in.partial}}
 	m.inspection = run
 	go func() {
 		defer cancel()
-		res, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.InspectionPrompt+"\nLanguage: "+language, in.text, nil)
-		var findings []link.Finding
-		problem := ""
-		if err != nil {
-			problem = "复核失败，请检查成员连接"
-		} else {
-			findings, err = in.parse(res.Text, root)
-			if err != nil {
-				problem = err.Error()
+		report := plan.review(ctx, root, language, run, func(done int) {
+			m.mu.Lock()
+			if m.inspection == run {
+				run.view.Completed = done
 			}
-		}
-		if len(findings) > 0 {
-			patch := reviewPatch(run.diff, "", root)
-			for i := range findings {
-				p := &findings[i]
-				p.Page, p.PageRow = link.PatchPoint(patch, p.PageRow)
-			}
-		}
+			m.mu.Unlock()
+			m.poke()
+		})
 		m.mu.Lock()
 		defer m.poke()
 		defer m.mu.Unlock()
@@ -236,16 +252,19 @@ func (m *Model) inspect(id, language string, cycle *repairCycle) error {
 			m.finishCycle(cycle, "审查已变化，请重新核对")
 			return
 		}
-		if run.session.CheckReview() != nil {
+		if run.session.CheckReview() != nil || !m.readersMatch(run.reader, run.second, run.session.Task()) {
 			m.stopInspection()
 			m.finishCycle(cycle, "审查已变化，请重新核对")
 			return
 		}
 		run.finished = time.Now()
-		run.view.Running = false
-		run.view.Findings = findings
-		run.view.Error = problem
+		run.view = report
+		m.lastReport = nil
 		run.cancel = nil
+		if cycle == nil {
+			m.recordTask(core.StateReviewing)
+			m.scheduleContinuity()
+		}
 		if cycle != nil {
 			m.afterInspection(cycle, run)
 		}

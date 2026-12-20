@@ -12,6 +12,7 @@ import (
 )
 
 type readingState struct {
+	secondReviewer                 string
 	timelineRow, reviewer          string
 	timelineOpen, reviewerOpen     bool
 	changes                        changeNavigation

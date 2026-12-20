@@ -135,6 +135,9 @@ func deliver(ctx context.Context, req agent.Request, head revision, base baselin
 	if err != nil || current != head {
 		return errors.New("分支、提交或已跟踪文件已变化，未写入协作结果")
 	}
+	return deliverChanges(ctx, req, base, changes)
+}
+func deliverChanges(ctx context.Context, req agent.Request, base baseline.Baseline, changes []change) error {
 	if ok, _ := baseline.BaselineEqual(req.Repo, base); !ok {
 		return errors.New("协作期间工作区已变化，未写入协作结果")
 	}

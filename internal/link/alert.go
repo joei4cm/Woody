@@ -20,6 +20,10 @@ func (a Alert) Label() string {
 		return "待确认"
 	case "approval":
 		return "工具审批"
+	case "review-pending":
+		return "待复核"
+	case "review-findings":
+		return "待审查"
 	case "reviewing":
 		return "待验收"
 	case "cancelled":

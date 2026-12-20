@@ -22,7 +22,7 @@ func (m *Model) workRevision(v link.Snapshot) string {
 	t := m.thread()
 	hash := hmac.New(sha256.New, m.sharing.revisionKey)
 	enc := json.NewEncoder(hash)
-	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review(), m.currentInspection(), m.cycleView()})
+	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review(), m.reviewReport(), m.cycleView()})
 	if m.inRoom {
 		r := m.groupRoom()
 		_ = enc.Encode([]any{len(r.posts), r.posts[max(0, len(r.posts)-1):], r.draft, r.quote})
@@ -200,10 +200,19 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 				r.Reviewers = append(r.Reviewers, member.ID)
 			}
 		}
-		r.Inspection = m.currentInspection()
+		r.TeamRepair = m.batch != nil
+		r.NeedsRiskAck = m.riskAck()
+		if report := m.reviewReport(); report != nil && report.Historical {
+			r.History = report
+		} else {
+			r.Inspection = report
+		}
 	}
 	if w.Loop != nil && w.Loop.CanRecheck {
 		w.Loop.CanRecheck = w.Review != nil && w.Review.CanLoop && slices.Contains(w.Review.Reviewers, m.cycle.reader.id)
+		for _, s := range m.cycle.second {
+			w.Loop.CanRecheck = w.Loop.CanRecheck && slices.Contains(w.Review.Reviewers, s.id)
+		}
 	}
 	for _, g := range m.workgroups[:min(64, len(m.workgroups))] {
 		w.Groups = append(w.Groups, link.Group{ID: g.ID, Name: clean(g.Name, 100), Members: slices.Clone(g.MemberAgentIDs)})
