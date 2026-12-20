@@ -10,7 +10,7 @@
 | 提问或规划 | [会话、项目与布局](guides/viewsets.md) | [模型、推理强度和上下文](guides/chat-routing.md) |
 | 接入 Agent | [API、CLI、Pi 与 ACP 权限](guides/agent-runtime.md) | [订阅、成员角色和群聊](archive/gateways-and-rooms.md) |
 | 切换项目和验收 | [草稿隔离、返修与断线核对](guides/continuity-and-review.md) | [主机后台运行](devices/resident-host.md) |
-| 找回任务 | [命令搜索与手机筛选](guides/find-tasks.md) | [保存会话、评审和回退](guides/workflow.md) |
+| 找回任务 | [工作中心、搜索与手机待办](guides/find-tasks.md) | [保存会话、评审和回退](guides/workflow.md) |
 | 让成员分工 | [工作组与提示词](collaboration/teams.md) | [协作画布](collaboration/flow.md) · [接力与容错](collaboration/pals-and-relay.md) |
 | 交付代码 | [从 Issue 到工作树、PR 和 CI](collaboration/issue-delivery.md) | [GitHub 审查与多路复用器插件](guides/github-plugins.md) |
 | 接入手机或平板 | [配对、权限与客户端构建](devices/devices.md) | [锁屏通知](devices/mobile-push.md) |

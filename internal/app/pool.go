@@ -300,8 +300,18 @@ func (p *pool) view() *link.Cluster {
 		return nil
 	}
 	v := &link.Cluster{Nodes: p.machines(), Bytes: p.store.Size(), Warning: p.warning}
+	v.Tasks = p.activities()
+	return v
+}
+
+// Workspace navigation needs only live jobs, never an artifact store scan.
+func (p *pool) activities() []link.Activity {
+	if p == nil {
+		return nil
+	}
+	var tasks []link.Activity
 	if p.queue != nil {
-		v.Tasks = p.queue.activities()
+		tasks = p.queue.activities()
 	}
 	for _, r := range p.inbox {
 		if (r.Result.State == "running" || r.Result.State == "interrupted") && time.Now().Before(r.Until) && time.Now().Before(p.Links[r.From].Until) {
@@ -310,10 +320,10 @@ func (p *pool) view() *link.Cluster {
 				a.Retry = true
 				a.Goal = limited(r.Job.Goal, 500)
 			}
-			v.Tasks = append(v.Tasks, a)
+			tasks = append(tasks, a)
 		}
 	}
-	return v
+	return tasks
 }
 
 var errInterrupted = errors.New("请重新核对任务")

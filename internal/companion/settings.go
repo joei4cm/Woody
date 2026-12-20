@@ -38,7 +38,7 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 					for _, job := range w.Cluster.Tasks {
 						if job.ID == r.ID && job.Retry {
 							muted(c, locale.T(c, "执行曾中断，请先核对外部操作再重试。"))
-							if m.button(c, locale.T(c, "确认执行"), true, h.busy) {
+							if m.button(c, locale.T(c, "确认执行"), true, h.busy || h.outstanding != nil) {
 								m.pairPool(h, nil, "retry/"+job.ID)
 							}
 						}

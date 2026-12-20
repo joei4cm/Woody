@@ -29,3 +29,26 @@ func TestCreateProjectAndWorkgroup(t *testing.T) {
 		t.Fatalf("workgroups %#v", wgs)
 	}
 }
+
+func TestRecentTasksAcrossProjects(t *testing.T) {
+	s, err := Open(t.TempDir() + "/ws.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range []TaskRecord{
+		{ID: "east", ProjectID: "one", UpdatedAt: "2026-02-04T13:00:00+08:00"},
+		{ID: "west", ProjectID: "two", UpdatedAt: "2026-02-04T08:00:00Z"},
+		{ID: "legacy", ProjectID: "two", UpdatedAt: "unknown"},
+	} {
+		if err := s.RecordTask(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := s.RecentTasks(2)
+	if len(got) != 2 || got[0].ID != "west" || got[1].ID != "east" || len(s.RecentTasks(0)) != 0 {
+		t.Fatalf("incorrect snapshot: %+v", got)
+	}
+	if s.Tasks("two")[0].ID != "west" {
+		t.Fatal("mutated workspace order")
+	}
+}

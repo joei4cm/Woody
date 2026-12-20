@@ -258,16 +258,12 @@ func (m *Model) list(c *ui.Context) {
 		if len(m.hosts) == 0 {
 			muted(c, locale.T(c, "连接后可在这里切换项目和查看各台主机的状态。"))
 		}
-		pending := 0
-		for _, h := range m.hosts {
-			if h.pendingItem() {
-				pending++
-			}
-		}
+		items := m.inbox()
+		pending := len(items)
 		if pending == 0 {
 			m.onlyPending = false
 		}
-		if len(m.hosts) > 1 && pending > 0 {
+		if pending > 0 {
 			ui.Row(c).Gap(6).Children(func() {
 				if choice(c, locale.T(c, "全部"), !m.onlyPending) {
 					m.onlyPending = false
@@ -277,10 +273,11 @@ func (m *Model) list(c *ui.Context) {
 				}
 			})
 		}
+		if m.onlyPending {
+			m.inboxRows(c, items)
+			return
+		}
 		for _, h := range m.hosts {
-			if m.onlyPending && !h.pendingItem() {
-				continue
-			}
 			title := h.view.Project
 			if title == "" {
 				title = locale.T(c, "等待主机")
@@ -293,7 +290,7 @@ func (m *Model) list(c *ui.Context) {
 				status, col, live = locale.T(c, "离线"), t.Danger, false
 			case h.rechecking:
 				status, col, live = locale.T(c, "连接中"), t.TextMuted, false
-			case h.view.Work != nil && h.view.Work.Permission != nil:
+			case h.hasApproval():
 				status, col, live = locale.T(c, "工具审批"), t.Warning, false
 			case status == "":
 				status = locale.T(c, "连接中")
@@ -349,7 +346,7 @@ func (m *Model) list(c *ui.Context) {
 							}
 						})
 					}
-					if h.view.Work != nil && h.view.Work.Permission != nil {
+					if h.hasApproval() {
 						ui.Row(c).Gap(9).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, h.view.Work.Permission.Title).FontSize(13).TextColor(t.TextMuted).SingleLine().Grow(1).Basis(0)
 							assets.TimeLeft(c, h.permissionUntil)
@@ -361,8 +358,11 @@ func (m *Model) list(c *ui.Context) {
 				})
 			})
 			if b.Clicked() && !m.waiting {
-				m.selectHost(h)
-				m.openPending(h)
+				if h.pendingItem() {
+					m.openPending(h)
+				} else {
+					m.selectHost(h)
+				}
 			}
 		}
 	})
@@ -500,22 +500,11 @@ func (h *host) unseenPosition() bool {
 // Keep approvals separate from handoffs. Selecting a host never claims a
 // draft or approves a request. Reading positions require a fresh snapshot.
 func (h *host) pendingItem() bool {
-	return h.attention() || fullAccess(h) && (h.outstanding != nil || h.view.Work.Offer != nil || h.unseenPosition())
+	return len(h.appendInbox(nil)) != 0
 }
 func (m *Model) openPending(h *host) {
-	if !fullAccess(h) {
-		return
-	}
-	switch {
-	case h.view.Work.Permission != nil || h.view.Work.Conflict || h.view.CanConfirm:
-		h.goTo(task)
-	case h.unseenPosition() && !h.busy:
-		m.checkPosition(h)
-	case h.attention():
-		h.goTo(task)
-	case h.view.Work.Offer != nil:
-		h.goTo(chat)
-		h.formFor().options = ""
+	if items := h.appendInbox(nil); len(items) > 0 {
+		m.openInboxItem(items[0])
 	}
 }
 
@@ -551,8 +540,7 @@ func (h *host) attention() bool {
 	if h.problem != "" || h.expired || h.rechecking || !h.view.Control || !h.client.Expires.IsZero() && !time.Now().Before(h.client.Expires) {
 		return false
 	}
-	w := h.view.Work
-	return h.view.CanConfirm || w != nil && (w.Review != nil && (w.Loop == nil || !w.Loop.Active) || w.Conflict || w.Permission != nil || h.view.State == "failed" || h.view.State == "blocked")
+	return h.hasApproval() || h.taskNeedsAction()
 }
 
 // Android delivers Back and Escape together. Consume at most one level,

@@ -81,7 +81,7 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 	switch o.Kind {
 	case "allowOnce", "denyOnce":
 		p, _ := m.deviceTool(device)
-		if !o.Confirmed || p == nil || o.Target != p.id || !p.canPreview() || !p.decide(o.Kind == "allowOnce") {
+		if !o.Confirmed || p == nil || o.Target != p.id || !p.canPreview() || !m.decidePermission(p, o.Kind == "allowOnce") {
 			return changed
 		}
 		return nil

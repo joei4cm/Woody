@@ -28,11 +28,29 @@ func trackedWrite(cmd link.Command) string {
 	}
 	if cmd.Op != nil {
 		switch cmd.Op.Kind {
-		case "send", "discuss", "branch", "aside", "inspectReview", "keep", "revert", "partial", "previous", "reviewLoop", "retryInspection", "recheckLoop", "revise", "team", "resolve", "protectEdits", "retest":
+		case "allowOnce", "denyOnce", "send", "discuss", "branch", "aside", "inspectReview", "keep", "revert", "partial", "previous", "reviewLoop", "retryInspection", "recheckLoop", "revise", "team", "resolve", "protectEdits", "retest":
 			return cmd.Op.Kind
 		}
 	}
 	return ""
+}
+
+func (h *host) reserveApproval(q *link.GitHubRequest) bool {
+	if q.Body == "" || !fullAccess(h) {
+		return false
+	}
+	var kind string
+	switch q.Action {
+	case "allow", "peer-allow":
+		kind = "allowOnce"
+	case "deny", "peer-deny":
+		kind = "denyOnce"
+	default:
+		return false
+	}
+	t, ok := h.reserveWrite(kind)
+	q.Ticket = t
+	return ok
 }
 
 func (h *host) reserveWrite(kind string) (*link.WriteTicket, bool) {
@@ -138,6 +156,8 @@ func (m *Model) receiptBar(c *ui.Context, h *host) {
 	}
 	kind := link.Actions[r.Kind]
 	switch r.Kind {
+	case "pool-retry":
+		kind = "确认执行"
 	case "github":
 		kind = "GitHub"
 	case link.Confirm:

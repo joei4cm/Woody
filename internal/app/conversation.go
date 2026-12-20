@@ -461,7 +461,7 @@ func stepLabel(id string) string {
 }
 
 func (m *Model) modalOpen() bool {
-	return m.github != nil && m.github.open || len(m.permissions) > 0 || m.sharing.open || m.otherModalOpen()
+	return m.center.open || m.github != nil && m.github.open || len(m.permissions) > 0 || m.sharing.open || m.otherModalOpen()
 }
 
 func (m *Model) otherModalOpen() bool {

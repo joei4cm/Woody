@@ -27,6 +27,7 @@ type hostPanel struct {
 	networks                    []link.Network
 	serveHelp, adFailed, qrTail bool
 	resume                      hostRecovery
+	focusNote                   *deviceNote
 	moreNotes                   []*deviceNote
 	positions
 	outgoing                                *outgoingDraft
@@ -247,11 +248,28 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 		m.closeLookup()
 	}
 	if !d.open {
+		d.focusNote = nil
 		return
 	}
 	ui.DialogBase(c, &d.open, func(back, panel ui.Element) {
 		assets.Enter(c, panel)
 		w, h := c.Size()
+		if n := d.focusNote; n != nil {
+			if slices.Contains(d.notes(), n) && n.from.CanReceiveDraft() && !d.history && !d.settings {
+				styleToolPanel(back, panel, p, min(w-36, 520))
+				panel.MaxHeight(h - 36)
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					assets.Symbol(c, iconDevices).TextColor(p.brand)
+					ui.Text(c, locale.T(c, "跨设备接续")).FontSize(16).FontWeight(600).Grow(1)
+					if toolButton(c, p, iconClose, locale.T(c, "关闭"), false, false) {
+						d.open = false
+					}
+				})
+				ui.Scroll(c).MaxHeight(max(60, h-132)).Children(func() { m.noteCard(c, p, n) })
+				return
+			}
+			d.focusNote = nil
+		}
 		if d.lookup != "" {
 			styleToolPanel(back, panel, p, min(w-36, 440))
 			panel.MaxHeight(h - 36)
@@ -571,6 +589,9 @@ func (m *Model) alertHistory(c *ui.Context, p paint) {
 				}
 				ui.Box(c).Size(7, 7).Radius(4).Background(color)
 				title := locale.T(c, a.Label())
+				if a.State == "approval" {
+					title += "  ·  " + a.ID[:min(len(a.ID), 6)]
+				}
 				if a.Issue > 0 {
 					title = fmt.Sprintf("GitHub #%d · %s", a.Issue, title)
 				}

@@ -83,13 +83,8 @@ func (m *Model) deviceView(d *pullPanel) link.GitHubView {
 			}
 			v.Jobs = append(v.Jobs, a)
 		}
-		if p := m.issuePermission(d); p != nil {
-			input, title := p.Input, p.Title
-			if p.Repo != "" {
-				input = strings.ReplaceAll(input, p.Repo, "<worktree>")
-				title = strings.ReplaceAll(title, p.Repo, "<worktree>")
-			}
-			v.Tool = &link.ToolRequest{ID: p.id, Kind: cut(p.Kind, 100), Title: clean(title), Input: clean(input)}
+		if p := m.issuePermission(d); p != nil && p.canPreview() {
+			v.Tool = m.toolPreview(p)
 		}
 	}
 	if d.track.Tree != "" && (d.ticket.Number > 0 && d.track.Phase != forge.Linked || d.canRepair() && d.report.SHA == d.track.Head) {

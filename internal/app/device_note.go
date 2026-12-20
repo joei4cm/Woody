@@ -70,6 +70,10 @@ func (m *Model) finishNote(n *deviceNote, appendText bool) {
 		d.addNote(n)
 		return
 	}
+	if d.focusNote == n {
+		d.focusNote = nil
+		d.open = false
+	}
 	if appendText {
 		m.page = pageDM
 		m.dispatchWorkgroup = false

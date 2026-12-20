@@ -158,7 +158,7 @@ func (m *Model) gitPreview(c *ui.Context, h *host) {
 						if act == "allow" {
 							label = locale.T(c, "仅允许一次")
 						}
-						if m.button(c, label, act == "allow", g.sending) {
+						if m.button(c, label, act == "allow", g.sending || h.outstanding != nil) {
 							m.exchange(h, link.GitHubRequest{Action: act, Body: req.ID})
 						}
 					}

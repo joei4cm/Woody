@@ -132,6 +132,7 @@ func (m *Model) View(c *ui.Context) {
 		m.extensionDialog(c, p)
 		m.reviewDialogs(c, p)
 		m.pullDialog(c, p)
+		m.workCenterDialog(c, p)
 		m.permissionDialog(c, p)
 	}
 }
@@ -161,6 +162,10 @@ func (m *Model) shortcuts(c *ui.Context) {
 		return
 	}
 	if !m.overlayOpen() {
+		if pressedOnce(c, ui.Cmd|ui.Shift, ui.KeyI) {
+			m.openWorkCenter()
+			return
+		}
 		if pressedOnce(c, ui.Cmd, ui.KeyB) {
 			m.toggleBar(true)
 		}

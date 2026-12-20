@@ -31,7 +31,7 @@ func TestPendingTools(t *testing.T) {
 		if tt.HasText(b.view.Project) {
 			t.Fatal("filter still shows idle host")
 		}
-		click(a.client.Endpoint)
+		click(a.view.Project + " · 工具审批")
 		click("仅允许一次")
 		if a.pending == nil || a.pending.Target != "one" || a.busy {
 			t.Fatal("confirmation missing")
@@ -92,5 +92,66 @@ func TestToolLanguages(t *testing.T) {
 				t.Errorf("%s %s unreachable %+v", lang, label, b)
 			}
 		}
+	}
+}
+
+func TestInboxUrgencyAndIsolation(t *testing.T) {
+	m, a, b := pairedTask()
+	m.selected = nil
+	a.view.CanConfirm = false
+	for i, h := range m.hosts {
+		h.view.State = "running"
+		h.view.Work.Permission = &link.ToolRequest{ID: "tool", Title: h.view.Project}
+		h.permissionUntil = time.Now().Add(time.Minute - time.Duration(i)*time.Second*40)
+	}
+	a.view.Work.Offer = &link.DraftOffer{ID: "one", Member: "owner", Text: "private"}
+	a.view.Work.Cluster = &link.Cluster{Tasks: []link.Activity{{ID: "job", Retry: true}}}
+	items := m.inbox()
+	if len(items) != 4 || items[0].h != b || items[1].h != a || items[2].kind != inboxPool || items[3].kind != inboxDraft {
+		t.Fatalf("incorrect order: %+v", items)
+	}
+	b.view.Work.Permission.ID = "next"
+	m.openInboxItem(items[0])
+	if m.selected != nil {
+		t.Fatal("stale row followed a different request")
+	}
+	b.permissionUntil = time.Now().Add(-time.Second)
+	if b.pendingItem() || b.attention() {
+		t.Fatal("expired request still counted")
+	}
+	a.rechecking = true
+	if len(m.inbox()) != 0 {
+		t.Fatal("unverified host counted")
+	}
+	a.rechecking = false
+	m.openInboxItem(items[3])
+	if m.selected != a || a.tab != chat || a.claim != nil || a.pending != nil || a.busy {
+		t.Fatal("draft navigation changed host state")
+	}
+	m.openInboxItem(items[2])
+	if a.panel != "pool" || a.focusedTask != "job" || a.busy {
+		t.Fatal("did not focus interrupted job safely")
+	}
+	a.view.Work.Alerts = []link.Alert{{State: "approval", ID: "resolved", Decision: "allowOnce", Request: "tool"}}
+	m.followAlert(a, "resolved")
+	if a.panel != "alerts" || a.pending != nil {
+		t.Fatal("handled notification reopened a live request")
+	}
+}
+
+func TestApprovalReconcilesExactNotification(t *testing.T) {
+	_, h, _ := pairedTask()
+	w := h.view.Work
+	w.Permission = &link.ToolRequest{ID: "ask"}
+	w.Alerts = []link.Alert{{ID: "original", Request: "ask", State: "approval"}}
+	h.confirm(link.Operation{Kind: "allowOnce", Target: "ask"})
+	next := h.view
+	next.Work = &link.Workbench{Revision: w.Revision, Permission: &link.ToolRequest{ID: "other"}, PermissionMillis: 40000, Alerts: []link.Alert{
+		{ID: "different", State: "approval", Decision: "allowOnce"},
+		{ID: "original", State: "approval", Decision: "denyOnce"},
+	}}
+	h.syncDesk(next)
+	if h.pending != nil || h.notice != "已拒绝" {
+		t.Fatalf("wrong outcome %+v %q", h.pending, h.notice)
 	}
 }

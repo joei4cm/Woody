@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,15 +158,55 @@ func TestRemoteToolDecision(t *testing.T) {
 	if reader.Send(t.Context(), cmd) == nil {
 		t.Fatal("read-only approval")
 	}
-	results := make(chan error, 2)
-	for _, client := range []link.Client{phone, pad} {
-		go func() { results <- client.Send(t.Context(), cmd) }()
+	m.mu.Lock()
+	prompt := m.activeTool()
+	m.mu.Unlock()
+	results := make(chan int, 2)
+	clients := []link.Client{phone, pad}
+	decisions := []string{"allowOnce", "denyOnce"}
+	start := make(chan struct{})
+	for i, client := range clients {
+		op := *cmd.Op
+		op.Kind = decisions[i]
+		c := link.Command{Op: &op, Ticket: &link.WriteTicket{Sequence: 1, ID: rand.Text()}}
+		go func() {
+			<-start
+			if client.Send(t.Context(), c) == nil {
+				results <- i
+			} else {
+				results <- -1
+			}
+		}()
 	}
-	if (<-results == nil) == (<-results == nil) {
-		t.Fatal("expected exactly one successful decision")
+	close(start)
+	x, y := <-results, <-results
+	if (x < 0) == (y < 0) {
+		t.Fatal("expected exactly one accepted decision")
 	}
-	if !<-agent.result {
-		t.Fatal("approval lost")
+	winner := max(x, y)
+	if result := <-agent.result; result != (winner == 0) {
+		t.Fatal("worker did not receive the winning decision")
+	}
+	m.mu.Lock()
+	duplicate := m.decidePermission(prompt, winner != 0)
+	m.mu.Unlock()
+	if duplicate {
+		t.Fatal("desktop overrode a consumed request")
+	}
+	for i, c := range clients {
+		s := fetchWork(t, c)
+		if s.Receipt == nil || (s.Receipt.State == link.Admitted) != (winner == i) || i != winner && s.Receipt.State != link.NotAccepted {
+			t.Fatalf("wrong receipt for %d: %+v", i, s.Receipt)
+		}
+		found := false
+		for _, a := range s.Work.Alerts {
+			if a.ID == prompt.event.ID {
+				found = a.Decision == decisions[winner] && a.Request == "" && a.Task == ""
+			}
+		}
+		if !found {
+			t.Fatal("missing or unsafe shared decision")
+		}
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)

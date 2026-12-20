@@ -187,7 +187,7 @@ func (m *Model) deviceCommand(d *pullPanel, q link.GitHubRequest) error {
 			if p == nil || p.id != q.Body {
 				return changed
 			}
-			if !p.decide(q.Action == "allow") {
+			if !p.canPreview() || !m.decidePermission(p, q.Action == "allow") {
 				return changed
 			}
 		default:
