@@ -158,11 +158,8 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 	} else {
 		b.Width(32)
 	}
-	fg := p.ink2
-	if selected || b.Hovered() {
-		b.Background(p.active)
-		fg = p.brand
-	} else if label == locale.Shortcut("Ctrl K") {
+	fg := assets.Selection(c, b, b, selected)
+	if !selected && !b.Pressed() && !b.Hovered() && label == locale.Shortcut("Ctrl K") {
 		b.Background(p.subtle)
 	}
 	b.Children(func() {

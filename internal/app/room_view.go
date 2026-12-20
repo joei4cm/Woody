@@ -195,17 +195,11 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 						id, label string
 						ic        *ui.SVG
 					}{{"", locale.T(c, "自由讨论"), iconGroup}, {"ideas", locale.T(c, "头脑风暴"), iconPrompt}, {"host", locale.T(c, "主持人"), iconAgentWoody}, {"target", locale.T(c, "指定发言"), iconDM}} {
-						b := assets.Control(c).Height(28).Radius(7).Padding(0, 8).Gap(5).Center().Label(mode.label).Tooltip(mode.label).Disabled(busy)
+						b := assets.Control(c).Height(24).Radius(6).Padding(0, 7).Gap(5).Center().Label(mode.label).Tooltip(mode.label).Disabled(busy)
 						active := r.mode == mode.id
-						col := p.ink2
-						if active {
-							col = p.brand
-							b.Background(p.active)
-						} else if b.Hovered() {
-							b.Background(p.hover)
-						}
+						col := assets.Selection(c, b, b, active)
 						b.Children(func() {
-							assets.Symbol(c, mode.ic).TextColor(col)
+							assets.PressIcon(c, b, mode.ic).TextColor(col)
 							if active {
 								ui.Text(c, mode.label).FontSize(12).Bold().TextColor(col)
 							}

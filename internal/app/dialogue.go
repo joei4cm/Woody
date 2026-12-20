@@ -70,9 +70,7 @@ func (m *Model) currentModelButton(c *ui.Context, p paint, box ui.Element, inlin
 		}
 	}
 	b.Shrink(1).Label(hint).Tooltip(tip).Padding(0, 6).Height(26).Radius(6).AlignItems(ui.Center).Gap(6).Disabled(m.waiting != nil)
-	if b.Hovered() || open {
-		b.Background(p.active)
-	}
+	assets.Selection(c, b, b, open)
 	b.Children(func() {
 		assets.ProviderMark(c, brand, cli != "", 20)
 		fg := p.ink2

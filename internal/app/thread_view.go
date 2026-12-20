@@ -25,14 +25,8 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 				if mode == executeMode && textOnly {
 					continue
 				}
-				b := assets.Control(c).Label(label).Center().Gap(4).Height(26).Padding(0, 8).Radius(6).Disabled(m.waiting != nil)
-				fg := p.ink2
-				if t.mode == mode {
-					b.Background(p.active)
-					fg = p.brand
-				} else if b.Hovered() {
-					b.Background(p.active)
-				}
+				b := assets.Control(c).Label(label).Center().Gap(4).Height(24).Padding(0, 7).Radius(6).Disabled(m.waiting != nil)
+				fg := assets.Selection(c, b, b, t.mode == mode)
 				b.Children(func() {
 					if t.mode == mode {
 						assets.Inline(c, []*ui.SVG{iconPlay, iconDM, iconPlan}[i]).TextColor(fg)

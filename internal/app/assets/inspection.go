@@ -198,8 +198,11 @@ func Findings(c *ui.Context, r *link.Inspection, touch bool, jump, adopt func(li
 					jump(f)
 				}
 				label := locale.T(c, "加入修改意见")
-				b := Control(c).Size(size, size).Center().Radius(8).Label(label).Tooltip(label).Background(t.Accent.Alpha(.09))
-				b.Children(func() { PressIcon(c, b, quoteLocation).TextColor(t.Accent) })
+				b := Control(c).Size(size, size).Center().Radius(8).Label(label).Tooltip(label)
+				b.Children(func() {
+					iconFace(c, b, size, t.Accent.Alpha(.09))
+					PressIcon(c, b, quoteLocation).TextColor(t.Accent)
+				})
 				if b.Clicked() {
 					adopt(f)
 				}

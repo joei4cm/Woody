@@ -210,7 +210,7 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 			hint  string
 		}{{locale.T(c, "会话"), pageResearch, locale.T(c, "跨项目会话 · Ctrl 4")}, {locale.T(c, "项目"), project, hint}} {
 			selected := (v.dest == pageResearch) == (m.page == pageResearch) && !(m.page == pageDM && m.repoPath == "")
-			b := assets.Control(c).Role(ui.RoleTab).AccessSelected(selected).Label(v.title+locale.T(c, "视图")).Height(28).MinWidth(45).Padding(0, 7).Radius(6).Center().Gap(5).Tooltip(v.hint)
+			b := assets.Control(c).Role(ui.RoleTab).AccessSelected(selected).Label(v.title+locale.T(c, "视图")).Height(24).MinWidth(45).Padding(0, 7).Radius(6).Center().Gap(5).Tooltip(v.hint)
 			col := p.ink2
 			if selected {
 				b.Background(p.canvas).Shadow(0, 1, 3, 0, ui.RGBA(15, 18, 34, .1))

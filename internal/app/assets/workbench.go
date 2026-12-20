@@ -8,24 +8,18 @@ import (
 
 // SectionTab keeps the visual selection inside the full hit target.
 func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, active, stacked bool, width, height float32) bool {
-	t := c.Theme()
 	b := Control(c).Role(ui.RoleTab).AccessSelected(active).Center().Gap(5).Height(height).Label(label).Tooltip(label)
 	if width == 0 {
 		b.Basis(0).Grow(1)
 	} else {
 		b.Width(width)
 	}
-	fg := t.TextMuted
-	if active {
-		fg = t.Accent
-	}
+	var fg ui.Color
 	b.Children(func() {
 		if stacked {
 			ui.Column(c).Shrink(1).Center().Gap(2).Children(func() {
 				dot := Feedback(c, ui.Box(c).Size(40, 24).Radius(9).Center())
-				if active || b.Hovered() {
-					dot.Background(t.SurfacePressed)
-				}
+				fg = Selection(c, b, dot, active)
 				dot.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
 				ui.Text(c, label).FontSize(LabelSize(c, 11)).TextColor(fg).SingleLine()
 			})
@@ -36,12 +30,8 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 			tw, _ := c.MeasureText(600, ui.Span{Font: c.Theme().Font, Size: LabelSize(c, 13), Weight: 500, Text: label, LetterSpacing: fonts.Spacing(label)})
 			compact = tw+35 > width
 		}
-		item := Feedback(c, ui.Row(c)).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 30)).Padding(0, 7)
-		if active {
-			item.Background(t.SurfacePressed)
-		} else if b.Hovered() {
-			item.Background(t.SurfaceHover)
-		}
+		item := Feedback(c, ui.Row(c)).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 22)).Padding(0, 7)
+		fg = Selection(c, b, item, active)
 		item.Children(func() {
 			PressIcon(c, b, icon).TextColor(fg)
 			if compact {
@@ -59,7 +49,7 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 // Prompt is the only filled message in a normal exchange.
 func (fonts Typefaces) Prompt(c *ui.Context, body, quote string, width float32) {
 	t := c.Theme()
-	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(7, 12).Radius(10).Background(t.SurfaceHover).Children(func() {
+	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(7, 12).Radius(12).Background(t.SurfaceHover.Mix(t.Accent, .038)).Children(func() {
 		QuoteStrip(c, quote, t.TextMuted)
 		switch {
 		case isPatch(body):
@@ -95,19 +85,12 @@ func Composer(c *ui.Context) ui.Element {
 
 // Keep the visible arrow small independently of the touch target.
 func Send(c *ui.Context, icon *ui.SVG, label, hint string, disabled bool, target float32) bool {
-	t := c.Theme()
 	b := Control(c).Label(label).Tooltip(hint).Size(target, target).Center().Disabled(disabled).DimDisabled(false)
-	bg, fg := t.Text, t.Surface
-	if disabled {
-		bg, fg = t.SurfaceHover, t.TextMuted
-	} else if b.Hovered() {
-		bg = t.TextMuted
-	}
 	b.Children(func() {
-		d := min(target, float32(32))
-		ui.Box(c).Size(d, d).Radius(9).Background(bg).Center().Children(func() {
-			PressIcon(c, b, icon).TextColor(fg)
-		})
+		d := min(target, float32(28))
+		face := ui.Box(c).Size(d, d).Radius(8).Center()
+		fg := actionPaint(c, b, face, true, disabled)
+		face.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
 	})
 	return b.Clicked() && !disabled
 }

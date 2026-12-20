@@ -25,7 +25,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		section(c, "permission", func() { m.permissionCard(c, h, w.Permission) })
 		return
 	}
-	ui.Row(c).Gap(5).Padding(10, 14).Children(func() {
+	ui.Row(c).Gap(5).Padding(3, 14).Children(func() {
 		for _, s := range []string{"当前任务", "协作板", "交付物"} {
 			if choice(c, locale.T(c, s), h.history == s || s == "当前任务" && h.history == "") {
 				h.focusedTask = ""
@@ -43,8 +43,12 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 			}
 		}
 		if w.GitHub {
-			b := assets.Control(c).Label("GitHub").Tooltip("GitHub").Center().Size(48, 48).Radius(9).Background(t.Background)
-			b.Children(func() { assets.ProviderMark(c, "github", false, 22) })
+			b := assets.Control(c).Label("GitHub").Tooltip("GitHub").Center().Size(48, 48).Radius(9)
+			b.Children(func() {
+				face := assets.Feedback(c, ui.Box(c).Size(28, 28).Radius(7).Center())
+				assets.Selection(c, b, face, false)
+				face.Children(func() { assets.ProviderMark(c, "github", false, 20) })
+			})
 			if b.Clicked() {
 				h.enterGitHub(0)
 			}
@@ -185,20 +189,42 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 	})
 }
 
+var (
+	reviewTest = assets.Icon("test-flask")
+	reviewStop = assets.Icon("stop")
+	reviewSave = assets.Icon("save")
+	reviewUndo = assets.Icon("revert")
+	reviewKeep = assets.Icon("check")
+)
+
 func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 	busy := h.busy || h.view.Tests == "running"
 	t := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-		title(c, fmt.Sprintf(locale.T(c, "第 %d 轮审查"), max(1, r.Round)))
-		ui.Box(c).Grow(1)
-		col := t.Accent
-		if h.view.Tests == "passed" {
-			col = t.Success
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Basis(0).Grow(1).AlignItems(ui.Start).Gap(4).Children(func() {
+			title(c, fmt.Sprintf(locale.T(c, "第 %d 轮审查"), max(1, r.Round)))
+			col := t.Accent
+			if h.view.Tests == "passed" {
+				col = t.Success
+			}
+			if h.view.Tests == "failed" {
+				col = t.Danger
+			}
+			tag(c, locale.T(c, "测试 · ")+locale.T(c, label(h.view.Tests)), col)
+		})
+		if r.Stale {
+			return
 		}
-		if h.view.Tests == "failed" {
-			col = t.Danger
+		if h.view.Tests == "running" {
+			if glyph(c, reviewStop, locale.T(c, "停止验证"), false, h.busy) {
+				h.confirm(link.Operation{Kind: "stopTest"})
+			}
+		} else if r.CanRetest && glyph(c, reviewTest, locale.T(c, "重新验证"), false, busy) {
+			h.confirm(link.Operation{Kind: "retest"})
 		}
-		tag(c, locale.T(c, "测试 · ")+locale.T(c, label(h.view.Tests)), col)
+		if glyph(c, reviewSave, locale.T(c, "保存审查"), false, busy) {
+			h.confirm(link.Operation{Kind: "save"})
+		}
 	})
 	if r.Stale {
 		ui.Text(c, locale.T(c, "工作区有额外修改，为保护你的编辑已暂停此操作，请先核对文件")).TextColor(t.Danger)
@@ -242,17 +268,6 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			m.typePicker.Active.Monospace(ui.Text(c, r.Output).FontSize(m.typePicker.Active.CodeSize(c, 12))).Selectable()
 		})
 	}
-	ui.Row(c).Gap(8).Children(func() {
-		if h.view.Tests == "running" && m.button(c, locale.T(c, "停止验证"), false, h.busy) {
-			h.confirm(link.Operation{Kind: "stopTest"})
-		}
-		if h.view.Tests != "running" && r.CanRetest && m.button(c, locale.T(c, "重新验证"), false, busy) {
-			h.confirm(link.Operation{Kind: "retest"})
-		}
-		if m.button(c, locale.T(c, "保存审查"), false, busy) {
-			h.confirm(link.Operation{Kind: "save"})
-		}
-	})
 	wasRound := h.round
 	if r.Round > 1 {
 		ui.Row(c).Gap(5).Children(func() {
@@ -297,7 +312,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			}
 		}
 		if !r.Partial && !h.round {
-			if r.Pages <= 1 && m.button(c, locale.T(c, "按文件或差异块处理"), false, busy) {
+			if r.Pages <= 1 && m.action(c, locale.T(c, "按文件或差异块处理"), filesChanged, false, busy) {
 				if h.file == "" {
 					h.selectChange(r)
 				} else {
@@ -326,10 +341,10 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 				})
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if m.button(c, locale.T(c, "回退变更"), false, busy) {
+				if m.action(c, locale.T(c, "回退变更"), reviewUndo, false, busy) {
 					h.confirm(link.Operation{Kind: "revert"})
 				}
-				if m.button(c, locale.T(c, "保留变更"), true, busy) {
+				if m.action(c, locale.T(c, "保留变更"), reviewKeep, true, busy) {
 					h.confirm(link.Operation{Kind: "keep"})
 				}
 			})
