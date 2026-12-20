@@ -377,11 +377,11 @@ func card(c *ui.Context, body func()) {
 }
 
 func section(c *ui.Context, key string, body func()) {
-	sectionBody(c, ui.Scroll(c).Key(key).Grow(1), body)
+	sectionBody(c, ui.Scroll(c).Key(key).Grow(1), 14, body)
 }
 
-func sectionBody(c *ui.Context, scroll ui.Element, body func()) {
-	scroll.Children(func() { ui.Column(c).Padding(14).Gap(10).Children(body) })
+func sectionBody(c *ui.Context, scroll ui.Element, top float32, body func()) {
+	scroll.Children(func() { ui.Column(c).Padding(top, 14, 14, 14).Gap(10).Children(body) })
 }
 
 func choice(c *ui.Context, label string, active bool) bool {

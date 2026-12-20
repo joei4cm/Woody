@@ -30,6 +30,40 @@ func TestTouchNavigation(t *testing.T) {
 	}
 }
 
+func TestTaskTabs(t *testing.T) {
+	for _, tag := range locale.Tags() {
+		t.Run(tag, func(t *testing.T) {
+			m, h := reviewFixture()
+			h.view.Work.GitHub = true
+			tt := ui.NewTester(m.View, 320, 680)
+			tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, TextScale: 1.6, ReduceMotion: true})
+			tt.SetLocale(tag)
+			tt.Frame()
+			tt.Frame()
+			var right float32
+			for i, key := range []string{"当前任务", "协作板", "交付物"} {
+				tab, ok := tt.AccessByRole(ui.RoleTab, locale.Text(tag, key))
+				b := tab.Bounds
+				if !ok || tab.Selected != (i == 0) || b.H < 48 || b.W < 48 || b.X < right-.1 || b.X+b.W > 320-48 || tab.Offscreen {
+					t.Fatalf("%s: unexpected tab state or bounds %+v", key, tab)
+				}
+				right = b.X + b.W
+			}
+			for _, key := range []string{"协作板", "交付物", "当前任务"} {
+				name := locale.Text(tag, key)
+				tab, _ := tt.AccessByRole(ui.RoleTab, name)
+				tt.ClickAt(tab.Bounds.X+3, tab.Bounds.Y+3)
+				tt.Frame()
+				tt.Frame()
+				tab, ok := tt.AccessByRole(ui.RoleTab, name)
+				if !ok || !tab.Selected || h.history != key {
+					t.Fatalf("expected %q selected, got %q", key, h.history)
+				}
+			}
+		})
+	}
+}
+
 func TestSafeApproval(t *testing.T) {
 	for _, tc := range []struct {
 		w, h        int
