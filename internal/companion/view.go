@@ -496,6 +496,8 @@ func (m *Model) openPending(h *host) {
 func (h *host) taskStateLabel() string {
 	if w := h.view.Work; w != nil && w.Loop != nil {
 		switch {
+		case w.Loop.Active && w.Loop.InspectOnly():
+			return "独立复核"
 		case w.Loop.Active && w.Loop.CheckOnly:
 			return "复测并复核"
 		case w.Loop.Active:

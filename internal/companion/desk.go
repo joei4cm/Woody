@@ -254,7 +254,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 			h.goal = h.groupGoal
 		}
 		h.groupGoal = ""
-	case "inspectReview":
+	case "inspectReview", "retryInspection":
 		h.reviewerOpen = true
 	case "reviewLoop", "recheckLoop":
 		h.reviewerOpen = false
@@ -729,6 +729,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 		action := link.Actions[o.Kind]
 		if o.Kind == "stopLoop" && h.view.Work.Loop != nil && h.view.Work.Loop.CheckOnly {
 			action = "停止验证"
+			if h.view.Work.Loop.InspectOnly() {
+				action = "停止复核"
+			}
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 			ui.Text(c, locale.T(c, action)).FontSize(16).Bold().SingleLine().Basis(0).Grow(1)
@@ -770,34 +773,38 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					})
 					return
 				}
-				if o.Kind != "recheckLoop" && o.Kind != "reviewLoop" && o.Kind != "stopLoop" {
+				if o.Kind != "retryInspection" && o.Kind != "recheckLoop" && o.Kind != "reviewLoop" && o.Kind != "stopLoop" {
 					muted(c, h.client.Endpoint)
 				}
 				warning := map[string]string{
-					"resolve":        locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
-					"tests":          locale.T(c, "更改将用于该主机项目后续任务。"),
-					"keep":           locale.T(c, "将接受本轮全部待审查变更，不会提交 Git。"),
-					"revert":         locale.T(c, "将撤销尚未保留的变更，恢复主机工作区。"),
-					"inspectReview":  locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。"),
-					"stopInspection": locale.T(c, "停止复核"),
-					"reviewLoop":     locale.T(c, assets.RepairNotice),
-					"recheckLoop":    locale.T(c, assets.RecheckNotice),
-					"stopLoop":       locale.T(c, action),
-					"protectEdits":   locale.T(c, "外部改动的文件将退出待审范围。保留磁盘内容，清除旧轮次并重新核对差异。"),
-					"stopTest":       locale.T(c, "停止验证"),
-					"partial":        locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
-					"previous":       locale.T(c, "当前轮次的修改将被撤销。"),
-					"list":           locale.T(c, "只信任已知服务。列出工具可能在主机启动本地程序。"),
-					"call":           locale.T(c, "将调用外部工具 ") + o.Mode + locale.T(c, "，可能修改主机或发送数据。"),
-					"delete":         locale.T(c, "该成员将从主机移除。"),
-					"member":         locale.T(c, "成员设置将更新到主机，并影响使用该成员的其他项目。"),
-					"save":           locale.T(c, "在主机保存当前进度，将覆盖之前的存档。"),
-					"restore":        locale.T(c, "将从主机载入已有进度并替换当前会话。"),
-					"retest":         locale.T(c, "将运行主机的项目测试。"),
-					"redraft":        locale.T(c, "将返回草稿或上一轮审查。"),
-					"revise":         locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
+					"resolve":         locale.T(c, "请先核对并处理主机上的冲突文件。确认后当前工作区将成为新基线。"),
+					"tests":           locale.T(c, "更改将用于该主机项目后续任务。"),
+					"keep":            locale.T(c, "将接受本轮全部待审查变更，不会提交 Git。"),
+					"revert":          locale.T(c, "将撤销尚未保留的变更，恢复主机工作区。"),
+					"inspectReview":   locale.T(c, "将向所选成员发送脱敏差异摘录和验证状态，可能产生费用。不会发送测试日志。"),
+					"stopInspection":  locale.T(c, "停止复核"),
+					"retryInspection": locale.T(c, assets.RetryNotice),
+					"reviewLoop":      locale.T(c, assets.RepairNotice),
+					"recheckLoop":     locale.T(c, assets.RecheckNotice),
+					"stopLoop":        locale.T(c, action),
+					"protectEdits":    locale.T(c, "外部改动的文件将退出待审范围。保留磁盘内容，清除旧轮次并重新核对差异。"),
+					"stopTest":        locale.T(c, "停止验证"),
+					"partial":         locale.T(c, map[string]string{"keep": "保留所选", "revert": "撤销所选"}[o.Mode]) + " · " + o.Target,
+					"previous":        locale.T(c, "当前轮次的修改将被撤销。"),
+					"list":            locale.T(c, "只信任已知服务。列出工具可能在主机启动本地程序。"),
+					"call":            locale.T(c, "将调用外部工具 ") + o.Mode + locale.T(c, "，可能修改主机或发送数据。"),
+					"delete":          locale.T(c, "该成员将从主机移除。"),
+					"member":          locale.T(c, "成员设置将更新到主机，并影响使用该成员的其他项目。"),
+					"save":            locale.T(c, "在主机保存当前进度，将覆盖之前的存档。"),
+					"restore":         locale.T(c, "将从主机载入已有进度并替换当前会话。"),
+					"retest":          locale.T(c, "将运行主机的项目测试。"),
+					"redraft":         locale.T(c, "将返回草稿或上一轮审查。"),
+					"revise":          locale.T(c, "将把反馈写入任务历史，待核对后再执行。"),
 				}[o.Kind]
 
+				if r := h.view.Work.Review; o.Kind == "retryInspection" && r != nil && r.Inspection != nil {
+					assets.ReaderTracks(c, r.Inspection)
+				}
 				if o.Kind == "recheckLoop" && h.view.Work.Loop != nil {
 					ui.Text(c, h.view.Work.Loop.Reviewer+" · "+h.view.Verification).FontSize(13)
 				}

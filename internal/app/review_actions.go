@@ -16,7 +16,7 @@ type reviewTools struct {
 	navigator                                         reviewMap
 	recheckConsent                                    *repairCycle
 	loopConsent                                       string
-	secondReaderID                                    string
+	secondReaderID, chooseForReport                   string
 	panel, reader                                     string
 	sideBySide                                        bool
 	read                                              map[string]bool

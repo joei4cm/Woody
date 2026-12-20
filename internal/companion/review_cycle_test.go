@@ -53,6 +53,27 @@ func TestReviewCyclePhone(t *testing.T) {
 				t.Fatal("lost second reviewer")
 			}
 			click("取消")
+			r.Inspection = &link.Inspection{RetryID: "bound-to-report", Name: "Mira · Bo", Partial: true, Batches: 3, Readers: 2, Completed: 2, Progress: []link.ReaderProgress{{Name: "Mira", Done: 7}, {Name: "Bo", Done: 5, Failed: 2}}}
+			tt.Frame()
+			tt.Frame()
+			click("独立复核")
+			click("重试失败批次")
+			if h.pending == nil || h.pending.Kind != "retryInspection" || h.pending.Target != "bound-to-report" || h.busy {
+				t.Fatal("missing explicit retry confirmation")
+			}
+			click("取消")
+			r.Inspection = nil
+			w.Loop = &link.RepairLoop{Active: true, Stage: "inspect", CheckOnly: true, Reviewer: "Bo"}
+			tt.Frame()
+			tt.Frame()
+			if h.taskStateLabel() != "独立复核" {
+				t.Fatal("implied test or write access")
+			}
+			click("停止复核")
+			if h.pending == nil || h.pending.Kind != "stopLoop" {
+				t.Fatal("missing retry stop")
+			}
+			click("取消")
 			w.Loop = &link.RepairLoop{Active: true, Writer: "Lin", Reviewer: "Mira", Stage: "review", Round: 1}
 			tt.Frame()
 			tt.Frame()

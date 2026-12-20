@@ -55,6 +55,16 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 	if m.cycleActive() && o.Kind != "allowOnce" && o.Kind != "denyOnce" {
 		return changed
 	}
+	if o.Kind == "retryInspection" {
+		if device == nil || !device.Full || !o.Confirmed || o.Text != "" || o.Mode != "" || o.Quote != "" || o.Path != "" || len(o.Members) != 0 {
+			return changed
+		}
+		r := m.workView(v).Review
+		if r == nil || !r.CanInspect || r.Inspection == nil || r.Inspection.RetryID != o.Target {
+			return changed
+		}
+		return m.retryInspection(o.Target)
+	}
 	if o.Kind == "recheckLoop" {
 		if device == nil || !device.Full || !o.Confirmed || o.Target != "" || o.Text != "" || o.Mode != "" || o.Quote != "" || o.Path != "" {
 			return changed

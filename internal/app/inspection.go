@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"reflect"
-
 	"strings"
 	"time"
 
@@ -14,6 +14,8 @@ import (
 )
 
 type inspectionRun struct {
+	id                string
+	retry             *inspectionRetry
 	reader            speaker
 	second            []speaker
 	round             int
@@ -127,7 +129,20 @@ func (m *Model) reviewReport() *link.Inspection {
 	// Never mutate an already projected snapshot.
 	result := run.view
 	result.Historical = result.Historical || v.Phase != run.phase
+	if result.Historical || result.RetryID != "" && !m.readersMatch(run.reader, run.second, v.Task) {
+		result.RetryID = ""
+	}
 	return &result
+}
+
+// Bind confirmations to a specific run, without making a progress tick
+// invalidate a remote device's pending Stop action.
+func (m *Model) inspectionRevision() any {
+	r := m.reviewReport()
+	if r != nil && r.Running {
+		return m.inspection.id
+	}
+	return r
 }
 func (m *Model) stopInspection() {
 	if m.inspection != nil && m.inspection.cancel != nil {
@@ -177,7 +192,7 @@ func (m *Model) inspectReview(id, language string, extra ...string) error {
 	if p := m.cycleView(); p != nil && m.cycle.reader.id == id && len(extra) == len(m.cycle.second) && (len(extra) == 0 || extra[0] == m.cycle.second[0].id) && m.readersMatch(m.cycle.reader, m.cycle.second, m.session.Task()) && len(p.Issues) <= 2*maxReportFindings {
 		next := *m.cycle
 		next.view.CheckOnly, next.view.Active, next.view.Pending = true, true, true
-		next.view.Stage, next.view.Reason = "review", ""
+		next.view.Stage, next.view.Reason = "inspect", ""
 		next.phase = next.session.Live().Phase
 		if err := m.inspect(id, language, &next); err != nil {
 			return err
@@ -229,18 +244,65 @@ func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string
 	if len(language) > 16 || strings.IndexFunc(language, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-') }) >= 0 {
 		language = ""
 	}
+	run := &inspectionRun{reader: s, second: second, round: v.Review.Round, session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff}
+	m.launchInspection(run, cycle, inspectionRetry{plan: plan, language: language, results: make([]inspectionResult, len(plan.inputs)*(1+len(second)))})
+	return nil
+}
+
+// A retry is a fresh read-only grant. It never inherits the right to edit,
+// run tests or choose different providers. All inputs stay on this host.
+func (m *Model) retryInspection(id string) error {
+	report := m.currentInspection()
+	if report == nil || id == "" || report.RetryID != id || m.inspection.retry == nil || m.cycleActive() ||
+		m.resident.shuttingDown || m.confirmKeep || m.confirmRevert || m.decisionOpen || m.feedbackOpen {
+		return changed
+	}
+	prev := m.inspection
+	if err := m.session.CheckReview(); err != nil {
+		return err
+	}
+	v := m.session.Live()
+	if v.State != core.StateReviewing || v.Phase != prev.phase || v.Review == nil || v.Review.Stale || v.Review.TestStatus == core.TestRunning || v.Conflict {
+		return changed
+	}
+	var cycle *repairCycle
+	if m.cycleView() != nil {
+		next := *m.cycle
+		if !next.sameReader(prev.reader) || !reflect.DeepEqual(next.second, prev.second) || next.phase != prev.phase {
+			return changed
+		}
+		next.view.CheckOnly, next.view.Active, next.view.Pending = true, true, true
+		next.view.Stage, next.view.Reason = "inspect", ""
+		cycle = &next
+	}
+	cache := *prev.retry
+	cache.results = append([]inspectionResult(nil), cache.results...)
+	for i, r := range cache.results {
+		if !r.valid {
+			cache.results[i] = inspectionResult{}
+		}
+	}
+	run := &inspectionRun{reader: prev.reader, second: prev.second, round: prev.round, session: prev.session, task: prev.task, phase: prev.phase, diff: prev.diff}
+	m.cycle = cycle
+	m.launchInspection(run, cycle, cache)
+	return nil
+}
+
+func (m *Model) launchInspection(run *inspectionRun, cycle *repairCycle, cache inspectionRetry) {
+	root := m.repoPath
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	run := &inspectionRun{reader: s, second: second, round: v.Review.Round, started: time.Now(), session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff, cancel: cancel, view: link.Inspection{Name: readerNames(s, second), Running: true, Partial: plan.partial, Total: plan.total, Batches: len(plan.inputs), Readers: 1 + len(second)}}
+	run.id, run.cancel, run.started = rand.Text(), cancel, time.Now()
+	run.view = cache.plan.progress(append([]speaker{run.reader}, run.second...), cache.results)
 	if old := m.reviewReport(); old != nil && !old.Running {
 		m.lastReport = m.inspection
 	}
 	m.inspection = run
 	go func() {
 		defer cancel()
-		report := plan.review(ctx, root, language, run, func(done int) {
+		report := cache.plan.review(ctx, root, cache.language, run, cache.results, func(snapshot link.Inspection) {
 			m.mu.Lock()
 			if m.inspection == run {
-				run.view.Completed = done
+				run.view = snapshot
 			}
 			m.mu.Unlock()
 			m.poke()
@@ -258,6 +320,10 @@ func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string
 			return
 		}
 		run.finished = time.Now()
+		if report.Error != "" {
+			report.RetryID = run.id
+			run.retry = &cache
+		}
 		run.view = report
 		m.lastReport = nil
 		run.cancel = nil
@@ -269,5 +335,4 @@ func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string
 			m.afterInspection(cycle, run)
 		}
 	}()
-	return nil
 }

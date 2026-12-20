@@ -2,6 +2,7 @@ package assets
 
 import (
 	"fmt"
+	"math/bits"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -11,6 +12,7 @@ import (
 )
 
 const (
+	RetryNotice = "仅向原审查成员重发失败的请求，可能计费。不会修改代码。"
 	RiskNotice  = "仍有高风险问题或复核尚未完成。请核对后再保留改动。"
 	OwnerNotice = "团队返修只派给原文件的本机执行成员，归属不明时暂停。"
 	BatchNotice = "每位成员每轮最多复核 8 批脱敏差异，可能分别计费。不发送测试日志。"
@@ -86,9 +88,53 @@ func DeliverySummary(c *ui.Context, r *link.Inspection, files int, tests string,
 			ui.Text(c, status).FontSize(12).TextColor(color)
 		}
 		if r.Running {
-			StepTrack(c, r.Completed, r.Batches, true)
+			if len(r.Progress) > 0 {
+				ReaderTracks(c, r)
+			} else {
+				StepTrack(c, r.Completed, r.Batches, true)
+			}
 		}
 	})
+}
+
+// Keep per-reader gaps visible even when the reviewers finish out of order.
+// Counts and failed batch numbers stay readable without motion or color.
+func ReaderTracks(c *ui.Context, r *link.Inspection) {
+	t := c.Theme()
+	for _, p := range r.Progress {
+		ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+			ui.Text(c, p.Name).FontWeight(500).FontSize(12).SingleLine().Basis(0).Grow(1)
+			ui.Text(c, fmt.Sprintf("%d/%d", bits.OnesCount8(p.Done), r.Batches)).FontSize(12).FontFeatures("tnum")
+			ui.Row(c).Gap(3).Basis(0).Grow(1).Children(func() {
+				for i := range min(8, r.Batches) {
+					color := t.SurfacePressed
+					if p.Done&(1<<i) != 0 {
+						color = t.Accent
+					} else if p.Failed&(1<<i) != 0 {
+						color = t.Danger
+					}
+					tile := ui.Box(c).Height(5).Radius(3).Basis(0).Grow(1)
+					if r.Running && tile.InView() && !c.Preferences().ReduceMotion && !c.Preferences().HighContrast {
+						target := float32(0)
+						if (p.Done|p.Failed)&(1<<i) != 0 {
+							target = 1
+						}
+						color = t.SurfacePressed.Mix(color, tile.Animate("fill", target, ChangeTime))
+					}
+					tile.Background(color)
+				}
+			})
+		})
+		if p.Failed != 0 {
+			var nums []string
+			for i := range min(8, r.Batches) {
+				if p.Failed&(1<<i) != 0 {
+					nums = append(nums, fmt.Sprintf("#%d", i+1))
+				}
+			}
+			ui.Text(c, locale.T(c, "失败")+"  ·  "+strings.Join(nums, "  ")).FontSize(12).TextColor(t.Danger)
+		}
+	}
 }
 
 func FindingLocation(c *ui.Context, f link.Finding) string {
@@ -111,7 +157,7 @@ func Findings(c *ui.Context, r *link.Inspection, touch bool, jump, adopt func(li
 	if r.Error != "" {
 		ui.Text(c, locale.T(c, r.Error)).TextColor(t.Danger).FontSize(13)
 	}
-	if r.Partial {
+	if r.Partial && r.Error == "" {
 		ui.Text(c, locale.T(c, "仅覆盖部分差异")).FontSize(12).TextColor(t.TextMuted)
 	}
 	if len(r.Missing) > 0 {
