@@ -113,3 +113,31 @@ func TestReviewStepAndWatcherSampling(t *testing.T) {
 		t.Fatal("lost concurrent user edit")
 	}
 }
+
+// A late step notification must not claim a user edit already seen by the
+// watcher. The next restore must leave it untouched even if the agent fails.
+func TestReviewLateStepDoesNotClaimExternalEdit(t *testing.T) {
+	root := t.TempDir()
+	base, err := CaptureBaseline(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := NewFootprint(base)
+	fp.Observe(base)
+	path := filepath.Join(root, "notes.txt")
+	if err := os.WriteFile(path, []byte("my notes"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	NewSampler(root).Observe(fp)
+	fp.OpenStep(root)
+	exit := fp.Exit()
+	if _, owned := exit.Files["notes.txt"]; owned {
+		t.Fatal("late step claimed an external edit")
+	}
+	if _, err := RestoreKeeping(root, base, &exit, fp.Clashes()); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(path); err != nil || string(body) != "my notes" {
+		t.Fatal("lost external edit", err)
+	}
+}
