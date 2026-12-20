@@ -129,7 +129,8 @@ type Model struct {
 
 	mu sync.Mutex
 
-	session *core.Session
+	session   *core.Session
+	switching projectSwitch
 
 	page                 page
 	projectPage          page
@@ -241,9 +242,11 @@ type Model struct {
 	// demoLong fills the event list with many rows, for the scroll measurement.
 	demoLong bool
 
-	// shown is the event list the view draws, cached for a frame so the
-	// virtualized list and the heading share one slice.
-	shown []core.Event
+	eventSource *core.Session
+	eventOrigin time.Time
+	stepTask    string
+	stepPlan    []string
+	stepCursor  int
 
 	// eventState keeps the progress list's place and its measured row
 	// heights between frames. A fresh one every frame makes the list estimate
@@ -411,8 +414,6 @@ func (m *Model) PumpDemo() {
 			Name: "task.step_updated", Timestamp: time.Now(),
 			Data: map[string]any{"step_id": fmt.Sprintf("step-%d", n), "status": "done"},
 		})
-		// The cached slice is stale; the next frame rebuilds it.
-		m.shown = nil
 		m.mu.Unlock()
 		m.poke()
 	}
@@ -520,22 +521,17 @@ func (m *Model) SelectProject(id string) {
 	if !m.canSwitchRepo() {
 		return
 	}
-	m.boardQuery, m.boardDetail, m.boardOpenOnly = "", "", false
-	m.currentProjectID = id
-	m.inRoom = false
-	m.currentWorkgroupID = ""
-	m.dispatchWorkgroup = false
-	m.projectMenuOpen = false
-	m.reloadWorkspace()
-	if p, ok := m.currentProject(); ok {
+	for _, p := range m.projects {
+		if p.ID != id {
+			continue
+		}
+		m.projectMenuOpen = false
 		if p.Kind != workspace.KindGitRepo {
-			m.switchThread("", m.selectedID)
-			m.page = pageDM
-			return
+			m.requestSwitch(projectSwitch{project: id})
+		} else if p.RootPath != m.repoPath || m.repoError != "" {
+			m.requestSwitch(projectSwitch{path: p.RootPath, project: id})
 		}
-		if p.RootPath != m.repoPath || m.repoError != "" {
-			m.OpenRepo(p.RootPath)
-		}
+		return
 	}
 }
 
@@ -888,9 +884,13 @@ func (m *Model) refresh() {
 	// A demo screen owns its event list; the pump appends to it, and reading
 	// the session here would throw those rows away.
 	if m.demo == demoNone {
-		m.events = m.session.Events()
+		if m.eventSource != m.session {
+			m.eventSource, m.events, m.stepCursor, m.stepState = m.session, nil, 0, nil
+		}
+		m.events = m.session.AppendEvents(m.events)
+	} else {
+		m.eventSource = nil
 	}
-	m.shown = m.shownEventsLocked()
 	m.rebuildSteps()
 	if m.perfClick.IsZero() {
 		return
@@ -900,23 +900,36 @@ func (m *Model) refresh() {
 
 func (m *Model) rebuildSteps() {
 	task := m.session.Task()
-	m.stepOrder = nil
-	m.stepState = map[string]stepMark{}
-	if task != nil {
-		m.stepOrder = append([]string(nil), task.Steps...)
+	if task == nil {
+		m.stepState, m.stepOrder, m.stepPlan, m.stepTask, m.stepCursor = nil, nil, nil, "", 0
+		return
+	}
+	// Only replay history if the task or its declared plan changed. A
+	// revision can keep the task ID, so it is also an explicit boundary.
+	reset := m.stepState == nil || m.stepTask != task.ID || !slices.Equal(m.stepPlan, task.Steps) || m.stepCursor > len(m.events)
+	start := m.stepCursor
+	if reset {
+		start = 0
+	}
+	for i := len(m.events) - 1; i >= start; i-- {
+		if name := m.events[i].Name; name == "task.started" || name == "task.revised" {
+			reset, start = true, i+1
+			break
+		}
+	}
+	if reset {
+		m.stepTask = task.ID
+		m.stepPlan = slices.Clone(task.Steps)
+		m.stepOrder = slices.Clone(task.Steps)
+		m.stepState = make(map[string]stepMark, len(task.Steps))
 		for _, id := range task.Steps {
 			m.stepState[id] = stepMark{Status: "pending"}
 		}
 	}
-	events := m.events
-	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Name == "task.started" || events[i].Name == "task.revised" {
-			events = events[i:]
-			break
-		}
-	}
+	events := m.events[start:]
+	m.stepCursor = len(m.events)
 	for _, ev := range events {
-		if ev.Name != "task.step_updated" || task == nil || ev.Data["task_id"] != task.ID {
+		if ev.Name != "task.step_updated" || ev.Data["task_id"] != task.ID {
 			continue
 		}
 		id, _ := ev.Data["step_id"].(string)
@@ -968,61 +981,99 @@ func (m *Model) switchThread(repo, id string) {
 
 // OpenRepo opens path. A baseline that cannot be captured refuses it.
 func (m *Model) OpenRepo(path string) {
-	path = strings.TrimSpace(path)
-	if path == "" || !m.canSwitchRepo() {
+	m.requestSwitch(projectSwitch{path: strings.TrimSpace(path)})
+}
+
+func (m *Model) openTarget(target projectSwitch) {
+	if !m.canSwitchRepo() {
 		return
 	}
-	m.inRoom = false
+	path := target.path
+	if path == "" {
+		if target.project == "" || !m.pauseShare() {
+			return
+		}
+		m.switchThread("", m.selectedID)
+		m.currentProjectID = target.project
+		m.inRoom, m.dispatchWorkgroup = false, false
+		m.currentWorkgroupID, m.boardDetail, m.boardQuery = "", "", ""
+		m.boardOpenOnly = false
+		m.reloadWorkspace()
+		m.page = pageDM
+		return
+	}
 	m.opening = true
 	m.repoError = ""
 	go func() {
-		_, err := m.session.OpenRepo(path)
+		commit, err := core.PrepareRepo(path)
 		m.mu.Lock()
+		defer func() { m.mu.Unlock(); m.poke() }()
 		m.opening = false
-		transfer := m.research.transfer
-		m.research.transfer = nil
+		transfer := target.transfer
 		if err != nil {
-			m.page = pageDM
-			m.repoError = err.Error()
-		} else {
-			next, _ := m.session.Repo()
-			m.switchThread(next, m.selectedID)
-			m.cooperation = cooperation{}
-			m.toolError = ""
-			m.loadVerification()
-			m.currentWorkgroupID, m.dispatchWorkgroup = "", false
-			m.conflictNote = ""
-			m.boardDetail, m.boardQuery, m.boardOpenOnly = "", "", false
-			if m.page != pageOverview && m.page != pageResearch {
+			if m.repoPath == "" {
 				m.page = pageDM
+				m.repoError = err.Error()
+			} else {
+				m.switching = projectSwitch{open: true, problem: err.Error(), path: path}
 			}
-			m.focusMode = false
-			m.currentProjectID = ""
-			if m.ws != nil {
-				for _, proj := range m.ws.Projects() {
-					root, err := filepath.Abs(proj.RootPath)
-					if err == nil && root == m.repoPath && proj.Kind == workspace.KindGitRepo {
-						m.currentProjectID = proj.ID
-						break
-					}
-				}
-				if m.currentProjectID == "" {
-					if proj, err := m.ws.CreateProject(filepath.Base(m.repoPath), workspace.KindGitRepo, m.repoPath); err == nil {
-						m.currentProjectID = proj.ID
-					} else {
-						m.conflictNote = "无法登记任务历史 · " + err.Error()
-					}
-				}
-				m.reloadWorkspace()
-			}
-			m.repoError = ""
-			m.restorePool()
-			if transfer != nil {
-				m.finishTransfer(*transfer)
+			return
+		}
+		if !m.canSwitchRepo() || m.resident.shuttingDown {
+			return
+		}
+		if target.project != "" {
+			pr, ok := m.researchProject(target.project)
+			if !ok || pr.RootPath != path {
+				return
 			}
 		}
-		m.mu.Unlock()
-		m.poke()
+		if path != m.repoPath && !m.pauseShare() {
+			return
+		}
+		commit(m.session)
+		m.inRoom = false
+		next, _ := m.session.Repo()
+		m.switchThread(next, m.selectedID)
+		m.cooperation = cooperation{}
+		m.toolError = ""
+		m.loadVerification()
+		m.currentWorkgroupID, m.dispatchWorkgroup = "", false
+		m.conflictNote = ""
+		m.boardDetail, m.boardQuery, m.boardOpenOnly = "", "", false
+		if m.page != pageOverview && m.page != pageResearch {
+			m.page = pageDM
+		}
+		m.focusMode = false
+		m.currentProjectID = ""
+		if m.ws != nil {
+			for _, proj := range m.ws.Projects() {
+				root, err := filepath.Abs(proj.RootPath)
+				if err == nil && root == m.repoPath && proj.Kind == workspace.KindGitRepo {
+					m.currentProjectID = proj.ID
+					break
+				}
+			}
+			if m.currentProjectID == "" {
+				if proj, err := m.ws.CreateProject(filepath.Base(m.repoPath), workspace.KindGitRepo, m.repoPath); err == nil {
+					m.currentProjectID = proj.ID
+				} else {
+					m.conflictNote = "无法登记任务历史 · " + err.Error()
+				}
+			}
+			m.reloadWorkspace()
+		}
+		m.repoError = ""
+		recipient := m.selectedID
+		m.restorePool()
+		if transfer != nil {
+			// Restoring a different last-active agent must not change the
+			// recipient the user saw in the transfer dialog.
+			if m.selectedID != recipient && m.canSwitchRepo() {
+				m.SelectAgent(recipient)
+			}
+			m.finishTransfer(*transfer)
+		}
 	}()
 }
 

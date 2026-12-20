@@ -29,10 +29,11 @@ type Evidence struct {
 }
 
 type GitHubRequest struct {
-	Chunk                                     *Chunk      `json:",omitempty"`
-	Dispatch                                  *Dispatch   `json:",omitempty"`
-	Result                                    *PeerResult `json:",omitempty"`
-	Checked                                   []bool      `json:",omitempty"`
+	Ticket                                    *WriteTicket `json:",omitempty"`
+	Chunk                                     *Chunk       `json:",omitempty"`
+	Dispatch                                  *Dispatch    `json:",omitempty"`
+	Result                                    *PeerResult  `json:",omitempty"`
+	Checked                                   []bool       `json:",omitempty"`
 	Revision, Action                          string
 	Number                                    int
 	Title, Body, Base, Reader, Feedback, Test string

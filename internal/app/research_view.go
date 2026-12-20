@@ -251,6 +251,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		if n.inspect && n.cancel == nil {
 			m.noteContext(c, p, n, h)
 		}
+		needAgent := false
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
 		assets.Composer(c).Height(height).Children(func() {
 			hint := locale.T(c, "写下想法，或粘贴材料…")
@@ -288,7 +289,8 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 					ready = true
 				}
 				if len(members) == 0 {
-					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
+					needAgent = true
+					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, !n.setup, false, func() { n.setup = !n.setup })
 				} else {
 					picker := assets.Control(c).Disabled(n.cancel != nil).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
 					if picker.Hovered() {
@@ -347,8 +349,42 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 			})
 			m.editorGrip(c, height)
 		})
+		if needAgent && n.setup {
+			m.firstConnection(c, p, n)
+		}
 	})
+}
 
+// Keep the question in its original notebook. The sample never enters
+// the history sent to the selected agent.
+func (m *Model) firstConnection(c *ui.Context, p paint, n *notebook) {
+	assets.Enter(c, ui.Column(c)).Gap(8).Radius(10).Padding(10, 12).Background(p.subtle).Children(func() {
+		ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).TextColor(p.ink2)
+		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			for _, cli := range []bool{true, false} {
+				label, icon := "API", iconKey
+				if cli {
+					label, icon = locale.T(c, "本机 CLI"), iconScan
+				}
+				m.actionButton(c, p, label, icon, false, false, func() {
+					m.settingsFromResearch = m.page == pageResearch
+					m.page, m.settingsTab, m.accounts, m.palPane = pageProvider, 1, cli, false
+					m.compactCatalog = true
+					if cli {
+						m.ScanAgents()
+					}
+				})
+			}
+			m.actionButton(c, p, locale.T(c, "演示"), iconPlay, false, false, func() { n.sample = !n.sample })
+		})
+		if n.sample {
+			assets.Enter(c, ui.Column(c)).Gap(5).Padding(10).Radius(8).Background(p.canvas).Children(func() {
+				ui.Text(c, locale.T(c, "演示只读阶段 · 未调用模型")).FontSize(12).TextColor(p.brand)
+				ui.Text(c, locale.T(c, "演示 · 示例模块的加法实现位于 add.go。")).FontSize(13)
+				ui.Text(c, locale.T(c, "演示方案 · 在 add.go 添加 Sub，在 add_test.go 补充 TestSub，然后运行项目测试。")).FontSize(13)
+			})
+		}
+	})
 }
 
 func (m *Model) referenceList(c *ui.Context, p paint, n *notebook, right float32) {
@@ -506,21 +542,44 @@ func (m *Model) researchDialogs(c *ui.Context, p paint) {
 				opts = append(opts, option{pr.ID, fmt.Sprintf("%d  %s", len(opts)+1, pr.Name)})
 			}
 		}
-		key := r.task.id
-		if key == "" {
-			key = locale.T(c, "选择唯一的目标项目")
-		}
-		ui.Row(c).Children(func() { choose(c, key, opts, func(id string) { r.task.id = id }) })
 		pr, ok := m.researchProject(r.task.id)
+		key := locale.T(c, "选择唯一的目标项目")
 		if ok {
-			p.fonts.Monospace(ui.Text(c, pr.RootPath)).FontSize(12).TextColor(p.ink2).Selectable()
+			key = pr.Name
 		}
-		ui.TextArea(c, &r.task.text).Label(locale.T(c, "任务草稿")).Height(h * .29)
-		ui.Text(c, locale.T(c, "只将上方文字追加到目标项目的个人草稿。原有草稿和项目内引用会保留。切换仓库会断开当前设备共享。请核对后再发送。")).FontSize(13).TextColor(p.ink2)
+		ui.Row(c).Children(func() { choose(c, key, opts, func(id string) { r.task.id = id; r.task.appendTo = "" }) })
+		label := locale.T(c, "新建任务草稿")
+		hint := locale.T(c, "仅带入上方文字。原稿独立保留，不会自动发送。")
+		if ok {
+			ui.Text(c, m.agentDisplayName(m.selectedID)+"  ·  "+pr.RootPath).FontSize(12).TextColor(p.ink2).SingleLine().Tooltip(pr.RootPath)
+			th := m.threads[threadKey(pr.RootPath, m.selectedID)]
+			if th != nil && plainTarget(th) {
+				previous := th.draft
+				if pr.RootPath == m.repoPath {
+					previous = m.draft
+				}
+				if previous != "" {
+					appendOld := r.task.appendTo == previous
+					if ui.Checkbox(c, &appendOld, locale.T(c, "打开项目并追加")).Changed() {
+						r.task.appendTo = ""
+						if appendOld {
+							r.task.appendTo = previous
+						}
+					}
+					if appendOld {
+						label = locale.T(c, "打开项目并追加")
+						hint = locale.T(c, "只将上方文字追加到目标项目的个人草稿。原有草稿和项目内引用会保留。切换仓库会断开当前设备共享。请核对后再发送。")
+						ui.Text(c, previous).FontSize(13).MaxLines(3).TextColor(p.ink2).Tooltip(previous)
+					}
+				}
+			}
+		}
+		ui.TextArea(c, &r.task.text).Label(locale.T(c, "任务草稿")).Height(min(158, h*.21))
+		ui.Text(c, hint).FontSize(13).TextColor(p.ink2)
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
 			m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { r.handoff = false })
-			m.actionButton(c, p, locale.T(c, "打开项目并追加"), iconBranch, true, !ok || !m.canSwitchRepo() || strings.TrimSpace(r.task.text) == "", m.transferDraft)
+			m.actionButton(c, p, label, iconBranch, true, !ok || !m.canSwitchRepo() || strings.TrimSpace(r.task.text) == "", m.transferDraft)
 		})
 	})
 }

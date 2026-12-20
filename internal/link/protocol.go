@@ -30,6 +30,7 @@ var (
 
 type Step struct{ Title, Status string }
 type Snapshot struct {
+	Receipt                                 *Receipt   `json:",omitempty"`
 	Paths                                   *Paths     `json:",omitempty"`
 	Work                                    *Workbench `json:",omitempty"`
 	Project, Branch, Agent, State           string
@@ -41,6 +42,7 @@ type Snapshot struct {
 	Control, CanPlan, CanConfirm, CanCancel bool
 }
 type Command struct {
+	Ticket                *WriteTicket `json:",omitempty"`
 	Action, Version, Goal string
 	Op                    *Operation `json:",omitempty"`
 }

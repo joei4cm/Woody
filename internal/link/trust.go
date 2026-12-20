@@ -23,6 +23,7 @@ func Trusted(until time.Time) bool { return until.Equal(permanent) }
 // is a delivery address. Trust duration is a local invitation
 // property and can never be requested by a remote client.
 type TrustedDevice struct {
+	Receipt   Receipt
 	DisplayID string `json:",omitempty"`
 	Push      Subscription
 	Route     string
@@ -38,7 +39,7 @@ func (h *Host) InviteTrusted(full bool) {
 }
 func (h *Host) RestoreTrusted(records []TrustedDevice) {
 	for _, r := range records {
-		h.devices = append(h.devices, &Device{displayID: r.DisplayID, subscription: r.Push, route: r.Route, Name: r.Name, Full: r.Full, Control: r.Full, Expires: permanent, LastSeen: r.LastSeen, digest: r.Digest})
+		h.devices = append(h.devices, &Device{receipt: r.Receipt, displayID: r.DisplayID, subscription: r.Push, route: r.Route, Name: r.Name, Full: r.Full, Control: r.Full, Expires: permanent, LastSeen: r.LastSeen, digest: r.Digest})
 	}
 }
 func (h *Host) persist() error {
@@ -48,7 +49,7 @@ func (h *Host) persist() error {
 	var records []TrustedDevice
 	for _, d := range h.devices {
 		if !d.revoked && Trusted(d.Expires) {
-			records = append(records, TrustedDevice{DisplayID: d.DisplayID(), Push: d.subscription, Route: d.route, Name: d.Name, Full: d.Full, Digest: d.digest, LastSeen: d.LastSeen})
+			records = append(records, TrustedDevice{Receipt: d.receipt, DisplayID: d.DisplayID(), Push: d.subscription, Route: d.route, Name: d.Name, Full: d.Full, Digest: d.digest, LastSeen: d.LastSeen})
 		}
 	}
 	return h.SaveTrusted(records)

@@ -18,6 +18,7 @@ import (
 )
 
 type Device struct {
+	receipt           Receipt
 	displayID         string
 	subscription      Subscription
 	route             string
@@ -205,7 +206,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	}
 }
 
-func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription) (int, any) {
+func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription) (status int, result any) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if h.closed {
@@ -247,6 +248,42 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			continue
 		}
 		device.LastSeen = now
+		ticket := cmd.Ticket
+		if op == path+"github" {
+			ticket = gh.Ticket
+		}
+		if ticket != nil {
+			if !device.Full || !device.Control {
+				return 403, nil
+			}
+			if op == path+"control" && cmd.Action == CheckReceipt {
+				// Fence a delayed request under the same lock that admits it.
+				if device.receipt.WriteTicket == *ticket {
+					return 204, nil
+				}
+				if status := h.reserve(device, *ticket, NotAccepted); status != 0 {
+					return status, nil
+				}
+				return 204, nil
+			}
+			if status := h.reserve(device, *ticket, Uncertain); status != 0 {
+				return status, nil
+			}
+			defer func() {
+				// A persisted reservation remains uncertain if the process
+				// exits before recording the outcome. Never infer success.
+				if status == 0 {
+					return
+				}
+				device.receipt.State = NotAccepted
+				if status >= 200 && status < 300 {
+					device.receipt.State = Admitted
+				}
+				if Trusted(device.Expires) && h.persist() != nil {
+					device.receipt.State = Uncertain
+				}
+			}()
+		}
 		switch op {
 		case path + "push":
 			return h.setPush(device, sub, token), nil
@@ -279,6 +316,11 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 				view.Paths.Directory = false
 			}
 			view.Control = device.Control
+			view.Receipt = nil
+			if device.Full && device.Control {
+				copy := device.receipt
+				view.Receipt = &copy
+			}
 			if device.Full && h.WorkView != nil {
 				view.Work = h.WorkView(view)
 				if view.Work != nil && Trusted(device.Expires) {

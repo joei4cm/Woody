@@ -32,6 +32,7 @@ type phoneMark struct {
 }
 type phoneText struct{ Text, Mode string }
 type phoneCheckpoint struct {
+	Outstanding    *writeRecord `json:",omitempty"`
 	Node, Seen     string
 	Drafts         map[string]phoneText
 	Point          link.Position
@@ -48,6 +49,8 @@ func (m *Model) phoneStore(h *host) *resume.Store {
 }
 
 func (m *Model) forgetPhone(h *host) {
+	h.outstanding = nil
+	h.receiptFloor = 0
 	r := &h.recovery
 	if r.timer != nil {
 		r.timer.Stop()
@@ -90,7 +93,7 @@ func (h *host) writePhone() bool {
 	if h.expired || w == nil || !h.view.Control {
 		return false
 	}
-	s := phoneCheckpoint{Node: w.Node, Seen: h.seenPosition, Point: r.last.Point, Drafts: map[string]phoneText{}, Variant: r.variant}
+	s := phoneCheckpoint{Outstanding: h.outstanding, Node: w.Node, Seen: h.seenPosition, Point: r.last.Point, Drafts: map[string]phoneText{}, Variant: r.variant}
 	r.partial = false
 	for k, f := range h.forms {
 		f = savedEditor(f)
@@ -143,6 +146,7 @@ func (m *Model) recoverPhone(h *host) {
 		r.blocked = true
 		return
 	}
+	h.outstanding = s.Outstanding
 	h.seenPosition = s.Seen
 	if h.forms == nil {
 		h.forms = map[string]*compose{}

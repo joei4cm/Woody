@@ -591,7 +591,7 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 		}
 		save(func() {
 			m.actionButton(c, p, locale.T(c, "交给成员"), iconDM, true, !ready || strings.TrimSpace(b.Goal) == "", func() {
-				m.finishTransfer(projectTransfer{m.currentProjectID, b.description(c)})
+				m.finishTransfer(projectTransfer{id: m.currentProjectID, text: b.description(c)})
 			})
 			m.actionButton(c, p, locale.T(c, "选择工作组"), iconGroup, false, false, func() { b.tab = 1 })
 		})
@@ -734,6 +734,19 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 		status, live, icon = locale.T(c, "正在执行计划，可以随时取消。"), true, iconPlay
 	case st == core.StateReviewing && m.session.Review() != nil:
 		status, action, icon = locale.T(c, "待验收"), locale.T(c, "查看审查"), iconDiff
+		rev := m.session.Review()
+		switch {
+		case rev.Stale:
+			status, tone = locale.T(c, "保护外部编辑"), p.amber
+		case rev.TestStatus == core.TestFailed:
+			status, tone = locale.T(c, "仍有测试失败"), p.red
+		case rev.TestStatus == core.TestRunning:
+			status, live = locale.T(c, "运行测试"), true
+		case m.riskAck():
+			status, tone = locale.T(c, "待复核"), p.amber
+		case rev.TestStatus != core.TestPassed:
+			status, tone = locale.T(c, "未验证"), p.amber
+		}
 	case st == core.StateFailed:
 		status, tone, icon = locale.T(c, "失败"), p.red, iconUnverified
 	}

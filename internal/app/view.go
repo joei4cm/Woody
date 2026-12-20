@@ -117,6 +117,7 @@ func (m *Model) View(c *ui.Context) {
 		m.newWorkgroupDialog(c, p)
 	}
 	m.layoutDialog(c, p)
+	m.switchDialog(c, p)
 	m.researchDialogs(c, p)
 	m.themeDialog(c, p)
 	if m.demo == demoNone {
@@ -1158,7 +1159,7 @@ var boardColumns = []boardColumn{
 	{"待办", []string{"task-draft", "planning", "planned", "waiting"}},
 	{"进行中", []string{"running"}},
 	{"待验收", []string{"reviewing", "assembled", "review-findings", "review-pending"}},
-	{"已交付", []string{"kept"}},
+	{"已保留", []string{"kept"}},
 	{"已收尾", []string{"reverted", "cancelled", "failed", "blocked"}},
 }
 
@@ -1465,19 +1466,25 @@ func (m *Model) cancellingView(c *ui.Context, p paint) {
 // eventList is the progress stream. It is a virtualized list: only the rows
 // in view are built, so a long run does not rebuild thousands of elements.
 func (m *Model) eventList(c *ui.Context, p paint) {
-	rows := m.shownEvents()
+	count := len(m.events)
+	if m.demoLong {
+		count += 4000
+		if m.eventOrigin.IsZero() {
+			m.eventOrigin = c.Now()
+		}
+	}
 	ui.Column(c).Grow(1).Padding(0, p.spacing*3, p.spacing, p.spacing*3).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Cache().Children(func() {
 			assets.Inline(c, iconDiff).TextColor(p.ink3)
 			ui.Text(c, locale.T(c, "事件流")).FontSize(12).TextColor(p.ink2)
-			countText(c, fmt.Sprintf("%d", len(rows)), p.ink3)
+			countText(c, fmt.Sprintf("%d", count), p.ink3)
 		})
 		m.eventState.FollowEnd = true
 		m.eventState.Key = func(i int) any { return i }
-		list := ui.List(c, &m.eventState, len(rows)).Grow(1).Padding(0, 0, 16, 0)
+		list := ui.List(c, &m.eventState, count).Grow(1).Padding(0, 0, 16, 0)
 		list.TrackScroll(&m.eventScroll)
 		list.Rows(func(row ui.ListRow) {
-			ev := rows[row.Index]
+			ev := m.eventAt(row.Index)
 			ui.Row(row.Context).Gap(8).Padding(2, 4).Children(func() {
 				ui.Text(row.Context, ev.Timestamp.Format("15:04:05")).
 					FontFeatures("tnum").FontSize(11).TextColor(p.ink3)
@@ -1518,29 +1525,14 @@ func (m *Model) noteScrollFrame(c *ui.Context) {
 	perf.MarkScrollOffset(c.Now(), delta)
 }
 
-// shownEvents returns the rows the progress list draws. refresh fills it
-// once a frame; the padding rows are display-only and never enter the log.
-func (m *Model) shownEvents() []core.Event {
-	if m.shown != nil {
-		return m.shown
+// Synthetic benchmark rows use the same virtualization as real events.
+// Their timestamps stay fixed across frames and never enter session history.
+func (m *Model) eventAt(i int) core.Event {
+	if i < len(m.events) {
+		return m.events[i]
 	}
-	return m.shownEventsLocked()
-}
-
-func (m *Model) shownEventsLocked() []core.Event {
-	if !m.demoLong {
-		return m.events
-	}
-	out := make([]core.Event, 0, len(m.events)+4000)
-	out = append(out, m.events...)
-	base := time.Now()
-	for i := 0; i < 4000; i++ {
-		out = append(out, core.Event{
-			Name: "task.step_updated", Timestamp: base.Add(time.Duration(i) * time.Millisecond),
-			Data: map[string]any{"step_id": fmt.Sprintf("step-%d", i), "status": "done"},
-		})
-	}
-	return out
+	i -= len(m.events)
+	return core.Event{Name: "task.step_updated", Timestamp: m.eventOrigin.Add(time.Duration(i) * time.Millisecond), Data: map[string]any{"step_id": fmt.Sprintf("step-%d", i), "status": "done"}}
 }
 
 func eventDisplay(ev core.Event) (string, string) {
@@ -1650,24 +1642,51 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 		}
 	}
 	m.footer(c, p, func() {
-		busy := rev != nil && (rev.TestStatus == core.TestRunning || rev.Stale)
-		if r := m.currentInspection(); r != nil && r.Running {
-			busy = true
+		if rev == nil {
+			return
 		}
-		hint := locale.T(c, "保留到工作区")
-		if m.riskAck() {
-			hint = locale.T(c, "核对风险后保留")
-		} else if rev != nil && rev.TestStatus == core.TestFailed {
-			hint = locale.T(c, "测试失败，保留需确认")
+		report := m.reviewReport()
+		busy := rev.TestStatus == core.TestRunning || rev.Stale || report != nil && report.Running
+		risk := m.riskAck()
+		next := assets.NextReview(string(rev.TestStatus), rev.Stale, rev.TestCommand != "", risk, report)
+		hint, col := locale.T(c, "保留到工作区"), p.ink2
+		switch {
+		case next == assets.Repair:
+			hint, col = locale.T(c, "测试失败，保留需确认"), p.red
+			for _, point := range m.navigator.points {
+				if point.Trace && point.File >= 0 && point.File < len(m.navigator.files) {
+					hint += fmt.Sprintf("  ·  %s:%d", m.navigator.files[point.File], point.Line)
+					break
+				}
+			}
+		case risk:
+			hint, col = locale.T(c, "核对风险后保留"), p.amber
+		case next == assets.Inspect:
+			hint, col = locale.T(c, "仍有问题待处理"), p.amber
+		case !busy && next != assets.Keep:
+			hint = locale.T(c, "未验证")
 		}
-		ui.Text(c, hint).FontSize(12).TextColor(p.ink2).Grow(1)
+		ui.Text(c, hint).SingleLine().Tooltip(hint).Basis(0).Grow(1).FontSize(12).TextColor(col)
 		m.actionButton(c, p, locale.T(c, "撤销改动"), iconRevert, false, busy, m.AskRevert)
-		m.actionButton(c, p, locale.T(c, "保留改动"), iconKeep, true, busy, func() {
+		m.actionButton(c, p, locale.T(c, "保留改动"), iconKeep, next == assets.Keep, busy, func() {
 			m.MarkClick("ui.click_response")
 			perf.MarkStart("ui.diff_open")
 			m.AskKeep()
 			perf.MarkEnd("ui.diff_open")
 		})
+		switch next {
+		case assets.Repair:
+			m.actionButton(c, p, locale.T(c, "起草返修"), iconPrompt, true, m.demo != demoNone, func() {
+				m.openFeedback("")
+				assets.DraftRepair(c, &m.feedback)
+			})
+		case assets.Inspect:
+			if m.panel != "review" {
+				m.actionButton(c, p, locale.T(c, "查看审查"), iconScan, true, false, func() {
+					m.loopConsent, m.chooseForReport, m.recheckConsent, m.panel = "", "", nil, "review"
+				})
+			}
+		}
 	})
 	if m.panels().Footer.Hidden || m.overlayOpen() || rev != nil && (rev.Stale || rev.TestStatus == core.TestRunning) {
 		return
@@ -1722,7 +1741,11 @@ func (m *Model) emptyReviewView(c *ui.Context, p paint, rev *core.Review) {
 func (m *Model) runTestsButton(c *ui.Context, p paint, command string) {
 	review := m.session.Review()
 	disabled := m.demo == demoNone && (command == "" || review == nil || review.TestStatus == core.TestRunning)
-	btn := m.command(c, p, locale.T(c, "运行测试"), command, iconTest, false, disabled).Shrink(0)
+	if r := m.currentInspection(); r != nil && r.Running {
+		disabled = true
+	}
+	primary := review != nil && review.TestStatus != core.TestPassed && review.TestStatus != core.TestFailed
+	btn := m.command(c, p, locale.T(c, "运行测试"), command, iconTest, primary, disabled).Shrink(0)
 	if btn.Clicked() && m.demo == demoNone {
 		go func() {
 			_ = m.session.RerunTests(m.poke)

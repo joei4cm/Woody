@@ -230,7 +230,7 @@ func (m *Model) gitPreview(c *ui.Context, h *host) {
 			m.hubAction(h, act, 0)
 		}
 		ui.Box(c).Grow(1)
-		if !v.Busy && m.button(c, hubActionName(c, v.Preview), true, g.sending) {
+		if !v.Busy && m.button(c, hubActionName(c, v.Preview), true, g.sending || h.outstanding != nil) {
 			m.hubAction(h, "confirm", 0)
 		}
 	})

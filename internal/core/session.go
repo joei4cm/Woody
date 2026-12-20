@@ -140,6 +140,18 @@ func (s *Session) Events() []Event {
 	return out
 }
 
+// AppendEvents extends a reader's private copy of this session's append-only
+// event log. The caller must start with an empty slice for a new session.
+// Like Events, maps inside event records are immutable after publication.
+func (s *Session) AppendEvents(dst []Event) []Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(dst) > len(s.events) {
+		dst = dst[:0]
+	}
+	return append(dst, s.events[len(dst):]...)
+}
+
 // Task returns a copy of the current task, or nil.
 func (s *Session) Task() *Task {
 	s.mu.Lock()
@@ -249,45 +261,56 @@ func (s *Session) Baseline() baseline.Baseline {
 // OpenRepo opens root. A baseline that cannot be captured refuses the open.
 // An existing dirty tree is reported and does not block the open.
 func (s *Session) OpenRepo(root string) (RepoOpen, error) {
+	commit, err := PrepareRepo(root)
+	if err != nil {
+		s.fail(root, "", "", err)
+		return RepoOpen{}, err
+	}
+	return commit(s), nil
+}
+
+// PrepareRepo validates the candidate without displacing a live session.
+// Commit once, while holding the same admission lock as device operations.
+func PrepareRepo(root string) (func(*Session) RepoOpen, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
-		return RepoOpen{}, err
+		return nil, err
 	}
 	perf.MarkStart("repo.open")
 	defer perf.MarkEnd("repo.open")
 	base, err := baseline.CaptureBaseline(abs)
 	if err != nil {
-		s.fail(abs, "", "", fmt.Errorf("baseline snapshot failed: %w", err))
-		return RepoOpen{}, err
+		return nil, fmt.Errorf("baseline snapshot failed: %w", err)
 	}
 	info, err := inspectRepo(abs)
 	if err != nil {
-		s.fail(abs, "", base.ID, err)
-		return RepoOpen{}, err
+		return nil, err
 	}
-	s.mu.Lock()
-	s.history = nil
-	s.accepted = false
-	s.state = StateRepoOpen
-	s.verification = agent.Verification{}
-	s.instructions = ""
-	s.repo = abs
-	s.repoInfo = info
-	s.base = base
-	s.task = nil
-	s.review = nil
-	s.failure = nil
-	s.cancelled = nil
-	s.cancelling = false
-	s.conflictGate = false
-	s.emitLocked("repo.opened", map[string]any{
-		"path":        abs,
-		"baseline_id": base.ID,
-		"repo_name":   info.RepoName,
-		"branch":      info.Branch,
-	})
-	s.mu.Unlock()
-	return info, nil
+	return func(s *Session) RepoOpen {
+		s.mu.Lock()
+		s.history = nil
+		s.accepted = false
+		s.state = StateRepoOpen
+		s.verification = agent.Verification{}
+		s.instructions = ""
+		s.repo = abs
+		s.repoInfo = info
+		s.base = base
+		s.task = nil
+		s.review = nil
+		s.failure = nil
+		s.cancelled = nil
+		s.cancelling = false
+		s.conflictGate = false
+		s.emitLocked("repo.opened", map[string]any{
+			"path":        abs,
+			"baseline_id": base.ID,
+			"repo_name":   info.RepoName,
+			"branch":      info.Branch,
+		})
+		s.mu.Unlock()
+		return info
+	}, nil
 }
 
 func inspectRepo(root string) (RepoOpen, error) {

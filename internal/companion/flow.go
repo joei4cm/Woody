@@ -13,9 +13,10 @@ import (
 
 // The touch editor numbers modules in dependency order. Independent modules
 // share a column. Pick a card to edit it, leaving room for the keyboard.
-func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) {
+func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, selected *int) bool {
+	clicked := false
 	if len(parts) == 0 || len(parts) > 6 {
-		return
+		return false
 	}
 	const width, height, dx, dy = 116, 68, 151, 83
 	t := c.Theme()
@@ -27,7 +28,7 @@ func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, select
 	for i, p := range parts {
 		for _, k := range p.After {
 			if k < 0 || k >= i {
-				return
+				return false
 			}
 			levels[i] = max(levels[i], levels[k]+1)
 		}
@@ -95,8 +96,10 @@ func (m *Model) flow(c *ui.Context, parts []link.Part, w *link.Workbench, select
 				})
 				if b.Clicked() && selected != nil {
 					*selected = i
+					clicked = true
 				}
 			}
 		})
 	})
+	return clicked
 }

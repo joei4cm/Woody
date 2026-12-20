@@ -91,7 +91,7 @@ func TestResearchScopeAndTransfer(t *testing.T) {
 	}
 	r.task.id = other.ID
 	tt.Frame()
-	clickSave(t, tt, "打开项目并追加")
+	clickSave(t, tt, "新建任务草稿")
 	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return !m.opening })
 	if m.repoPath != dir || m.draft != "核对字段" || m.sessionState() != core.StateRepoOpen || len(m.thread().attachments) > 0 || len(m.thread().turns) != 0 || m.page != pageDM {
 		t.Fatalf("transfer failed %s %q %v %s", m.repoPath, m.draft, m.page, m.repoError)
@@ -187,7 +187,7 @@ func TestReferenceRegistrationPreservesActiveProject(t *testing.T) {
 	}
 	m.newNotebook()
 	m.page = pageResearch
-	m.research.task = projectTransfer{oldID, "more"}
+	m.research.task = projectTransfer{id: oldID, text: "more", appendTo: oldDraft}
 	m.transferDraft()
 	if m.page != pageDM || m.draft != oldDraft+"\nmore" || m.inRoom || m.dispatchWorkgroup {
 		t.Fatal("expected append without dispatch")

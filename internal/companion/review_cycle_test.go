@@ -133,3 +133,52 @@ func TestReviewCyclePhone(t *testing.T) {
 		})
 	}
 }
+
+func TestRepairDraftDoesNotSubmit(t *testing.T) {
+	for _, tag := range locale.Tags() {
+		t.Run(tag, func(t *testing.T) {
+			m, h := reviewFixture()
+			h.withLog = true
+			tt := ui.NewTester(m.View, 320, 670)
+			tt.SetLocale(tag)
+			tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+			tt.Frame()
+			tt.Frame()
+			label := locale.Text(tag, "起草返修")
+			b, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || b.Offscreen || b.Bounds.H < 48 || b.Bounds.X+b.Bounds.W > 320 {
+				t.Fatalf("unreachable repair %v", b.Bounds)
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if h.feedback == "" || h.pending != nil || h.busy || h.withLog {
+				t.Fatal("draft not isolated from execution")
+			}
+		})
+	}
+}
+
+func TestCollaborationFooter(t *testing.T) {
+	for _, size := range [][2]int{{320, 660}, {960, 740}} {
+		for _, tag := range []string{"zh-Hans", "en", "de", "ar"} {
+			m, h, _ := pairedTask()
+			h.tab = collab
+			h.view.Work.Groups = []link.Group{{ID: "g", Name: "Team", Members: []string{"dev"}}}
+			h.view.Work.Group = "g"
+			h.view.Work.Members = []link.Member{{Name: "dev", ID: "dev", Reader: true, Writer: true}}
+			h.goal = "test plan"
+			h.parts = []link.Part{{Kind: "实现", Member: "dev", Goal: "a", Scope: "src"}, {Kind: "复核", Member: "dev", Goal: "b", After: []int{0}}}
+			tt := ui.NewTester(m.View, size[0], size[1])
+			tt.SetLocale(tag)
+			tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+			tt.Frame()
+			tt.Frame()
+			b, ok := tt.AccessByRole(ui.RoleButton, locale.Text(tag, "核对协作计划"))
+			if !ok || b.Offscreen || b.Bounds.H < 48 || b.Bounds.X+b.Bounds.W > float32(size[0]) || b.Bounds.Y+b.Bounds.H > float32(size[1]) {
+				t.Errorf("%s %v: unreachable plan %v", tag, size, b.Bounds)
+			}
+		}
+	}
+}

@@ -15,7 +15,10 @@ import (
 
 func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	w := h.view.Work
-	section(c, "groups"+h.panel, func() {
+	width, _ := viewport(c)
+	split := wide && width >= 932 && len(h.parts) > 0 && h.panel != "group" && slices.ContainsFunc(w.Groups, func(g link.Group) bool { return g.ID == w.Group })
+	showActions := false
+	content := func() {
 		if h.panel == "group" {
 			title(c, locale.T(c, "新建工作组"))
 			if h.groupGoal != "" {
@@ -94,124 +97,193 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 		if !wide {
 			line(c)
 		}
-		title(c, active.Name+locale.T(c, " · 模块分工"))
-		if goal := strings.TrimSpace(h.view.Goal); goal != "" && h.goal == "" && len(h.parts) == 0 {
-			if m.button(c, locale.T(c, "复用任务"), false, h.busy) {
-				h.goal = goal
+		showActions = true
+		overview := func() {
+			title(c, active.Name+locale.T(c, " · 模块分工"))
+			if goal := strings.TrimSpace(h.view.Goal); goal != "" && h.goal == "" && len(h.parts) == 0 {
+				if m.button(c, locale.T(c, "复用任务"), false, h.busy) {
+					h.goal = goal
+				}
+			}
+			ui.TextArea(c, &h.goal).Height(80).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
+			ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
+			if len(h.parts) == 0 {
+				muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))
+				if m.button(c, locale.T(c, "自动接力 · 生成计划"), true, !w.Ready || h.busy || h.outstanding != nil || strings.TrimSpace(h.goal) == "") {
+					m.issue(h, link.Operation{Kind: "team", Mode: "auto", Text: h.goal, Failover: h.failover})
+				}
+			}
+			if len(h.parts) > 0 {
+				h.node = min(h.node, len(h.parts)-1)
+				if m.flow(c, h.parts, w, &h.node) {
+					h.moduleCollapsed, h.revealModule = false, true
+				}
+				if len(h.parts) > 1 {
+					a := partGraph(h.parts)
+					muted(c, locale.T(c, "执行顺序")+"   "+a.Sequence())
+					if s, ok := a.First(); ok {
+						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, locale.T(c, "建议连接")+" · "+locale.T(c, s.Reason)).FontSize(13).Grow(1).TextColor(c.Theme().Accent)
+							if m.button(c, fmt.Sprintf("＋ %02d → %02d", s.From+1, s.To+1), false, false) {
+								linkParts(h, s)
+							}
+						})
+					}
+				}
+			}
+
+			if split {
+				line(c)
+				for i, p := range h.parts {
+					name := p.Goal
+					if name == "" {
+						name = locale.T(c, "模块目标")
+					}
+					detail := locale.T(c, p.Kind)
+					if p.Scope != "" {
+						detail += "  ·  " + p.Scope
+					}
+					if rowItem(c, name, fmt.Sprintf("%02d   %s", i+1, detail), i == h.node, false) {
+						h.node = i
+					}
+				}
 			}
 		}
-		ui.TextArea(c, &h.goal).Height(80).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
-		ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
-		if len(h.parts) == 0 {
-			muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))
-			if m.button(c, locale.T(c, "自动接力 · 生成计划"), true, !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
-				m.issue(h, link.Operation{Kind: "team", Mode: "auto", Text: h.goal, Failover: h.failover})
-			}
-		}
-		if len(h.parts) > 0 {
-			h.node = min(h.node, len(h.parts)-1)
-			m.flow(c, h.parts, w, &h.node)
-			if len(h.parts) > 1 {
-				a := partGraph(h.parts)
-				muted(c, locale.T(c, "执行顺序")+"   "+a.Sequence())
-				if s, ok := a.First(); ok {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, locale.T(c, "建议连接")+" · "+locale.T(c, s.Reason)).FontSize(13).Grow(1).TextColor(c.Theme().Accent)
-						if m.button(c, fmt.Sprintf("＋ %02d → %02d", s.From+1, s.To+1), false, false) {
-							linkParts(h, s)
+		editor := func() {
+			remove := -1
+			for i := range h.parts {
+				if h.node != i {
+					continue
+				}
+				p := &h.parts[i]
+				if h.revealModule && !split {
+					ui.Box(c).Height(1).ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+				}
+				h.revealModule = false
+				assets.Change(c, ui.Column(c).Gap(8).Radius(12).Background(c.Theme().Surface).Padding(12), fmt.Sprint(i)).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						tag(c, fmt.Sprintf(locale.T(c, "模块 %02d"), i+1), c.Theme().Accent)
+						ui.Box(c).Grow(1)
+						if !split {
+							label := locale.T(c, "收起")
+							if h.moduleCollapsed {
+								label = locale.T(c, "展开")
+							}
+							if m.button(c, label, false, false) {
+								h.moduleCollapsed = !h.moduleCollapsed
+							}
+						}
+						if glyph(c, xmark, locale.T(c, "移除模块"), false, false) {
+							remove = i
 						}
 					})
-				}
-			}
-		}
-		remove := -1
-		for i := range h.parts {
-			if h.node != i {
-				continue
-			}
-			p := &h.parts[i]
-			card(c, func() {
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					tag(c, fmt.Sprintf(locale.T(c, "模块 %02d"), i+1), c.Theme().Accent)
-					ui.Box(c).Grow(1)
-					if glyph(c, xmark, locale.T(c, "移除模块"), false, false) {
-						remove = i
+					if !split && h.moduleCollapsed {
+						ui.Text(c, p.Goal).SingleLine().FontSize(13)
+						return
 					}
-				})
-				ui.Row(c).Gap(3).Children(func() {
-					for _, role := range []string{"规划", "实现", "复核"} {
-						if choice(c, locale.T(c, role), p.Kind == role) && role != p.Kind {
-							p.Kind = role
-							p.Member = ""
-							p.Backup = ""
-							p.Node, p.Peer = "", ""
-						}
-					}
-				})
-				eligible := func(a link.Member) bool {
-					return slices.Contains(active.Members, a.ID) && !a.Disabled && (p.Kind == "实现" && a.Writer || p.Kind != "实现" && a.Reader)
-				}
-				memberPick(c, &p.Member, w, eligible)
-				ui.TextArea(c, &p.Goal).Height(54).Placeholder(locale.T(c, "模块目标"))
-				if p.Kind == "实现" {
-					field(c, locale.T(c, "修改范围 · 仓库相对路径"), &p.Scope)
-					route := link.Assignment{Node: p.Node, Peer: p.Peer}
-					m.destinationPicker(c, h, &route, false)
-					p.Node, p.Peer = route.Node, route.Peer
-				}
-				if h.failover && p.Node == "" {
-					muted(c, locale.T(c, "候补 · 留空自动选择"))
-					memberPick(c, &p.Backup, w, func(a link.Member) bool { return eligible(a) && a.ID != p.Member })
-					if p.Backup != "" && m.button(c, locale.T(c, "恢复自动选择"), false, false) {
-						p.Backup = ""
-					}
-				}
-				if i > 0 {
-					muted(c, locale.T(c, "等待以下模块完成 · 不选即并行"))
-					ui.Row(c).Gap(4).Children(func() {
-						for k := range i {
-							on := slices.Contains(p.After, k)
-							if choice(c, fmt.Sprintf("%02d", k+1), on) {
-								if on {
-									p.After = slices.DeleteFunc(p.After, func(n int) bool { return n == k })
-								} else {
-									p.After = append(p.After, k)
-								}
+					ui.Row(c).Gap(3).Children(func() {
+						for _, role := range []string{"规划", "实现", "复核"} {
+							if choice(c, locale.T(c, role), p.Kind == role) && role != p.Kind {
+								p.Kind = role
+								p.Member = ""
+								p.Backup = ""
+								p.Node, p.Peer, p.Scope = "", "", ""
 							}
 						}
 					})
-				}
-			})
-		}
-		if remove >= 0 {
-			h.parts = slices.Delete(h.parts, remove, remove+1)
-			for i := range h.parts {
-				p := &h.parts[i]
-				p.After = slices.DeleteFunc(p.After, func(k int) bool { return k == remove })
-				for j, k := range p.After {
-					if k > remove {
-						p.After[j]--
+					eligible := func(a link.Member) bool {
+						return slices.Contains(active.Members, a.ID) && !a.Disabled && (p.Kind == "实现" && a.Writer || p.Kind != "实现" && a.Reader)
+					}
+					memberPick(c, &p.Member, w, eligible)
+					ui.TextArea(c, &p.Goal).Height(54).Placeholder(locale.T(c, "模块目标"))
+					if p.Kind == "实现" {
+						field(c, locale.T(c, "修改范围 · 仓库相对路径"), &p.Scope)
+						route := link.Assignment{Node: p.Node, Peer: p.Peer}
+						m.destinationPicker(c, h, &route, false)
+						p.Node, p.Peer = route.Node, route.Peer
+					}
+					if h.failover && p.Node == "" {
+						muted(c, locale.T(c, "候补 · 留空自动选择"))
+						memberPick(c, &p.Backup, w, func(a link.Member) bool { return eligible(a) && a.ID != p.Member })
+						if p.Backup != "" && m.button(c, locale.T(c, "恢复自动选择"), false, false) {
+							p.Backup = ""
+						}
+					}
+					if i > 0 {
+						muted(c, locale.T(c, "等待以下模块完成 · 不选即并行"))
+						ui.Row(c).Gap(4).Wrap().Children(func() {
+							for k := range i {
+								on := slices.Contains(p.After, k)
+								if choice(c, fmt.Sprintf("%02d", k+1), on) {
+									if on {
+										p.After = slices.DeleteFunc(p.After, func(n int) bool { return n == k })
+									} else {
+										p.After = append(p.After, k)
+									}
+								}
+							}
+						})
+					}
+				})
+			}
+			if remove >= 0 {
+				h.parts = slices.Delete(h.parts, remove, remove+1)
+				for i := range h.parts {
+					p := &h.parts[i]
+					p.After = slices.DeleteFunc(p.After, func(k int) bool { return k == remove })
+					for j, k := range p.After {
+						if k > remove {
+							p.After[j]--
+						}
 					}
 				}
 			}
+
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if split {
+			ui.Row(c).AlignItems(ui.Stretch).Basis(0).Grow(1).Children(func() {
+				sectionBody(c, ui.Scroll(c).Key("canvas").Basis(0).Grow(1), 14, overview)
+				ui.Box(c).Width(1).Background(c.Theme().Border)
+				sectionBody(c, ui.Scroll(c).Key(fmt.Sprint("module", h.node)).Basis(0).Grow(1), 14, editor)
+			})
+		} else {
+			overview()
+			editor()
+		}
+	}
+	if split {
+		content()
+	} else {
+		section(c, "groups"+h.panel, content)
+	}
+	if !showActions || h.panel == "group" {
+		return
+	}
+	invalid := slices.ContainsFunc(h.parts, func(p link.Part) bool {
+		return p.Member == "" || (p.Kind == "实现" && strings.TrimSpace(p.Goal) == "") || p.Node != "" && (!m.routeValid(h, p.Node, p.Peer) || strings.TrimSpace(p.Scope) == "")
+	})
+	suggestion, ok := partGraph(h.parts).First()
+	conflict := ok && suggestion.Reason == deps.Overlap
+	line(c)
+	ui.Column(c).Padding(4, 12).Children(func() {
+		switch {
+		case !w.Ready:
+			muted(c, locale.T(c, "先处理当前任务"))
+		case conflict:
+			muted(c, locale.T(c, suggestion.Reason))
+		case invalid:
+			muted(c, locale.T(c, "请核对执行主机、成员和修改范围"))
+		}
+		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			if wide {
 				ui.Box(c).Grow(1)
 			}
 			if len(h.parts) < 6 && m.button(c, locale.T(c, "＋ 添加模块"), false, false) {
 				h.node = len(h.parts)
+				h.moduleCollapsed, h.revealModule = false, true
 				h.parts = append(h.parts, link.Part{Kind: "实现"})
 			}
-			invalid := slices.ContainsFunc(h.parts, func(p link.Part) bool {
-				return p.Node != "" && (!m.routeValid(h, p.Node, p.Peer) || strings.TrimSpace(p.Scope) == "")
-			})
-			if invalid {
-				muted(c, locale.T(c, "请核对执行主机、成员和修改范围"))
-			}
-			s, ok := partGraph(h.parts).First()
-			conflict := ok && s.Reason == deps.Overlap
-			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, conflict || invalid || !w.Ready || h.busy || strings.TrimSpace(h.goal) == "") {
+			if len(h.parts) > 0 && m.button(c, locale.T(c, "核对协作计划"), true, conflict || invalid || !w.Ready || h.busy || h.outstanding != nil || strings.TrimSpace(h.goal) == "") {
 				parts := slices.Clone(h.parts)
 				for i := range parts {
 					parts[i].After = slices.Clone(parts[i].After)

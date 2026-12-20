@@ -185,11 +185,14 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				})
 			}
 		}
-		if len(w.Routes) == 0 && (w.Cluster == nil || len(w.Cluster.Tasks) == 0 || v.State != "running") && m.handoffPicker(c, h, "") {
-			return
-		}
 		if w.Review != nil {
 			m.review(c, h, w.Review)
+			if len(w.Routes) == 0 {
+				m.handoffPicker(c, h, "")
+			}
+			return
+		}
+		if len(w.Routes) == 0 && (w.Cluster == nil || len(w.Cluster.Tasks) == 0 || v.State != "running") && m.handoffPicker(c, h, "") {
 			return
 		}
 		for i, s := range v.Steps {
@@ -206,7 +209,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		}
 		m.runControls(c, h)
 		if v.State == "planned" || v.State == "failed" || v.State == "cancelled" {
-			if m.button(c, locale.T(c, "返回修改"), false, h.busy) {
+			if m.button(c, locale.T(c, "返回修改"), false, h.busy || h.outstanding != nil) {
 				f := h.formFor()
 				if f.text == "" {
 					f.text = v.Goal
@@ -227,7 +230,8 @@ var (
 )
 
 func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
-	busy := h.busy || h.view.Tests == "running"
+	busy := h.busy || h.outstanding != nil || h.view.Tests == "running" || r.Inspection != nil && r.Inspection.Running
+	next := assets.NextReview(h.view.Tests, r.Stale, r.CanRetest, r.NeedsRiskAck, r.Inspection)
 	t := c.Theme()
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Basis(0).Grow(1).AlignItems(ui.Start).Gap(4).Children(func() {
@@ -248,7 +252,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 			if glyph(c, reviewStop, locale.T(c, "停止验证"), false, h.busy) {
 				h.confirm(link.Operation{Kind: "stopTest"})
 			}
-		} else if r.CanRetest && glyph(c, reviewTest, locale.T(c, "重新验证"), false, busy) {
+		} else if r.CanRetest && next != assets.Verify && glyph(c, reviewTest, locale.T(c, "重新验证"), false, busy) {
 			h.confirm(link.Operation{Kind: "retest"})
 		}
 		if glyph(c, reviewSave, locale.T(c, "保存审查"), false, busy) {
@@ -262,8 +266,28 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		}
 		return
 	}
+	if fullAccess(h) {
+		switch next {
+		case assets.Repair:
+			if len(r.Files) > 0 && !r.Partial && m.action(c, locale.T(c, "起草返修"), quote, true, busy) {
+				if strings.TrimSpace(h.feedback) == "" {
+					h.withLog = false
+				}
+				assets.DraftRepair(c, &h.feedback)
+				h.changes.revealFeedback = true
+			}
+		case assets.Verify:
+			if m.action(c, locale.T(c, "重新验证"), reviewTest, true, busy) {
+				h.confirm(link.Operation{Kind: "retest"})
+			}
+		}
+	}
 	if r.CanInspect && fullAccess(h) && (h.view.Work.Loop == nil || len(h.view.Work.Loop.Issues) == 0) {
-		b := assets.Control(c).MinHeight(48).Padding(0, 10).Gap(8).AlignItems(ui.Center).Radius(8).Background(t.Surface).Label(locale.T(c, "独立复核"))
+		bg := t.Surface
+		if next == assets.Inspect {
+			bg = t.Warning.Alpha(.10)
+		}
+		b := assets.Control(c).MinHeight(48).Padding(0, 10).Gap(8).AlignItems(ui.Center).Radius(8).Background(bg).Label(locale.T(c, "独立复核"))
 		b.Children(func() {
 			assets.PressIcon(c, b, inspectIcon).TextColor(t.Accent)
 			ui.Text(c, locale.T(c, "独立复核")).Grow(1).FontSize(13)
@@ -373,7 +397,7 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 				if m.action(c, locale.T(c, "回退变更"), reviewUndo, false, busy) {
 					h.confirm(link.Operation{Kind: "revert"})
 				}
-				if m.action(c, locale.T(c, "保留变更"), reviewKeep, true, busy) {
+				if m.action(c, locale.T(c, "保留变更"), reviewKeep, next == assets.Keep, busy) {
 					h.confirm(link.Operation{Kind: "keep"})
 				}
 			})
