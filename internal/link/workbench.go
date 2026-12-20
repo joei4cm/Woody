@@ -44,9 +44,19 @@ type ReviewIssue struct {
 
 const MaxRepairs = 2
 
+// TaskUsage covers provider calls observed on this host for this run.
+// Missing usage is not treated as a zero-cost invocation.
+type TaskUsage struct {
+	Calls, Reported, Priced, Tokens int
+	Cost                            float64
+}
+
 type Workbench struct {
-	Loop     *RepairLoop    `json:",omitempty"`
-	Timeline []TimelineItem `json:",omitempty"`
+	TaskUsage     *TaskUsage     `json:",omitempty"`
+	ReplySummary  string         `json:",omitempty"`
+	CanRegenerate bool           `json:",omitempty"`
+	Loop          *RepairLoop    `json:",omitempty"`
+	Timeline      []TimelineItem `json:",omitempty"`
 	// Display names only. Empty on older hosts.
 	ConfiguredLSP, TextOnlyLanguages string      `json:",omitempty"`
 	CanCode, ScopedCode, AutoRepair  bool        `json:",omitempty"`

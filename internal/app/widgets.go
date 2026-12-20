@@ -62,8 +62,7 @@ func countText(c *ui.Context, text string, col ui.Color) {
 const formFieldGroupGap float32 = 12
 
 func singleInput(c *ui.Context, value *string, d density, p paint) ui.Element {
-	return ui.TextInput(c, value).Height(d.controlHeight()).Padding(0, 9).Radius(6).
-		Border(1, p.control).Background(p.elevated)
+	return assets.Field(c, value, d.controlHeight())
 }
 
 func formField(c *ui.Context, p paint, label, hint string, control func()) {

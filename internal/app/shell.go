@@ -161,11 +161,13 @@ func toolButton(c *ui.Context, p paint, icon *ui.SVG, label string, showText, se
 	} else {
 		b.Width(32)
 	}
-	fg := assets.Selection(c, b, b, selected)
-	if !selected && !b.Pressed() && !b.Hovered() && label == locale.Shortcut("Ctrl K") {
-		b.Background(p.subtle)
-	}
 	b.Children(func() {
+		// A 26 dp face inside a stable 32 dp pointer target.
+		face := assets.Feedback(c, ui.Box(c).Absolute().ZIndex(-1).IgnoreInput(true).Top(3).Bottom(3).Left(2).Right(2).Radius(7))
+		fg := assets.Selection(c, b, face, selected)
+		if !selected && !b.Pressed() && !b.Hovered() && label == locale.Shortcut("Ctrl K") {
+			face.Background(p.subtle)
+		}
 		assets.PressIcon(c, b, icon).TextColor(fg)
 		if icon == iconDevices && (label == locale.T(c, "设备草稿") || label == locale.T(c, "跨设备接续")) {
 			ui.Box(c).Absolute().Top(3).Right(3).Size(6, 6).Radius(3).Background(p.amberDot)

@@ -15,6 +15,27 @@ import (
 	"woody/internal/modelopts"
 )
 
+var editQuestion = assets.Icon("compose-note")
+var retryAnswer = assets.Icon("retry")
+
+// Reflow by message identity. Never restore a stale row number into a
+// different history window. An explicit handoff has higher priority.
+func (f *compose) keepReading(h *host, width, height float32) {
+	w := h.view.Work
+	changed := f.width != width || f.height != height || f.base != w.MessageBase
+	f.base = w.MessageBase
+	if !changed || f.jumpToTail || f.search != "" || h.chatPoint.Jump != 0 || f.readingAnchor == "" || f.scroll.MaxY-f.scroll.Y < 48 {
+		return
+	}
+	for i, msg := range w.Messages {
+		if msg.Anchor == f.readingAnchor {
+			h.chatPoint.Jump = i + 1
+			return
+		}
+	}
+	f.readingAnchor = ""
+}
+
 func initial(c *ui.Context, s string) {
 	t := c.Theme()
 	r, _ := utf8.DecodeRuneInString(s)
@@ -176,6 +197,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						subtitle := h.view.Project
 						if subtitle == "" {
 							subtitle = hostIdentity(h)
+						} else if len(m.hosts) > 1 {
+							subtitle = h.shortHost() + " · " + subtitle
 						}
 						if h.view.State != "repo-open" && h.view.State != "" {
 							subtitle += " · " + locale.T(c, h.taskStateLabel())
@@ -372,7 +395,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	if content < 340 {
 		pad = 7
 	}
-	f.updateViewport(width, height)
+	f.keepReading(h, content, height)
+	f.updateViewport(content, height)
 	if f.search != "" {
 		ui.Row(c).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(t.SurfaceHover).Children(func() {
 			assets.Symbol(c, historyIcon).TextColor(t.Accent)
@@ -444,11 +468,21 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			if f.consult != nil {
 				m.consultCard(c, h, f)
 			}
-			if w.Usage != "" {
-				muted(c, w.Usage)
+			if w.Usage != "" && f.search == "" && !w.Waiting {
+				muted(c, assets.UsageLabel(c, w.Usage))
 			}
 		})
 	})
+	if i := h.chatPoint.Visible - 1; i >= 0 && i < len(w.Messages) && f.search == "" {
+		f.readingAnchor = w.Messages[i].Anchor
+	}
+	if f.scroll.MaxY-f.scroll.Y >= 48 && height >= 490 && f.search == "" && len(w.Messages) > 0 {
+		ui.Row(c).Center().Children(func() {
+			if m.button(c, locale.T(c, "回到最新"), false, false) {
+				f.jumpToTail = true
+			}
+		})
+	}
 	if a := h.recovery.variant; a != nil && !w.InRoom && a.Member == w.Member {
 		m.variantCard(c, h, f)
 	} else if w.Offer != nil && fullAccess(h) {
@@ -690,16 +724,34 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, index int, showActions bool) ui.Element {
 	t := c.Theme()
 	row := ui.Row(c).Key(fmt.Sprintf("%d:%s", h.view.Work.MessageBase+index, msg.Anchor))
+	w := h.view.Work
 	if msg.Mine {
-		row.Children(func() {
+		row.AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1)
+			if !w.InRoom && w.CanChat && w.Ready && index == len(w.Messages)-1 && !w.Messages[index].Mine && !w.Messages[index].Pending && !w.Truncated && f.saved == nil {
+				if glyph(c, editQuestion, locale.T(c, "重新编辑"), false, f.text != "" || f.quote != "" || h.busy) {
+					f.text = msg.Text
+					f.mode = "ask"
+					if w.Messages[index].Proposal {
+						f.mode = "plan"
+					}
+					f.search = ""
+					f.jumpToTail = true
+				}
+			}
 			m.typePicker.Active.Prompt(c, msg.Text, msg.Quote, 84)
 		})
 		return row
 	}
 	row.AlignItems(ui.Start).Gap(9).Children(func() {
+		retry := index == len(w.Messages) && showActions && w.CanRegenerate && w.CanChat && fullAccess(h) && !w.InRoom && f.saved == nil && f.route.Node == "" && f.attachment == "" && f.chat == w.Chat && f.model == w.Model && msg.Anchor != ""
 		headingHeight := float32(26)
-		if !showActions && !msg.Pending {
+		summary := ""
+		if !w.InRoom && index == len(w.Messages) && !msg.Pending {
+			summary = w.ReplySummary
+		}
+		expanded := false
+		if summary != "" || retry || !showActions && !msg.Pending {
 			headingHeight = 48
 		}
 		portrait := ui.Box(c).Size(24, headingHeight).Center()
@@ -719,6 +771,13 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 				if msg.Pending {
 					muted(c, locale.T(c, "正在回复…"))
 				}
+				expanded = assets.SummaryToggle(c, summary, true)
+				if retry {
+					ui.Box(c).Grow(1)
+					if glyph(c, retryAnswer, locale.T(c, "重新生成"), false, h.busy || !w.Ready || f.text != "" || f.quote != "" || h.outstanding != nil) {
+						m.issue(h, link.Operation{Kind: "send", Mode: "regenerate", Target: msg.Anchor})
+					}
+				}
 				if !showActions && !msg.Pending {
 					ui.Box(c).Grow(1)
 					if glyph(c, more, locale.T(c, "消息操作"), f.expanded == index, false) {
@@ -735,6 +794,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 				bubble.Radius(8).Padding(8).Background(t.Danger.Alpha(.08)).Border(1, t.Danger)
 			}
 			bubble.Children(func() {
+				assets.SummaryBody(c, summary, expanded)
 				assets.QuoteStrip(c, msg.Quote, t.TextMuted)
 				if msg.Text != "" {
 					m.typePicker.Active.Answer(c, msg.Text, msg.Pending)

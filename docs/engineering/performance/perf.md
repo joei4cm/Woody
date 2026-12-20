@@ -215,3 +215,22 @@ Six 300 ms headless runs gave approximately 20,260 allocations per event-stream 
 The v5 startup record is [`woody-perf-v5.json`](woody-perf-v5.json). Three cold starts on the same harness gave window.interactive median 302 ms (305, 249, 302), window.shown median 478 ms (478, 424, 495), and repo.open median 6 ms (8, 6, 6). v4 was 256, 432, and 7 ms. The interactive increase is about 46 ms on this one sample and stays inside the earlier run-to-run spread; it is not treated as a virtualization regression.
 
 Presented scroll frames and RSS/CPU were not rerun: `mygo-automation` is not installed, and those passes need it. The last measured presented-frame and resource numbers remain the v4 samples. A single 200 ms headless run of the unchanged event fixture built 20,245 allocations per steady frame and 404,903 per scroll benchmark operation, against the v4 six-run figures of about 20,260 and 405,213. Provider filter was 40 allocations. These counts cover the fixture screens only. ui.List and Cache() were not removed.
+
+## Daily work
+
+The MyGo test clock measures UI updates requested by Activity and StepTrack. Each benchmark operation advances one simulated second. On Linux amd64 the foreground stayed at 24 updates/s. The unfocused window fell from 24 to 0 updates/s and from 48 to 0 allocations per simulated second. Reduced motion also produced zero periodic updates. Agent events, network refreshes and approval deadlines remain independent.
+
+```sh
+go test ./internal/app/assets -run '^TestWorkActivityClock$' -bench '^BenchmarkWorkActivity$' -benchtime=30x -count=3 -benchmem -v
+WOODY_RESOURCE_SAMPLE=1 go test ./internal/app -run '^TestDailyResourceSample$' -count=1 -v
+```
+
+One headless 1280 × 800 Linux sample, three seconds per stage, produced the following results. The opt-in sampler advances a test clock at 60 Hz and includes test process overhead. The short CPU samples are noisy. They do not measure GPU presentation, device wakeups or battery life.
+
+| Stage | View builds | CPU, one core | RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| Nature animation | 71 | 9.66% | 75.84 |
+| Resting | 0 | 1.00% | 78.54 |
+| Unfocused | 0 | 2.33% | 78.54 |
+
+For a paired Android device with adb, run `python3 deploy/measure_bullseye.py --scenario idle --seconds 300`. Repeat for `stream`, `handoff` and `locked`. The flag labels the sample. Perform the workload manually on the same build, brightness, hosts and network. Compare repeated unplugged runs. The script reads process memory, recent CPU, frame counters and estimated UID power. It does not clear battery history. Missing readings and invalid deltas are null. Android frame counters may omit native surfaces. On iOS repeat the scenarios in Instruments with Energy Log and Animation Hitches. No hardware measurements are included here.

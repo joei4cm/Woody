@@ -22,7 +22,7 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 		if r != nil {
 			m.messageActions(c, p, r, msg, latest || show)
 			ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
-		} else if glyph(c, p, iconRetry, locale.T(c, "重新编辑"), locale.T(c, "将问题放回输入框"), false, m.waiting != nil || strings.TrimSpace(m.draft) != "", show) {
+		} else if glyph(c, p, iconComposeNote, locale.T(c, "重新编辑"), locale.T(c, "将问题放回输入框"), false, m.waiting != nil || strings.TrimSpace(m.draft) != "", show) {
 			m.draft = msg.Text
 			m.thread().mode = askMode
 			if msg.Phase == "plan" {
@@ -48,13 +48,21 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 			if glyph(c, p, iconDuplicate, locale.T(c, "复制回答"), locale.T(c, "复制全文"), false, false, visible) {
 				c.WriteClipboard(msg.Text)
 			}
+			if r == nil && latest && m.canRegenerate() && glyph(c, p, iconRetry, locale.T(c, "重新生成"), locale.T(c, "重新生成"), false, false, visible) {
+				m.regenerate()
+			}
 			m.messageActions(c, p, r, msg, visible)
 			if r == nil && (cli != "" || cfg.Route.Edit) && glyph(c, p, iconPlay, locale.T(c, "转为执行"), locale.T(c, "转为可编辑的执行方案"), false, m.waiting != nil, visible) {
 				m.useTurn(turn{Question: question, Answer: msg.Text, Plan: msg.Phase == "plan"})
 			}
 		}
 		ui.Column(c).Basis(0).Grow(1).Gap(2).Children(func() {
-			ui.Row(c).Height(24).AlignItems(ui.Center).Gap(7).Children(func() {
+			var summary string
+			if r == nil && latest {
+				summary = m.thread().summary()
+			}
+			var expanded bool
+			ui.Row(c).Height(26).AlignItems(ui.Center).Gap(7).Children(func() {
 				ui.Text(c, msg.Name).FontWeight(600).FontSize(14).TextColor(p.ink).SingleLine().Shrink(1).Tooltip(msg.Name)
 				switch msg.Phase {
 				case "idea":
@@ -64,6 +72,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				case "plan":
 					pill(c, locale.T(c, "方案"), p.brand, p.active, p.active)
 				}
+				expanded = assets.SummaryToggle(c, summary, false)
 				if !msg.At.IsZero() {
 					ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
 				}
@@ -76,6 +85,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				bubble.Padding(8, 12).Radius(8).Background(p.redBg).Border(1, p.redEdge)
 			}
 			bubble.Children(func() {
+				assets.SummaryBody(c, summary, expanded)
 				assets.QuoteStrip(c, msg.Quote, p.ink2)
 				if msg.Failed {
 					ui.Text(c, msg.Text).FontSize(14).TextColor(p.red).Selectable()
@@ -94,7 +104,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 					}
 					if msg.Usage != "" {
 						ui.Box(c).Width(6)
-						ui.Text(c, msg.Usage).SingleLine().Shrink(1).FontSize(11).TextColor(p.ink3).Tooltip(msg.Usage)
+						ui.Text(c, assets.UsageLabel(c, msg.Usage)).SingleLine().Shrink(1).FontSize(11).TextColor(p.ink3).Tooltip(msg.Usage)
 					}
 				})
 			}

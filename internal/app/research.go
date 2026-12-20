@@ -38,6 +38,12 @@ type excerpt struct {
 }
 type exchange struct{ question, answer, member, name, sources string }
 type notebook struct {
+	retryBase                        int
+	lastIsolated                     bool
+	lastSource, lastModel            string
+	find                             transcriptFind
+	summary, usage                   string
+	repeatable                       bool
 	isolated, inspect, setup, sample bool
 	draft, member, problem, stream   string
 	turns                            []exchange
@@ -134,13 +140,32 @@ func (n *notebook) prompt(q string) (string, string, error) {
 	return scrub(b.String()), strings.Join(labels, "  ·  "), nil
 }
 
-func (m *Model) askResearch(n *notebook) {
+func (m *Model) askResearch(n *notebook) { m.askNotebook(n, false) }
+
+func (n *notebook) canRegenerate() bool {
+	return n.repeatable && n.retryBase < len(n.turns) && n.lastIsolated == n.isolated && n.cancel == nil && n.draft == "" && len(n.refs) == 0 && len(n.turns) > 0 && n.turns[len(n.turns)-1].member == n.member
+}
+
+func (m *Model) askNotebook(n *notebook, retry bool) {
 	q := strings.TrimSpace(n.draft)
+	input := n
+	if retry {
+		if !n.canRegenerate() {
+			return
+		}
+		q = n.turns[len(n.turns)-1].question
+		input = &notebook{isolated: n.isolated, turns: n.turns[:n.retryBase]}
+	}
 	s, ok := m.readSpeaker(n.member)
 	if !ok || q == "" || n.cancel != nil {
 		return
 	}
-	prompt, labels, err := n.prompt(q)
+	if retry && (n.lastSource != modelSource(s.cfg, s.cli) || n.lastModel != contextModel(s.cfg, s.cli)) {
+		n.problem = "接入已变更，请重新选择"
+		return
+	}
+	base, isolated := len(input.turns), input.isolated
+	prompt, labels, err := input.prompt(q)
 	if err != nil {
 		n.problem = err.Error()
 		return
@@ -154,6 +179,7 @@ func (m *Model) askResearch(n *notebook) {
 	go func() {
 		defer cancel()
 		answer := "演示 · 已收到只读资料。"
+		var summary, usage string
 		var e error
 		if s.cli != "fake" {
 			res, callErr := readReply(ctx, s.cli, s.bin, s.cfg, sys, prompt, func(part string) {
@@ -164,6 +190,10 @@ func (m *Model) askResearch(n *notebook) {
 				m.poke()
 			})
 			answer, e = scrub(res.Text), callErr
+			summary = scrub(res.Summary)
+			if s.cli == "" || res.Usage.Reported {
+				usage = res.Usage.Label()
+			}
 		}
 		m.mu.Lock()
 		n.cancel = nil
@@ -181,6 +211,9 @@ func (m *Model) askResearch(n *notebook) {
 			n.draft = q
 		} else {
 			n.turns[len(n.turns)-1].answer = answer
+			n.summary, n.usage, n.repeatable = summary, usage, labels == ""
+			n.retryBase, n.lastIsolated = base, isolated
+			n.lastSource, n.lastModel = modelSource(s.cfg, s.cli), contextModel(s.cfg, s.cli)
 		}
 		m.mu.Unlock()
 		m.poke()

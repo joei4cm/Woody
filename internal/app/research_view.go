@@ -45,6 +45,9 @@ func (m *Model) researchPage(c *ui.Context, p paint) {
 			assets.Change(c, ui.Column(c).Grow(1).Basis(0).Background(p.canvas).Clip(), n).Children(func() {
 				panelHeader(c, p, func() {
 					ui.Text(c, notebookTitle(n, c.Locale())).SingleLine().FontWeight(500).FontSize(14).Basis(0).Grow(1)
+					if len(n.turns) > 0 {
+						n.find.toggle(c, p, !m.overlayOpen() && pressedOnce(c, ui.Cmd, ui.KeyF))
+					}
 					if left == 0 && glyph(c, p, iconDM, locale.T(c, "显示会话列表"), locale.T(c, "显示会话列表"), false, false, true) {
 						m.toggleBar(true)
 					}
@@ -74,7 +77,7 @@ func (m *Model) researchPage(c *ui.Context, p paint) {
 				m.researchMessages(c, p, n, pad, w-left-right-2*pad)
 				if n.scroll.MaxY-n.scroll.Y >= 48 {
 					ui.Row(c).Center().Children(func() {
-						m.actionButton(c, p, locale.T(c, "回到最新"), iconDown, false, false, func() { n.reveal = true })
+						m.actionButton(c, p, locale.T(c, "回到最新"), iconDown, false, false, func() { n.reveal = true; n.find.open = false })
 					})
 				}
 				m.researchComposer(c, p, n, pad, w-left-right, h)
@@ -166,7 +169,8 @@ func (m *Model) notebooks(c *ui.Context, p paint, n *notebook, left float32) {
 
 func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width float32) {
 	r := &m.research
-	if n.reveal || n.follow && n.scroll.MaxY-n.scroll.Y < 48 {
+	n.find.bar(c, p, len(n.turns), func(i int) (string, string) { return n.turns[i].question, n.turns[i].answer })
+	if n.reveal || !n.find.open && n.follow && n.scroll.MaxY-n.scroll.Y < 48 {
 		n.scroll.Y = math.MaxFloat32
 	}
 	n.follow, n.reveal = false, false
@@ -192,7 +196,16 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 			}
 			for i, t := range n.turns {
 				ui.Column(c).Gap(6).Children(func() {
-					ui.Row(c).Children(func() { ui.Box(c).Grow(1); p.fonts.Prompt(c, t.question, "", 86) })
+					question := ui.Row(c).AlignItems(ui.Center).Gap(8)
+					n.find.reveal(c, question, i, false)
+					question.Children(func() {
+						ui.Box(c).Grow(1)
+						if glyph(c, p, iconComposeNote, locale.T(c, "重新编辑"), locale.T(c, "将问题放回输入框"), false, n.cancel != nil || n.draft != "", question.Hovered() || question.FocusWithin()) {
+							n.draft = t.question
+							n.focus = true
+						}
+						p.fonts.Prompt(c, t.question, "", 86)
+					})
 					if t.sources != "" {
 						ui.Row(c).Gap(4).AlignItems(ui.Center).Tooltip(t.sources).Children(func() {
 							ui.Spacer(c)
@@ -201,7 +214,9 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 						})
 					}
 				})
-				ui.Row(c).Gap(9).AlignItems(ui.Start).Children(func() {
+				answer := ui.Row(c).Gap(9).AlignItems(ui.Start)
+				n.find.reveal(c, answer, i, true)
+				answer.Children(func() {
 					cfg, _ := m.binding(t.member)
 					m.avatarBadge(c, p, cfg.AvatarID, t.member, 23, avatarInitial(t.name), p.brand)
 					response := ui.Column(c).Basis(0).Grow(1).Gap(6)
@@ -210,10 +225,21 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 							responding(c, p, t.name+" · "+locale.T(c, "正在回复…"), n.stream)
 							return
 						}
-						ui.Text(c, t.name).FontWeight(600).FontSize(14)
+						last := i == len(n.turns)-1
+						expanded := false
+						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, t.name).FontWeight(600).FontSize(14).Shrink(1).SingleLine()
+							if last {
+								expanded = assets.SummaryToggle(c, n.summary, false)
+							}
+						})
+						assets.SummaryBody(c, n.summary, expanded)
 						p.fonts.Answer(c, t.answer, false)
 						show := i == len(n.turns)-1 || response.Hovered() || response.FocusWithin()
-						ui.Row(c).Gap(3).Children(func() {
+						ui.Row(c).Gap(3).AlignItems(ui.Center).Children(func() {
+							if last && n.canRegenerate() && glyph(c, p, iconRetry, locale.T(c, "重新生成"), locale.T(c, "重新生成"), false, false, show) {
+								m.askNotebook(n, true)
+							}
 							if glyph(c, p, iconQuote, locale.T(c, "引用"), locale.T(c, "引用到输入框"), false, false, show) {
 								m.insertNote(n, "「"+limited(t.name+" · "+t.answer, 600)+"」")
 							}
@@ -223,6 +249,9 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 							if len(m.projects) > 0 && glyph(c, p, iconBranch, locale.T(c, "从回答起草"), locale.T(c, "核对后转为项目任务"), false, !m.canSwitchRepo() || n.cancel != nil, show) {
 								r.task = projectTransfer{text: t.answer}
 								r.handoff = true
+							}
+							if last && n.usage != "" {
+								ui.Text(c, assets.UsageLabel(c, n.usage)).FontSize(11).TextColor(p.ink2).SingleLine().Shrink(1)
 							}
 						})
 					})

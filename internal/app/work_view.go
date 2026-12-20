@@ -54,6 +54,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		w.CurrentTask = t.ID
 		w.Loop = m.cycleView()
 		w.Timeline = m.timeline()
+		w.TaskUsage = m.taskUsage()
 		for _, ref := range t.Source.ContextRefs {
 			if ref.Kind == "scope" {
 				w.ScopedCode = true
@@ -239,6 +240,8 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Window = m.chatWindow(a, cli)
 		}
 		w.Usage = clean(t.usage, 160)
+		w.ReplySummary = clean(t.summary(), 4096)
+		w.CanRegenerate = m.canRegenerate() && len(t.lastReply.Question) <= 6000 && scrub(t.lastReply.Question) == t.lastReply.Question
 		w.MessageBase = 2 * max(0, len(t.turns)-20)
 		for _, p := range t.turns[max(0, len(t.turns)-20):] {
 			w.Messages = append(w.Messages, link.Message{Name: "我", Text: clean(p.Question, 6000), Mine: true}, link.Message{Name: v.Agent, Member: m.selectedID, Text: clean(p.Answer, 10000), Proposal: p.Plan})
@@ -255,6 +258,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			}
 			w.Messages[i].Anchor = m.anchor(w.Conversation(), idx, msg.Member, msg.Text, msg.Mine)
 		}
+	}
+	if w.Truncated {
+		w.CanRegenerate = false
 	}
 	if a := m.sharing.aside; a != nil {
 		w.Asking = a.cancel != nil

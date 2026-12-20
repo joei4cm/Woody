@@ -66,7 +66,7 @@ func Change[T comparable](c *ui.Context, e ui.Element, id T) ui.Element {
 		s.at = c.Now()
 	}
 	prefs := c.Preferences()
-	if prefs.ReduceMotion {
+	if prefs.ReduceMotion || !c.WindowActive() {
 		s.at = time.Time{}
 	}
 	if s.at.IsZero() {
@@ -103,7 +103,7 @@ func Enter(c *ui.Context, e ui.Element) ui.Element {
 // Cycle schedules only visible, active effects. The UI frame clock makes
 // simultaneous wires agree and headless tests deterministic.
 func Cycle(c *ui.Context, e ui.Element, period time.Duration, enabled bool) float32 {
-	if !enabled || c.Preferences().ReduceMotion || !e.InView() {
+	if !enabled || !c.WindowActive() || c.Preferences().ReduceMotion || !e.InView() {
 		return 0
 	}
 	c.After(time.Second / 24)
@@ -120,7 +120,7 @@ func Spin(c *ui.Context, mark ui.Element, busy bool) {
 // WirePhase leaves the activity indicator halfway along a live connection
 // when movement is suppressed. At the endpoints it would hide under a card.
 func WirePhase(c *ui.Context, canvas ui.Element, live bool) float32 {
-	if c.Preferences().ReduceMotion {
+	if !c.WindowActive() || c.Preferences().ReduceMotion {
 		return .5
 	}
 	return Cycle(c, canvas, 1500*time.Millisecond, live)
@@ -169,7 +169,7 @@ func StepTrack(c *ui.Context, done, total int, live bool) {
 	t := c.Theme()
 	e := ui.Box(c).Height(5).Radius(3).Clip().Background(t.SurfacePressed)
 	value := float32(done) / float32(total)
-	if !c.Preferences().ReduceMotion && e.InView() {
+	if c.WindowActive() && !c.Preferences().ReduceMotion && e.InView() {
 		value = e.Animate("steps", value, ChangeTime)
 	}
 	active := live && done < total

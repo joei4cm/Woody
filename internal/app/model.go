@@ -93,6 +93,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	meter             *runMeter
 	resident          resident
 	plugins           []mux.Plugin
 	badPlugins        []string
@@ -1278,8 +1279,10 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 	m.diffFile = ""
 	m.reviewTools = reviewTools{}
 	m.conflictNote = ""
+	meter := &runMeter{id: m.session.Task().ID}
+	m.meter = meter
 	go func() {
-		planErr := m.session.Plan(context.Background())
+		planErr := m.session.Plan(meter.context())
 		m.noteAuth()
 		m.mu.Lock()
 		st, _ := m.session.State()
@@ -1307,9 +1310,16 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 // ConfirmPlan runs the planned task.
 func (m *Model) ConfirmPlan() { m.confirmAt("", nil) }
 func (m *Model) confirmAt(phase string, admitted chan<- bool) {
+	ctx := context.Background()
+	if task := m.session.Task(); task != nil {
+		if m.meter == nil || m.meter.id != task.ID {
+			m.meter = &runMeter{id: task.ID}
+		}
+		ctx = m.meter.context()
+	}
 	go func() {
 		ran := false
-		err := m.session.ConfirmAt(context.Background(), phase, func() {
+		err := m.session.ConfirmAt(ctx, phase, func() {
 			ran = true
 			if admitted != nil {
 				admitted <- true
@@ -1340,6 +1350,7 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 			t := m.thread()
 			t.usage = ""
 			t.sample = contextSample{}
+			t.lastReply, t.repeatable, t.replySummary = turn{}, false, ""
 			t.turns = append(t.turns, turn{Question: m.session.Task().Description, Answer: review.Answer})
 		}
 		m.scheduleContinuity()

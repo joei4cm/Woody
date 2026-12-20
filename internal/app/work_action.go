@@ -204,6 +204,16 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		m.selectWorkgroup(m.currentWorkgroupID)
 		m.page = pageDM
 	case "send":
+		if o.Mode == "regenerate" {
+			if device == nil || !device.Full || o.Text != "" || o.Target == "" || o.Node != "" || !m.canRegenerate() {
+				return changed
+			}
+			w := m.workView(v)
+			if !w.CanRegenerate || len(w.Messages) == 0 || w.Messages[len(w.Messages)-1].Anchor != o.Target || !m.regenerate() {
+				return changed
+			}
+			return nil
+		}
 		return m.sendWork(device, o)
 	case "discuss":
 		if !m.inRoom || text == "" || !slices.Contains([]string{"all", "target", "ideas", "host"}, o.Mode) {

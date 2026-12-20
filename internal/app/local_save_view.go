@@ -149,6 +149,7 @@ func (m *Model) saveAction(review bool, label string) {
 		t.turns, t.proposal, t.attachments = nil, "", nil
 		t.usage, t.reply, t.pending = "", "", ""
 		t.sample = contextSample{}
+		t.lastReply, t.repeatable, t.replySummary, t.find = turn{}, false, "", transcriptFind{}
 		t.older, t.showLatest = 0, true
 		m.historyOpen = false
 	case "删除存档":
