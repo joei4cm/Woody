@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 第一次试用 | [无需密钥的演示](guides/quickstart.md) | [成员配置和项目扩展](guides/workbench.md) |
 | 提问或规划 | [会话、项目与布局](guides/viewsets.md) | [模型、推理强度和上下文](guides/chat-routing.md) |
+| 操作桌面窗口 | [Computer Use](guides/computer-use.md) · [对话建议](guides/computer-use.md#回答下面的下一步) | [系统依赖与安全边界](guides/computer-use.md#准备桌面环境) |
 | 制作清单、日历、图片和短片 | [桌面工作流](guides/native-workflows.md) · [手机和平板接续](guides/native-workflows.md#在手机或平板接续) | [本机 ComfyUI 与任务恢复](guides/native-workflows.md#从画面描述到短片) |
 | 接入 Agent | [API、CLI、Pi 与 ACP 权限](guides/agent-runtime.md) | [订阅、成员角色和群聊](archive/gateways-and-rooms.md) |
 | 切换项目和验收 | [草稿隔离、返修与断线核对](guides/continuity-and-review.md) | [主机后台运行](devices/resident-host.md) |

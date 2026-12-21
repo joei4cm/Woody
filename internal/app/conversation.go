@@ -275,6 +275,13 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 			return
 		}
 		height = m.editorSize(c, height)
+		t := m.thread()
+		if l := len(t.turns); l > 0 && m.waiting == nil && t.pending == "" && t.mode != executeMode && t.reply == "" && t.extraText == "" && len(t.attachments) == 0 && t.proposal == "" && m.draft == "" {
+			last := t.turns[l-1]
+			if v := t.next.Show(c, last.Question, last.Answer, l, false, false); v != "" {
+				m.draft, m.focusDraft = v, true
+			}
+		}
 	}
 	box := assets.Composer(c).Height(height)
 	box.Children(func() {

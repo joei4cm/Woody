@@ -109,6 +109,9 @@ func (m *Model) header(c *ui.Context, p paint) {
 					m.openCreative("")
 				}
 			}
+			if m.demo == demoNone && toolButton(c, p, iconResident, "Computer Use", false, false) {
+				m.openComputer()
+			}
 			if m.demo == demoNone && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), false, m.center.open) {
 				m.openWorkCenter()
 			}

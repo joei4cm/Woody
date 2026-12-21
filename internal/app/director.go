@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"woody/internal/agent"
 	"woody/internal/link"
 	"woody/internal/redact"
@@ -20,6 +22,8 @@ import (
 
 type personalDirector struct {
 	workflow.Journal
+	previewName                          string
+	preview                              ui.ImageSource
 	approved                             workflow.Routine
 	member, recipient, title             string
 	owner                                *link.Device
@@ -318,6 +322,9 @@ func (m *Model) compileRoutine(now time.Time) (workflow.Routine, error) {
 	r, err := d.Board.Compile(d.proposal, c.model[0])
 	if err != nil {
 		return r, err
+	}
+	if !d.configure(&r) {
+		return r, workflow.ErrPlan
 	}
 	if r.Image != "" && !slices.Contains(c.models, r.Image) {
 		return r, workflow.ErrPlan

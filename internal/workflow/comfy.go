@@ -9,7 +9,7 @@ import (
 	"errors"
 	"image/png"
 	"io"
-	"math/big"
+
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -115,6 +115,12 @@ type Job struct {
 }
 
 func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) (Job, error) {
+	return e.SubmitSample(ctx, model, prompt, frame, Sampling{}, "")
+}
+func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []byte, s Sampling, aspect string) (Job, error) {
+	if !s.Valid(model, aspect) {
+		return Job{}, ErrJob
+	}
 	p := VideoProfile(model)
 	video := p.Name != ""
 	empty := strings.TrimSpace(prompt) == ""
@@ -122,17 +128,14 @@ func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) 
 		video && ((frame == nil) != p.TextOnly || p.TextOnly && empty || !p.Wan && prompt != "") {
 		return Job{}, ErrJob
 	}
-	seed, err := rand.Int(rand.Reader, big.NewInt(1<<52))
-	if err != nil {
-		return Job{}, err
-	}
-	var graph object
+	s.Pin()
+	name := ""
 	if frame != nil {
 		data, err := Frame(frame)
 		if err != nil {
 			return Job{}, err
 		}
-		name := "woody-" + rand.Text() + ".png"
+		name = "woody-" + rand.Text() + ".png"
 		var buf bytes.Buffer
 		form := multipart.NewWriter(&buf)
 		f, err := form.CreateFormFile("image", name)
@@ -153,16 +156,8 @@ func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) 
 		if json.Unmarshal(b, &r) != nil || r.Name != name || r.Type != "input" || r.Subfolder != "" {
 			return Job{}, ErrJob
 		}
-		if p.Wan {
-			graph = wanGraph(model, prompt, name, seed.Int64())
-		} else {
-			graph = videoGraph(model, name, seed.Int64())
-		}
-	} else if p.TextOnly {
-		graph = wanGraph(model, prompt, "", seed.Int64())
-	} else {
-		graph = imageGraph(model, prompt, seed.Int64())
 	}
+	graph := s.graph(model, prompt, name, aspect)
 	data, err := json.Marshal(object{"prompt": graph})
 	if err != nil {
 		return Job{}, err

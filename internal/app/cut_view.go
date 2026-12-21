@@ -28,6 +28,32 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			m.actionButton(c, p, "+ "+label, meta.icon, false, disabled || d.planning, func() { d.addNode(tool, m.creative.text) })
 		}
 		ui.Spacer(c)
+		if d.nodeCount() == 0 {
+			m.actionButton(c, p, tr("粘贴模板"), iconClipFile, false, d.planning, func() {
+				r, err := workflow.ParseTemplate(c.ReadClipboard())
+				if err != nil {
+					d.problem = "请检查工作流"
+					return
+				}
+				m.useTemplate(r)
+			})
+		} else {
+			m.actionButton(c, p, tr("复制模板"), iconFlow, false, d.planning, func() {
+				r, err := d.Board.Compile(d.proposal, m.creative.model[0])
+				if err != nil || !d.configure(&r) {
+					d.problem = "请检查工作流"
+					return
+				}
+				raw, err := r.Template()
+				if err != nil || scrub(raw) != raw {
+					d.problem = "请检查工作流"
+					return
+				}
+				c.WriteClipboard(raw)
+				d.problem = ""
+				m.creative.status = "已复制"
+			})
+		}
 		if d.nodeCount() > 0 {
 			if d.armed == "clear" {
 				m.actionButton(c, p, tr("确认清空"), iconTrash, false, false, d.resetBoard)
@@ -141,6 +167,13 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		}
 	})
+	if n.kind == "shot" || n.kind == "video" {
+		disclosure(c, p, iconSettings, tr("采样参数"), &d.tuning)
+		if d.tuning {
+			m.sampleEditor(c, p, id)
+			return
+		}
+	}
 	selectModel := func(video bool, model string, set func(string)) {
 		label := tr("图片模型") + "  ·  SDXL"
 		if video {
@@ -233,6 +266,12 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 	ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
 		if n.kind == "shot" && len(d.Clips) < firstClip {
 			m.actionButton(c, p, tr("图生视频"), iconPlay, false, false, func() { d.addNode("video", "") })
+		}
+		if n.kind == "shot" || n.kind == "video" {
+			if glyph(c, p, iconPlus, tr("复制节点"), tr("复制节点"), false, !d.canDuplicate(id), true) {
+				d.duplicate(id)
+				return
+			}
 		}
 		ui.Spacer(c)
 		if glyph(c, p, iconTrash, tr("移除步骤"), tr("移除步骤"), false, false, true) {

@@ -46,6 +46,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
 			d.open = false
+			m.director.preview, m.director.previewName = nil, ""
 			d.clear = false
 		}
 		brandMark(c, 24)

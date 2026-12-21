@@ -180,6 +180,8 @@ func (m *Model) startCreative(label string, run func(context.Context) (func(), e
 				d.problem = "无法连接本机 ComfyUI"
 			case errors.Is(err, workflow.ErrStore):
 				d.problem = "保存失败，请检查目录权限"
+			case errors.Is(err, workflow.ErrEditor):
+				d.problem = "请检查 FFmpeg 和 FFprobe"
 			case errors.Is(err, workflow.ErrOutput):
 				d.problem = "无效的媒体文件"
 			default:
@@ -415,4 +417,33 @@ func (m *Model) removeOutput(name string) {
 		m.forgetOutput(name)
 	}
 	m.loadOutputs()
+}
+
+func (m *Model) previewNode(n workflow.Step) {
+	d := &m.director
+	if d.previewName == n.Output {
+		d.previewName, d.preview = "", nil
+		return
+	}
+	dir, err := m.outputRoot(false)
+	if err != nil {
+		m.creative.problem = "无效的媒体文件"
+		return
+	}
+	d.previewName, d.preview = n.Output, nil
+	m.startCreative("预览", func(ctx context.Context) (func(), error) {
+		defer dir.Close()
+		data, err := workflow.Preview(ctx, dir, n)
+		if err != nil {
+			return func() { d.previewName = "" }, err
+		}
+		img, err := ui.DecodeBitmap(data)
+		return func() {
+			if d.previewName == n.Output && m.creative.open && ctx.Err() == nil {
+				d.preview = img
+			} else {
+				d.previewName = ""
+			}
+		}, err
+	})
 }

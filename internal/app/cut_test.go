@@ -122,3 +122,50 @@ func TestCutTextVideo(t *testing.T) {
 		t.Fatal("stale model")
 	}
 }
+
+func TestCutTemplateRoundTrip(t *testing.T) {
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	t.Cleanup(m.CloseSharing)
+	m.openCreative("forest")
+	m.creative.mode = directorMode
+	m.creative.models = []string{"sdxl.safetensors", "svd.safetensors"}
+	m.creative.model[0] = m.creative.models[0]
+	d := &m.director
+	d.addNode("shot", "forest")
+	d.sample[0].seed = "1000"
+	d.sample[0].Negative = "blur"
+	d.duplicate(0)
+	d.sample[1].seed = "2000"
+	d.addNode("video", "")
+	d.setClipModel(0, m.creative.models[1])
+	d.sample[firstClip].Motion = 96
+	d.moveSource(1, 0)
+	d.removeNode(1)
+	if d.Clips[0].Source != 0 || d.sample[0].seed != "2000" {
+		t.Fatal("disconnected settings")
+	}
+	d.aspect = "9:16"
+	d.recipient = "previous host"
+	tt := ui.NewTester(m.View, 1280, 920)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	clickSave(t, tt, "复制模板")
+	if tt.Clipboard() == "" {
+		t.Fatal(d.problem)
+	}
+	d.resetBoard()
+	tt.Frame()
+	tt.Frame()
+	clickSave(t, tt, "粘贴模板")
+	r, err := m.compileRoutine(time.Now())
+	if err != nil || r.Aspect != "9:16" || r.Steps[0].Sampling.Seed != 2000 || r.Steps[1].Sampling.Motion != 96 || d.recipient != "" {
+		t.Fatal(r, err, d.problem)
+	}
+	clickSave(t, tt, "预览")
+	d.sample[0].Steps = 42
+	m.admitRoutine()
+	if len(d.Tasks) != 0 || d.reviewing || d.problem == "" {
+		t.Fatal("stale sampler approval")
+	}
+}

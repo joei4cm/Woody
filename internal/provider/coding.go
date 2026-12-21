@@ -117,5 +117,5 @@ func GenerateCoding(ctx context.Context, a ConfiguredAgent, system, user string)
 	if !a.Route.Edit || a.Transport != "" || a.Route.Engine != "" {
 		return CallResult{}, errors.New("请检查接入设置")
 	}
-	return generate(ctx, a, system, user, true, nil, true)
+	return generate(ctx, a, system, user, true, nil, true, nil)
 }

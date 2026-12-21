@@ -89,12 +89,22 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 			}
 			files = append(files, r.Steps[idx])
 		}
-		return s.assemble(ctx, dir, files)
+		return s.assembleAspect(ctx, dir, files, r.Aspect)
 	default:
 		return "", ErrPlan
 	}
 	if s.Pending == nil {
-		job, err := engine.Submit(ctx, model, prompt, frame)
+		var job Job
+		var err error
+		if e, ok := engine.(interface {
+			SubmitSample(context.Context, string, string, []byte, Sampling, string) (Job, error)
+		}); ok {
+			job, err = e.SubmitSample(ctx, model, prompt, frame, s.Sampling, r.Aspect)
+		} else if r.Aspect == "" && s.Sampling == (Sampling{}) {
+			job, err = engine.Submit(ctx, model, prompt, frame)
+		} else {
+			return "", ErrPlan
+		}
 		if err != nil {
 			return "", err
 		}

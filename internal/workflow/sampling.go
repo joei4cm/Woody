@@ -1,0 +1,136 @@
+package workflow
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"math"
+	"math/big"
+	"strings"
+	"unicode/utf8"
+)
+
+// Zero values keep the native checkpoint profile and pre-studio journals.
+type Sampling struct {
+	Seed                         int64
+	Steps                        int
+	CFG                          float64
+	Sampler, Scheduler, Negative string
+	Motion                       int
+}
+
+func (s Sampling) Valid(model, aspect string) bool {
+	p := VideoProfile(model)
+	if !IsImage(model) && p.Name == "" || s.Seed < 0 || s.Seed >= 1<<52 || s.Steps < 0 || s.Steps > 80 ||
+		math.IsNaN(s.CFG) || s.CFG < 0 || s.CFG > 20 || len(s.Negative) > 2048 || !utf8.ValidString(s.Negative) || strings.IndexByte(s.Negative, 0) >= 0 {
+		return false
+	}
+	if p.Name != "" && !p.Wan {
+		if s.Negative != "" || s.Motion < 0 || s.Motion > 255 {
+			return false
+		}
+	} else if s.Motion != 0 {
+		return false
+	}
+	switch s.Sampler {
+	case "", "euler", "euler_ancestral", "dpmpp_2m", "uni_pc":
+	default:
+		return false
+	}
+	switch s.Scheduler {
+	case "", "normal", "karras", "simple", "exponential":
+	default:
+		return false
+	}
+	return aspect == "" || aspect == "9:16" || aspect == "1:1"
+}
+
+func dimensions(aspect string, wan bool) (int, int) {
+	w, h, s := 1024, 576, 768
+	if wan {
+		w, h, s = 832, 480, 640
+	}
+	switch aspect {
+	case "9:16":
+		return h, w
+	case "1:1":
+		return s, s
+	}
+	return w, h
+}
+
+func (s *Sampling) Pin() {
+	if s.Seed == 0 {
+		n, _ := rand.Int(rand.Reader, big.NewInt(1<<52-1))
+		s.Seed = 1 + n.Int64()
+	}
+}
+
+// Build the actual API prompt for both export and queue submission.
+func (s Sampling) graph(model, text, name, aspect string) object {
+	p := VideoProfile(model)
+	var g object
+	inputs := func(id string) object { return g[id].(object)["inputs"].(object) }
+	latent := "3"
+	switch {
+	case p.Wan:
+		g = wanGraph(model, text, name, s.Seed)
+		inputs("14")["text"] = s.Negative
+	case p.Name != "":
+		g = videoGraph(model, name, s.Seed)
+		if s.Motion != 0 {
+			inputs("3")["motion_bucket_id"] = s.Motion
+		}
+	default:
+		g = imageGraph(model, text, s.Seed)
+		inputs("3")["text"] = s.Negative
+		latent = "4"
+	}
+	inputs(latent)["width"], inputs(latent)["height"] = dimensions(aspect, p.Wan)
+	k := inputs("5")
+	if s.Steps > 0 {
+		k["steps"] = s.Steps
+	}
+	if s.CFG > 0 {
+		k["cfg"] = s.CFG
+	}
+	if s.Sampler != "" {
+		k["sampler_name"] = s.Sampler
+	}
+	if s.Scheduler != "" {
+		k["scheduler"] = s.Scheduler
+	}
+	return g
+}
+
+func (s Sampling) Summary(model, aspect string) string {
+	if !s.Valid(model, aspect) {
+		return ""
+	}
+	p := VideoProfile(model)
+	w, h := dimensions(aspect, p.Wan)
+	k := s.graph(model, "", "", aspect)["5"].(object)["inputs"].(object)
+	label := fmt.Sprintf("%d × %d  ·  %v / %v  ·  %v steps  ·  CFG %v", w, h, k["sampler_name"], k["scheduler"], k["steps"], k["cfg"])
+	if p.Name != "" && !p.Wan {
+		label += fmt.Sprintf("  ·  Motion %d", mapMotion(s.Motion))
+	}
+	if s.Seed != 0 {
+		label += fmt.Sprintf("  ·  Seed %d", s.Seed)
+	}
+	return label
+}
+func mapMotion(v int) int {
+	if v == 0 {
+		return 127
+	}
+	return v
+}
+
+func (s Sampling) API(model, text, aspect string) ([]byte, error) {
+	p := VideoProfile(model)
+	if !s.Valid(model, aspect) || len(text) > 8192 || ((p.Name == "" || p.TextOnly) && strings.TrimSpace(text) == "") || p.Name != "" && !p.Wan && text != "" {
+		return nil, ErrPlan
+	}
+	s.Pin()
+	return json.MarshalIndent(s.graph(model, text, "woody-frame.png", aspect), "", "  ")
+}
