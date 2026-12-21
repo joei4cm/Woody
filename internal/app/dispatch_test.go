@@ -142,7 +142,7 @@ func TestDistributedWorkspace(t *testing.T) {
 			}
 			a.SelectAgent("provider:dev")
 			a.draft = ""
-			a.thread().turns = []turn{{"PRIVATE", "PRIVATE", false}}
+			a.thread().turns = []turn{{"PRIVATE", "PRIVATE", false, ""}}
 			coordinator, other, peer := grantWork(t, a, true), grantWork(t, a, true), grantWork(t, b, true)
 			dest := fetchWork(t, peer).Work
 			id := "provider:dev"

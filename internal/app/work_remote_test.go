@@ -55,7 +55,7 @@ func operate(t *testing.T, c link.Client, o link.Operation) {
 func TestRemoteConversationAndAccess(t *testing.T) {
 	m := workspaceModel(t)
 	m.SelectAgent("fake")
-	m.thread().turns = []turn{{"private-question", "private-answer", false}}
+	m.thread().turns = []turn{{"private-question", "private-answer", false, ""}}
 	full := grantWork(t, m, true)
 	reader := grantWork(t, m, false)
 	s := fetchWork(t, full)

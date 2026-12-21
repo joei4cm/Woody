@@ -1804,5 +1804,6 @@
   "＋ 添加模块": "+ Aggiungi modulo",
   "，可能修改主机或发送数据。": ". . Può modificare i file o inviare dati.",
   "，然后点「重新扫描」。": " Poi riscandigi.",
-  "，然后重新扫描再发。": " poi riscandi e rispedisci."
+  "，然后重新扫描再发。": " poi riscandi e rispedisci.",
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Alcuni file non sono stati salvati. Controlla formato, dimensioni e spazio. I link esterni non vengono scaricati automaticamente."
 }

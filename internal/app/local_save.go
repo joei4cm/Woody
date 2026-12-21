@@ -127,7 +127,7 @@ func (m *Model) writeSave(review bool) error {
 		t := m.thread()
 		chat := &savedConversation{Mode: t.mode, Draft: scrub(m.draft), Proposal: scrub(t.proposal)}
 		for _, item := range t.turns {
-			chat.Turns = append(chat.Turns, turn{scrub(item.Question), scrub(item.Answer), item.Plan})
+			chat.Turns = append(chat.Turns, turn{scrub(item.Question), scrub(item.Answer), item.Plan, item.Files})
 		}
 		s.Conversation = chat
 	}

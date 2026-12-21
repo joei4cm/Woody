@@ -107,6 +107,7 @@ type Model struct {
 	research          researchSpace
 	computer          computerSession
 	creative          creativeSpace
+	previews          mediaPreviews
 	director          personalDirector
 	briefs            map[string]*projectBrief
 	roomsState

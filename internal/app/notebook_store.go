@@ -27,7 +27,10 @@ type savedNote struct {
 	Draft   string
 	Turns   []noteTurn
 }
-type noteTurn struct{ Name, Question, Answer string }
+type noteTurn struct {
+	Name, Question, Answer string
+	Files                  string `json:",omitempty"`
+}
 type noteEntry struct {
 	id, title string
 	saved     time.Time
@@ -168,7 +171,7 @@ func (m *Model) archiveNote(n *notebook) error {
 	red := redact.Environment()
 	s := savedNote{Version: 1, Header: noteHeader{Saved: time.Now()}, Draft: red.String(n.draft)}
 	for _, t := range n.turns {
-		s.Turns = append(s.Turns, noteTurn{red.String(t.name), red.String(t.question), red.String(t.answer)})
+		s.Turns = append(s.Turns, noteTurn{red.String(t.name), red.String(t.question), red.String(t.answer), t.files})
 	}
 	title := s.Draft
 	if len(s.Turns) > 0 {
@@ -212,7 +215,7 @@ func (m *Model) useNote(id string, remove bool) error {
 	n := m.research.current
 	n.draft, n.isolated, n.reveal = s.Draft, true, true
 	for _, t := range s.Turns {
-		n.turns = append(n.turns, exchange{name: t.Name, question: t.Question, answer: t.Answer})
+		n.turns = append(n.turns, exchange{name: t.Name, question: t.Question, answer: t.Answer, files: t.Files})
 	}
 	m.page = pageResearch
 	m.panels().Editor.Hidden = false

@@ -814,6 +814,28 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 					muted(c, "…")
 				}
 			})
+			if msg.Media != "" && fullAccess(h) && w.Studio != nil {
+				for i, id := range strings.Fields(msg.Media) {
+					if i >= 4 {
+						break
+					}
+					for _, item := range w.Studio.Items {
+						if item.ID != id || !item.Valid() {
+							continue
+						}
+						preview := item.Format == "png"
+						action := locale.T(c, "另存为")
+						if preview {
+							action = locale.T(c, "预览")
+						}
+						label := fmt.Sprintf("%s · %s  %s", action, strings.ToUpper(item.Format), studioSize(item.Size))
+						if m.button(c, label, false, h.studio.transfer != nil) {
+							h.openStudio("")
+							m.fetchOutput(h, item, preview)
+						}
+					}
+				}
+			}
 			if msg.Pending || (!showActions && index != f.expanded) {
 				return
 			}

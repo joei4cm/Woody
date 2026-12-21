@@ -37,7 +37,7 @@ type excerpt struct {
 	project, name, path, body string
 	directory                 bool
 }
-type exchange struct{ question, answer, member, name, sources string }
+type exchange struct{ question, answer, member, name, sources, files string }
 type notebook struct {
 	next                             assets.NextPrompt
 	retryBase                        int
@@ -182,16 +182,20 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 		defer cancel()
 		answer := "演示 · 已收到只读资料。"
 		var summary, usage string
+		var media chatMedia
 		var e error
 		if s.cli != "fake" {
-			res, callErr := readReply(ctx, s.cli, s.bin, s.cfg, sys, prompt, func(part string) {
+			res, callErr := readResponse(ctx, s.cli, s.bin, s.cfg, sys, prompt, func(part string) {
 				m.mu.Lock()
 				n.stream = scrub(part)
 				n.follow = true
 				m.mu.Unlock()
 				m.poke()
-			})
+			}, media.accept)
 			answer, e = scrub(res.Text), callErr
+			if e == nil {
+				answer = media.store(ctx, m, answer)
+			}
 			summary = scrub(res.Summary)
 			if s.cli == "" || res.Usage.Reported {
 				usage = res.Usage.Label()
@@ -213,10 +217,12 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 			n.draft = q
 		} else {
 			n.turns[len(n.turns)-1].answer = answer
+			n.turns[len(n.turns)-1].files = media.publish(m, nil)
 			n.summary, n.usage, n.repeatable = summary, usage, labels == ""
 			n.retryBase, n.lastIsolated = base, isolated
 			n.lastSource, n.lastModel = modelSource(s.cfg, s.cli), contextModel(s.cfg, s.cli)
 		}
+		media.discard()
 		m.mu.Unlock()
 		m.poke()
 	}()

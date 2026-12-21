@@ -20,6 +20,7 @@ type ACP struct {
 	inspect       func([]string)
 	Approval      string
 	Ask           func(context.Context, Permission) bool
+	OnMedia       func([]Media, int)
 	OnUsage       func(used, size int)
 	Binary        string
 	Args          []string
@@ -104,7 +105,12 @@ func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, d
 	if task != nil {
 		c.permission = func(p acpPermission) string { return a.decide(ctx, task, p) }
 	}
-	c.in.Buffer(make([]byte, 4096), 4<<20)
+	limit := 4 << 20
+	if task == nil && a.OnMedia != nil && !probe && a.inspect == nil {
+		c.media = &mediaCollector{}
+		limit = 12 << 20
+	}
+	c.in.Buffer(make([]byte, 4096), limit)
 	err = c.initialize()
 	if err == nil && !probe {
 		err = c.run(a, dir, prompt, task == nil)
@@ -129,6 +135,9 @@ func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, d
 	if waitErr != nil {
 		return "", errors.New("ACP 进程异常退出")
 	}
+	if c.media != nil {
+		a.OnMedia(c.media.items, c.media.skipped)
+	}
 	return redactor().String(c.text.String()), nil
 }
 
@@ -142,6 +151,7 @@ func (b *cappedLog) Write(p []byte) (int, error) {
 }
 
 type acpClient struct {
+	media      *mediaCollector
 	permission func(acpPermission) string
 	usage      func(used, size int)
 	in         *bufio.Scanner
@@ -166,7 +176,8 @@ type acpMessage struct {
 		Update struct {
 			SessionUpdate string
 			Used, Size    *int
-			Content       struct{ Type, Text string }
+			Content       json.RawMessage
+			Status        string
 		}
 	}
 }
@@ -204,11 +215,27 @@ func (c *acpClient) call(method string, params object, dest any) error {
 				if u.SessionUpdate == "usage_update" && c.usage != nil && u.Used != nil && u.Size != nil && *u.Used >= 0 && *u.Size > 0 {
 					c.usage(*u.Used, *u.Size)
 				}
-				if u.SessionUpdate == "agent_message_chunk" && u.Content.Type == "text" {
-					if c.text.Len()+len(u.Content.Text) > 1<<20 {
+				if u.SessionUpdate == "tool_call" || u.SessionUpdate == "tool_call_update" {
+					if c.media != nil && u.Status == "completed" {
+						c.media.tool(u.Content)
+					}
+					continue
+				}
+				if u.SessionUpdate == "agent_message_chunk" {
+					var block contentBlock
+					if json.Unmarshal(u.Content, &block) != nil {
+						return errors.New("ACP 返回了无效数据")
+					}
+					if block.Type != "text" {
+						if c.media != nil {
+							c.media.add(block)
+						}
+						continue
+					}
+					if c.text.Len()+len(block.Text) > 1<<20 {
 						return errors.New("ACP 回复过长")
 					}
-					c.text.WriteString(u.Content.Text)
+					c.text.WriteString(block.Text)
 					if c.delta != nil {
 						c.delta(redactor().String(c.text.String()))
 					}
@@ -230,6 +257,9 @@ func (c *acpClient) call(method string, params object, dest any) error {
 			return errors.New("ACP 响应格式错误")
 		}
 		return nil
+	}
+	if errors.Is(c.in.Err(), bufio.ErrTooLong) {
+		return errors.New("ACP 回复过长")
 	}
 	return errors.New("请检查 CLI 登录与版本")
 }

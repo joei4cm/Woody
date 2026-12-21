@@ -15,7 +15,7 @@ func TestBubbleLayoutAndActions(t *testing.T) {
 	m.draft = ""
 	thread := m.thread()
 	thread.mode = askMode
-	thread.turns = []turn{{"如何去重？", "一笔订单\n只入账一次", false}}
+	thread.turns = []turn{{"如何去重？", "一笔订单\n只入账一次", false, ""}}
 	tt := ui.NewTester(m.View, 840, 650)
 	tt.Frame()
 	q, ok := tt.Find(thread.turns[0].Question)
@@ -39,7 +39,7 @@ func TestBubbleLayoutAndActions(t *testing.T) {
 	m.draft = ""
 	m.appearance = appearance{Scene: "stars", Mode: "dark"}
 	source := "**方案**\n\n- 只写一次\n\n```go\ncount := 1\n```"
-	thread.turns = []turn{{"生成方案", source, true}}
+	thread.turns = []turn{{"生成方案", source, true, ""}}
 	thread.showLatest = true
 	tt.Frame()
 	clickSave(t, tt, "复制回答")
@@ -106,7 +106,7 @@ func TestDraftHeightAndReadingWidth(t *testing.T) {
 	m := collaborationModel(t)
 	th := m.thread()
 	th.mode = askMode
-	th.turns = []turn{{"问题", "答复", false}}
+	th.turns = []turn{{"问题", "答复", false, ""}}
 	m.draft = "简短的一行"
 	tt := ui.NewTester(m.View, 1440, 800)
 	input := func() ui.Rect {

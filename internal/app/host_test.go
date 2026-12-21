@@ -15,7 +15,7 @@ func pairedHost(t *testing.T) (*Model, link.Client) {
 	t.Helper()
 	m := workspaceModel(t)
 	m.SelectAgent("fake")
-	m.thread().turns = []turn{{"PRIVATE_QUESTION", "PRIVATE_ANSWER", false}}
+	m.thread().turns = []turn{{"PRIVATE_QUESTION", "PRIVATE_ANSWER", false, ""}}
 	m.startSharing()
 	t.Cleanup(m.CloseSharing)
 	h := m.sharing.host

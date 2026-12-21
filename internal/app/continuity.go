@@ -289,7 +289,7 @@ func (m *Model) saveContinuity() bool {
 		}
 		clean := redact.Environment()
 		for _, a := range t.turns[start:] {
-			s.Turns = append(s.Turns, turn{limited(clean.String(a.Question), 6000), limited(clean.String(a.Answer), 10000), a.Plan})
+			s.Turns = append(s.Turns, turn{limited(clean.String(a.Question), 6000), limited(clean.String(a.Answer), 10000), a.Plan, a.Files})
 		}
 	}
 	if m.sessionState() == core.StateReviewing {

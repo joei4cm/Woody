@@ -39,7 +39,7 @@ func TestLocalChatAcrossRestart(t *testing.T) {
 	m := workspaceModel(t)
 	t.Setenv("OPENAI_API_KEY", "test-key-12345")
 	m.draft = "未发送的草稿"
-	m.thread().turns = []turn{{"解释 Add", "test-key-12345", false}, {"如何补充测试", "边界条件", true}}
+	m.thread().turns = []turn{{"解释 Add", "test-key-12345", false, ""}, {"如何补充测试", "边界条件", true, ""}}
 	m.thread().proposal = "计划"
 	m.thread().attach(core.ContextRef{Kind: "path", ID: "PRIVATE.md", Label: "PRIVATE.md"})
 	m.SelectAgent("codex")

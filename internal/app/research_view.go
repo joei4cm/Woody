@@ -235,6 +235,7 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 						})
 						assets.SummaryBody(c, n.summary, expanded)
 						p.fonts.Answer(c, t.answer, false)
+						m.mediaCards(c, p, t.files)
 						show := i == len(n.turns)-1 || response.Hovered() || response.FocusWithin()
 						ui.Row(c).Gap(3).AlignItems(ui.Center).Children(func() {
 							if last && n.canRegenerate() && glyph(c, p, iconRetry, locale.T(c, "重新生成"), locale.T(c, "重新生成"), false, false, show) {

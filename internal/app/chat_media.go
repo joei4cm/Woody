@@ -1,0 +1,231 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
+	"woody/internal/link"
+	"woody/internal/locale"
+	"woody/internal/runner"
+	"woody/internal/workflow"
+)
+
+// The conversation owns references only. A text reply cannot synthesize
+// an attachment, authorize a transfer or read a host path.
+type chatMedia struct {
+	raw     []runner.Media
+	dir     *os.Root
+	names   []string
+	files   []studioContent
+	skipped int
+}
+
+func (a *chatMedia) accept(raw []runner.Media, skipped int) {
+	a.raw, a.skipped = raw, skipped
+}
+
+// Run codec work off the UI thread. Keep the root until the originating
+// turn commits, so cancellation can remove already written files.
+func (a *chatMedia) store(ctx context.Context, m *Model, text string) string {
+	if len(a.raw) > 0 {
+		m.mu.Lock()
+		a.dir, _ = m.outputRoot(true)
+		m.mu.Unlock()
+	}
+	var formats []string
+	for _, item := range a.raw {
+		if ctx.Err() != nil {
+			break
+		}
+		if a.dir == nil {
+			a.skipped++
+			continue
+		}
+		name, data, err := workflow.ImportMedia(a.dir, item.MIME, item.Data)
+		if err != nil {
+			a.skipped++
+			continue
+		}
+		a.names = append(a.names, name)
+		a.files = append(a.files, describeStudio(data))
+		formats = append(formats, strings.ToUpper(filepath.Ext(name)[1:]))
+	}
+	a.raw = nil
+	if strings.TrimSpace(text) != "" {
+		return text
+	}
+	if len(formats) > 0 {
+		return "ACP · " + strings.Join(formats, " · ")
+	}
+	if a.skipped > 0 {
+		return "ACP · ⚠"
+	}
+	return ""
+}
+
+func (a *chatMedia) publish(m *Model, device *link.Device) string {
+	if device != nil && len(a.names) > 0 {
+		// Route only to the still-authorized grant that issued the prompt.
+		if s := m.studioFor(device); s != nil {
+			for i, name := range a.names {
+				if s.add(name, a.files[i], "") != nil {
+					s.problem = "保存失败，请检查目录权限"
+				}
+			}
+		}
+	}
+	if a.skipped > 0 {
+		a.names = append(a.names, "!")
+	}
+	files := strings.Join(a.names, " ")
+	a.names = nil
+	return files
+}
+
+func (a *chatMedia) discard() {
+	if a.dir != nil {
+		for _, name := range a.names {
+			_ = workflow.Remove(a.dir, name)
+		}
+		a.dir.Close()
+	}
+}
+
+type mediaPreviews struct {
+	active string
+	order  []string
+	images map[string]ui.ImageSource
+}
+
+func (m *Model) thumbnail(name string) (ui.ImageSource, bool) {
+	p := &m.previews
+	if img, ok := p.images[name]; ok {
+		return img, true
+	}
+	if p.active != "" {
+		return nil, false
+	}
+	p.active = name
+	dir, err := m.outputRoot(false)
+	go func() {
+		var img ui.ImageSource
+		if err == nil {
+			defer dir.Close()
+			if data, e := workflow.Read(dir, name); e == nil {
+				if b, e := workflow.Thumbnail(data); e == nil {
+					img, _ = ui.DecodeBitmap(b)
+				}
+			}
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if p.active != name {
+			return
+		}
+		p.active = ""
+		if p.images == nil {
+			p.images = make(map[string]ui.ImageSource)
+		}
+		if len(p.order) >= 16 {
+			delete(p.images, p.order[0])
+			p.order = p.order[1:]
+		}
+		p.images[name] = img
+		p.order = append(p.order, name)
+		m.poke()
+	}()
+	return nil, false
+}
+
+func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
+	if files == "" || len(files) > 256 {
+		return
+	}
+	tr := func(k string) string { return locale.T(c, k) }
+	for i, name := range strings.Fields(files) {
+		if name == "!" {
+			ui.Text(c, tr("部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。")).FontSize(12).TextColor(p.amber)
+			continue
+		}
+		if !workflow.MediaName(name) || i >= 4 {
+			continue
+		}
+		ext := filepath.Ext(name)
+		busy := m.creative.cancel != nil
+		card := ui.Column(c.Key(name)).MaxWidth(440).Radius(12).Clip().Background(p.subtle).Border(1, p.line)
+		card.Children(func() {
+			if ext == ".png" {
+				box := ui.Box(c).Height(218).Center()
+				box.Children(func() {
+					if !box.InView() {
+						return
+					}
+					if img, done := m.thumbnail(name); img != nil {
+						assets.Enter(c, ui.Image(c, img).Fill().Fit(ui.Contain))
+					} else if !done {
+						assets.Activity(c, p.brand)
+					} else {
+						ui.Text(c, tr("下载或校验失败，请重试")).FontSize(12).TextColor(p.ink2)
+					}
+				})
+			}
+			ui.Row(c).AlignItems(ui.Center).Padding(5, 9).Gap(6).Wrap().Children(func() {
+				ui.Text(c, fmt.Sprintf("%02d  /  %s", i+1, strings.ToUpper(ext[1:]))).FontSize(12).FontWeight(600).TextColor(p.ink2)
+				ui.Spacer(c)
+				if ext == ".png" {
+					m.actionButton(c, p, tr("图生视频"), iconPlay, false, busy, func() {
+						m.openCreative("")
+						m.useOutput(name)
+					})
+				}
+				if glyph(c, p, iconHistory, tr("查看交付物"), name, false, busy, true) {
+					m.openCreative("")
+					for j, file := range m.creative.files {
+						if file == name {
+							m.creative.files[0], m.creative.files[j] = file, m.creative.files[0]
+							m.creative.selected = file
+							break
+						}
+					}
+				}
+				if glyph(c, p, iconSave, tr("另存为"), name, false, busy, true) {
+					m.exportOutput(name)
+				}
+			})
+		})
+	}
+}
+
+// Never project a host filename. Match this device's opaque inbox tickets
+// against the same thread window that workView projected.
+func (m *Model) messageMedia(device *link.Device, w *link.Workbench) {
+	if w.InRoom || w.Studio == nil || len(w.Studio.Items) == 0 {
+		return
+	}
+	s := m.sharing.studios[device]
+	if s == nil {
+		return
+	}
+	turns := m.thread().turns
+	for i := 1; i < len(w.Messages); i += 2 {
+		j := (w.MessageBase + i) / 2
+		if j >= len(turns) || w.Messages[i].Pending || w.Messages[i].Mine {
+			continue
+		}
+		var ids []string
+		for _, name := range strings.Fields(turns[j].Files) {
+			for _, item := range s.items {
+				if item.Name == name && workflow.MediaName(name) && item.Output.Valid() {
+					ids = append(ids, item.Output.ID)
+				}
+			}
+		}
+		w.Messages[i].Media = strings.Join(ids, " ")
+	}
+}

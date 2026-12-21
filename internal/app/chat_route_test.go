@@ -118,7 +118,7 @@ func TestChatRouteRemote(t *testing.T) {
 	}
 }
 func TestChatRouteHistory(t *testing.T) {
-	turns := []turn{{"old", "first", false}, {"new", "最近的回答", false}}
+	turns := []turn{{"old", "first", false, ""}, {"new", "最近的回答", false, ""}}
 	budget := utf8.RuneCountInString(historyTurn(turns[1])) + 2
 	got, err := fitHistory(turns, "引用", budget)
 	if err != nil || got != historyTurn(turns[1])+"引用" {
@@ -155,7 +155,7 @@ func TestCompactDensityPreference(t *testing.T) {
 func TestChatRouteMenu(t *testing.T) {
 	m := workbenchFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("browsing a menu sent a request") })
 	m.thread().mode = askMode
-	m.thread().turns = []turn{{"question", "answer", false}}
+	m.thread().turns = []turn{{"question", "answer", false, ""}}
 	m.draft = "keep this draft"
 	tt := ui.NewTester(m.View, 1280, 720)
 	tt.Frame()

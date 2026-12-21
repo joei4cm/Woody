@@ -1804,5 +1804,6 @@
   "＋ 添加模块": "+ Thêm module",
   "，可能修改主机或发送数据。": ". Nó có thể chỉnh sửa các tập tin hoặc gửi dữ liệu.",
   "，然后点「重新扫描」。": " sau đó rescan.",
-  "，然后重新扫描再发。": " sau đó quét lại và gửi lại."
+  "，然后重新扫描再发。": " sau đó quét lại và gửi lại.",
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Một số tệp chưa được lưu. Kiểm tra định dạng, kích thước và bộ nhớ. Liên kết bên ngoài không được tải tự động."
 }

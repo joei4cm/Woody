@@ -42,7 +42,7 @@ func (o Output) Valid() bool {
 	switch o.Format {
 	case "md", "ics":
 		limit = 256 << 10
-	case "png":
+	case "png", "wav":
 		limit = 16 << 20
 	case "mp4":
 		limit = 96 << 20

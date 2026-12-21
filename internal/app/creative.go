@@ -427,6 +427,11 @@ func (m *Model) removeOutput(name string) {
 	if err != nil {
 		d.problem = "无法移除本机记录"
 	} else {
+		delete(m.previews.images, name)
+		m.previews.order = slices.DeleteFunc(m.previews.order, func(n string) bool { return n == name })
+		if m.previews.active == name {
+			m.previews.active = ""
+		}
 		m.forgetOutput(name)
 	}
 	m.loadOutputs()
