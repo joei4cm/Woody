@@ -1804,5 +1804,6 @@
   "＋ 添加模块": "+ Add module",
   "，可能修改主机或发送数据。": ". It may edit files or send data.",
   "，然后点「重新扫描」。": " then rescan.",
-  "，然后重新扫描再发。": " then rescan and resend."
+  "，然后重新扫描再发。": " then rescan and resend.",
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Some media could not be saved. Check the format, size and local storage. External links are never downloaded automatically."
 }

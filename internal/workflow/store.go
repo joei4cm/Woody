@@ -17,7 +17,7 @@ import (
 
 const MaxText = 256 << 10
 
-var namePattern = regexp.MustCompile(`^Woody-[0-9]{8}-[0-9]{6}-[A-Z2-7]{12}\.(md|ics|png|mp4|job)$`)
+var namePattern = regexp.MustCompile(`^Woody-[0-9]{8}-[0-9]{6}-[A-Z2-7]{12}\.(md|ics|png|mp4|wav|job)$`)
 var ErrStore = errors.New("workflow storage failed")
 
 func Recent(dir *os.Root) ([]string, error) {
@@ -41,7 +41,7 @@ func Read(dir *os.Root, name string) ([]byte, error) {
 	}
 	limit := int64(MaxText)
 	switch filepath.Ext(name) {
-	case ".png":
+	case ".png", ".wav":
 		limit = MaxPNG
 	case ".mp4":
 		limit = MaxMP4

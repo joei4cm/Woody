@@ -54,7 +54,7 @@ func (h *mobileHub) act(s string, n int) {
 
 func TestDeviceGitHubPermissions(t *testing.T) {
 	m := githubFixture(t)
-	m.thread().turns = []turn{{"PRIVATE_QUESTION", "PRIVATE_ANSWER", false}}
+	m.thread().turns = []turn{{"PRIVATE_QUESTION", "PRIVATE_ANSWER", false, ""}}
 	ro := grantWork(t, m, false)
 	if _, e := ro.GitHub(t.Context(), link.GitHubRequest{}); !errors.Is(e, link.ErrAccess) {
 		t.Fatal(e)

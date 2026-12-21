@@ -116,6 +116,7 @@ type Group struct {
 	Members  []string
 }
 type Message struct {
+	Media                     string `json:",omitempty"`
 	Anchor                    string `json:",omitempty"`
 	Phase                     string `json:",omitempty"`
 	Failed                    bool   `json:",omitempty"`

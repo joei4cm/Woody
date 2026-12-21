@@ -158,6 +158,7 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 				t.find.reveal(c, question, i, false)
 				point.Observe(c, question, i*2+1)
 				answer := m.answer(c, p, nil, msg, latest, item.Question)
+				m.mediaCards(c, p, item.Files)
 				t.find.reveal(c, answer, i, true)
 				point.Observe(c, answer, i*2+2)
 			}

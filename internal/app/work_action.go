@@ -212,7 +212,7 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 				return changed
 			}
 			w := m.workView(v)
-			if !w.CanRegenerate || len(w.Messages) == 0 || w.Messages[len(w.Messages)-1].Anchor != o.Target || !m.regenerate() {
+			if !w.CanRegenerate || len(w.Messages) == 0 || w.Messages[len(w.Messages)-1].Anchor != o.Target || !m.regenerateFor(device) {
 				return changed
 			}
 			return nil
@@ -408,7 +408,7 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	m.dispatchWorkgroup = false
 	m.page = pageDM
 	m.toolError = ""
-	m.submitMessage()
+	m.submitFor(t.turns, device)
 	t.attachments = nil
 	if m.toolError != "" {
 		m.draft = prior

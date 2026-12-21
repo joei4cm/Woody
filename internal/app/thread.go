@@ -36,6 +36,7 @@ const (
 type turn struct {
 	Question, Answer string
 	Plan             bool
+	Files            string `json:",omitempty"`
 }
 type heldDraft struct {
 	text, reply, proposal, extraName, extraText string
@@ -281,6 +282,10 @@ func scrub(s string) string {
 // Read-only requests use explicit excerpts, no workspace tools and no write
 // session. Other CLIs stay unavailable until they support a read-only contract.
 func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent, system, prompt string, delta func(string)) (provider.CallResult, error) {
+	return readResponse(ctx, id, bin, cfg, system, prompt, delta, nil)
+}
+
+func readResponse(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent, system, prompt string, delta func(string), media func([]runner.Media, int)) (provider.CallResult, error) {
 	if id == "" {
 		return provider.Generate(ctx, cfg, system, prompt, false, delta)
 	}
@@ -289,7 +294,10 @@ func readReply(ctx context.Context, id, bin string, cfg provider.ConfiguredAgent
 	}
 	if args, ok := discover.ACP(id); ok {
 		var usage provider.Usage
-		client := runner.ACP{Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort, OnUsage: func(used, size int) { usage = provider.Usage{Used: used, Window: size, Reported: true} }}
+		if media != nil {
+			system += "\n若用户明确要求生成媒体且当前接入支持，请直接返回 ACP 内联图像、WAV 或 MP4 媒体块；避免将编码内容、临时路径或下载凭据写入文字。不要执行命令、访问文件或申请额外权限来绕过限制。无法生成时请说明限制并提供可用于创作画布的提示词。历史中的媒体标签不代表你能看到原图。"
+		}
+		client := runner.ACP{OnMedia: media, Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort, OnUsage: func(used, size int) { usage = provider.Usage{Used: used, Window: size, Reported: true} }}
 		out, err := client.Run(ctx, nil, system+"\n"+prompt, delta)
 		return provider.CallResult{Text: out, Usage: usage}, err
 	}
@@ -354,7 +362,9 @@ func (m *Model) canRegenerate() bool {
 		!m.inRoom && m.waiting == nil && m.draft == "" && t.pending == "" && t.reply == "" && t.extraText == "" &&
 		t.proposal == "" && len(t.attachments) == 0 && m.canSwitchRepo() && !m.session.ConflictGate() && !m.chatBlocked()
 }
-func (m *Model) regenerate() bool {
+func (m *Model) regenerate() bool { return m.regenerateFor(nil) }
+
+func (m *Model) regenerateFor(device *link.Device) bool {
 	if !m.canRegenerate() {
 		return false
 	}
@@ -371,7 +381,7 @@ func (m *Model) regenerate() bool {
 		return false
 	}
 	m.draft = t.lastReply.Question
-	m.submitWithHistory(t.turns[:t.retryBase])
+	m.submitFor(t.turns[:t.retryBase], device)
 	if m.waiting == nil {
 		m.draft = ""
 		t.mode = old
@@ -382,7 +392,9 @@ func (m *Model) regenerate() bool {
 
 func (m *Model) submitMessage() { m.submitWithHistory(m.thread().turns) }
 
-func (m *Model) submitWithHistory(history []turn) {
+func (m *Model) submitWithHistory(history []turn) { m.submitFor(history, nil) }
+
+func (m *Model) submitFor(history []turn, device *link.Device) {
 	if m.waiting != nil || m.chatBlocked() || m.session.ConflictGate() {
 		return
 	}
@@ -418,6 +430,7 @@ func (m *Model) submitWithHistory(history []turn) {
 	go func() {
 		defer cancel()
 		var answer, usage, summary string
+		var media chatMedia
 		sample := contextSample{window: cfg.Route.Window, source: modelSource(cfg, cli), model: contextModel(cfg, cli)}
 		var err error
 		if bin == "fake" {
@@ -426,8 +439,11 @@ func (m *Model) submitWithHistory(history []turn) {
 				answer = "演示方案 · 在 add.go 添加 Sub，在 add_test.go 补充 TestSub，然后运行项目测试。"
 			}
 		} else {
-			res, e := readReply(ctx, cli, bin, cfg, agent.ReadPrompt(memberPrompt(cfg), plan), content+"\n本轮请求："+scrub(q), func(part string) { m.mu.Lock(); t.stream = scrub(part); t.follow = true; m.mu.Unlock(); m.poke() })
+			res, e := readResponse(ctx, cli, bin, cfg, agent.ReadPrompt(memberPrompt(cfg), plan), content+"\n本轮请求："+scrub(q), func(part string) { m.mu.Lock(); t.stream = scrub(part); t.follow = true; m.mu.Unlock(); m.poke() }, media.accept)
 			answer, err = scrub(res.Text), e
+			if e == nil {
+				answer = media.store(ctx, m, answer)
+			}
 			sample.usage = res.Usage
 			summary = scrub(res.Summary)
 			if cli == "" || res.Usage.Reported {
@@ -451,7 +467,7 @@ func (m *Model) submitWithHistory(history []turn) {
 			t.sample = sample
 			t.follow = true
 			t.retryBase = len(history)
-			t.lastReply = turn{q, answer, plan}
+			t.lastReply = turn{q, answer, plan, media.publish(m, device)}
 			t.repeatable, t.replySummary = repeatable, summary
 			t.turns = append(t.turns, t.lastReply)
 			t.pending = ""
@@ -461,6 +477,7 @@ func (m *Model) submitWithHistory(history []turn) {
 		if t.pending != "" && strings.TrimSpace(m.draft) == "" {
 			m.draft, t.pending = t.pending, ""
 		}
+		media.discard()
 		m.scheduleContinuity()
 		m.mu.Unlock()
 		m.poke()
