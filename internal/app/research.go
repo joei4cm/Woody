@@ -38,6 +38,7 @@ type excerpt struct {
 }
 type exchange struct{ question, answer, member, name, sources, files string }
 type notebook struct {
+	input                            *mediaInput
 	next                             assets.NextPrompt
 	retryBase                        int
 	lastIsolated                     bool
@@ -144,7 +145,7 @@ func (n *notebook) prompt(q string) (string, string, error) {
 func (m *Model) askResearch(n *notebook) { m.askNotebook(n, false) }
 
 func (n *notebook) canRegenerate() bool {
-	return n.repeatable && n.retryBase < len(n.turns) && n.lastIsolated == n.isolated && n.cancel == nil && n.draft == "" && len(n.refs) == 0 && len(n.turns) > 0 && n.turns[len(n.turns)-1].member == n.member
+	return n.input == nil && n.repeatable && n.retryBase < len(n.turns) && n.lastIsolated == n.isolated && n.cancel == nil && n.draft == "" && len(n.refs) == 0 && len(n.turns) > 0 && n.turns[len(n.turns)-1].member == n.member
 }
 
 func (m *Model) askNotebook(n *notebook, retry bool) {
@@ -165,6 +166,11 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 		n.problem = "接入已变更，请重新选择"
 		return
 	}
+	attachment := n.input
+	if problem := attachment.check(mediaRecipient(s.id, s.cli, s.bin, s.cfg)); problem != "" {
+		n.problem = problem
+		return
+	}
 	base, isolated := len(input.turns), input.isolated
 	prompt, labels, err := input.prompt(q)
 	if err != nil {
@@ -175,7 +181,7 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), chatTimeout(s.cli))
 	n.cancel = cancel
 	n.turns = append(n.turns, exchange{question: q, member: s.id, name: s.name, sources: labels})
-	n.draft, n.problem = "", ""
+	n.draft, n.problem, n.input = "", "", nil
 	n.reveal, n.inspect = true, false
 	go func() {
 		defer cancel()
@@ -184,7 +190,7 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 		var media chatMedia
 		var e error
 		if s.cli != "fake" {
-			res, callErr := readResponse(ctx, s.cli, s.bin, s.cfg, sys, prompt, func(part string) {
+			res, callErr := m.readMedia(ctx, attachment, s.cli, s.bin, s.cfg, sys, prompt, func(part string) {
 				m.mu.Lock()
 				n.stream = scrub(part)
 				n.follow = true
@@ -193,6 +199,7 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 			}, media.accept)
 			answer, e = scrub(res.Text), callErr
 			if e == nil {
+				media.parent = attachment
 				answer = media.store(ctx, m, answer)
 			}
 			summary = scrub(res.Summary)
@@ -206,6 +213,12 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 		n.follow = true
 		if ctx.Err() != nil || e != nil || strings.TrimSpace(answer) == "" {
 			n.problem = "没有收到回答，请检查成员接入后重试"
+			if attachment != nil && e != nil {
+				n.problem = scrub(e.Error())
+			}
+			if n.draft == "" {
+				n.input = attachment
+			}
 			if ctx.Err() != nil {
 				n.problem = "请求已停止"
 			}
@@ -217,7 +230,7 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 		} else {
 			n.turns[len(n.turns)-1].answer = answer
 			n.turns[len(n.turns)-1].files = media.publish(m, nil)
-			n.summary, n.usage, n.repeatable = summary, usage, labels == ""
+			n.summary, n.usage, n.repeatable = summary, usage, attachment == nil && labels == ""
 			n.retryBase, n.lastIsolated = base, isolated
 			n.lastSource, n.lastModel = modelSource(s.cfg, s.cli), contextModel(s.cfg, s.cli)
 		}

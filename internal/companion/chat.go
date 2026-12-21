@@ -537,6 +537,18 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				}
 			})
 		}
+		if f.media.item.ID != "" {
+			ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+				label := locale.T(c, "引用素材") + " · " + strings.ToUpper(f.media.item.Format) + "  " + studioSize(f.media.item.Size)
+				if !f.canSendMedia(h) {
+					label = locale.T(c, "接入已变更，请重新选择")
+				}
+				ui.Text(c, label).FontSize(13).Grow(1).SingleLine().TextColor(t.Accent)
+				if glyph(c, xmark, locale.T(c, "移除引用"), false, false) {
+					f.media = chatReference{}
+				}
+			})
+		}
 		if f.quote != "" || f.attachment != "" || f.path != "" {
 			description := strings.TrimSpace(f.quote + " " + f.path)
 			if f.attachment != "" {
@@ -572,7 +584,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		}
 
 		var offer assets.PromptOffer
-		if l := len(w.Messages); l > 0 && height >= 390 && w.Permission == nil && !m.open && h.pending == nil && f.search == "" && !special && !h.busy && !w.Waiting && w.Ready && !w.HasDraft && (w.CanChat || w.InRoom) && f.mode != "execute" && f.text == "" && f.quote == "" && f.attachment == "" && f.options == "" && f.consult == nil {
+		if l := len(w.Messages); f.media.item.ID == "" && l > 0 && height >= 390 && w.Permission == nil && !m.open && h.pending == nil && f.search == "" && !special && !h.busy && !w.Waiting && w.Ready && !w.HasDraft && (w.CanChat || w.InRoom) && f.mode != "execute" && f.text == "" && f.quote == "" && f.attachment == "" && f.options == "" && f.consult == nil {
 			last := w.Messages[l-1]
 			if !last.Pending && !last.Mine && !last.Failed && !last.Proposal {
 				q := ""
@@ -622,8 +634,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 						disabled = disabled || !peer.Reader || f.path != "" || f.consult != nil && !f.consult.done()
 					}
 				}
-				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled || h.outstanding != nil, 48) {
-					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment}
+				if assets.Send(c, send, locale.T(c, "发送"), locale.T(c, "发送"), disabled || !f.canSendMedia(h) || h.outstanding != nil, 48) {
+					o := link.Operation{Kind: "send", Text: f.text, Mode: f.mode, Path: f.path, Quote: f.quote, Model: f.model, Chat: f.chat, Target: f.attachment, Media: f.media.item.ID}
 					if !remote && w.CanCode && f.mode == "execute" && f.coding {
 						o.ScopedCode = true
 						o.AutoRepair = f.repair && !w.SkipTests
@@ -823,7 +835,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 						if item.ID != id || !item.Valid() {
 							continue
 						}
-						m.chatOutput(c, h, item)
+						m.chatOutput(c, h, f, item)
 					}
 				}
 			}
@@ -968,7 +980,18 @@ func languageServices(c *ui.Context, w *link.Workbench) {
 	}
 }
 
-func (m *Model) chatOutput(c *ui.Context, h *host, item link.Output) {
+type chatReference struct {
+	item          link.Output
+	member, model string
+	chat          link.ChatOptions
+}
+
+func (f *compose) canSendMedia(h *host) bool {
+	r := f.media
+	return r.item.ID == "" || h.hasOutput(r.item) && h.view.Work.MediaInputs && !h.view.Work.InRoom && h.view.Work.Member == r.member && f.model == r.model && f.chat == r.chat && f.mode == "ask" && f.attachment == "" && f.route.Node == "" && f.saved == nil
+}
+
+func (m *Model) chatOutput(c *ui.Context, h *host, f *compose, item link.Output) {
 	s := &h.studio
 	tr := func(key string) string { return locale.T(c, key) }
 	active := s.inline == item
@@ -1000,6 +1023,13 @@ func (m *Model) chatOutput(c *ui.Context, h *host, item link.Output) {
 				}
 			} else if item.Format == "png" && glyph(c, previewIcon, tr("预览"), false, busy) {
 				m.fetchOutput(h, item, true)
+			}
+			if h.view.Work.MediaInputs && f.saved == nil && f.route.Node == "" && item.Size <= 8<<20 && (item.Format == "png" || item.Format == "wav") {
+				if glyph(c, quote, tr("引用素材"), f.media.item == item, busy || f.attachment != "") {
+					f.mode = "ask"
+					f.media = chatReference{item, h.view.Work.Member, f.model, f.chat}
+					f.jumpToTail = true
+				}
 			}
 			if glyph(c, reviewSave, tr("下载"), false, busy) {
 				m.fetchOutput(h, item, false)

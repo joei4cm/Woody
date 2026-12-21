@@ -176,6 +176,19 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 		} else {
 			ui.Text(c, locale.T(c, "引用上下文")).Bold().FontSize(18)
 		}
+		if !canCode || !m.codingPanel {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+				m.actionButton(c, p, locale.T(c, "引用素材"), iconPalette, false, m.waiting != nil, func() {
+					m.contextOpen = false
+					m.stageMedia(nil, &t.input, "", "")
+				})
+				m.actionButton(c, p, locale.T(c, "媒体库"), iconHistory, false, m.waiting != nil, func() {
+					m.contextOpen = false
+					m.openCreative("")
+				})
+				ui.Text(c, locale.T(c, "导入素材到本机媒体库")+" · PNG / JPEG / WebP / WAV").FontSize(12).TextColor(p.ink2)
+			})
+		}
 		if canCode && m.codingPanel {
 			ui.Text(c, locale.T(c, "输入文件或目录。允许模型检索和修改范围内的源码，目录内可新建和移动文件。最多 8 次模型调用。")).FontSize(13).TextColor(p.ink2)
 			singleInput(c, &m.pathInput, m.currentDensity(), p).Placeholder("internal/app")

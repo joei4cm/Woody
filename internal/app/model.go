@@ -108,6 +108,7 @@ type Model struct {
 	computer          computerSession
 	creative          creativeSpace
 	previews          mediaPreviews
+	library           libraryState
 	director          personalDirector
 	briefs            map[string]*projectBrief
 	roomsState
@@ -1198,6 +1199,10 @@ func selectable(s discover.Status) bool {
 
 // SubmitDraft starts planning from the current draft.
 func (m *Model) SubmitDraft() {
+	if m.thread().input != nil {
+		m.toolError = "仅只读对话支持附件"
+		return
+	}
 	if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup {
 		m.openTeam()
 		return
