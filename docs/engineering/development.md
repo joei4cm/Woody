@@ -31,13 +31,15 @@ The screenshot command needs a display. On a headless Linux machine with Xvfb in
 
 Open [desktop builds](https://github.com/joei4cm/Woody/actions/workflows/ci.yml) or [mobile builds](https://github.com/joei4cm/Woody/actions/workflows/companion.yml). Sign in to GitHub, select a successful run on `main` and download your target from **Artifacts**. Each workflow runs on pull requests, pushes to `main` and manual dispatch. A newer run for the same PR or ref cancels the older one. Packages expire after 7 days.
 
+Replace `{app}` with `Woody` for the host or `Bullseye` for a client. Each download has its own checksum manifest. Only Woody includes `woody-headless`.
+
 | Artifact | Contents |
 | --- | --- |
-| `Woody-windows-amd64`, `Woody-windows-arm64` | Windows installers for Woody and Bullseye, plus `woody-headless.exe` |
-| `Woody-linux-amd64`, `Woody-linux-arm64` | DEB, RPM and tar.gz for each app, plus a CLI tar.gz |
-| `Woody-darwin-universal` | Two ad hoc signed macOS apps on separate DMGs and a CLI tar.gz for Apple silicon and Intel |
-| `Woody-android-arm64` | Bullseye APK for testing and AAB, both debug-signed |
-| `Woody-ios-simulator` | Zipped Bullseye app for the iOS simulator. The separate unsigned ARM64 XCArchive contains the linked Swift host, Go runtime, resources and privacy manifest for iPhone and iPad. |
+| `{app}-windows-amd64`, `{app}-windows-arm64` | Windows setup EXE |
+| `{app}-linux-amd64`, `{app}-linux-arm64` | DEB, RPM and tar.gz |
+| `{app}-darwin-universal` | Ad hoc signed universal DMG for Apple silicon and Intel |
+| `Bullseye-android-arm64` | Bullseye APK for testing and AAB, both debug-signed |
+| `Bullseye-ios-simulator` | Zipped Bullseye app for the iOS simulator. The separate unsigned ARM64 XCArchive contains the linked Swift host, Go runtime, resources and privacy manifest for iPhone and iPad. |
 
 Use builds from trusted commits. PRs can change the build scripts. After extracting the Actions download, check `SHA256SUMS` with `sha256sum -c SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on macOS or compare `Get-FileHash` results in PowerShell. The checksums detect damaged downloads. They do not authenticate the publisher. These are test builds with no release credentials or notarization. For an iPhone or iPad, run `mygo build -platform ios` on a Mac configured for the app’s Apple signing identity and provisioning profile.
 

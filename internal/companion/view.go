@@ -77,6 +77,7 @@ func (m *Model) View(c *ui.Context) {
 	m.back(c)
 	m.typePicker.Poll(c)
 	if !m.open {
+		m.about = false
 		m.typePicker.Open = false
 	}
 	t := m.applyStyle(c)
@@ -136,7 +137,7 @@ func (m *Model) View(c *ui.Context) {
 				headerMark(c)
 			}
 			ui.Text(c, AppName).FontSize(16).Bold().Grow(1).SingleLine()
-			if glyph(c, palette, locale.T(c, "主题"), false, false) {
+			if glyph(c, gear, locale.T(c, "设置"), false, false) {
 				m.open = true
 			}
 			if !m.pairing && m.button(c, locale.T(c, "＋ 主机"), false, false) {

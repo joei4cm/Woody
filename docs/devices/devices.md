@@ -220,17 +220,19 @@ Woody 再次启动时分别等待两条线路。局域网须匹配原 IPv4 地�
 
 登录 GitHub 后，打开[桌面构建](https://github.com/joei4cm/Woody/actions/workflows/ci.yml)或[移动构建](https://github.com/joei4cm/Woody/actions/workflows/companion.yml)，选择 `main` 上成功的运行，在 **Artifacts** 下载对应测试包。每次 PR 更新、推送到 `main` 或手动运行都会重新构建。产物保留 7 天。
 
+桌面包按用途分开下载。把表中的 `{app}` 换成 `Woody`（运行任务的主机）或 `Bullseye`（配对客户端）。例如在 Windows x64 的另一台电脑上连接主机，选择 `Bullseye-windows-amd64`。
+
 | 系统 | 选择的产物 | 解压后使用 |
 | --- | --- | --- |
-| Windows | `Woody-windows-amd64` 或 `Woody-windows-arm64` | 选择主机或 Bullseye 的安装程序 |
-| Linux | `Woody-linux-amd64` 或 `Woody-linux-arm64` | 选择 DEB、RPM 或 tar.gz |
-| macOS | `Woody-darwin-universal` | 打开对应 DMG，支持 Apple 芯片和 Intel |
-| Android | `Woody-android-arm64` | 用 `bullseye-*.apk` 安装测试，另附 AAB。调试签名可能随构建变化 |
-| iOS | `Woody-ios-simulator` | 解压内层 ZIP，将 `.app` 拖入 Xcode 模拟器 |
+| Windows | `{app}-windows-amd64` 或 `{app}-windows-arm64` | 选择主机或 Bullseye 的安装程序 |
+| Linux | `{app}-linux-amd64` 或 `{app}-linux-arm64` | 选择 DEB、RPM 或 tar.gz |
+| macOS | `{app}-darwin-universal` | 打开对应 DMG，支持 Apple 芯片和 Intel |
+| Android | `Bullseye-android-arm64` | 用 `bullseye-*.apk` 安装测试，另附 AAB。调试签名可能随构建变化 |
+| iOS | `Bullseye-ios-simulator` | 解压内层 ZIP，将 `.app` 拖入 Xcode 模拟器 |
 
-Bullseye 沿用 `dev.woody.companion` 应用标识和原有凭据服务。旧版升级需使用相同签名，卸载可能会清除本地数据。桌面安装包仍使用 `woody-companion` 文件名前缀。
+Bullseye 沿用 `dev.woody.companion` 应用标识和原有凭据服务。旧版升级需使用相同签名，卸载可能会清除本地数据。桌面客户端安装包从 `woody-companion` 改为 `bullseye` 前缀。打开「设置 → 关于与更新」可独立检查版本，无需连接主机。
 
-桌面包还包含 `woody-headless` 命令行工具。只运行可信提交的构建，可对照 [SHA256SUMS 校验说明](../engineering/development.md#ci-builds)检查文件。测试包不使用发行证书，macOS 包未经公证。iOS CI 另用真机 SDK 链接 Swift 和 Go，产出未签名 ARM64 XCArchive，真机安装仍需 Apple 签名。
+Woody 主机包还包含 `woody-headless` 命令行工具。只运行可信提交的构建，可对照 [SHA256SUMS 校验说明](../engineering/development.md#ci-builds)检查文件。测试包不使用发行证书，macOS 包未经公证。iOS CI 另用真机 SDK 链接 Swift 和 Go，产出未签名 ARM64 XCArchive，真机安装仍需 Apple 签名。
 
 从仓库根目录构建。桌面客户端无需在本地安装 Agent。移动构建读取根目录的 `mygo.json`，默认产物位于 `dist/`。
 

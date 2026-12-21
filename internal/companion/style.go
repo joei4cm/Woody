@@ -24,6 +24,7 @@ type style struct {
 	path, saveError string
 	landscape       int
 	dark, open      bool
+	about           bool
 	prefs           ui.Preferences
 	theme           *ui.Theme
 	colors          assets.Tokens
@@ -186,17 +187,27 @@ func (m *Model) themeDialog(c *ui.Context) {
 			target = 680
 		}
 		panel.Width(min(518, width-24)).Height(min(height-24, target)).Radius(18).Padding(16).Gap(10).Background(c.Theme().Surface)
-		ui.Scroll(c).Grow(1).Children(func() {
+		if !m.typePicker.Open && (m.selected == nil || m.selected.view.Work == nil || m.selected.problem != "") {
+			ui.Row(c).AlignItems(ui.Center).Wrap().Gap(6).Children(func() {
+				if m.button(c, locale.T(c, "主题"), !m.about, false) {
+					m.about = false
+				}
+				if m.button(c, locale.T(c, "关于与更新"), m.about, false) {
+					m.about = true
+				}
+			})
+			line(c)
+		}
+		ui.Scroll(c.Key(m.about)).Grow(1).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
-				if m.typePicker.Open {
+				if m.about {
+					m.updates.View(c, "bullseye", true, assets.BullseyeMark)
+				} else if m.typePicker.Open {
 					ui.Column(c).Gap(12).Padding(0, 7).Children(func() { m.typePicker.View(c) })
 				} else {
 					m.typePicker.Entry(c)
 					m.appearancePanel(c)
 					m.layoutControls(c)
-					if m.selected == nil || m.selected.view.Work == nil {
-						m.updates.View(c, "bullseye", true, assets.BullseyeMark)
-					}
 				}
 			})
 		})

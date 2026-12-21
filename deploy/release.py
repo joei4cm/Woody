@@ -53,7 +53,8 @@ def collect(build, out):
         for entry in (folder / "SHA256SUMS").read_text().splitlines():
             digest, name = entry.split(maxsplit=1)
             name = name.removeprefix("*")
-            if not name.startswith(brand.lower()) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]+", name):
+            prefix = ("woody-ui", "woody-headless") if brand == "Woody" else "bullseye"
+            if not name.startswith(prefix) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]+", name):
                 raise ValueError("Unexpected package name")
             remaining.remove(next(e for e in remaining if name.endswith(e)))
             src = folder / name

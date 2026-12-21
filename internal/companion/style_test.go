@@ -205,6 +205,25 @@ func TestCompanionPanels(t *testing.T) {
 	}
 }
 
+func TestClientUpdatesBeforePairing(t *testing.T) {
+	m := New()
+	tt := ui.NewTester(m.View, 320, 640)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	for _, label := range []string{"设置", "关于与更新"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	b, ok := tt.AccessByRole(ui.RoleButton, "检查更新")
+	if !ok || b.Bounds.H < 48 || b.Bounds.X < 0 || b.Bounds.X+b.Bounds.W > 320 {
+		t.Fatal("client update target unavailable", b.Bounds, tt.Texts())
+	}
+	testui.Capture(t, tt, "bullseye-updates")
+}
+
 func TestCompanionTypography(t *testing.T) {
 	dir := t.TempDir()
 	m := New()
@@ -212,7 +231,7 @@ func TestCompanionTypography(t *testing.T) {
 	tt := ui.NewTester(m.View, 320, 640)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
-	for _, name := range []string{"主题", "字体与间距", "IBM Plex Mono", "JetBrains Mono", "标准", "宽松", "完成"} {
+	for _, name := range []string{"设置", "字体与间距", "IBM Plex Mono", "JetBrains Mono", "标准", "宽松", "完成"} {
 		if err := tt.Click(name); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

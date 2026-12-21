@@ -222,7 +222,7 @@ func TestBullseyeHeader(t *testing.T) {
 		if tt.HasText("Companion") {
 			t.Error("legacy label in client header")
 		}
-		for _, name := range []string{"Bullseye", "主题"} {
+		for _, name := range []string{"Bullseye", "设置"} {
 			b, ok := tt.Find(name)
 			if !ok || b.X < tc.bar.Left || b.X+b.W > float32(tc.width)-tc.bar.Right || b.W < 32 {
 				t.Errorf("%s overlaps system controls at %+v: %+v", name, tc, b)
