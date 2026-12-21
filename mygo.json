@@ -4,7 +4,14 @@
   "identifier": "dev.woody.companion",
   "version": "0.0.1",
   "icon": "resources/icon.png",
+  "ios": {
+    "buildNumber": "101",
+    "infoPlist": {
+      "NSCameraUsageDescription": "Bullseye scans the pairing QR code shown by your Woody host. Review the host and permissions before connecting."
+    }
+  },
   "android": {
+    "versionCode": 101,
     "adaptiveIcon": {
       "foreground": "cmd/woody-companion/bullseye-foreground.png",
       "background": "#FFF2D6"

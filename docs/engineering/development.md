@@ -37,7 +37,7 @@ Open [desktop builds](https://github.com/joei4cm/Woody/actions/workflows/ci.yml)
 | `Woody-linux-amd64`, `Woody-linux-arm64` | DEB, RPM and tar.gz for each app, plus a CLI tar.gz |
 | `Woody-darwin-universal` | Two ad hoc signed macOS apps on separate DMGs and a CLI tar.gz for Apple silicon and Intel |
 | `Woody-android-arm64` | Bullseye APK for testing and AAB, both debug-signed |
-| `Woody-ios-simulator` | Zipped Bullseye app for the iOS simulator. CI also compiles a Go archive against the iPhone ARM64 SDK. |
+| `Woody-ios-simulator` | Zipped Bullseye app for the iOS simulator. The separate unsigned ARM64 XCArchive contains the linked Swift host, Go runtime, resources and privacy manifest for iPhone and iPad. |
 
 Use builds from trusted commits. PRs can change the build scripts. After extracting the Actions download, check `SHA256SUMS` with `sha256sum -c SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on macOS or compare `Get-FileHash` results in PowerShell. The checksums detect damaged downloads. They do not authenticate the publisher. These are test builds with no release credentials or notarization. For an iPhone or iPad, run `mygo build -platform ios` on a Mac configured for the app’s Apple signing identity and provisioning profile.
 
@@ -79,3 +79,13 @@ Linux with X11 is the tested desktop baseline. Windows and macOS builds do not p
 ## Licenses
 
 No project license has been selected. All rights reserved until a license is added. Third-party components retain their own terms, including [mygo](https://github.com/egoist/mygo) (MIT), [fonts](../../internal/app/assets/fonts/README.md) (SIL OFL), [provider marks](../../internal/app/assets/providers/README.md) and the bundled Winkfold avatars ([license](../../internal/app/assets/avatars/winkfold/LICENSE) and [notice](../../internal/app/assets/avatars/winkfold/NOTICE)).
+
+## Preview publishing
+
+The initial public preview is version 0.0.1. Internal development packages previously used 0.1.0. Treat the preview as a clean test install. Mobile build 101 follows the old Android version code 100. Test signing keys can differ, so preserve your work before changing builds.
+
+After the CI and Bullseye push runs **on main** both succeed, tag that exact tip with `v0.0.1_` followed by the first six lowercase hexadecimal characters of its SHA. The [release job](../../.github/workflows/release.yml) uses only successful main runs for that SHA. It checks both architectures and uploaded package checksums, disambiguates the Windows CLI names, creates a draft, then compares GitHub asset digests before publishing as a prerelease. Inspect a failed draft before retrying.
+
+The [device packaging test](../../.github/actions/package/archive_test.go) runs in a temporary copy of the pinned mygo source on macOS. It calls the same device bundler as the CLI and checks the executable and privacy metadata. Revalidate the integration on every mygo upgrade. Use the normal signed mygo build on a provisioned Mac for device distribution.
+
+Set `WOODY_TEST_SCREENSHOTS` to an absolute directory and run `go test ./internal/app ./internal/companion -run 'Test(NotebookPromptKeyboard|NextMobileDraft)$' -count=1` to capture synthetic keyboard and draft states. The Linux amd64 package job uploads these separately as `composer-ux`.

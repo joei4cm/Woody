@@ -2,6 +2,8 @@
 
 [English overview](../README.md) · [简体中文首页](../README.zh-CN.md) · [Quick start](guides/quickstart.md) · [开发与验证](engineering/development.md)
 
+[预发布下载](https://github.com/joei4cm/Woody/releases) · [选包与签名](release.md) · [本轮 UX 评审与整改](design/preview-audit.md)
+
 ## 我想做什么？
 
 | 目标 | 从这里开始 | 进一步了解 |

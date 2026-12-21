@@ -230,7 +230,7 @@ Woody 再次启动时分别等待两条线路。局域网须匹配原 IPv4 地�
 
 Bullseye 沿用 `dev.woody.companion` 应用标识和原有凭据服务。旧版升级需使用相同签名，卸载可能会清除本地数据。桌面安装包仍使用 `woody-companion` 文件名前缀。
 
-桌面包还包含 `woody-headless` 命令行工具。只运行可信提交的构建，可对照 [SHA256SUMS 校验说明](../engineering/development.md#ci-builds)检查文件。测试包不使用发行证书，macOS 包未经公证。iOS CI 另用真机 SDK 编译 ARM64 Go 静态库，真机安装仍需 Apple 签名。
+桌面包还包含 `woody-headless` 命令行工具。只运行可信提交的构建，可对照 [SHA256SUMS 校验说明](../engineering/development.md#ci-builds)检查文件。测试包不使用发行证书，macOS 包未经公证。iOS CI 另用真机 SDK 链接 Swift 和 Go，产出未签名 ARM64 XCArchive，真机安装仍需 Apple 签名。
 
 从仓库根目录构建。桌面客户端无需在本地安装 Agent。移动构建读取根目录的 `mygo.json`，默认产物位于 `dist/`。
 

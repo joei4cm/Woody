@@ -22,7 +22,7 @@ archive, app = map(pathlib.Path, sys.argv[1:])
 info = plistlib.loads((app / 'Info.plist').read_bytes())
 assert info['CFBundleIdentifier'] == 'dev.woody.companion'
 assert info['CFBundleSupportedPlatforms'] == ['iPhoneOS']
-assert info['NSCameraUsageDescription'] and info['NSLocalNetworkUsageDescription']
+assert 'pairing QR' in info['NSCameraUsageDescription'] and info['NSLocalNetworkUsageDescription']
 assert (app / 'PrivacyInfo.xcprivacy').is_file()
 binary = app / info['CFBundleExecutable']
 subprocess.run(['lipo', binary, '-verify_arch', 'arm64'], check=True)
