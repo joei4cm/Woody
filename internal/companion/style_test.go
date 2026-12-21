@@ -396,4 +396,12 @@ func TestNextMobileDraft(t *testing.T) {
 	if h.formFor().text != label || h.busy {
 		t.Fatal("expected draft only")
 	}
+	prev := f.text
+	tt.Type("!")
+	tt.Frame()
+	tt.Frame()
+	if f.text != prev+"!" {
+		t.Fatal("lost composer focus or caret", f.text)
+	}
+
 }

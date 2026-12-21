@@ -142,13 +142,18 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch, softKe
 	}
 	t := c.Theme()
 	ui.Row(c).Height(height).Gap(2).AlignItems(ui.Center).Children(func() {
-		b := Control(c).Height(height).Basis(0).Grow(1).Radius(7).Padding(0, 6).Gap(6).AlignItems(ui.Center).Label(v).Tooltip(v)
+		b := Control(c).Height(height).Basis(0).Grow(1).Radius(7).Padding(0, 6).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Label(v).Tooltip(v)
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
 		}
 		b.Children(func() {
 			Inline(c, suggestionIcons[2]).TextColor(t.Accent)
-			ui.Text(c, v).FontSize(ReadingSize(c, 13)).SingleLine().Shrink(1).TextColor(t.Text)
+			line := ui.Text(c, v).FontSize(ReadingSize(c, 13)).Shrink(1).TextColor(t.Text)
+			if touch && ReadingSize(c, 13) <= 17 {
+				line.LineHeight(1.25).MaxLines(2)
+			} else {
+				line.SingleLine()
+			}
 			key := "Tab"
 			if result.space {
 				key = locale.T(c, "空格")
