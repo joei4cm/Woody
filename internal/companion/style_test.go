@@ -379,7 +379,7 @@ func TestMessageActions(t *testing.T) {
 
 func TestMobileChatMedia(t *testing.T) {
 	item := link.Output{ID: strings.Repeat("A", 26), Digest: strings.Repeat("a", 64), Size: 61952, Format: "png"}
-	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Mika"}}, Studio: &link.StudioView{Items: []link.Output{item}}}
+	w := &link.Workbench{MediaInputs: true, Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Mika"}}, Studio: &link.StudioView{Items: []link.Output{item}}}
 	w.Messages = []link.Message{{Anchor: "1", Text: "画一片傍晚的山林", Mine: true}, {Anchor: "2", Name: "Mika", Text: "傍晚的山林", Media: item.ID}}
 	h := &host{view: link.Snapshot{Work: w, Project: "林间", State: "repo-open", Control: true}, next: time.Now().Add(time.Hour)}
 	m := &Model{selected: h, hosts: []*host{h}}
@@ -403,7 +403,23 @@ func TestMobileChatMedia(t *testing.T) {
 			}
 		}
 	}
+	if err := tt.Click("引用素材"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	f := h.formFor()
+	if !f.canSendMedia(h) || f.media.item != item || f.mode != "ask" {
+		t.Fatal("missing one-turn reference")
+	}
+	f.model = "different"
+	if f.canSendMedia(h) {
+		t.Fatal("attachment followed a changed model")
+	}
+	f.model = ""
 	h.view.Control = false
+	if f.canSendMedia(h) {
+		t.Fatal("revoked grant still able to send an image")
+	}
 	tt.Frame()
 	if _, ok := tt.Find("图生视频"); ok {
 		t.Fatal("preview survived loss of grant")

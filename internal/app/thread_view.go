@@ -185,6 +185,7 @@ func (m *Model) threadDialogs(c *ui.Context, p paint) {
 				m.actionButton(c, p, locale.T(c, "媒体库"), iconHistory, false, m.waiting != nil, func() {
 					m.contextOpen = false
 					m.openCreative("")
+					m.creative.mode = libraryMode
 				})
 				ui.Text(c, locale.T(c, "导入素材到本机媒体库")+" · PNG / JPEG / WebP / WAV").FontSize(12).TextColor(p.ink2)
 			})

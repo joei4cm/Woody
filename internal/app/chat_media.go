@@ -201,6 +201,7 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 				}
 				if glyph(c, p, iconHistory, tr("查看交付物"), name, false, busy, true) {
 					m.openCreative("")
+					m.creative.mode = libraryMode
 					for j, file := range m.creative.files {
 						if file == name {
 							m.creative.files[0], m.creative.files[j] = file, m.creative.files[0]

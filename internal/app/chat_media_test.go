@@ -118,6 +118,13 @@ func TestChatMediaGrant(t *testing.T) {
 		t.Fatal("exposed host filename")
 	}
 	item := v.Studio.Items[0]
+	m.mu.Lock()
+	input := m.grantedInput(d, item.ID)
+	foreign := m.grantedInput(m.sharing.host.Devices()[1], item.ID)
+	m.mu.Unlock()
+	if input == nil || input.name != files || input.digest != item.Digest || foreign != nil {
+		t.Fatal("invalid or cross-grant input")
+	}
 	var out bytes.Buffer
 	if err := client.FetchOutput(t.Context(), item, &out, nil); err != nil {
 		t.Fatal(err)

@@ -1805,5 +1805,14 @@
   "，可能修改主机或发送数据。": ". It may edit files or send data.",
   "，然后点「重新扫描」。": " then rescan.",
   "，然后重新扫描再发。": " then rescan and resend.",
-  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Some media could not be saved. Check the format, size and local storage. External links are never downloaded automatically."
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Some media could not be saved. Check the format, size and local storage. External links are never downloaded automatically.",
+  "媒体库": "Media library",
+  "搜索文件名或日期": "Search by filename or date",
+  "引用素材": "Use as reference",
+  "请选择支持媒体的 ACP 成员": "Choose an ACP agent that supports media.",
+  "此 ACP 未声明支持图片输入": "This ACP adapter has not declared support for image input.",
+  "此 ACP 未声明支持音频输入": "This ACP adapter has not declared support for audio input.",
+  "对话附件无效或超出限制": "Chat attachments are invalid or exceed the limits.",
+  "仅只读对话支持附件": "Only read-only chats support attachments.",
+  "导入素材到本机媒体库": "Import media into the local library"
 }

@@ -19,7 +19,7 @@ var creativeModes = []struct {
 	title string
 	icon  *ui.SVG
 }{
-	{"Markdown", iconComposeNote}, {"日历", iconPlan}, {"生成图片", iconPalette}, {"图生视频", iconPlay}, {"创作画布", iconCanvas},
+	{"Markdown", iconComposeNote}, {"日历", iconPlan}, {"生成图片", iconPalette}, {"图生视频", iconPlay}, {"创作画布", iconCanvas}, {"媒体库", iconHistory},
 }
 
 func (m *Model) creativeStart(c *ui.Context, p paint, n *notebook) {
@@ -31,7 +31,7 @@ func (m *Model) creativeStart(c *ui.Context, p paint, n *notebook) {
 	b.Children(func() {
 		assets.PressIcon(c, b, iconFlow).TextColor(p.brand)
 		ui.Text(c, title).FontSize(13).FontWeight(550)
-		ui.Text(c, "Markdown  /  ICS  /  PNG  /  MP4").FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
+		ui.Text(c, "Markdown  /  ICS  /  PNG  /  WAV  /  MP4").FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
 		assets.Inline(c, iconForward).TextColor(p.ink3)
 	})
 	if b.Clicked() {
@@ -69,7 +69,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	ui.Column(c).Grow(1).Margin(8, 10, 10, 10).Radius(12).Clip().Border(1, p.line).Background(p.canvas).Children(func() {
 		ui.Row(c).Role(ui.RoleTabList).Padding(0, 10).Gap(4).AlignItems(ui.Center).Children(func() {
 			for i, item := range creativeModes {
-				if p.fonts.SectionTab(c, item.icon, locale.T(c, item.title), d.mode == i, w < 640, 0, chooseHeight(w < 640)) {
+				if p.fonts.SectionTab(c, item.icon, locale.T(c, item.title), d.mode == i, w < 840, 0, chooseHeight(w < 640)) {
 					d.mode = i
 					m.director.reviewing = false
 					m.director.armed = ""
@@ -82,7 +82,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 			}
 		})
 		ui.Box(c).Height(1).Background(p.line)
-		if d.incoming != "" && d.mode != videoMode {
+		if d.incoming != "" && d.mode != videoMode && d.mode != libraryMode {
 			ui.Row(c).Gap(6).Padding(6, 12).Background(p.active).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, d.incoming).FontSize(13).SingleLine().Grow(1).Basis(0).Tooltip(limited(d.incoming, 400))
 				if d.mode == imageMode {
@@ -104,6 +104,10 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 					limit = 1620
 				}
 				ui.Column(c).Width(min(limit, w-58)).Gap(16).Children(func() {
+					if d.mode == libraryMode {
+						m.outputList(c, p)
+						return
+					}
 					if d.mode == directorMode {
 						m.directorView(c, p, w)
 					} else if w >= 810 {

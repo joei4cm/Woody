@@ -1805,5 +1805,14 @@
   "，可能修改主机或发送数据。": ". Ini dapat mengedit file atau mengirim data.",
   "，然后点「重新扫描」。": " kemudian rescan.",
   "，然后重新扫描再发。": " Kemudian berekap dan resend.",
-  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Sebagian media tidak tersimpan. Periksa format, ukuran, dan ruang penyimpanan. Tautan eksternal tidak diunduh otomatis."
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Sebagian media tidak tersimpan. Periksa format, ukuran, dan ruang penyimpanan. Tautan eksternal tidak diunduh otomatis.",
+  "媒体库": "Pustaka media",
+  "搜索文件名或日期": "Cari berdasarkan nama berkas atau tanggal",
+  "引用素材": "Gunakan sebagai referensi",
+  "请选择支持媒体的 ACP 成员": "Pilih agen ACP yang mendukung media.",
+  "此 ACP 未声明支持图片输入": "Adaptor ACP ini belum menyatakan dukungan untuk masukan gambar.",
+  "此 ACP 未声明支持音频输入": "Adaptor ACP ini belum menyatakan dukungan untuk masukan audio.",
+  "对话附件无效或超出限制": "Lampiran chat tidak valid atau melebihi batas.",
+  "仅只读对话支持附件": "Lampiran hanya didukung dalam chat mode baca saja.",
+  "导入素材到本机媒体库": "Impor media ke pustaka media lokal"
 }

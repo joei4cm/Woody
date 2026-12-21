@@ -1805,5 +1805,14 @@
   "，可能修改主机或发送数据。": ". Il peut éditer des fichiers ou envoyer des données.",
   "，然后点「重新扫描」。": " puis rescan.",
   "，然后重新扫描再发。": " puis rescanner et reenvoyer.",
-  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Certains médias n’ont pas été enregistrés. Vérifiez le format, la taille et l’espace libre. Aucun téléchargement automatique des liens externes."
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Certains médias n’ont pas été enregistrés. Vérifiez le format, la taille et l’espace libre. Aucun téléchargement automatique des liens externes.",
+  "媒体库": "Médiathèque",
+  "搜索文件名或日期": "Rechercher par nom de fichier ou par date",
+  "引用素材": "Utiliser comme référence",
+  "请选择支持媒体的 ACP 成员": "Choisissez un agent ACP qui prend en charge les médias.",
+  "此 ACP 未声明支持图片输入": "Cet adaptateur ACP n’a pas déclaré prendre en charge les images en entrée.",
+  "此 ACP 未声明支持音频输入": "Cet adaptateur ACP n’a pas déclaré prendre en charge l’audio en entrée.",
+  "对话附件无效或超出限制": "Les pièces jointes du chat sont invalides ou dépassent les limites.",
+  "仅只读对话支持附件": "Seuls les chats en lecture seule acceptent les pièces jointes.",
+  "导入素材到本机媒体库": "Importer des médias dans la médiathèque locale"
 }
