@@ -155,6 +155,27 @@ func TestPlanAssembly(t *testing.T) {
 	if err != nil || len(frames) != 84 || frames[6*3+2] < 200 || frames[20*3] < 200 {
 		t.Fatal("wrong sequence", frames, err)
 	}
+	// Mix an SVD take with a wider, faster Wan clip. The second clip
+	// must not fade to black after the old hardcoded 14 frames.
+	wan := filename(".mp4")
+	cmd := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:size=832x480:rate=16", "-frames:v", "33", "-c:v", "libx264", "-pix_fmt", "yuv420p", wan)
+	cmd.Dir = dir.Name()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s %v", out, err)
+	}
+	data, err := Read(dir, wan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps[1] = Step{Model: wanI2V, Output: wan, Digest: digest(data)}
+	movie, err := dest.assemble(t.Context(), dir, steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames, err = exec.Command("ffmpeg", "-v", "error", "-i", filepath.Join(dir.Name(), movie), "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-").Output()
+	if err != nil || len(frames) < 69*3 || len(frames) > 71*3 || frames[60*3] < 200 {
+		t.Fatal("mixed frame rate", len(frames), err)
+	}
 	steps[0].Digest = "wrong"
 	if _, err = dest.assemble(t.Context(), dir, steps); !errors.Is(err, ErrOutput) {
 		t.Fatal("content changed", err)

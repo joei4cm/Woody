@@ -86,7 +86,7 @@ func (e Engine) Models(ctx context.Context) ([]string, error) {
 }
 
 func validModel(s string) bool {
-	return len(s) < 512 && strings.HasSuffix(strings.ToLower(s), ".safetensors") && !strings.ContainsAny(s, "\x00\r\n:") && filepath.IsLocal(filepath.FromSlash(strings.ReplaceAll(s, "\\", "/")))
+	return !slices.Contains(strings.Split(strings.ReplaceAll(s, "\\", "/"), "/"), "..") && len(s) < 512 && strings.HasSuffix(strings.ToLower(s), ".safetensors") && !strings.ContainsAny(s, "\x00\r\n:") && filepath.IsLocal(filepath.FromSlash(strings.ReplaceAll(s, "\\", "/")))
 }
 
 // Re-encode selected frames to avoid uploading metadata or trailing data.
@@ -115,7 +115,11 @@ type Job struct {
 }
 
 func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) (Job, error) {
-	if !validModel(model) || (frame == nil) == (strings.TrimSpace(prompt) == "") || len(prompt) > 8192 {
+	p := VideoProfile(model)
+	video := p.Name != ""
+	empty := strings.TrimSpace(prompt) == ""
+	if len(prompt) > 8192 || (!video && (!IsImage(model) || frame != nil || empty)) ||
+		video && ((frame == nil) != p.TextOnly || p.TextOnly && empty || !p.Wan && prompt != "") {
 		return Job{}, ErrJob
 	}
 	seed, err := rand.Int(rand.Reader, big.NewInt(1<<52))
@@ -149,7 +153,13 @@ func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) 
 		if json.Unmarshal(b, &r) != nil || r.Name != name || r.Type != "input" || r.Subfolder != "" {
 			return Job{}, ErrJob
 		}
-		graph = videoGraph(model, name, seed.Int64())
+		if p.Wan {
+			graph = wanGraph(model, prompt, name, seed.Int64())
+		} else {
+			graph = videoGraph(model, name, seed.Int64())
+		}
+	} else if p.TextOnly {
+		graph = wanGraph(model, prompt, "", seed.Int64())
 	} else {
 		graph = imageGraph(model, prompt, seed.Int64())
 	}
@@ -167,7 +177,7 @@ func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) 
 	if json.Unmarshal(b, &r) != nil || !idPattern.MatchString(r.ID) {
 		return Job{}, ErrJob
 	}
-	return Job{ID: r.ID, Video: frame != nil}, nil
+	return Job{ID: r.ID, Video: video}, nil
 }
 
 type output struct{ Filename, Subfolder, Type string }

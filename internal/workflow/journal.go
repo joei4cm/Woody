@@ -62,14 +62,21 @@ func (j Journal) valid() bool {
 				p.Steps = append(p.Steps, step.Idea)
 			}
 		}
-		compiled, err := p.Compile(r.Image, r.Video, r.Steps[len(r.Steps)-1].Tool == "join")
-		if err != nil || len(compiled.Steps) != len(r.Steps) {
+		var compiled Routine
+		var err error
+		if r.Wired {
+			ideas, board := r.Draft()
+			compiled, err = board.Compile(ideas, r.Image)
+		} else {
+			compiled, err = p.Compile(r.Image, r.Video, r.Steps[len(r.Steps)-1].Tool == "join")
+		}
+		if err != nil || compiled.Image != r.Image || compiled.Video != r.Video || len(compiled.Steps) != len(r.Steps) {
 			return false
 		}
 		cursor := r.Cursor()
 		for i, node := range r.Steps {
 			expected := compiled.Steps[i]
-			if node.Idea != expected.Idea || !slices.Equal(expected.Inputs, node.Inputs) {
+			if node.Model != expected.Model || node.Idea != expected.Idea || !slices.Equal(expected.Inputs, node.Inputs) {
 				return false
 			}
 			if node.Pending != nil && (i != cursor || !idPattern.MatchString(node.Pending.ID) || node.Tool != "shot" && node.Tool != "video" || node.Pending.Video != (node.Tool == "video")) {

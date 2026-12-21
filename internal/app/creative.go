@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,8 @@ type creativeSpace struct {
 	limit                     int
 	mode                      int
 	text, incoming            string
+	missing                   []string
+	scanned                   bool
 	files, models             []string
 	model                     [2]string
 	selected, status, problem string
@@ -191,11 +194,16 @@ func (m *Model) startCreative(label string, run func(context.Context) (func(), e
 
 func (m *Model) discoverMedia() {
 	m.startCreative("正在连接…", func(ctx context.Context) (func(), error) {
-		models, err := workflow.Local().Models(ctx)
-		if err == nil && len(models) == 0 {
-			err = workflow.ErrJob
-		}
-		return func() { m.creative.models = models; m.creative.model = [2]string{} }, err
+		lib, err := workflow.Local().Library(ctx)
+		return func() {
+			d := &m.creative
+			d.models, d.missing, d.scanned = lib.Models, lib.Missing, err == nil
+			for i, model := range d.model {
+				if !slices.Contains(workflow.ModelsFor(lib.Models, i == 1), model) {
+					d.model[i] = ""
+				}
+			}
+		}, err
 	})
 }
 
@@ -260,6 +268,10 @@ func (m *Model) renderMedia(ticket string) {
 			return
 		}
 		model = d.model[d.mode-imageMode]
+		if !slices.Contains(workflow.ModelsFor(d.models, d.mode == videoMode), model) {
+			d.problem = "请选择兼容的模型"
+			return
+		}
 		if d.mode == imageMode {
 			prompt = d.text
 		} else {

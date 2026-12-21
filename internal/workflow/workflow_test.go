@@ -157,7 +157,11 @@ func TestRenderAndResume(t *testing.T) {
 	path := t.TempDir()
 	var frame []byte
 	for _, prompt := range []string{"sea", ""} {
-		j, err := e.Submit(ctx, models[0], prompt, frame)
+		model := models[0]
+		if frame != nil {
+			model = "svd.safetensors"
+		}
+		j, err := e.Submit(ctx, model, prompt, frame)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -68,11 +68,13 @@ func (p Proposal) Valid() bool {
 
 type Step struct {
 	Idea
+	Model          string
 	Inputs         []int
 	Output, Digest string
 	Pending        *Job
 }
 type Routine struct {
+	Wired                   bool
 	ID                      string
 	Created, Due            time.Time
 	Trigger, Project, State string
@@ -91,8 +93,8 @@ const (
 	Uncertain = "uncertain"
 )
 
-// Only the local compiler creates edges. Every dependency points to a
-// preceding output. A video sees only its own frame, never the script.
+// Compile reconstructs pre-canvas journals with a single video model and
+// fixed edges. New plans use Board.Compile for explicit, per-clip inputs.
 func (p Proposal) Compile(image, video string, join bool) (Routine, error) {
 	var r Routine
 	if !p.Valid() {

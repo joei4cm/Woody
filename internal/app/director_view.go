@@ -36,16 +36,7 @@ func (m *Model) directorView(c *ui.Context, p paint, w float32) {
 		m.approveCanvas(c, p)
 		return
 	}
-	if w >= 875 {
-		ui.Row(c).AlignItems(ui.Stretch).Gap(24).Children(func() {
-			ui.Column(c).Grow(.94).Basis(0).Gap(11).Children(func() { m.planSource(c, p) })
-			ui.Box(c).Width(1).Background(p.line)
-			ui.Column(c).Grow(1.1).Basis(0).Gap(10).Children(func() { m.planChain(c, p) })
-		})
-	} else {
-		m.planSource(c, p)
-		m.planChain(c, p)
-	}
+	m.nodeWorkbench(c, p, w)
 	if len(d.Tasks) > 0 {
 		ui.Box(c).Height(1).Background(p.line)
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -89,7 +80,7 @@ func (m *Model) planSource(c *ui.Context, p paint) {
 	if space.text != "" && !clean {
 		ui.Text(c, tr("请缩短内容并移除凭据")).FontSize(12).TextColor(p.red)
 	}
-	if len(d.proposal.Steps) == 0 {
+	if d.nodeCount() == 0 {
 		s, ok := m.readSpeaker(d.member)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			label := tr("选择模型")
@@ -100,9 +91,7 @@ func (m *Model) planSource(c *ui.Context, p paint) {
 			m.actionButton(c, p, tr("让 Agent 规划"), iconAgentWoody, true, !clean || space.cancel != nil || !ok || s.cli == "fake", func() { d.source = space.text; m.planWorkflow() })
 		})
 	}
-	if len(d.proposal.Steps) > 0 {
-		m.scheduleView(c, p)
-	}
+
 }
 
 func (m *Model) memoryView(c *ui.Context, p paint) {
@@ -135,149 +124,17 @@ func (m *Model) memoryView(c *ui.Context, p paint) {
 	})
 }
 
-func (m *Model) planChain(c *ui.Context, p paint) {
+func (m *Model) scheduleView(c *ui.Context, p paint) {
 	d := &m.director
 	tr := func(k string) string { return locale.T(c, k) }
-	steps := d.proposal.Steps
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-		ui.Text(c, tr("执行计划")).FontWeight(600).FontSize(14)
-		mutedCount(c, p, len(steps), workflow.MaxIdeas)
-		ui.Spacer(c)
-		if len(steps) > 0 {
-			if d.armed == "clear" {
-				m.actionButton(c, p, tr("确认清空"), iconTrash, false, false, func() { d.proposal = workflow.Proposal{}; d.armed = ""; d.video, d.join = false, false })
-				if glyph(c, p, iconClose, tr("取消"), tr("取消"), false, false, true) {
-					d.armed = ""
-				}
-			} else if glyph(c, p, iconTrash, tr("清空"), tr("清空"), false, false, true) {
-				d.armed = "clear"
-			}
-		}
-	})
-	if len(steps) == 0 {
-		ui.Text(c, tr("添加步骤，或让 Agent 根据草稿规划")).TextColor(p.ink2).FontSize(13)
-	}
-	if len(steps) < workflow.MaxIdeas {
-		ui.Row(c).Gap(6).Wrap().Children(func() {
-			for _, id := range []string{"md", "ics", "shot"} {
-				tool := planTools[id]
-				m.actionButton(c, p, "+ "+tr(tool.name), tool.icon, false, d.planning, func() {
-					text := ""
-					if len(steps) == 0 {
-						text = m.creative.text
-					}
-					d.proposal.Steps = append(steps, workflow.Idea{Tool: id, Text: text})
-					d.selected = len(steps)
-					d.problem = ""
-				})
-			}
-		})
-	}
-	if len(steps) == 0 {
-		return
-	}
-	for i, n := range steps {
-		if i != 0 {
-			ui.Box(c).Size(2, 10).Margin(-10, 0, -10, 17).Background(p.lineStrong)
-		}
-		ui.Column(c).Key(i).Children(func() {
-			active := d.selected == i
-			tool := planTools[n.Tool]
-			b := assets.Control(c).Label(fmt.Sprintf("%02d %s", i+1, tr(tool.name))).AlignItems(ui.Center).Gap(9).Padding(8).Radius(9).Background(p.subtle)
-			if active {
-				b.Background(p.active)
-			} else if b.Hovered() {
-				b.Background(p.hover)
-			}
-			b.Children(func() {
-				assets.Symbol(c, tool.icon).TextColor(p.brand)
-				ui.Text(c, fmt.Sprintf("%02d", i+1)).TextColor(p.ink3).FontSize(12)
-				ui.Text(c, tr(tool.name)).FontWeight(550).FontSize(13)
-				ui.Text(c, n.Text).SingleLine().Basis(0).Grow(1).TextColor(p.ink2).FontSize(12)
-				if n.Tool == "shot" && d.video {
-					assets.Inline(c, iconForward).TextColor(p.ink2)
-					ui.Text(c, "MP4").FontSize(11).TextColor(p.brand)
-				}
-			})
-			if b.Clicked() {
-				d.selected = i
-			}
-		})
-	}
-	if d.selected < 0 || d.selected >= len(steps) {
-		return
-	}
-	i := d.selected
-	assets.Change(c, ui.Column(c).Gap(6), i).Children(func() {
-		ui.TextAreaBase(c.Key(i+50), &steps[i].Text).Label(tr("编辑")).Height(110).LineHeight(1.45).FontSize(14).Padding(10).Radius(8).Background(p.canvas).Border(1, p.lineStrong)
-		if steps[i].Tool == "ics" {
-			if _, bad := workflow.Agenda(steps[i].Text); bad != 0 {
-				ui.Text(c, fmt.Sprintf(tr("请检查第 %d 行的日期和时间"), bad)).FontSize(12).TextColor(p.red)
-			}
-		}
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			if glyph(c, p, iconStepUp, tr("上移"), tr("上移"), false, i == 0, true) {
-				steps[i-1], steps[i] = steps[i], steps[i-1]
-				d.selected--
-			}
-			if glyph(c, p, iconDown, tr("下移"), tr("下移"), false, i == len(steps)-1, true) {
-				steps[i+1], steps[i] = steps[i], steps[i+1]
-				d.selected++
-			}
-			ui.Spacer(c)
-			if glyph(c, p, iconTrash, tr("移除步骤"), tr("移除步骤"), false, false, true) {
-				d.proposal.Steps = slices.Delete(steps, i, i+1)
-				d.selected = max(0, min(i, len(d.proposal.Steps)-1))
-			}
-		})
-	})
-}
-
-func (m *Model) scheduleView(c *ui.Context, p paint) {
-	d, s := &m.director, &m.creative
-	tr := func(k string) string { return locale.T(c, k) }
-	shots := 0
 	docs := 0
 	for _, n := range d.proposal.Steps {
-		if n.Tool == "shot" {
-			shots++
-		}
 		if n.Tool == "md" {
 			docs++
 		}
 	}
-	if shots == 0 {
-		d.video = false
-	}
-	if !d.video || shots < 2 {
-		d.join = false
-	}
-	if shots > 0 {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "ComfyUI  ·  127.0.0.1").FontSize(12).TextColor(p.ink2)
-			ui.Spacer(c)
-			m.actionButton(c, p, tr("检查连接"), iconScan, false, s.cancel != nil, m.discoverMedia)
-		})
-		ui.Checkbox(c, &d.video, tr("图生视频"))
-		if d.video && shots > 1 {
-			ui.Checkbox(c, &d.join, tr("合成短片")+" · FFmpeg")
-		}
-		for i, label := range []string{"SDXL", "SVD"} {
-			if i == 1 && !d.video {
-				continue
-			}
-			options := []option{{"", tr("选择模型")}}
-			for _, name := range s.models {
-				options = append(options, option{name, name})
-			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Height(32).Children(func() {
-				ui.Text(c, label).FontSize(12).Width(45)
-				choose(c, s.model[i], options, func(v string) { s.model[i] = v })
-			})
-		}
-	}
 	all := []string{"now", "once"}
-	if docs == len(d.proposal.Steps) {
+	if docs == d.nodeCount() {
 		all = append(all, "daily")
 		if docs == 1 && m.repoPath != "" && !m.opening {
 			all = append(all, "review")
@@ -320,8 +177,8 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 	if len(d.Tasks) >= 24 {
 		mutedCount(c, p, len(d.Tasks), 24)
 	}
-	if err != nil && d.proposal.Valid() && shots == 0 {
-		ui.Text(c, tr("请检查工作流")).FontSize(12).TextColor(p.red)
+	if err != nil && d.nodeCount() > 0 {
+		ui.Text(c, tr(d.issue(m.creative.models, m.creative.model[0]))).FontSize(12).TextColor(p.red)
 	}
 	m.actionButton(c, p, tr("预览"), iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning, func() {
 		d.approved = r
@@ -350,11 +207,14 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	ui.Text(c, summary).FontWeight(600).FontSize(16)
 	ui.Text(c, tr("计划将以明文保存在本机")).FontSize(13).TextColor(p.ink2)
 	if r.Image != "" {
-		ui.Text(c, "ComfyUI  ·  "+r.Image+"  "+r.Video).FontSize(13).TextColor(p.brand)
+		ui.Text(c, "ComfyUI  ·  "+r.Image).FontSize(13).TextColor(p.brand)
 	}
 	for i, node := range r.Steps {
 		ui.Column(c).Gap(6).Padding(12).Radius(8).Background(p.subtle).Children(func() {
 			ui.Text(c, routineStepLabel(c, i, node)).FontSize(13).FontWeight(600)
+			if node.Model != "" {
+				ui.Text(c, workflow.VideoProfile(node.Model).Label()+"  ·  "+node.Model).FontSize(13).TextColor(p.brand)
+			}
 			if node.Text != "" {
 				ui.Text(c, node.Text).FontSize(14).LineHeight(1.5).Selectable()
 			}
@@ -367,7 +227,11 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 }
 
 func routineStepLabel(c *ui.Context, i int, node workflow.Step) string {
-	label := fmt.Sprintf("%02d   %s", i+1, locale.T(c, planTools[node.Tool].name))
+	name := planTools[node.Tool].name
+	if node.Tool == "video" && workflow.VideoProfile(node.Model).TextOnly {
+		name = "文生视频"
+	}
+	label := fmt.Sprintf("%02d   %s", i+1, locale.T(c, name))
 	if len(node.Inputs) > 0 {
 		label += "  ←"
 		for _, v := range node.Inputs {
@@ -430,7 +294,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 		for i, node := range r.Steps {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Height(30).Children(func() {
 				ui.Text(c, routineStepLabel(c, i, node)).FontSize(12).TextColor(p.ink2)
-				ui.Text(c, node.Text).FontSize(12).SingleLine().Grow(1).Basis(0).Tooltip(limited(node.Text, 500))
+				ui.Text(c, strings.TrimSpace(workflow.VideoProfile(node.Model).Name+" "+node.Text)).FontSize(12).SingleLine().Grow(1).Basis(0).Tooltip(limited(node.Text, 500))
 				if node.Output != "" {
 					if glyph(c, p, iconSave, tr("另存为"), node.Output, false, m.creative.cancel != nil, true) {
 						m.exportOutput(node.Output)
@@ -447,6 +311,19 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			if active {
 				m.actionButton(c, p, tr("停止等待"), iconStop, false, false, d.cancel)
 				return
+			}
+			if r.Wired && d.nodeCount() == 0 && !d.planning && !d.reviewing {
+				m.actionButton(c, p, tr("重新编辑"), iconComposeNote, false, false, func() {
+					d.resetBoard()
+					d.proposal, d.Board = r.Draft()
+					if len(d.proposal.Steps) == 0 {
+						d.selected = firstClip
+					}
+					d.trigger, d.recipient, d.title = "now", "", ""
+					if r.Image != "" {
+						m.creative.model[0] = r.Image
+					}
+				})
 			}
 			if r.State != workflow.Finished {
 				if r.State == workflow.Waiting {

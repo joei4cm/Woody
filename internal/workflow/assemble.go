@@ -13,7 +13,7 @@ import (
 
 var ErrEditor = errors.New("ffmpeg unavailable or failed")
 
-// Only accept clips produced by the preceding SVD nodes. A generated
+// Only accept clips produced by the preceding video nodes. A generated
 // prompt cannot supply executable arguments, a playlist or a URL.
 func (s *Step) assemble(ctx context.Context, dir *os.Root, files []Step) (string, error) {
 	if len(files) < 2 || len(files) > MaxIdeas {
@@ -29,7 +29,13 @@ func (s *Step) assemble(ctx context.Context, dir *os.Root, files []Step) (string
 	}
 	defer os.RemoveAll(tmp)
 	args := []string{"-nostdin", "-v", "error", "-n"}
-	var filter strings.Builder
+	var filter, inputs strings.Builder
+	fps := 6
+	for _, step := range files {
+		if VideoProfile(step.Model).Wan {
+			fps = 16
+		}
+	}
 	for i, file := range files {
 		name := file.Output
 		if filepath.Ext(name) != ".mp4" {
@@ -44,9 +50,20 @@ func (s *Step) assemble(ctx context.Context, dir *os.Root, files []Step) (string
 			return "", ErrStore
 		}
 		args = append(args, "-protocol_whitelist", "file", "-f", "mov", "-i", src)
-		fmt.Fprintf(&filter, "[%d:v:0]", i)
+		fmt.Fprintf(&filter, "[%d:v:0]setpts=PTS-STARTPTS", i)
+		if fps == 16 {
+			filter.WriteString(",scale=1024:576:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1024:576:(ow-iw)/2:(oh-ih)/2,setsar=1")
+		}
+		if i == 0 {
+			filter.WriteString(",fade=in:0:3")
+		}
+		if i == len(files)-1 {
+			fmt.Fprintf(&filter, ",fade=out:%d:3", max(14, VideoProfile(file.Model).Frames)-3)
+		}
+		fmt.Fprintf(&filter, ",fps=%d[v%d];", fps, i)
+		fmt.Fprintf(&inputs, "[v%d]", i)
 	}
-	fmt.Fprintf(&filter, "concat=n=%d:v=1:a=0,fade=in:0:3,fade=out:%d:3[out]", len(files), 14*len(files)-3)
+	fmt.Fprintf(&filter, "%sconcat=n=%d:v=1:a=0[out]", inputs.String(), len(files))
 	args = append(args, "-filter_complex", filter.String(), "-map", "[out]", "-an", "-map_metadata", "-1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-fs", fmt.Sprint(MaxMP4+1), "final.mp4")
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()

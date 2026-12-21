@@ -163,16 +163,26 @@ func (m *Model) studioEditor(c *ui.Context, h *host, v *link.StudioView, busy bo
 			valid = s.frame != ""
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, []string{"ComfyUI  ·  SDXL", "ComfyUI  ·  SVD"}[s.mode-2]).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1).Basis(0)
+			label := "SDXL"
+			if s.mode == 3 {
+				label = workflow.VideoProfile(*model).Label()
+				if label == "" {
+					label = tr("视频模型")
+				}
+			}
+			ui.Text(c, "ComfyUI  ·  "+label).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1).Basis(0)
 			if m.button(c, tr("检查连接"), false, busy) {
 				m.studioSend(h, link.Operation{Mode: "scan"})
 			}
 		})
-		if !slices.Contains(v.Models, *model) {
+		models := workflow.ModelsFor(v.Models, s.mode == 3)
+		if !slices.Contains(models, *model) {
 			*model = ""
 		}
-		if len(v.Models) > 0 {
-			pick(c, model, v.Models, v.Models, tr("选择模型"))
+		if len(models) > 0 {
+			pick(c, model, models, models, tr("选择模型"))
+		} else if len(v.Models) > 0 {
+			muted(c, tr("未找到兼容模型"))
 		}
 		op.Model = *model
 		valid = valid && op.Model != "" && !slices.ContainsFunc(v.Items, func(o link.Output) bool { return o.Format == "job" })

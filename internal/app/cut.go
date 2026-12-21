@@ -1,0 +1,213 @@
+package app
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/workflow"
+)
+
+// Disjoint ranges keep a node's identity independent of its visual position
+// and of the number of source nodes preceding the video stage.
+const (
+	firstClip = workflow.MaxIdeas
+	cutNode   = 2 * firstClip
+)
+
+type cuttingRoom struct {
+	workflow.Board
+	pausedPrompt [firstClip]string
+	selected     int
+	draft        bool
+	offset       [cutNode + 1]ui.Point
+	pan, pointer ui.Point
+	zoom         float32
+	linking      int // source + 1, zero when idle
+	dragging     bool
+}
+
+func (d *personalDirector) nodeCount() int {
+	n := len(d.proposal.Steps) + len(d.Clips)
+	if d.Cut != nil {
+		n++
+	}
+	return n
+}
+
+func (d *personalDirector) selectNode(id int) {
+	d.selected, d.draft, d.linking, d.dragging, d.armed = id, false, 0, false, ""
+}
+
+func (d *personalDirector) resetBoard() {
+	d.cuttingRoom = cuttingRoom{}
+	d.proposal = workflow.Proposal{}
+	d.problem, d.armed = "", ""
+}
+
+func (d *personalDirector) addNode(tool, text string) {
+	if d.planning {
+		return
+	}
+	switch tool {
+	case "video":
+		if len(d.Clips) >= firstClip {
+			return
+		}
+		source := -1
+		if d.selected < len(d.proposal.Steps) && d.proposal.Steps[d.selected].Tool == "shot" {
+			source = d.selected
+		}
+		if source < 0 {
+			for i, idea := range d.proposal.Steps {
+				if idea.Tool == "shot" && !slices.ContainsFunc(d.Clips, func(c workflow.Clip) bool { return c.Source == i }) {
+					source = i
+					break
+				}
+			}
+		}
+		d.selectNode(firstClip + len(d.Clips))
+		d.Clips = append(d.Clips, workflow.Clip{Source: source})
+	case "join":
+		if d.Cut != nil {
+			return
+		}
+		d.Cut = []int{}
+		for i := range d.Clips {
+			d.Cut = append(d.Cut, i)
+		}
+		d.selectNode(cutNode)
+	default:
+		if len(d.proposal.Steps) >= firstClip {
+			return
+		}
+		if len(d.proposal.Steps) > 0 {
+			text = ""
+		}
+		d.selectNode(len(d.proposal.Steps))
+		d.proposal.Steps = append(d.proposal.Steps, workflow.Idea{Tool: tool, Text: text})
+	}
+	d.problem = ""
+	d.pan = ui.Point{}
+	d.zoom = 0
+}
+
+func (d *personalDirector) removeNode(id int) {
+	switch {
+	case id == cutNode:
+		d.Cut = nil
+	case id >= firstClip:
+		idx := id - firstClip
+		d.Clips = slices.Delete(d.Clips, idx, idx+1)
+		copy(d.pausedPrompt[idx:], d.pausedPrompt[idx+1:])
+		d.pausedPrompt[firstClip-1] = ""
+		d.Cut = slices.DeleteFunc(d.Cut, func(n int) bool { return n == idx })
+		for i, n := range d.Cut {
+			if n > idx {
+				d.Cut[i]--
+			}
+		}
+	default:
+		d.proposal.Steps = slices.Delete(d.proposal.Steps, id, id+1)
+		for i, c := range d.Clips {
+			if c.Source == id {
+				d.Clips[i].Source = -1
+			} else if c.Source > id {
+				d.Clips[i].Source--
+			}
+		}
+	}
+	d.offset = [cutNode + 1]ui.Point{}
+	d.pan = ui.Point{}
+	next := 0
+	if len(d.proposal.Steps) == 0 {
+		next = firstClip
+		if len(d.Clips) == 0 && d.Cut != nil {
+			next = cutNode
+		}
+	}
+	d.selectNode(next)
+}
+
+func (d *personalDirector) moveSource(i, j int) {
+	steps := d.proposal.Steps
+	steps[i], steps[j] = steps[j], steps[i]
+	for k, clip := range d.Clips {
+		switch clip.Source {
+		case i:
+			d.Clips[k].Source = j
+		case j:
+			d.Clips[k].Source = i
+		}
+	}
+	d.selectNode(j)
+}
+
+func (d *personalDirector) canConnect(from, to int) bool {
+	if from >= 0 && from < len(d.proposal.Steps) && d.proposal.Steps[from].Tool == "shot" && to >= firstClip && to < firstClip+len(d.Clips) {
+		return !workflow.VideoProfile(d.Clips[to-firstClip].Model).TextOnly
+	}
+	return from >= firstClip && from < firstClip+len(d.Clips) && to == cutNode && d.Cut != nil
+}
+
+func (d *personalDirector) connect(from, to int) {
+	d.linking, d.dragging = 0, false
+	if !d.canConnect(from, to) {
+		d.problem = "无法连接这些端口"
+		return
+	}
+	if to == cutNode {
+		if !slices.Contains(d.Cut, from-firstClip) {
+			d.Cut = append(d.Cut, from-firstClip)
+		}
+	} else {
+		d.Clips[to-firstClip].Source = from
+	}
+	d.problem = ""
+	d.selectNode(to)
+}
+
+// Preserve a motion prompt while browsing SVD checkpoints. Inactive text
+// never reaches the approved steps, the journal or ComfyUI.
+func (d *personalDirector) setClipModel(idx int, model string) {
+	c := &d.Clips[idx]
+	p := workflow.VideoProfile(model)
+	if p.TextOnly {
+		c.Source = -1
+	}
+	if !p.Wan && c.Prompt != "" {
+		d.pausedPrompt[idx], c.Prompt = c.Prompt, ""
+	}
+	if p.Wan && c.Prompt == "" {
+		c.Prompt, d.pausedPrompt[idx] = d.pausedPrompt[idx], ""
+	}
+	c.Model = model
+	d.linking, d.problem = 0, ""
+}
+
+func (d *personalDirector) issue(models []string, image string) string {
+	for _, s := range d.proposal.Steps {
+		if s.Tool == "shot" && !slices.Contains(models, image) {
+			return "请选择图片模型"
+		}
+		if strings.TrimSpace(s.Text) == "" {
+			return "请填写节点内容"
+		}
+	}
+	for _, clip := range d.Clips {
+		p := workflow.VideoProfile(clip.Model)
+		if p.Name == "" || !slices.Contains(models, clip.Model) {
+			return "请选择视频模型"
+		}
+		if p.TextOnly && strings.TrimSpace(clip.Prompt) == "" {
+			return "请填写节点内容"
+		}
+		if !p.TextOnly && clip.Source < 0 {
+			return "请连接分镜"
+		}
+	}
+	if d.Cut != nil && len(d.Cut) < 2 {
+		return "请连接至少两个视频"
+	}
+	return "请检查工作流"
+}

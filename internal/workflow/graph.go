@@ -21,11 +21,15 @@ func videoGraph(model, name string, seed int64) object {
 	return object{
 		"1": node("ImageOnlyCheckpointLoader", object{"ckpt_name": model}),
 		"2": node("LoadImage", object{"image": name}),
-		"3": node("SVD_img2vid_Conditioning", object{"init_image": wire("2", 0), "clip_vision": wire("1", 1), "vae": wire("1", 2), "width": 1024, "height": 576, "video_frames": 14, "motion_bucket_id": 127, "fps": 6, "augmentation_level": 0}),
+		"3": node("SVD_img2vid_Conditioning", object{"init_image": wire("2", 0), "clip_vision": wire("1", 1), "vae": wire("1", 2), "width": 1024, "height": 576, "video_frames": VideoProfile(model).Frames, "motion_bucket_id": 127, "fps": 6, "augmentation_level": 0}),
 		"4": node("VideoLinearCFGGuidance", object{"model": wire("1", 0), "min_cfg": 1}),
 		"5": node("KSampler", object{"model": wire("4", 0), "positive": wire("3", 0), "negative": wire("3", 1), "latent_image": wire("3", 2), "seed": seed, "steps": 20, "cfg": 2.5, "sampler_name": "euler", "scheduler": "karras", "denoise": 1}),
 		"6": node("VAEDecode", object{"samples": wire("5", 0), "vae": wire("1", 2)}),
 		"7": node("CreateVideo", object{"images": wire("6", 0), "fps": 6}),
-		"9": node("SaveVideo", object{"video": wire("7", 0), "filename_prefix": "woody", "format": "mp4", "codec": "h264", "format.codec": "h264", "format.codec.encoding": "auto"}),
+		"9": saveVideo(),
 	}
+}
+
+func saveVideo() object {
+	return node("SaveVideo", object{"video": wire("7", 0), "filename_prefix": "woody", "format": "mp4", "codec": "h264", "format.codec": "h264", "format.codec.encoding": "auto"})
 }
