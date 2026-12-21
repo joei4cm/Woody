@@ -205,7 +205,7 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 			return changed
 		}
 	case "png", "mp4":
-		if !slices.Contains(s.models, o.Model) {
+		if !slices.Contains(workflow.ModelsFor(s.models, o.Mode == "mp4"), o.Model) {
 			return changed
 		}
 		if o.Mode == "png" && (strings.TrimSpace(o.Text) == "" || len(o.Text) > 8192) {
@@ -279,8 +279,10 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 		}()
 		engine := workflow.Local()
 		if o.Mode == "scan" {
-			var all []string
-			all, failure = engine.Models(ctx)
+			var lib workflow.Library
+			lib, failure = engine.Library(ctx)
+			// Keep video choices visible even with a large collection of stills.
+			all := append(workflow.ModelsFor(lib.Models, true), workflow.ModelsFor(lib.Models, false)...)
 			for _, model := range all {
 				if scrub(model) == model {
 					models = append(models, model)

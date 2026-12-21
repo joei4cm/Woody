@@ -20,17 +20,17 @@ import (
 
 type personalDirector struct {
 	workflow.Journal
-	approved                                          workflow.Routine
-	member, recipient, title                          string
-	owner                                             *link.Device
-	showMemory                                        bool
-	proposal                                          workflow.Proposal
-	loaded, blocked, planning, video, join, reviewing bool
-	selected                                          int
-	trigger, when, problem, focus, armed, source      string
-	timer                                             *time.Timer
-	active                                            string
-	cancel                                            context.CancelFunc
+	approved                             workflow.Routine
+	member, recipient, title             string
+	owner                                *link.Device
+	showMemory                           bool
+	proposal                             workflow.Proposal
+	loaded, blocked, planning, reviewing bool
+	cuttingRoom
+	trigger, when, problem, focus, armed, source string
+	timer                                        *time.Timer
+	active                                       string
+	cancel                                       context.CancelFunc
 }
 
 func (m *Model) directorRoot() (*os.Root, error) {
@@ -315,19 +315,17 @@ func (m *Model) reviewTrigger() {
 
 func (m *Model) compileRoutine(now time.Time) (workflow.Routine, error) {
 	d, c := &m.director, &m.creative
-	var video string
-	if d.video {
-		video = c.model[1]
-		if video == "" {
-			return workflow.Routine{}, workflow.ErrPlan
-		}
-	}
-	r, err := d.proposal.Compile(c.model[0], video, d.join)
+	r, err := d.Board.Compile(d.proposal, c.model[0])
 	if err != nil {
 		return r, err
 	}
-	if r.Image != "" && !slices.Contains(c.models, r.Image) || r.Video != "" && !slices.Contains(c.models, r.Video) {
+	if r.Image != "" && !slices.Contains(c.models, r.Image) {
 		return r, workflow.ErrPlan
+	}
+	for _, clip := range d.Clips {
+		if !slices.Contains(c.models, clip.Model) {
+			return r, workflow.ErrPlan
+		}
 	}
 	r.Created, r.Trigger, r.State = now, d.trigger, workflow.Waiting
 	switch d.trigger {
@@ -398,7 +396,8 @@ func (m *Model) admitRoutine() {
 	d.approved = workflow.Routine{}
 	d.focus, d.problem, d.reviewing = r.ID, "", false
 	d.proposal = workflow.Proposal{}
-	d.video, d.join, d.trigger = false, false, "now"
+	d.cuttingRoom = cuttingRoom{}
+	d.trigger = "now"
 	m.wakeDirector()
 }
 
@@ -406,7 +405,7 @@ func (m *Model) planWorkflow() {
 	d := &m.director
 	s, ok := m.readSpeaker(d.member)
 	text := strings.TrimSpace(m.creative.text)
-	if m.creative.cancel != nil || d.planning || len(d.proposal.Steps) != 0 || !ok || s.cli == "fake" || len(text) > 18000 || text == "" || scrub(text) != text {
+	if m.creative.cancel != nil || d.planning || d.nodeCount() != 0 || !ok || s.cli == "fake" || len(text) > 18000 || text == "" || scrub(text) != text {
 		return
 	}
 	d.planning, d.problem = true, ""
@@ -424,7 +423,7 @@ func (m *Model) planWorkflow() {
 				return
 			}
 			d.proposal = plan
-			d.selected = 0
+			d.cuttingRoom = cuttingRoom{}
 			d.source = text
 		}, nil
 	})

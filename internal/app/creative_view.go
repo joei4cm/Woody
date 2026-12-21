@@ -92,7 +92,11 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 		}
 		ui.Scroll(c).Key(d.mode).Grow(1).Children(func() {
 			ui.Column(c).AlignItems(ui.Center).Padding(14).Children(func() {
-				ui.Column(c).Width(min(1080, w-58)).Gap(16).Children(func() {
+				limit := float32(1080)
+				if d.mode == directorMode && !m.director.reviewing {
+					limit = 1620
+				}
+				ui.Column(c).Width(min(limit, w-58)).Gap(16).Children(func() {
 					if d.mode == directorMode {
 						m.directorView(c, p, w)
 					} else if w >= 810 {
@@ -174,21 +178,28 @@ func (m *Model) creativeEditor(c *ui.Context, p paint, h float32) {
 	if media {
 		label := "SDXL · 1024 × 576"
 		if d.mode == videoMode {
-			label = "SVD · 14 / 6 fps"
+			label = workflow.VideoProfile(d.model[1]).Label()
+			if label == "" {
+				label = locale.T(c, "视频模型")
+			}
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			m.actionButton(c, p, locale.T(c, "检查连接"), iconScan, false, busy, m.discoverMedia)
 		})
 		model := &d.model[d.mode-imageMode]
-		if len(d.models) > 0 {
+		models := workflow.ModelsFor(d.models, d.mode == videoMode)
+		if len(models) > 0 {
 			options := []option{{"", locale.T(c, "选择模型")}}
-			for _, v := range d.models {
+			for _, v := range models {
 				options = append(options, option{v, v})
 			}
 			ui.Row(c).Height(32).Children(func() { choose(c, *model, options, func(s string) { *model = s }) })
 		}
-		valid = *model != "" && (d.mode == imageMode && valid && len(d.text) <= 8192 || d.mode == videoMode && d.frame != nil)
+		if d.scanned && len(models) == 0 {
+			ui.Text(c, locale.T(c, "未找到兼容模型")).TextColor(p.red).FontSize(12)
+		}
+		valid = slices.Contains(models, *model) && (d.mode == imageMode && valid && len(d.text) <= 8192 || d.mode == videoMode && d.frame != nil)
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if d.mode != videoMode {
@@ -260,7 +271,7 @@ func (m *Model) creativePreview(c *ui.Context, p paint, h float32) {
 			})
 		}
 		ui.Text(c, locale.T(c, "仅提交提示词或所选图片到本机 ComfyUI")).FontSize(13).LineHeight(1.5).TextColor(p.ink2)
-		ui.Text(c, "SDXL  ·  SVD  ·  .safetensors").FontSize(12).TextColor(p.ink3)
+		ui.Text(c, "SDXL  ·  SVD / XT  ·  Wan 2.1").FontSize(12).TextColor(p.ink3)
 	default:
 		if d.text == "" {
 			ui.Text(c, "# Markdown\n\n- [ ] "+locale.T(c, "待办")).FontSize(14).TextColor(p.ink3)

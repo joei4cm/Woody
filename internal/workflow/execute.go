@@ -61,10 +61,16 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 	case "shot":
 		model, prompt, ext = r.Image, s.Text, ".png"
 	case "video":
+		model, prompt, ext = s.Model, s.Text, ".mp4"
+		if !r.Wired {
+			model = r.Video
+		}
+		if VideoProfile(model).TextOnly && len(s.Inputs) == 0 {
+			break
+		}
 		if len(s.Inputs) != 1 || r.Steps[s.Inputs[0]].Tool != "shot" {
 			return "", ErrPlan
 		}
-		model, ext = r.Video, ".mp4"
 		if s.Pending == nil {
 			b, err := Read(dir, r.Steps[s.Inputs[0]].Output)
 			if err != nil {

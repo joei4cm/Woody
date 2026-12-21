@@ -1,0 +1,318 @@
+package app
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
+	"woody/internal/flowui"
+	"woody/internal/locale"
+	"woody/internal/workflow"
+)
+
+type cutCard struct {
+	index                      int
+	kind, title, caption, meta string
+	inputs                     []int
+	in, out                    bool
+	col, row                   int
+}
+
+func (n cutCard) tone(p paint) ui.Color {
+	switch n.kind {
+	case "video":
+		return p.vid
+	case "shot":
+		return p.img
+	case "join":
+		return p.green
+	default:
+		return p.brand
+	}
+}
+
+func (d *personalDirector) nodes(image string) [cutNode + 1]cutCard {
+	var cards [cutNode + 1]cutCard
+	shots := 0
+	for _, s := range d.proposal.Steps {
+		if s.Tool == "shot" {
+			shots++
+		}
+	}
+	shot, other := 0, shots
+	for i, s := range d.proposal.Steps {
+		n := cutCard{index: i + 1, kind: s.Tool, title: planTools[s.Tool].name, caption: s.Text, meta: strings.ToUpper(s.Tool)}
+		if s.Tool == "shot" {
+			n.row, n.meta, n.out = shot, "PNG", true
+			if image != "" {
+				n.meta += "  ·  " + image
+			}
+			shot++
+		} else {
+			n.row = other
+			other++
+		}
+		cards[i] = n
+	}
+	col := 0
+	if len(d.proposal.Steps) > 0 {
+		col++
+	}
+	for i, clip := range d.Clips {
+		profile := workflow.VideoProfile(clip.Model)
+		n := cutCard{index: len(d.proposal.Steps) + i + 1, kind: "video", title: "图生视频", caption: profile.Name, meta: "MP4", in: !profile.TextOnly, out: true, col: col, row: i}
+		if profile.TextOnly {
+			n.title = "文生视频"
+		}
+		if profile.Name != "" {
+			n.meta = fmt.Sprintf("MP4  ·  %d f  ·  %d fps", profile.Frames, profile.FPS)
+		}
+		if clip.Source >= 0 {
+			n.inputs = []int{clip.Source}
+		}
+		cards[firstClip+i] = n
+	}
+	if d.Cut != nil {
+		n := cutCard{index: d.nodeCount(), kind: "join", title: "合成短片", in: true, col: col + 1, meta: "FFmpeg  ·  MP4"}
+		var nums []string
+		for _, k := range d.Cut {
+			n.inputs = append(n.inputs, firstClip+k)
+			nums = append(nums, fmt.Sprintf("%02d", cards[firstClip+k].index))
+		}
+		n.caption = strings.Join(nums, " → ")
+		cards[cutNode] = n
+	}
+	return cards
+}
+
+const cardW, cardH, colGap, rowGap = 184, 102, 68, 40
+
+func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
+	d := &m.director
+	image := m.creative.model[0]
+	current := -1
+	// With an empty editor the active graph occupies the same surface.
+	// Its connections are immutable, so dragging cannot change an approved job.
+	if i := d.index(d.active); i >= 0 && d.nodeCount() == 0 && d.Tasks[i].Wired {
+		run := d.Tasks[i]
+		current = run.Cursor() + 1
+		p, b := run.Draft()
+		d = &personalDirector{proposal: p, cuttingRoom: cuttingRoom{Board: b, zoom: d.zoom, pan: d.pan}}
+		image = run.Image
+		defer func() { m.director.zoom, m.director.pan = d.zoom, d.pan }()
+	}
+	cards := d.nodes(image)
+	tr := func(k string) string { return locale.T(c, k) }
+	plane := ui.Box(c).Direction(ui.LeftToRight).Height(h).Radius(12).Clip().Background(p.subtle).Border(1, p.line)
+	width := plane.Bounds().W
+	cols, rows := 1, 1
+	for _, card := range cards {
+		cols = max(cols, card.col+1)
+		rows = max(rows, card.row+1)
+	}
+	worldW, worldH := float32(cols*(cardW+colGap)-colGap), float32(rows*(cardH+rowGap)-rowGap)
+	if d.zoom == 0 && width > 0 {
+		d.zoom = max(.42, min(1, (width-46)/worldW, (h-54)/worldH))
+	}
+	scale := d.zoom
+	if scale == 0 {
+		scale = 1
+	}
+	var boxes [cutNode + 1]ui.Rect
+	origin := ui.Point{X: (width-worldW*scale)/2 + d.pan.X, Y: (h-worldH*scale)/2 + d.pan.Y}
+	for id, n := range cards {
+		if n.kind == "" {
+			continue
+		}
+		x, y := float32(n.col*(cardW+colGap)), float32(n.row*(cardH+rowGap))
+		if id == cutNode {
+			y = float32(max(0, len(d.Clips)-1)) * (cardH + rowGap) / 2
+		}
+		boxes[id] = ui.Rect{X: origin.X + (x+d.offset[id].X)*scale, Y: origin.Y + (y+d.offset[id].Y)*scale, W: cardW * scale, H: cardH * scale}
+	}
+	if dx, dy, held := plane.Dragged(); held && !d.dragging {
+		d.pan.X += dx
+		d.pan.Y += dy
+	}
+	if plane.Clicked() {
+		d.linking, d.dragging = 0, false
+		d.problem = ""
+	}
+	phase := assets.WirePhase(c, plane, d.dragging || current > 0)
+	plane.Children(func() {
+		if d.nodeCount() == 0 {
+			ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+				assets.Symbol(c, iconCanvas).TextColor(p.brand)
+				ui.Text(c, tr("添加步骤，或让 Agent 根据草稿规划")).FontSize(14).TextColor(p.ink2)
+				m.actionButton(c, p, tr("分镜")+"  →  MP4  →  "+tr("合成短片"), iconPlay, false, d.planning, func() {
+					for range 2 {
+						d.addNode("shot", m.creative.text)
+						d.addNode("video", "")
+					}
+					d.addNode("join", "")
+					d.selectNode(0)
+				})
+			})
+			return
+		}
+		for id, n := range cards {
+			if n.kind == "" {
+				continue
+			}
+			box := boxes[id]
+			tone := n.tone(p)
+			active := d.selected == id && !d.draft
+			if current > 0 {
+				active = current == n.index
+				if n.index < current {
+					tone = p.green
+				}
+			}
+			label := fmt.Sprintf("%02d %s", n.index, tr(n.title))
+			card := assets.Control(c).Key(id).Label(label).Absolute().Left(box.X).Top(box.Y).Size(cardW, cardH).TransformOrigin(0, 0).Scale(scale, scale).Background(p.elevated).Radius(10).Shadow(0, 3, 9, 0, ui.RGBA(15, 31, 49, .09))
+			if active || d.canConnect(d.linking-1, id) {
+				card.Border(2, tone)
+			} else if card.Hovered() {
+				card.Border(1, tone)
+			} else {
+				card.Border(1, p.lineStrong)
+			}
+			if dx, dy, held := card.Dragged(); current < 0 && held && d.linking == 0 && (dx != 0 || dy != 0) {
+				d.selectNode(id)
+				d.offset[id].X += dx
+				d.offset[id].Y += dy
+			}
+			if card.Clicked() && current < 0 {
+				if d.linking > 0 && d.linking != id+1 {
+					d.connect(d.linking-1, id)
+				} else {
+					d.selectNode(id)
+					d.problem = ""
+				}
+			}
+			card.Children(func() {
+				ui.Column(c).Size(cardW-4, cardH-4).Gap(6).Padding(9, 13).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+						if current > n.index {
+							assets.Symbol(c, iconCheck).TextColor(tone)
+						} else {
+							assets.Symbol(c, planTools[n.kind].icon).TextColor(tone)
+						}
+						ui.Text(c, tr(n.title)).FontSize(13).FontWeight(600).SingleLine().Grow(1).Basis(0)
+						p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", n.index))).FontSize(11).TextColor(p.ink3)
+					})
+					caption := strings.TrimSpace(n.caption)
+					if caption == "" {
+						caption = tr("编辑")
+						if n.kind == "video" {
+							caption = tr("选择模型")
+						} else if n.kind == "join" {
+							caption = tr("请连接至少两个视频")
+						}
+					}
+					ui.Text(c, caption).FontSize(13).MaxLines(2).LineHeight(1.3).Height(35).Clip().TextColor(p.ink2).Tooltip(limited(caption, 250))
+					if current == n.index {
+						assets.Activity(c, tone)
+						return
+					}
+					ui.Text(c, n.meta).SingleLine().FontSize(11).TextColor(tone).Tooltip(n.meta)
+				})
+			})
+		}
+		if current > 0 {
+			return
+		}
+		for id, n := range cards {
+			if n.in {
+				m.cutPort(c, p, &cards, &boxes, id, false)
+			}
+			if n.out {
+				m.cutPort(c, p, &cards, &boxes, id, true)
+			}
+		}
+	})
+	link, drag, ptr := d.linking, d.dragging, d.pointer
+	plane.Draw(func(g *ui.Painter, r ui.Rect) {
+		step := float32(20) * scale
+		x0 := float32(math.Mod(float64(origin.X), float64(step)))
+		y0 := float32(math.Mod(float64(origin.Y), float64(step)))
+		for x := x0; x < r.W; x += step {
+			for y := y0; y < r.H; y += step {
+				g.Fill(ui.Rect{X: r.X + x, Y: r.Y + y, W: 1.6, H: 1.6}, p.lineStrong.Alpha(.46), 1)
+			}
+		}
+		for id, n := range cards {
+			b := boxes[id]
+			for _, in := range n.inputs {
+				a := boxes[in]
+				flowui.Wire(g, r, a.H, a.X+a.W, a.Y+a.H/2, b.X, b.Y+b.H/2, cards[in].tone(p), current == n.index, phase)
+			}
+			if drag && link == id+1 {
+				flowui.Wire(g, r, b.H, b.X+b.W, b.Y+b.H/2, ptr.X, ptr.Y, n.tone(p), true, phase)
+			}
+		}
+	})
+}
+
+func (m *Model) cutPort(c *ui.Context, p paint, cards *[cutNode + 1]cutCard, boxes *[cutNode + 1]ui.Rect, id int, out bool) {
+	d := &m.director
+	box, n := boxes[id], cards[id]
+	x, y := box.X, box.Y+box.H/2
+	label := locale.T(c, "接入模块")
+	tone := p.img
+	if id == cutNode {
+		tone = p.vid
+	}
+	if out {
+		x += box.W
+		label = locale.T(c, "连接模块")
+		tone = n.tone(p)
+	}
+	key := 1000 + 2*id
+	if out {
+		key++
+	}
+	port := assets.Control(c).Key(key).Label(fmt.Sprintf("%s %d", label, n.index)).Absolute().Left(x-11).Top(y-11).Size(22, 22).Center().Radius(11)
+	fill := p.elevated
+	if out || len(n.inputs) > 0 || port.Hovered() {
+		fill = tone
+	}
+	port.Children(func() { ui.Box(c).Size(12, 12).Radius(6).Background(fill).Border(2, tone) })
+	if out {
+		port.Tooltip(locale.T(c, "拖到下游模块，或点击后选择下游"))
+		if dx, dy, drag := port.Dragged(); drag && (dx != 0 || dy != 0) {
+			d.linking, d.dragging = id+1, true
+			px, py, _ := port.PointerPosition()
+			d.pointer = ui.Point{X: x - 11 + px, Y: y - 11 + py}
+		}
+		if _, _, end := port.DragEnded(); end && d.dragging && d.linking == id+1 {
+			for target, r := range boxes {
+				if target != id && r.W > 0 && d.pointer.X >= r.X-12 && d.pointer.X <= r.X+r.W+12 && d.pointer.Y >= r.Y && d.pointer.Y <= r.Y+r.H {
+					d.connect(id, target)
+					return
+				}
+			}
+			d.linking, d.dragging = 0, false
+			return
+		}
+	}
+	if port.Clicked() {
+		if out {
+			if d.linking == id+1 {
+				d.linking = 0
+			} else {
+				d.linking = id + 1
+			}
+			d.problem = ""
+		} else if d.linking > 0 {
+			d.connect(d.linking-1, id)
+		} else {
+			if id != cutNode {
+				d.Clips[id-firstClip].Source = -1
+			}
+			d.selectNode(id)
+		}
+	}
+}

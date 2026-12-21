@@ -1,0 +1,102 @@
+package workflow
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+// Clip references a shot in Proposal.Steps. -1 is only valid for a
+// text-to-video model. The graph is authored locally, never by an agent.
+type Clip struct {
+	Source        int
+	Model, Prompt string
+}
+
+// Cut contains clip indices in playback order. Source nodes, then clips,
+// then the optional cut form a topological order by construction.
+type Board struct {
+	Clips []Clip
+	Cut   []int
+}
+
+func (b Board) Compile(p Proposal, image string) (Routine, error) {
+	var r Routine
+	if len(b.Clips) > MaxIdeas || len(p.Steps) == 0 && len(b.Clips) == 0 || len(p.Steps) > 0 && !p.Valid() {
+		return r, ErrPlan
+	}
+	r.Wired = true
+	size := 0
+	for _, idea := range p.Steps {
+		size += len(idea.Text)
+		if idea.Tool == "shot" {
+			if !IsImage(image) {
+				return Routine{}, ErrPlan
+			}
+			r.Image = image
+		}
+		r.Steps = append(r.Steps, Step{Idea: idea})
+	}
+	for _, clip := range b.Clips {
+		profile := VideoProfile(clip.Model)
+		size += len(clip.Prompt)
+		if profile.Name == "" || len(clip.Prompt) > 8192 || size > 48000 || strings.ContainsRune(clip.Prompt, 0) || !utf8.ValidString(clip.Prompt) || !profile.Wan && clip.Prompt != "" {
+			return Routine{}, ErrPlan
+		}
+		step := Step{Idea: Idea{Tool: "video", Text: clip.Prompt}, Model: clip.Model}
+		if profile.TextOnly {
+			if clip.Source != -1 || strings.TrimSpace(clip.Prompt) == "" {
+				return Routine{}, ErrPlan
+			}
+		} else {
+			if clip.Source < 0 || clip.Source >= len(p.Steps) || p.Steps[clip.Source].Tool != "shot" {
+				return Routine{}, ErrPlan
+			}
+			step.Inputs = []int{clip.Source}
+		}
+		if r.Video == "" {
+			r.Video = clip.Model
+		}
+		r.Steps = append(r.Steps, step)
+	}
+	if b.Cut != nil {
+		if len(b.Cut) < 2 || len(b.Cut) > len(b.Clips) {
+			return Routine{}, ErrPlan
+		}
+		seen := [MaxIdeas]bool{}
+		step := Step{Idea: Idea{Tool: "join"}}
+		for _, v := range b.Cut {
+			if v < 0 || v >= len(b.Clips) || seen[v] {
+				return Routine{}, ErrPlan
+			}
+			seen[v] = true
+			step.Inputs = append(step.Inputs, len(p.Steps)+v)
+		}
+		r.Steps = append(r.Steps, step)
+	}
+	return r, nil
+}
+
+// Draft copies the content and links of a validated graph, leaving out
+// approvals, schedules, device grants, job receipts and generated files.
+func (r Routine) Draft() (Proposal, Board) {
+	var p Proposal
+	var b Board
+	for _, s := range r.Steps {
+		switch s.Tool {
+		case "md", "shot", "ics":
+			p.Steps = append(p.Steps, s.Idea)
+		case "video":
+			source := -1
+			if len(s.Inputs) > 0 {
+				source = s.Inputs[0]
+			}
+			b.Clips = append(b.Clips, Clip{source, s.Model, s.Text})
+		case "join":
+			b.Cut = []int{}
+			for _, in := range s.Inputs {
+				b.Cut = append(b.Cut, in-len(p.Steps))
+			}
+		}
+	}
+	return p, b
+}
