@@ -231,6 +231,11 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 			}
 			switch m.settingsTab {
 			case 1:
+				if m.editingID == "" {
+					formField(c, p, locale.T(c, "成员名称"), "", func() {
+						singleInput(c, &m.editName, m.currentDensity(), p).Placeholder(locale.T(c, "例如 reviewer"))
+					})
+				}
 				m.gateway(c, p)
 				return
 			case 3:

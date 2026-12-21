@@ -407,11 +407,10 @@ func (m *Model) firstConnection(c *ui.Context, p paint, n *notebook) {
 					label, icon = locale.T(c, "本机 CLI"), iconScan
 				}
 				m.actionButton(c, p, label, icon, false, false, func() {
-					m.settingsFromResearch = m.page == pageResearch
-					m.page, m.settingsTab, m.accounts, m.palPane = pageProvider, 1, cli, false
-					m.compactCatalog = true
 					if cli {
-						m.ScanAgents()
+						m.openPreferences(settingsCLI)
+					} else {
+						m.openPreferences(settingsAPI)
 					}
 				})
 			}

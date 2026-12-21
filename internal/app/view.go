@@ -129,6 +129,7 @@ func (m *Model) View(c *ui.Context) {
 		m.newProjectDialog(c, p)
 		m.newWorkgroupDialog(c, p)
 	}
+	m.preferencesDialog(c, p)
 	m.layoutDialog(c, p)
 	m.switchDialog(c, p)
 	m.researchDialogs(c, p)
@@ -196,7 +197,8 @@ func (m *Model) shortcuts(c *ui.Context) {
 		m.pickRepo()
 	}
 	if pressedOnce(c, ui.Cmd, ui.KeyComma) {
-		m.page = pageProvider
+		m.openPreferences(settingsHome)
+		return
 	}
 	if pressedOnce(c, ui.Cmd, ui.Key1) {
 		m.page = pageDM
@@ -656,7 +658,7 @@ func (m *Model) railFooter(c *ui.Context, p paint) {
 			}
 		})
 		if btn.Clicked() {
-			m.page = pageProvider
+			m.openPreferences(settingsHome)
 		}
 	})
 }

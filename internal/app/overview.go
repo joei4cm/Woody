@@ -196,7 +196,7 @@ func (m *Model) projectTabs(c *ui.Context, p paint, b *projectBrief, pad float32
 			m.saveLayout()
 		}
 		if railHidden && glyph(c, p, iconSettings, locale.T(c, "成员与设置"), locale.T(c, "成员与设置"), false, false, true) {
-			m.page = pageProvider
+			m.openPreferences(settingsHome)
 		}
 	})
 	ui.Box(c).Height(1).Background(p.line)

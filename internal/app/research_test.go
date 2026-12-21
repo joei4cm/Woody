@@ -128,7 +128,7 @@ func TestViewLayoutAndProjectStages(t *testing.T) {
 			t.Fatalf("%s drag failed at %+v", tc.label, r)
 		}
 	}
-	clickSave(t, tt, "布局", "隐藏项目资料", "完成")
+	clickSave(t, tt, "设置", "布局", "隐藏项目资料", "完成")
 	if !m.panels().Secondary.Hidden {
 		t.Fatal("did not collapse reference pane")
 	}
@@ -198,15 +198,15 @@ func TestHiddenFooterAndLayoutReset(t *testing.T) {
 	m := collaborationModel(t)
 	tt := ui.NewTester(m.View, 960, 720)
 	tt.Frame()
-	clickSave(t, tt, "协作板", "布局", "隐藏底部操作栏", "完成")
+	clickSave(t, tt, "协作板", "设置", "布局", "隐藏底部操作栏", "完成")
 	if _, ok := tt.Find("返回对话"); ok {
 		t.Fatal("hidden footer still interactive")
 	}
-	clickSave(t, tt, "布局", "恢复默认布局", "完成")
+	clickSave(t, tt, "设置", "布局", "恢复默认布局", "完成")
 	if _, ok := tt.Find("返回对话"); !ok {
 		t.Fatal("cannot restore footer")
 	}
-	clickSave(t, tt, "对话", "布局", "隐藏成员栏", "完成")
+	clickSave(t, tt, "对话", "设置", "布局", "隐藏成员栏", "完成")
 	if left, _ := m.paneWidths(960); left != 0 {
 		t.Fatal("member list still takes space")
 	}

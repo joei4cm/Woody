@@ -15,16 +15,22 @@ class PreviewTests(unittest.TestCase):
         self.out.mkdir()
         for arch in ("amd64", "arm64"):
             self.package("windows-" + arch, [
-                "woody-ui-setup-" + arch + ".exe", "woody-companion-setup-" + arch + ".exe", "woody-headless.exe"])
+                "woody-ui-setup-" + arch + ".exe", "bullseye-setup-" + arch + ".exe", "woody-headless.exe"])
             self.package("linux-" + arch, [
-                p + "-" + arch + ext for p in ("woody-ui", "woody-companion")
+                p + "-" + arch + ext for p in ("woody-ui", "bullseye")
                 for ext in (".rpm", ".deb", ".tar.gz")] + ["woody-headless-linux-" + arch + ".tar.gz"])
-        self.package("darwin-universal", ["woody-ui.dmg", "woody-companion-mac.dmg", "woody-headless-mac.tar.gz"])
+        self.package("darwin-universal", ["woody-ui.dmg", "bullseye-mac.dmg", "woody-headless-mac.tar.gz"])
         self.package("ios-simulator", ["bullseye-simulator.zip", "bullseye-ios-arm64-unsigned.xcarchive.zip"])
         self.package("android-arm64", ["bullseye.apk", "bullseye.aab"])
 
     def package(self, target, names):
-        path = self.build / ("Woody-" + target)
+        for brand in ("Woody", "Bullseye"):
+            files = [n for n in names if n.startswith(brand.lower())]
+            if files:
+                self.group(brand + "-" + target, files)
+
+    def group(self, target, names):
+        path = self.build / target
         path.mkdir()
         with (path / "SHA256SUMS").open("w") as manifest:
             for name in names:
@@ -43,11 +49,11 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(sums[file], digest)
 
     def test_bad_checksum(self):
-        (self.build / "Woody-android-arm64/bullseye.apk").write_bytes(b"truncated")
+        (self.build / "Bullseye-android-arm64/bullseye.apk").write_bytes(b"truncated")
         with self.assertRaisesRegex(ValueError, "Checksum"):
             collect(self.build, self.out)
 
     def test_missing_ios_archive(self):
-        (self.build / "Woody-ios-simulator/SHA256SUMS").write_text("")
+        (self.build / "Bullseye-ios-simulator/SHA256SUMS").write_text("")
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             collect(self.build, self.out)

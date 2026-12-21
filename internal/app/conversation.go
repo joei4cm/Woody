@@ -204,7 +204,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					assets.Symbol(c, iconUnverified).TextColor(p.amber)
 					ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).Grow(1).TextColor(p.ink2)
-					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.page = pageProvider })
+					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { m.openPreferences(settingsHome) })
 				})
 			}
 			m.editor(c, p, min(108, max(88, h*.118)), true)
@@ -496,5 +496,5 @@ func (m *Model) modalOpen() bool {
 }
 
 func (m *Model) otherModalOpen() bool {
-	return m.switching.open || m.layout.open || m.research.library.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
+	return m.prefs.open || m.switching.open || m.layout.open || m.research.library.open || m.research.browse || m.research.handoff || m.extensions != nil && m.extensions.open || m.picker != nil && m.picker.open || m.aside != nil || m.branchOpen || m.promptPreview || m.teamOpen || m.flowPreview != "" || m.reviewOpen || m.feedbackOpen || m.decisionOpen || m.themeOpen || m.contextOpen || m.testsOpen || m.historyOpen
 }

@@ -194,6 +194,9 @@ func (m *Model) themeDialog(c *ui.Context) {
 					m.typePicker.Entry(c)
 					m.appearancePanel(c)
 					m.layoutControls(c)
+					if m.selected == nil || m.selected.view.Work == nil {
+						m.updates.View(c, "bullseye", true, assets.BullseyeMark)
+					}
 				}
 			})
 		})

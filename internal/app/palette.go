@@ -78,7 +78,11 @@ func (m *Model) destinations(c *ui.Context, query string) []paletteItem {
 	if m.repoPath != "" {
 		add(iconBranch, "GitHub · PR", "", m.openPulls)
 	}
-	add(iconSettings, "成员与设置", "Ctrl ,", func() { m.page = pageProvider })
+	add(iconSettings, "设置", "Ctrl ,", func() { m.openPreferences(settingsHome) })
+	add(iconGroup, "成员与设置", "", func() { m.page = pageProvider })
+	add(iconAgentLocal, "本机 CLI", "", func() { m.openPreferences(settingsCLI) })
+	add(iconKey, "模型 API", "", func() { m.openPreferences(settingsAPI) })
+	add(iconRetry, "检查更新", "", func() { m.openPreferences(settingsVersion) })
 	add(iconDevices, "设备连接", "", func() { m.sharing.open = true })
 	if d := &m.sharing; d.host != nil && m.canSendPosition() && m.hasRecipients() {
 		add(iconDevices, "跨设备接续", "", func() { d.open, d.pickingPosition, d.history, d.settings = true, true, false, false })

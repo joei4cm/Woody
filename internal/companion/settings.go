@@ -108,6 +108,16 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 			m.extensions(c, h)
 			return
 		}
+		if h.panel == "updates" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if glyph(c, back, locale.T(c, "返回设置"), false, false) {
+					h.panel = ""
+				}
+				title(c, locale.T(c, "关于与更新"))
+			})
+			m.updates.View(c, "bullseye", true, assets.BullseyeMark)
+			return
+		}
 		scene := assets.Scenes[m.landscape]
 		theme := assets.Control(c).Label(locale.T(c, "主题")).Height(48).AlignItems(ui.Center).Gap(9)
 		theme.Children(func() {
@@ -124,6 +134,18 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		})
 		if theme.Clicked() {
 			m.open = true
+		}
+		line(c)
+		about := locale.T(c, "关于与更新")
+		update := assets.Control(c).Label(about).Height(48).AlignItems(ui.Center).Gap(9)
+		update.Children(func() {
+			assets.BullseyeMark(c, 24)
+			ui.Text(c, about).FontSize(14).Bold().Grow(1).SingleLine()
+			muted(c, AppName)
+			assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
+		})
+		if update.Clicked() {
+			h.panel = "updates"
 		}
 		line(c)
 		entry := assets.Control(c).Label(locale.T(c, "任务通知")).Height(48).AlignItems(ui.Center).Gap(9)
