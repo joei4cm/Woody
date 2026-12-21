@@ -1817,5 +1817,8 @@
   "导入素材到本机媒体库": "Import media into the local library",
   "需关注": "Needs attention",
   "还没有作品。生成图片或导入素材后，就能在这里继续创作。": "No creations yet. Generate an image or import a reference to get started.",
-  "基于最初的需求，再给两种视觉方向。": "Suggest two more visual directions for the original brief."
+  "基于最初的需求，再给两种视觉方向。": "Suggest two more visual directions for the original brief.",
+  "对话速览": "Chat outline",
+  "适应画布": "Fit to canvas",
+  "上一步": "Previous step"
 }

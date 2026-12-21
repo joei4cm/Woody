@@ -134,6 +134,18 @@
       "usage": "Rescan local installed agents"
     },
     {
+      "name": "chat-outline",
+      "file": "svg/mono/chat-outline.svg",
+      "mode": "mono",
+      "category": "chat",
+      "keywords": [
+        "conversation",
+        "outline",
+        "navigation"
+      ],
+      "usage": "Open a searchable outline of the current conversation"
+    },
+    {
       "name": "plan",
       "file": "svg/mono/plan.svg",
       "mode": "mono",

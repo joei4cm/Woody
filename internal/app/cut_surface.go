@@ -99,40 +99,21 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 		run := d.Tasks[i]
 		current = run.Cursor() + 1
 		p, b := run.Draft()
-		d = &personalDirector{proposal: p, cuttingRoom: cuttingRoom{Board: b, zoom: d.zoom, pan: d.pan}}
+		d = &personalDirector{proposal: p, cuttingRoom: cuttingRoom{Board: b, zoom: d.zoom, pan: d.pan, manualView: d.manualView, viewCenter: d.viewCenter}}
 		image = run.Image
-		defer func() { m.director.zoom, m.director.pan = d.zoom, d.pan }()
+		defer func() {
+			m.director.zoom, m.director.pan, m.director.viewCenter, m.director.manualView = d.zoom, d.pan, d.viewCenter, d.manualView
+		}()
 	}
 	cards := d.nodes(image)
 	tr := func(k string) string { return locale.T(c, k) }
 	plane := ui.Box(c).Direction(ui.LeftToRight).Height(h).Radius(12).Clip().Background(p.subtle).Border(1, p.line)
 	width := plane.Bounds().W
-	cols, rows := 1, 1
-	for _, card := range cards {
-		cols = max(cols, card.col+1)
-		rows = max(rows, card.row+1)
-	}
-	worldW, worldH := float32(cols*(cardW+colGap)-colGap), float32(rows*(cardH+rowGap)-rowGap)
-	if d.zoom == 0 && width > 0 {
-		d.zoom = max(.42, min(1, (width-46)/worldW, (h-54)/worldH))
-	}
+	boxes := d.positionNodes(cards, width, h)
 	scale := d.zoom
-	if scale == 0 {
-		scale = 1
-	}
-	var boxes [cutNode + 1]ui.Rect
-	origin := ui.Point{X: (width-worldW*scale)/2 + d.pan.X, Y: (h-worldH*scale)/2 + d.pan.Y}
-	for id, n := range cards {
-		if n.kind == "" {
-			continue
-		}
-		x, y := float32(n.col*(cardW+colGap)), float32(n.row*(cardH+rowGap))
-		if id == cutNode {
-			y = float32(max(0, len(d.Clips)-1)) * (cardH + rowGap) / 2
-		}
-		boxes[id] = ui.Rect{X: origin.X + (x+d.offset[id].X)*scale, Y: origin.Y + (y+d.offset[id].Y)*scale, W: cardW * scale, H: cardH * scale}
-	}
-	if dx, dy, held := plane.Dragged(); held && !d.dragging {
+	origin := d.pan
+	if dx, dy, held := plane.Dragged(); held && !d.dragging && (dx != 0 || dy != 0) {
+		d.manualView = true
 		d.pan.X += dx
 		d.pan.Y += dy
 	}
@@ -143,18 +124,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 	phase := assets.WirePhase(c, plane, d.dragging || current > 0)
 	plane.Children(func() {
 		if d.nodeCount() == 0 {
-			ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
-				assets.Symbol(c, iconCanvas).TextColor(p.brand)
-				ui.Text(c, tr("添加步骤，或让 Agent 根据草稿规划")).FontSize(14).TextColor(p.ink2)
-				m.actionButton(c, p, tr("分镜")+"  →  MP4  →  "+tr("合成短片"), iconPlay, false, d.planning, func() {
-					for range 2 {
-						d.addNode("shot", m.creative.text)
-						d.addNode("video", "")
-					}
-					d.addNode("join", "")
-					d.selectNode(0)
-				})
-			})
+			m.canvasStart(c, p, h)
 			return
 		}
 		for id, n := range cards {
@@ -172,8 +142,8 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			}
 			label := fmt.Sprintf("%02d %s", n.index, tr(n.title))
 			card := assets.Control(c).Key(id).Label(label).Absolute().Left(box.X).Top(box.Y).Size(cardW, cardH).TransformOrigin(0, 0).Scale(scale, scale).Background(p.elevated).Radius(10).Shadow(0, 3, 9, 0, ui.RGBA(15, 31, 49, .09))
-			if active || d.canConnect(d.linking-1, id) {
-				card.Border(2, tone)
+			if active || d.canConnect(d.linking-1, id) || d.linking == id+1 {
+				card.Border(2, tone).Background(p.elevated.Mix(tone, .04))
 			} else if card.Hovered() {
 				card.Border(1, tone)
 			} else {
@@ -181,6 +151,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			}
 			if dx, dy, held := card.Dragged(); current < 0 && held && d.linking == 0 && (dx != 0 || dy != 0) {
 				d.selectNode(id)
+				d.manualView = true
 				d.offset[id].X += dx
 				d.offset[id].Y += dy
 			}
@@ -193,6 +164,13 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 				}
 			}
 			card.Children(func() {
+				if scale < .78 {
+					ui.Column(c).Size(cardW-4, cardH-4).Padding(10, 15).Gap(5).Justify(ui.Center).Children(func() {
+						ui.Text(c, label).SingleLine().FontWeight(600).FontSize(20).TextColor(tone)
+						ui.Text(c, strings.SplitN(n.meta, " ", 2)[0]).FontSize(16).TextColor(p.ink2)
+					})
+					return
+				}
 				ui.Column(c).Size(cardW-4, cardH-4).Gap(6).Padding(9, 13).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 						if current > n.index {
@@ -235,12 +213,19 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 	})
 	link, drag, ptr := d.linking, d.dragging, d.pointer
 	plane.Draw(func(g *ui.Painter, r ui.Rect) {
-		step := float32(20) * scale
+		if d.nodeCount() == 0 {
+			return
+		}
+		step := float32(24) * scale
+		// Do not multiply the number of draw calls as the user zooms out.
+		for step < 18 {
+			step *= 2
+		}
 		x0 := float32(math.Mod(float64(origin.X), float64(step)))
 		y0 := float32(math.Mod(float64(origin.Y), float64(step)))
 		for x := x0; x < r.W; x += step {
 			for y := y0; y < r.H; y += step {
-				g.Fill(ui.Rect{X: r.X + x, Y: r.Y + y, W: 1.6, H: 1.6}, p.lineStrong.Alpha(.46), 1)
+				g.Fill(ui.Rect{X: r.X + x, Y: r.Y + y, W: 1.4, H: 1.4}, p.lineStrong.Alpha(.35), 1)
 			}
 		}
 		for id, n := range cards {
@@ -309,10 +294,108 @@ func (m *Model) cutPort(c *ui.Context, p paint, cards *[cutNode + 1]cutCard, box
 		} else if d.linking > 0 {
 			d.connect(d.linking-1, id)
 		} else {
-			if id != cutNode {
-				d.Clips[id-firstClip].Source = -1
-			}
+			// Selecting a socket should not destroy its existing connection.
+			// The first-frame selector offers an explicit disconnect.
 			d.selectNode(id)
 		}
 	}
+}
+
+// Keep drag offsets in world space. Fit includes manually moved cards;
+// only Auto layout discards offsets. Resizing follows automatic fit until
+// the user deliberately pans or zooms.
+func (d *personalDirector) positionNodes(cards [cutNode + 1]cutCard, width, h float32) [cutNode + 1]ui.Rect {
+	var boxes [cutNode + 1]ui.Rect
+	left, top, right, bottom := float32(0), float32(0), float32(0), float32(0)
+	first := true
+	for id, n := range cards {
+		if n.kind == "" {
+			continue
+		}
+		x, y := float32(n.col*(cardW+colGap)), float32(n.row*(cardH+rowGap))
+		if id == cutNode {
+			y = float32(max(0, len(d.Clips)-1)) * (cardH + rowGap) / 2
+		}
+		x += d.offset[id].X
+		y += d.offset[id].Y
+		boxes[id] = ui.Rect{X: x, Y: y, W: cardW, H: cardH}
+		if first {
+			left, top, right, bottom = x, y, x+cardW, y+cardH
+			first = false
+		}
+		left, top, right, bottom = min(left, x), min(top, y), max(right, x+cardW), max(bottom, y+cardH)
+	}
+	if first || width <= 0 {
+		d.zoom = 1
+		return boxes
+	}
+	if !d.manualView || d.zoom == 0 {
+		d.pan = ui.Point{}
+		d.viewCenter = ui.Point{X: (left + right) / 2, Y: (top + bottom) / 2}
+		d.zoom = max(.24, min(1, (width-44)/(right-left), (h-44)/(bottom-top)))
+	}
+	centerX, centerY := d.viewCenter.X, d.viewCenter.Y
+	if d.reveal {
+		d.reveal = false
+		d.manualView = true
+		d.zoom = max(1, d.zoom)
+		b := boxes[d.selected]
+		d.pan = ui.Point{X: (centerX - b.X - cardW/2) * d.zoom, Y: (centerY - b.Y - cardH/2) * d.zoom}
+	}
+	for id, b := range boxes {
+		if b.W == 0 {
+			continue
+		}
+		b.X = (b.X-centerX)*d.zoom + width/2 + d.pan.X
+		b.Y = (b.Y-centerY)*d.zoom + h/2 + d.pan.Y
+		b.W, b.H = b.W*d.zoom, b.H*d.zoom
+		boxes[id] = b
+	}
+	return boxes
+}
+
+// Starters produce an editable draft only. No agent or GPU job can run
+// before the user inspects the graph and confirms the separate preview.
+func (m *Model) canvasStart(c *ui.Context, p paint, height float32) {
+	tr := func(k string) string { return locale.T(c, k) }
+	d := &m.director
+	ui.Column(c).Grow(1).Center().Gap(15).Padding(16).Children(func() {
+		ui.Column(c).WidthPercent(100).MaxWidth(395).Gap(10).Children(func() {
+			ui.Text(c, tr("添加步骤，或让 Agent 根据草稿规划")).FontWeight(550).FontSize(15).TextAlign(ui.Center)
+			for _, count := range []int{1, 2} {
+				title := tr("分镜") + "  →  " + tr("图生视频")
+				detail := "PNG   →   MP4"
+				if count == 2 {
+					title = tr("分镜") + "  →  MP4  →  " + tr("合成短片")
+					detail = "2 × PNG   →   2 × MP4   →   FFmpeg"
+				}
+				b := assets.Control(c).Label(title).Tooltip(title).Padding(13).Gap(12).Radius(12).AlignItems(ui.Center).Background(p.canvas).Border(1, p.line).Disabled(d.planning)
+				if b.Hovered() || b.FocusWithin() {
+					b.Border(1, p.brand).Background(p.active)
+				}
+				b.Children(func() {
+					tone, icon := p.img, iconPalette
+					if count == 2 {
+						tone, icon = p.vid, iconCanvas
+					}
+					ui.Box(c).Size(35, 35).Radius(10).Center().Background(tone.Alpha(.1)).Children(func() { assets.PressIcon(c, b, icon).TextColor(tone) })
+					ui.Column(c).Basis(0).Grow(1).Gap(5).Children(func() {
+						ui.Text(c, title).FontSize(14).FontWeight(550).SingleLine()
+						ui.Text(c, detail).FontSize(12).TextColor(p.ink2).SingleLine()
+					})
+					assets.Inline(c, iconForward).TextColor(p.ink2)
+				})
+				if b.Clicked() && !d.planning {
+					for range count {
+						d.addNode("shot", m.creative.text)
+						d.addNode("video", "")
+					}
+					if count == 2 {
+						d.addNode("join", "")
+					}
+					d.selectNode(0)
+				}
+			}
+		})
+	})
 }

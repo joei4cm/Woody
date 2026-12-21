@@ -36,7 +36,6 @@ func (m *Model) directorView(c *ui.Context, p paint, w float32) {
 		m.approveCanvas(c, p)
 		return
 	}
-	m.queueBar(c, p)
 	m.nodeWorkbench(c, p, w)
 	if len(d.Tasks) > 0 {
 		ui.Box(c).Height(1).Background(p.line)
@@ -179,7 +178,21 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		mutedCount(c, p, len(d.Tasks), 24)
 	}
 	if err != nil && d.nodeCount() > 0 {
-		ui.Text(c, tr(d.issue(m.creative.models, m.creative.model[0]))).FontSize(12).TextColor(p.red)
+		id, problem := d.issue(m.creative.models, m.creative.model[0])
+		if id >= 0 {
+			label := fmt.Sprintf("%02d · %s", d.nodes(m.creative.model[0])[id].index, tr(problem))
+			hint := assets.Control(c).Height(26).Padding(0, 6).Gap(6).Radius(6).AlignItems(ui.Center).Label(label).Tooltip(label).Background(p.amberBg)
+			hint.Children(func() {
+				assets.Inline(c, iconUnverified).TextColor(p.amber)
+				ui.Text(c, label).SingleLine().Grow(1).Basis(0).TextColor(p.amber).FontSize(12)
+				assets.Inline(c, iconForward).TextColor(p.amber)
+			})
+			if hint.Clicked() {
+				d.revealNode(id)
+			}
+		} else {
+			ui.Text(c, tr(problem)).FontSize(12).TextColor(p.red)
+		}
 	}
 	m.actionButton(c, p, tr("预览"), iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning, func() {
 		for i, n := range r.Steps {

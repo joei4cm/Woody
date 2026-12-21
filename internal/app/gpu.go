@@ -102,7 +102,7 @@ func (d *personalDirector) queuedGPU() []workflow.Routine {
 	})
 	return waiting
 }
-func (m *Model) queueBar(c *ui.Context, p paint) {
+func (m *Model) queueBar(c *ui.Context, p paint) bool {
 	d := &m.director
 	q := &d.gpu
 	tr := func(k string) string { return locale.T(c, k) }
@@ -119,8 +119,8 @@ func (m *Model) queueBar(c *ui.Context, p paint) {
 			count++
 		}
 	}
-	if !active && !d.GPUHold && !q.opened && count == 0 && !d.media() && len(d.Tasks) == 0 {
-		return
+	if !active && !d.GPUHold && !q.opened && count == 0 {
+		return false
 	}
 	ui.Column(c).Radius(9).Padding(5, 10).Gap(6).Background(p.subtle).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
@@ -188,4 +188,5 @@ func (m *Model) queueBar(c *ui.Context, p paint) {
 			}
 		}
 	})
+	return true
 }

@@ -202,7 +202,7 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 			m.NewProvider()
 		}
 	})
-	ui.Scroll(c).Grow(1).Children(func() {
+	ui.Scroll(c).Key(fmt.Sprint(m.settingsTab, "/", m.editingID)).Grow(1).Children(func() {
 		assets.Change(c, ui.Column(c).Padding(columnPadX, columnPadX).Gap(formFieldGroupGap), struct {
 			Tab                         int
 			Member, Provider, CLI, Kind string
@@ -212,22 +212,10 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 				if m.saveFailed {
 					tone = "bad"
 				}
-				banner(c, p, tone, m.saveNotice, "")
+				banner(c, p, tone, agentNotice(c, m.saveNotice), "")
 			}
-			if m.settingsTab != 0 {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					name := m.editName
-					if name == "" {
-						name = locale.T(c, "新成员")
-					}
-					m.avatarBadge(c, p, m.editAvatarID, m.editingID, 26, avatarInitial(name), p.brand)
-					ui.Text(c, name).Bold().Grow(1).SingleLine()
-					if m.editExecKind == "cli" {
-						pill(c, "CLI · "+m.editExecCLI, p.brand, p.active, p.active)
-					} else {
-						pill(c, "API · "+m.editProvider, p.brand, p.active, p.active)
-					}
-				})
+			if m.settingsTab == 1 || m.settingsTab == 2 {
+				m.agentIdentity(c, p)
 			}
 			switch m.settingsTab {
 			case 1:
@@ -242,33 +230,26 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 				m.appearanceSection(c, p)
 				return
 			case 0:
+				roleTemplates := func() {
+					choose(c, "", templateOptions(c, locale.T(c, "快速设置角色…")), func(role string) { m.quickRole(c, role) })
+				}
 				ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-					ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Column(c).Basis(0).Grow(1).Gap(6).Children(func() {
 						ui.Text(c, locale.T(c, "成员名称")).FontSize(12.5).Bold()
 						singleInput(c, &m.editName, m.currentDensity(), p).Placeholder(locale.T(c, "例如 reviewer"))
 					})
-					ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Column(c).Basis(0).Grow(1).Gap(6).Children(func() {
 						ui.Text(c, locale.T(c, "角色 · 选填")).FontSize(12.5).Bold()
 						singleInput(c, &m.editRole, m.currentDensity(), p).Placeholder(locale.T(c, "例如 代码审查"))
 					})
+					if width >= 570 {
+						ui.Row(c).Width(166).AlignSelf(ui.End).Children(roleTemplates)
+					}
 				})
+				if width < 570 {
+					ui.Row(c).Children(roleTemplates)
+				}
 				m.palSource(c, p)
-				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					m.avatarBadge(c, p, m.editAvatarID, m.editingID, 36, avatarInitial(m.editName), p.brand)
-					ui.Column(c).Grow(1).Gap(3).Children(func() {
-						name := m.editName
-						if name == "" {
-							name = locale.T(c, "新 Pal")
-						}
-						ui.Text(c, name).Bold().SingleLine()
-						role := m.editRole
-						if role == "" {
-							role = locale.T(c, "通用工程成员")
-						}
-						ui.Text(c, role).FontSize(12).TextColor(p.ink2).SingleLine()
-					})
-					choose(c, "", templateOptions(c, locale.T(c, "快速设置角色…")), func(role string) { m.quickRole(c, role) })
-				})
 				if m.editPrompt != "" {
 					ui.Column(c).Padding(14).Radius(12).Border(1, p.line).Gap(6).Children(func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
@@ -413,31 +394,21 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 			m.AskDelete()
 		}
 		if m.editingID != "" {
-			label := locale.T(c, "停用")
+			label, ic := locale.T(c, "停用"), iconStop
 			if m.editDisabled {
-				label = locale.T(c, "启用")
+				label, ic = locale.T(c, "启用"), iconPlay
 			}
-			enable := label
-			if glyph(c, p, iconStop, enable, enable+" Pal", m.editDisabled, false, true) {
-				m.SetAgentDisabled(!m.editDisabled)
-			}
+			m.actionButton(c, p, label, ic, false, false, func() { m.SetAgentDisabled(!m.editDisabled) })
 		}
-		ui.Box(c).Grow(1)
+		issue := m.chatSetupProblem()
+		if issue != "" && !m.editDisabled {
+			reason := agentNotice(c, issue)
+			ui.Text(c, reason).SingleLine().Tooltip(reason).TextColor(p.amber).FontSize(12).Basis(0).Grow(1)
+		} else {
+			ui.Box(c).Grow(1)
+		}
 		m.actionButton(c, p, locale.T(c, "仅保存"), iconSave, false, false, m.SaveProvider)
-		m.brandButton(c, p, locale.T(c, "保存并开启对话"), !m.canSwitchRepo(), func() {
-			m.SaveProvider()
-			if m.editingID != "" && !m.saveFailed {
-				id := "provider:" + m.editingID
-				if n := m.research.current; m.settingsFromResearch && n != nil {
-					n.selectSpeaker(id)
-					n.focus = true
-					m.page = pageResearch
-					return
-				}
-				m.SelectAgent(id)
-				m.page = pageDM
-			}
-		})
+		m.brandButton(c, p, locale.T(c, "保存并开启对话"), !m.canSwitchRepo() || issue != "", m.saveAndChat)
 	})
 }
 

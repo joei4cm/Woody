@@ -584,6 +584,8 @@ func (m *Model) back(c *ui.Context) {
 	case h.panel == "receipt":
 		h.panel = "alerts"
 		h.focusedTask = ""
+	case h.panel == "studio" && h.studio.files:
+		h.studio.backToEditor()
 	case h.panel != "":
 		h.studio.stopDownload()
 		h.panel = ""
@@ -598,6 +600,8 @@ func (m *Model) back(c *ui.Context) {
 		m.returnFromApproval(h)
 	case h.tab == task && h.resumeHistory != "":
 		h.restoreHistory()
+	case h.tab == chat && h.formFor().outline.Open:
+		h.formFor().outline.Toggle()
 	case h.tab == chat && h.formFor().options != "":
 		h.formFor().options = ""
 	case h.tab == chat && h.formFor().saved != nil:

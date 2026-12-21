@@ -13,7 +13,17 @@ import (
 func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 	d := &m.director
 	tr := func(k string) string { return locale.T(c, k) }
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+	_, height := c.Size()
+	split := w >= 750
+	room := min(795, max(350, height-218))
+	if !split {
+		room = min(310, room)
+	}
+	queueVisible := m.queueBar(c, p)
+	if queueVisible {
+		room -= 48
+	}
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Wrap().Children(func() {
 		for _, tool := range []string{"md", "ics", "shot", "video", "join"} {
 			meta := planTools[tool]
 			label := tr(meta.name)
@@ -25,9 +35,23 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			if tool == "join" {
 				disabled = d.Cut != nil
 			}
-			m.actionButton(c, p, "+ "+label, meta.icon, false, disabled || d.planning, func() { d.addNode(tool, m.creative.text) })
+			tone := cutCard{kind: tool}.tone(p)
+			b := assets.Control(c).Label("+ "+label).Tooltip("+ "+label).Height(30).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(7).Disabled(disabled || d.planning)
+			if b.Hovered() || b.FocusWithin() {
+				b.Background(tone.Alpha(.1))
+			}
+			b.Children(func() {
+				assets.PressIcon(c, b, meta.icon).TextColor(tone)
+				ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(p.ink)
+			})
+			if b.Clicked() && !disabled && !d.planning {
+				d.addNode(tool, m.creative.text)
+			}
 		}
 		ui.Spacer(c)
+		if !queueVisible && d.media() {
+			m.actionButton(c, p, tr("GPU 队列"), iconPanels, false, false, func() { d.gpu.opened = true; m.refreshGPU() })
+		}
 		if d.nodeCount() == 0 {
 			m.actionButton(c, p, tr("粘贴模板"), iconClipFile, false, d.planning, func() {
 				r, err := workflow.ParseTemplate(c.ReadClipboard())
@@ -65,55 +89,86 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			}
 		}
 	})
-	_, height := c.Size()
+
 	board := func() {
 		ui.Column(c).Gap(8).Children(func() {
 			if d.gpu.enlarged && d.gpu.picture != nil {
-				framePanel(c, p, d.gpu.picture, min(710, max(370, height-310)))
+				framePanel(c, p, d.gpu.picture, room-40)
 				m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.gpu.enlarged = false })
 				return
 			}
 			if d.paintMask && !d.draft && d.selected < len(d.proposal.Steps) {
-				m.maskBoard(c, p, min(710, max(370, height-290)))
+				m.maskBoard(c, p, room-40)
 				return
 			}
-			m.cutSurface(c, p, min(710, max(392, height-282)))
-			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-				if glyph(c, p, iconCollapse, tr("缩小"), tr("缩小"), false, false, true) {
-					d.zoom = max(.42, d.zoom-.1)
+			empty := d.nodeCount() == 0 && d.active == ""
+			if empty {
+				m.cutSurface(c, p, room)
+				return
+			}
+			m.cutSurface(c, p, room-38)
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				if glyph(c, p, iconCollapse, tr("缩小"), tr("缩小"), false, d.zoom <= .24, true) {
+					d.scaleView(-.1)
 				}
-				ui.Text(c, fmt.Sprintf("%.0f%%", d.zoom*100)).TextColor(p.ink2).FontSize(12)
-				if glyph(c, p, iconExpand, tr("放大"), tr("放大"), false, false, true) {
-					d.zoom = min(1.6, d.zoom+.1)
+				fit := assets.Control(c).Label(tr("适应画布")).Tooltip(tr("适应画布")).Width(52).Height(28).Center().Radius(6)
+				if fit.Hovered() {
+					fit.Background(p.hover)
 				}
-				m.actionButton(c, p, tr("自动布局"), iconCanvas, false, false, func() { d.pan = ui.Point{}; d.offset = [cutNode + 1]ui.Point{}; d.zoom = 0 })
+				fit.Children(func() {
+					ui.Text(c, fmt.Sprintf("%.0f%%", d.zoom*100)).TextColor(p.ink2).FontSize(12).FontFeatures("tnum")
+				})
+				if fit.Clicked() {
+					d.manualView = false
+				}
+				if glyph(c, p, iconExpand, tr("放大"), tr("放大"), false, d.zoom >= 1.6, true) {
+					d.scaleView(.1)
+				}
+				m.actionButton(c, p, tr("自动布局"), iconCanvas, false, false, func() { d.offset = [cutNode + 1]ui.Point{}; d.manualView = false; d.linking = 0 })
 				ui.Spacer(c)
-				if d.nodeCount() > 0 {
+				if d.linking != 0 {
+					ui.Text(c, tr("拖到下游模块，或点击后选择下游")).FontSize(12).TextColor(p.brand).SingleLine().Shrink(1)
+					if glyph(c, p, iconClose, tr("取消"), tr("取消"), false, false, true) {
+						d.linking, d.dragging = 0, false
+					}
+				} else if w >= 1000 && d.nodeCount() > 0 {
 					ui.Text(c, tr("拖动端口连线，拖动画布平移")).SingleLine().Shrink(1).TextColor(p.ink3).FontSize(12)
 				}
 			})
 		})
 	}
 	inspect := func() {
-		ui.Column(c).Gap(12).Children(func() {
+		shell := ui.Column(c).Gap(8)
+		if split {
+			shell.Height(room)
+		}
+		shell.Children(func() {
 			if d.nodeCount() == 0 {
-				if i := d.index(d.active); i >= 0 && d.Tasks[i].Wired {
-					r := d.Tasks[i]
-					ui.Text(c, tr("执行中")).TextColor(p.brand).FontWeight(600)
-					assets.StepTrack(c, r.Cursor(), len(r.Steps), true)
-					if k := r.Cursor(); k < len(r.Steps) {
-						ui.Text(c, routineStepLabel(c, k, r.Steps[k])).FontSize(13)
+				ui.Scroll(c).Grow(1).Children(func() {
+					if i := d.index(d.active); i >= 0 && d.Tasks[i].Wired {
+						r := d.Tasks[i]
+						ui.Text(c, tr("执行中")).TextColor(p.brand).FontWeight(600)
+						assets.StepTrack(c, r.Cursor(), len(r.Steps), true)
+						if k := r.Cursor(); k < len(r.Steps) {
+							ui.Text(c, routineStepLabel(c, k, r.Steps[k])).FontSize(13)
+						}
 					}
-				}
-				if d.gpu.picture != nil && !d.gpu.enlarged {
-					framePanel(c, p, d.gpu.picture, 214)
-				}
-				m.planSource(c, p)
+					if d.gpu.picture != nil && !d.gpu.enlarged {
+						framePanel(c, p, d.gpu.picture, 214)
+					}
+					m.planSource(c, p)
+				})
 				return
 			}
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tr("步骤")).FontWeight(600).FontSize(14)
-				mutedCount(c, p, d.nodeCount(), cutNode+1)
+				ordinal := d.nodes(m.creative.model[0])[d.selected].index
+				if glyph(c, p, iconBack, tr("上一步"), tr("上一步"), false, ordinal <= 1, true) {
+					d.revealNode(d.stepID(ordinal - 2))
+				}
+				ui.Text(c, fmt.Sprintf("%02d / %02d", ordinal, d.nodeCount())).FontFeatures("tnum").FontSize(12).FontWeight(600).TextColor(p.ink2)
+				if glyph(c, p, iconForward, tr("下一步"), tr("下一步"), false, ordinal == d.nodeCount(), true) {
+					d.revealNode(d.stepID(ordinal))
+				}
 				ui.Spacer(c)
 				if d.draft {
 					m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.draft = false })
@@ -122,12 +177,17 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				}
 			})
 			if d.draft {
-				m.planSource(c, p)
+				ui.Scroll(c).Grow(1).Children(func() { m.planSource(c, p) })
 				return
 			}
-			assets.Change(c, ui.Column(c).Gap(10).Padding(12).Border(1, p.line).Background(p.subtle).Radius(10), d.selected).Children(func() {
-				m.inspectNode(c, p)
-			})
+			inner := func() {
+				assets.Change(c, ui.Column(c).Gap(7).Padding(10).Radius(9).Background(p.subtle), d.selected).Children(func() { m.inspectNode(c, p) })
+			}
+			if split {
+				ui.Scroll(c.Key(d.selected)).Basis(0).Grow(1).Children(inner)
+			} else {
+				inner()
+			}
 			if d.media() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					col := p.ink3
@@ -146,10 +206,10 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			m.scheduleView(c, p)
 		})
 	}
-	if w >= 900 {
-		ui.Row(c).Gap(18).AlignItems(ui.Stretch).Children(func() {
+	if split {
+		ui.Row(c).Gap(14).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).Children(board)
-			ui.Column(c).Width(min(354, w*.275)).Children(inspect)
+			ui.Column(c).Width(max(265, min(354, w*.275))).Children(inspect)
 		})
 	} else {
 		board()
@@ -179,19 +239,14 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		}
 	})
-	if n.kind == "shot" {
-		if d.paintMask {
-			m.guideEditor(c, p, id)
-			return
-		}
-		m.actionButton(c, p, "LoRA · ControlNet · "+tr("局部重绘"), iconPalette, false, false, func() { d.paintMask = true; d.tuning = false })
+	if n.kind == "shot" && d.paintMask {
+		m.guideEditor(c, p, id)
+		return
 	}
-	if n.kind == "shot" || n.kind == "video" {
-		disclosure(c, p, iconSettings, tr("采样参数"), &d.tuning)
-		if d.tuning {
-			m.sampleEditor(c, p, id)
-			return
-		}
+	if d.tuning && (n.kind == "shot" || n.kind == "video") {
+		m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.tuning = false })
+		m.sampleEditor(c, p, id)
+		return
 	}
 	selectModel := func(video bool, model string, set func(string)) {
 		label := tr("图片模型") + "  ·  SDXL"
@@ -221,7 +276,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		}
 	}
 	editor := func(text *string) {
-		ui.TextAreaBase(c.Key(100+id), text).Label(tr("编辑")).Placeholder(tr("提示词")).Height(112).LineHeight(1.45).FontSize(14).Padding(10).Radius(8).Background(p.canvas).Border(1, p.lineStrong)
+		ui.TextAreaBase(c.Key(100+id), text).Label(tr("编辑")).Placeholder(tr("提示词")).Height(92).LineHeight(1.45).FontSize(14).Padding(10).Radius(8).Background(p.canvas).Border(1, p.lineStrong)
 	}
 	switch {
 	case id < firstClip:
@@ -282,6 +337,14 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		})
 	}
+	if n.kind == "shot" || n.kind == "video" {
+		ui.Row(c).Gap(5).AlignItems(ui.Center).Wrap().Children(func() {
+			m.actionButton(c, p, tr("采样参数"), iconSettings, false, false, func() { d.tuning = true })
+			if n.kind == "shot" {
+				m.actionButton(c, p, "LoRA · ControlNet · "+tr("局部重绘"), iconPalette, false, false, func() { d.paintMask = true; d.tuning = false })
+			}
+		})
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
 		if n.kind == "shot" && len(d.Clips) < firstClip {
 			m.actionButton(c, p, tr("图生视频"), iconPlay, false, false, func() { d.addNode("video", "") })
@@ -297,4 +360,14 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			d.removeNode(id)
 		}
 	})
+}
+
+func (d *personalDirector) scaleView(delta float32) {
+	if d.zoom <= 0 {
+		return
+	}
+	z := max(.24, min(1.6, d.zoom+delta))
+	d.pan.X *= z / d.zoom
+	d.pan.Y *= z / d.zoom
+	d.manualView, d.zoom = true, z
 }

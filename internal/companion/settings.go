@@ -2,7 +2,6 @@ package companion
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -15,6 +14,10 @@ var alertIcon = assets.Icon("history")
 
 func (m *Model) settingsPage(c *ui.Context, h *host) {
 	w := h.view.Work
+	if h.panel == "edit" && h.editor != nil {
+		m.edit(c, h)
+		return
+	}
 	section(c, "config"+h.panel, func() {
 		if h.panel == "receipt" {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -98,10 +101,6 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		}
 		if h.panel == "pool" {
 			m.poolPage(c, h)
-			return
-		}
-		if h.panel == "edit" && h.editor != nil {
-			m.edit(c, h)
 			return
 		}
 		if h.panel == "extensions" {
@@ -254,89 +253,6 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		})
 		muted(c, locale.T(c, "完整工作台 · 共享主机的当前项目和会话。断开后需重新配对。"))
 	})
-}
-
-func (m *Model) edit(c *ui.Context, h *host) {
-	w, p := h.view.Work, h.editor
-	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-		if glyph(c, back, locale.T(c, "返回设置"), false, false) {
-			h.panel = ""
-		}
-		title(c, locale.T(c, "配置成员"))
-	})
-	field(c, locale.T(c, "显示名称"), &p.Name)
-	muted(c, locale.T(c, "主机已有连接或内置供应商"))
-	old := h.source
-	var opts []assets.SourceOption
-	for _, a := range w.Members {
-		if a.ID != "fake" && (!a.Disabled || a.ID == p.ID) {
-			opts = append(opts, assets.SourceOption{ID: a.ID, Label: fmt.Sprintf("%d  %s · %s", len(opts)+1, a.Name, a.Source), Provider: a.Source, CLI: a.CLI})
-		}
-	}
-	for _, a := range w.Presets {
-		opts = append(opts, assets.SourceOption{ID: "preset:" + a.ID, Label: locale.T(c, "内置 · ") + a.Name, Provider: a.ID})
-	}
-	hint := locale.T(c, "选择供应商或成员连接")
-	if len(opts) > 0 {
-		assets.SourceSelect(c, &h.source, opts, hint, 44)
-	} else {
-		muted(c, hint)
-	}
-	if old != h.source {
-		p.Model = ""
-		p.CLI = false
-		p.Edit = false
-		p.NoStream = false
-		for _, a := range w.Members {
-			if a.ID == h.source {
-				p.Model = a.Model
-				p.CLI = a.CLI
-				p.NoStream = a.NoStream
-			}
-		}
-	}
-	field(c, locale.T(c, "模型 ID"), &p.Model)
-	if p.Locked {
-		muted(c, locale.T(c, "部分配置已脱敏或较长，请在主机编辑。"))
-	}
-	if !p.CLI {
-		muted(c, locale.T(c, "密钥由主机环境提供。开启编辑后仅可修改明确引用的文件。"))
-		ui.Checkbox(c, &p.Edit, locale.T(c, "允许模型编辑引用文件"))
-		ui.Checkbox(c, &p.NoStream, locale.T(c, "关闭流式回复"))
-	}
-	line(c)
-	b := assets.Control(c).Label(locale.T(c, "角色与提示词")).Height(48).AlignItems(ui.Center).Gap(8)
-	b.Children(func() {
-		ui.Text(c, locale.T(c, "角色与提示词")).FontSize(14).Bold().Grow(1)
-		if h.details {
-			muted(c, locale.T(c, "收起"))
-		} else {
-			assets.Symbol(c, down).TextColor(c.Theme().TextMuted)
-		}
-	})
-	if b.Clicked() {
-		h.details = !h.details
-	}
-	if h.details {
-		field(c, locale.T(c, "角色"), &p.Role)
-		field(c, locale.T(c, "专长"), &p.Specialty)
-		field(c, locale.T(c, "沟通风格"), &p.Personality)
-		field(c, locale.T(c, "技能 · 逗号分隔"), &p.Skills)
-		muted(c, locale.T(c, "系统提示词"))
-		ui.TextArea(c, &p.Prompt).Height(110).Placeholder(locale.T(c, "任务边界、交付格式和工作偏好…"))
-	}
-	ui.Checkbox(c, &p.Disabled, locale.T(c, "暂停使用此成员"))
-	stale := h.editVersion != w.Revision
-	if stale {
-		muted(c, locale.T(c, "配置或任务已更新，请返回设置重新打开。"))
-	}
-	if m.button(c, locale.T(c, "保存成员"), true, p.Locked || h.busy || stale || h.source == "" || strings.TrimSpace(p.Name) == "") {
-		copy := *p
-		h.confirm(link.Operation{Kind: "member", Revision: h.editVersion, Profile: &copy, Target: p.ID, Mode: h.source})
-	}
-	if p.ID != "" && m.button(c, locale.T(c, "删除成员"), false, h.busy || stale) {
-		h.confirm(link.Operation{Kind: "delete", Target: p.ID, Revision: h.editVersion})
-	}
 }
 
 func (m *Model) extensions(c *ui.Context, h *host) {

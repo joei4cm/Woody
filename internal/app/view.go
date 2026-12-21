@@ -171,6 +171,15 @@ func (m *Model) shortcuts(c *ui.Context) {
 		case m.page == pageBoard && m.boardDetail != "":
 			m.boardDetail = ""
 			return
+		case !m.overlayOpen() && m.page == pageResearch && m.research.current != nil && m.research.current.outline.Open:
+			m.research.current.outline.Toggle()
+			return
+		case !m.overlayOpen() && m.page == pageDM && m.inRoom && m.groupRoom().outline.Open:
+			m.groupRoom().outline.Toggle()
+			return
+		case !m.overlayOpen() && m.page == pageDM && !m.inRoom && m.repoPath != "" && m.thread().outline.Open:
+			m.thread().outline.Toggle()
+			return
 		case m.page == pageDM && m.focusMode && !m.commandOpen:
 			m.focusMode = false
 			return

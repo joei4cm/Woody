@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -1612,33 +1613,25 @@ func splitSkills(s string) []string {
 }
 
 func newAgentID() string {
-	b := make([]byte, 8)
-	_, _ = randRead(b)
-	const hex = "0123456789abcdef"
-	out := make([]byte, 16)
-	for i, v := range b {
-		out[i*2] = hex[v>>4]
-		out[i*2+1] = hex[v&0x0f]
-	}
-	return string(out)
-}
-
-func randRead(b []byte) (int, error) {
-	f, err := os.Open("/dev/urandom")
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	return f.Read(b)
+	// Use the platform RNG on Windows too. A failed /dev/urandom open
+	// previously made every new agent overwrite the all-zero ID.
+	var id [8]byte
+	rand.Read(id[:])
+	return fmt.Sprintf("%x", id)
 }
 
 // DeleteProvider removes the agent being edited.
 func (m *Model) DeleteProvider() {
+	m.confirmDelete = false
 	if m.store == nil || m.editingID == "" {
 		return
 	}
-	_ = m.store.Delete(m.editingID)
-	m.editingID = ""
+	if err := m.store.Delete(m.editingID); err != nil {
+		m.saveNotice, m.saveFailed = "本机保存失败，请检查磁盘权限", true
+		return
+	}
+	m.NewProvider()
+	m.palPane = true
 	m.reloadOwn()
 }
 
@@ -1687,10 +1680,30 @@ func (m *Model) NewProvider() {
 	m.saveNotice = ""
 }
 
-// SetAgentDisabled toggles the member and saves immediately.
+// Change only the saved activation flag. A draft endpoint, permission
+// or prompt must not go live as a side effect of toggling an agent.
 func (m *Model) SetAgentDisabled(disabled bool) {
-	m.editDisabled = disabled
-	m.SaveProvider()
+	if m.editingID == "" || m.store == nil {
+		return
+	}
+	m.saveNotice, m.saveFailed = "本机保存失败，请检查磁盘权限", true
+	saved, err := m.store.List()
+	if err != nil {
+		return
+	}
+	for _, a := range saved {
+		if a.ID != m.editingID {
+			continue
+		}
+		a.Disabled = disabled
+		if err := m.store.Save(a); err != nil {
+			return
+		}
+		m.editDisabled = disabled
+		m.saveNotice, m.saveFailed = "", false
+		m.reloadOwn()
+		return
+	}
 }
 
 // AskDelete opens the delete confirmation for the member being edited.

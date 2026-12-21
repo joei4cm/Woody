@@ -20,6 +20,10 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 		assets.Symbol(c, iconDM).TextColor(p.brand)
 		ui.Text(c, wg.Name).Bold().Grow(1).SingleLine()
 		pill(c, fmt.Sprintf(locale.T(c, "%d/%d 可发言"), len(people), len(wg.MemberAgentIDs)), p.brand, p.active, p.active)
+		if len(r.posts) >= 4 && !busy && r.outline.Button(c, false) {
+			r.search = false
+			r.query = ""
+		}
 		if glyph(c, p, iconSearch, locale.T(c, "搜索群聊"), locale.T(c, "搜索群聊"), r.search, false, true) {
 			r.search = !r.search
 			r.query = ""
@@ -75,6 +79,23 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				r.reveal = true
 			}
 		})
+	}
+	if r.confirmPause || r.confirmClear || r.search || busy || m.sharing.chatPoint.Jump > 0 || len(r.posts) < 4 {
+		r.outline = assets.Outline{}
+	}
+	if r.outline.Open {
+		rows := make([]assets.OutlineRow, len(r.posts))
+		for i, v := range r.posts {
+			row := assets.OutlineRow{Speaker: v.Name, Start: i + 1, End: i + 1}
+			if v.ID == "" {
+				row.Question = v.Text
+			} else {
+				row.Answer = v.Text
+			}
+			rows[i] = row
+		}
+		r.outline.View(c, rows, &m.sharing.chatPoint, pad, false)
+		return
 	}
 	// mygo updates TrackScroll after View returns. Inspect it only here,
 	// never on the goroutine receiving model output.

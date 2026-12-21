@@ -99,7 +99,7 @@ func (d *personalDirector) duplicate(id int) {
 	d.sample[d.selected] = d.sample[id]
 	d.sample[d.selected].undo = nil
 	d.sample[d.selected].loading = nil
-	d.zoom, d.pan = 0, ui.Point{}
+	d.zoom, d.pan, d.manualView = 0, ui.Point{}, false
 }
 
 func samplingLabel(c *ui.Context, p paint, node workflow.Step, r workflow.Routine) {
