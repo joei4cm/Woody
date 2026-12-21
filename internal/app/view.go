@@ -74,6 +74,10 @@ func (m *Model) View(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Background(p.chrome).Children(func() {
+		if m.creative.open {
+			m.creativeView(c, p)
+			return
+		}
 		m.header(c, p)
 		if !m.insetPage() && (m.repoPath != "" || m.page != pageDM || m.demo != demoNone) {
 			m.subHeaderLine(c, p)
@@ -105,6 +109,10 @@ func (m *Model) View(c *ui.Context) {
 			}
 		})
 	})
+	if m.creative.open {
+		m.permissionDialog(c, p)
+		return
+	}
 	if m.demo == demoNone {
 		m.confirmDialog(c)
 		if m.modalOpen() {
@@ -1621,6 +1629,9 @@ func (m *Model) reviewContent(c *ui.Context, p paint, rev *core.Review) {
 		ui.Text(c, locale.T(c, "差异审查与测试")).Bold().SingleLine().Basis(0).Grow(1)
 		if rev != nil && !rev.Stale {
 			m.studioButtons(c, p)
+			if m.demo == demoNone && glyph(c, p, iconComposeNote, locale.T(c, "交接报告"), locale.T(c, "交接报告"), false, false, true) {
+				m.openCreative(m.reviewBrief(c, rev))
+			}
 		}
 		if rev != nil && rev.TestCommand != "" {
 			if rev.TestStatus == core.TestRunning {

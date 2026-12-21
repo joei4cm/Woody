@@ -52,6 +52,9 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				m.regenerate()
 			}
 			m.messageActions(c, p, r, msg, visible)
+			if latest && m.demo == demoNone && glyph(c, p, iconFlow, locale.T(c, "转到工作流"), locale.T(c, "转到工作流"), false, false, visible) {
+				m.openCreative(msg.Text)
+			}
 			if r == nil && (cli != "" || cfg.Route.Edit) && glyph(c, p, iconPlay, locale.T(c, "转为执行"), locale.T(c, "转为可编辑的执行方案"), false, m.waiting != nil, visible) {
 				m.useTurn(turn{Question: question, Answer: msg.Text, Plan: msg.Phase == "plan"})
 			}

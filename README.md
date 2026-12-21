@@ -1,6 +1,6 @@
 <h1 align="center"><img src="cmd/woody-ui/resources/icon.png" width="42" alt=""> Woody</h1>
 
-<p align="center">A native workspace for coding agents, from the first question to a reviewed diff.</p>
+<p align="center">One native workspace for code, personal planning and creative work.</p>
 
 <p align="center">
   <a href="https://github.com/joei4cm/Woody/actions/workflows/ci.yml"><img alt="CI and desktop packages" src="https://github.com/joei4cm/Woody/actions/workflows/ci.yml/badge.svg"></a>
@@ -15,6 +15,8 @@
 </picture>
 
 **Woody** brings local agent CLIs and model APIs into one desktop app built with Go and [mygo](https://github.com/egoist/mygo). Ask a question across projects, choose a repository for changes, then review the diff and test results before keeping or reverting the work.
+
+Use [desktop workflows](docs/guides/native-workflows.md) to turn a conversation into a checklist, export a calendar or make an image and animate it with local ComfyUI.
 
 ## Try it locally
 

@@ -104,6 +104,11 @@ func (m *Model) header(c *ui.Context, p paint) {
 				}
 				ui.Text(c, label).Shrink(1).Tooltip(label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
 			}
+			if m.demo == demoNone && (m.page == pageResearch || m.page == pageDM && m.repoPath == "" || m.creative.cancel != nil || m.creative.unread) {
+				if toolButton(c, p, iconFlow, locale.T(c, "工作流"), false, m.creative.unread || m.creative.cancel != nil) {
+					m.openCreative("")
+				}
+			}
 			if m.demo == demoNone && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), false, m.center.open) {
 				m.openWorkCenter()
 			}

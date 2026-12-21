@@ -1,6 +1,6 @@
 <h1 align="center"><img src="cmd/woody-ui/resources/icon.png" width="42" alt=""> Woody</h1>
 
-<p align="center">把问题交给合适的 Agent，把每次修改交给你验收。</p>
+<p align="center">在一个原生工作台里写代码、安排行程、创作图片和短片。</p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/README.md">文档</a> · <a href="docs/media/video/project-tour.mp4">项目演示</a> · <a href="docs/engineering/development.md">参与开发</a></p>
 
 <picture>
@@ -9,6 +9,8 @@
 </picture>
 
 **Woody** 是用 Go 和 [mygo](https://github.com/egoist/mygo) 构建的原生 Agent 工作台。你可以在会话中查阅多个项目，选定仓库后，让本地 CLI 或模型 API 参与分工。变更完成后，对照代码差异和测试结果决定保留、返修或回退。
+
+用[桌面工作流](docs/guides/native-workflows.md)把会话整理成清单、导出日历，或接入本机 ComfyUI，从一段描述做出图片和短片。
 
 ## 试跑
 
