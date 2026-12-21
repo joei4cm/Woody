@@ -355,3 +355,30 @@ func TestMessageActions(t *testing.T) {
 		t.Fatal("actions migrated to replacement message")
 	}
 }
+
+func TestNextMobileDraft(t *testing.T) {
+	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Woody"}}, Messages: []link.Message{{Anchor: "1", Text: "请帮我做一个视频开场。", Mine: true}, {Anchor: "2", Name: "Woody", Text: "第一镜从林间的松针缓慢拉远，第二镜用海面反光接住晨光。"}}}
+	h := &host{view: link.Snapshot{Work: w, Project: "山海", State: "repo-open"}, next: time.Now().Add(time.Hour)}
+	m := &Model{selected: h, hosts: []*host{h}}
+	f := h.formFor()
+	f.mode = "ask"
+	tt := ui.NewTester(m.View, 360, 780)
+	tt.SetLocale("zh-Hans")
+	const label = "按镜头列出画面、运镜和时长。"
+	for _, width := range []int{320, 768, 390} {
+		tt.SetSize(width, 790)
+		tt.Frame()
+		tt.Frame()
+		b, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || b.Bounds.H < 48 || b.Bounds.X < 0 || b.Bounds.Y+b.Bounds.H > 790 || b.Bounds.X+b.Bounds.W > float32(width) {
+			t.Fatal(width, b.Bounds, tt.Texts())
+		}
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if h.formFor().text != label || h.busy {
+		t.Fatal("expected draft only")
+	}
+}

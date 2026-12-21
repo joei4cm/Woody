@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"woody/internal/app/assets"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -38,6 +39,7 @@ type excerpt struct {
 }
 type exchange struct{ question, answer, member, name, sources string }
 type notebook struct {
+	next                             assets.NextPrompt
 	retryBase                        int
 	lastIsolated                     bool
 	lastSource, lastModel            string

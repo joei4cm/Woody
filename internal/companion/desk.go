@@ -14,6 +14,7 @@ import (
 )
 
 type compose struct {
+	next                                                       assets.NextPrompt
 	coding, repair                                             bool
 	route                                                      link.Assignment
 	consult                                                    *consultation

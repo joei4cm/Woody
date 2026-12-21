@@ -94,6 +94,7 @@ func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.resident.shuttingDown = true
+	m.stopComputer()
 	m.stopDirector()
 	m.stopCycle()
 	m.endSharing(true)

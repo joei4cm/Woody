@@ -181,6 +181,12 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		ui.Text(c, tr(d.issue(m.creative.models, m.creative.model[0]))).FontSize(12).TextColor(p.red)
 	}
 	m.actionButton(c, p, tr("预览"), iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning, func() {
+		for i, n := range r.Steps {
+			if n.Tool == "shot" || n.Tool == "video" {
+				r.Steps[i].Sampling.Pin()
+				d.sample[d.sampleIndex(i)].seed = fmt.Sprint(r.Steps[i].Sampling.Seed)
+			}
+		}
 		d.approved = r
 		d.reviewing = true
 		d.problem = ""
@@ -215,6 +221,7 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 			if node.Model != "" {
 				ui.Text(c, workflow.VideoProfile(node.Model).Label()+"  ·  "+node.Model).FontSize(13).TextColor(p.brand)
 			}
+			samplingLabel(c, p, node, r)
 			if node.Text != "" {
 				ui.Text(c, node.Text).FontSize(14).LineHeight(1.5).Selectable()
 			}
@@ -264,6 +271,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			assets.Inline(c, iconDown).TextColor(p.ink2)
 		})
 		if b.Clicked() {
+			d.preview, d.previewName = nil, ""
 			if d.focus == r.ID {
 				d.focus = ""
 			} else {
@@ -296,6 +304,11 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 				ui.Text(c, routineStepLabel(c, i, node)).FontSize(12).TextColor(p.ink2)
 				ui.Text(c, strings.TrimSpace(workflow.VideoProfile(node.Model).Name+" "+node.Text)).FontSize(12).SingleLine().Grow(1).Basis(0).Tooltip(limited(node.Text, 500))
 				if node.Output != "" {
+					if node.Tool == "shot" || node.Tool == "video" || node.Tool == "join" {
+						if glyph(c, p, iconScan, tr("预览"), tr("预览"), d.previewName == node.Output, m.creative.cancel != nil, true) {
+							m.previewNode(node)
+						}
+					}
 					if glyph(c, p, iconSave, tr("另存为"), node.Output, false, m.creative.cancel != nil, true) {
 						m.exportOutput(node.Output)
 					}
@@ -303,6 +316,10 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 					ui.Text(c, "ComfyUI").FontSize(12).TextColor(p.brand)
 				}
 			})
+			if node.Output != "" && node.Output == d.previewName && d.preview != nil {
+				framePanel(c, p, d.preview, 282)
+				samplingLabel(c, p, node, r)
+			}
 		}
 		if r.State == workflow.Uncertain {
 			ui.Text(c, tr("请先核对队列，重试可能重复执行")).FontSize(13).TextColor(p.red)
@@ -314,15 +331,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			}
 			if r.Wired && d.nodeCount() == 0 && !d.planning && !d.reviewing {
 				m.actionButton(c, p, tr("重新编辑"), iconComposeNote, false, false, func() {
-					d.resetBoard()
-					d.proposal, d.Board = r.Draft()
-					if len(d.proposal.Steps) == 0 {
-						d.selected = firstClip
-					}
-					d.trigger, d.recipient, d.title = "now", "", ""
-					if r.Image != "" {
-						m.creative.model[0] = r.Image
-					}
+					m.useTemplate(r)
 				})
 			}
 			if r.State != workflow.Finished {

@@ -74,6 +74,10 @@ func (m *Model) View(c *ui.Context) {
 	}
 
 	ui.Column(c).Fill().Background(p.chrome).Children(func() {
+		if m.computer.open {
+			m.computerView(c, p)
+			return
+		}
 		if m.creative.open {
 			m.creativeView(c, p)
 			return
@@ -109,7 +113,7 @@ func (m *Model) View(c *ui.Context) {
 			}
 		})
 	})
-	if m.creative.open {
+	if m.creative.open || m.computer.open {
 		m.permissionDialog(c, p)
 		return
 	}

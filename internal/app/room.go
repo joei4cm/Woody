@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"woody/internal/app/assets"
 
 	"github.com/egoist/mygo/ui"
 
@@ -29,6 +30,7 @@ type post struct {
 	Failed                       bool
 }
 type room struct {
+	next                                              assets.NextPrompt
 	focus, search                                     bool
 	scroll                                            ui.ScrollState
 	posts                                             []post

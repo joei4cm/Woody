@@ -283,6 +283,12 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		if n.inspect && n.cancel == nil {
 			m.noteContext(c, p, n, h)
 		}
+		if l := len(n.turns); l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
+			last := n.turns[l-1]
+			if v := n.next.Show(c, last.question, last.answer, l, false, false); v != "" {
+				n.draft, n.focus = v, true
+			}
+		}
 		needAgent := false
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
 		assets.Composer(c).Height(height).Children(func() {

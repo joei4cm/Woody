@@ -171,6 +171,14 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				}
 			})
 		}
+		if l := len(r.posts); l > 0 && !busy && r.quote == "" && r.draft == "" && r.pendingBrief == "" {
+			last := r.posts[l-1]
+			if last.ID != "" && !last.Failed {
+				if v := r.next.Show(c, "", last.Text, l, true, false); v != "" {
+					r.draft, r.focus = v, true
+				}
+			}
+		}
 		queue, err := r.schedule(people)
 		box := assets.Composer(c)
 		box.Children(func() {

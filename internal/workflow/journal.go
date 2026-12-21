@@ -28,7 +28,7 @@ func (j Journal) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, r := range j.Tasks {
-		if len(r.ID) != 26 || seen[r.ID] || len(r.Steps) == 0 || r.Created.IsZero() {
+		if !r.validSampling(nil) || len(r.ID) != 26 || seen[r.ID] || len(r.Steps) == 0 || r.Created.IsZero() {
 			return false
 		}
 		seen[r.ID] = true

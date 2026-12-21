@@ -116,9 +116,9 @@ func baseRequest(r Route, model, system, user string, stream, tools bool) (strin
 }
 
 func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string)) (CallResult, error) {
-	return generate(ctx, a, system, user, tools, delta, false)
+	return generate(ctx, a, system, user, tools, delta, false, nil)
 }
-func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string), workspace bool) (CallResult, error) {
+func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string), workspace bool, image []byte) (CallResult, error) {
 	var result CallResult
 	result.workspace = workspace
 	if err := a.Ready(); err != nil {
@@ -157,6 +157,9 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		if r.Reasoning != "" {
 			payload["think"] = r.Reasoning
 		}
+	}
+	if image != nil {
+		attachJPEG(payload, r.Protocol, native, user, image)
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {

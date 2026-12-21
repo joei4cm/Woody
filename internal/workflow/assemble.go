@@ -16,6 +16,9 @@ var ErrEditor = errors.New("ffmpeg unavailable or failed")
 // Only accept clips produced by the preceding video nodes. A generated
 // prompt cannot supply executable arguments, a playlist or a URL.
 func (s *Step) assemble(ctx context.Context, dir *os.Root, files []Step) (string, error) {
+	return s.assembleAspect(ctx, dir, files, "")
+}
+func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, aspect string) (string, error) {
 	if len(files) < 2 || len(files) > MaxIdeas {
 		return "", ErrPlan
 	}
@@ -52,7 +55,8 @@ func (s *Step) assemble(ctx context.Context, dir *os.Root, files []Step) (string
 		args = append(args, "-protocol_whitelist", "file", "-f", "mov", "-i", src)
 		fmt.Fprintf(&filter, "[%d:v:0]setpts=PTS-STARTPTS", i)
 		if fps == 16 {
-			filter.WriteString(",scale=1024:576:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1024:576:(ow-iw)/2:(oh-ih)/2,setsar=1")
+			w, h := dimensions(aspect, false)
+			fmt.Fprintf(&filter, ",scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", w, h, w, h)
 		}
 		if i == 0 {
 			filter.WriteString(",fade=in:0:3")

@@ -67,6 +67,7 @@ func (p Proposal) Valid() bool {
 }
 
 type Step struct {
+	Sampling Sampling
 	Idea
 	Model          string
 	Inputs         []int
@@ -74,6 +75,7 @@ type Step struct {
 	Pending        *Job
 }
 type Routine struct {
+	Aspect                  string
 	Wired                   bool
 	ID                      string
 	Created, Due            time.Time

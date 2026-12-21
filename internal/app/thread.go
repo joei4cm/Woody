@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"woody/internal/app/assets"
 
 	"github.com/egoist/mygo/ui"
 
@@ -65,6 +66,7 @@ func (m *Model) rotateDraft() {
 }
 
 type thread struct {
+	next                   assets.NextPrompt
 	retryBase              int
 	lastReply              turn
 	replySummary           string

@@ -43,6 +43,7 @@ func installResident(win *mygo.Window, m *app.Model) {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 	mygo.App.OnQuitCanceled(func() { quitting = false })
 	win.OnClose(func(e *mygo.CloseEvent) {
+		m.EndComputerUse()
 		if !quitting && m.Background() {
 			e.PreventDefault()
 			win.Hide()

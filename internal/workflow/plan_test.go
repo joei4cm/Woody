@@ -146,6 +146,14 @@ func TestPlanAssembly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := Preview(t.Context(), dir, steps[0]); err != nil {
+		t.Fatal(err)
+	}
+	bad := steps[0]
+	bad.Digest = ""
+	if _, err := Preview(t.Context(), dir, bad); !errors.Is(err, ErrOutput) {
+		t.Fatal(err)
+	}
 	path := filepath.Join(dir.Name(), name)
 	out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=nb_frames", "-of", "csv=p=0", path).Output()
 	if err != nil || strings.TrimSpace(string(out)) != "28" {

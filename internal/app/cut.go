@@ -17,6 +17,9 @@ const (
 
 type cuttingRoom struct {
 	workflow.Board
+	sample       [cutNode]nodeSettings
+	aspect       string
+	tuning       bool
 	pausedPrompt [firstClip]string
 	selected     int
 	draft        bool
@@ -36,6 +39,7 @@ func (d *personalDirector) nodeCount() int {
 }
 
 func (d *personalDirector) selectNode(id int) {
+	d.tuning = false
 	d.selected, d.draft, d.linking, d.dragging, d.armed = id, false, 0, false, ""
 }
 
@@ -93,6 +97,14 @@ func (d *personalDirector) addNode(tool, text string) {
 }
 
 func (d *personalDirector) removeNode(id int) {
+	if id != cutNode {
+		end := firstClip
+		if id >= firstClip {
+			end = cutNode
+		}
+		copy(d.sample[id:end], d.sample[id+1:end])
+		d.sample[end-1] = nodeSettings{}
+	}
 	switch {
 	case id == cutNode:
 		d.Cut = nil
@@ -131,6 +143,7 @@ func (d *personalDirector) removeNode(id int) {
 
 func (d *personalDirector) moveSource(i, j int) {
 	steps := d.proposal.Steps
+	d.sample[i], d.sample[j] = d.sample[j], d.sample[i]
 	steps[i], steps[j] = steps[j], steps[i]
 	for k, clip := range d.Clips {
 		switch clip.Source {
@@ -186,18 +199,26 @@ func (d *personalDirector) setClipModel(idx int, model string) {
 }
 
 func (d *personalDirector) issue(models []string, image string) string {
-	for _, s := range d.proposal.Steps {
+	for i, s := range d.proposal.Steps {
 		if s.Tool == "shot" && !slices.Contains(models, image) {
 			return "请选择图片模型"
+		}
+		if s.Tool == "shot" {
+			if _, ok := d.sample[i].values(image, d.aspect); !ok {
+				return "请检查采样参数"
+			}
 		}
 		if strings.TrimSpace(s.Text) == "" {
 			return "请填写节点内容"
 		}
 	}
-	for _, clip := range d.Clips {
+	for i, clip := range d.Clips {
 		p := workflow.VideoProfile(clip.Model)
 		if p.Name == "" || !slices.Contains(models, clip.Model) {
 			return "请选择视频模型"
+		}
+		if _, ok := d.sample[firstClip+i].values(clip.Model, d.aspect); !ok {
+			return "请检查采样参数"
 		}
 		if p.TextOnly && strings.TrimSpace(clip.Prompt) == "" {
 			return "请填写节点内容"

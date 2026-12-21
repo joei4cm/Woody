@@ -23,7 +23,7 @@
 
 ![文生视频节点只需要视频模型与提示词](../media/workbench/creative-wan.png)
 
-| 视频模型 | 示例权重文件 | 输入 | 固定输出 |
+| 视频模型 | 示例权重文件 | 输入 | 默认输出 |
 | --- | --- | --- | --- |
 | SVD | `svd.safetensors` | 首帧 | 1024 × 576，14 帧，6 fps |
 | SVD XT | `svd_xt.safetensors` | 首帧 | 1024 × 576，25 帧，6 fps |
@@ -34,6 +34,19 @@
 - [Wan 2.1 官方示例](https://github.com/comfyanonymous/ComfyUI_examples/tree/master/wan)使用分体文件。扩散权重放入 `models/diffusion_models`，另需 `models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` 和 `models/vae/wan_2.1_vae.safetensors`。图生视频还需要 `models/clip_vision/clip_vision_h.safetensors`。缺少依赖时不会列出对应视频模型。
 - 模型识别依据 ComfyUI 返回的目录、标准文件名和依赖列表。请保留文件名，安装后刷新 ComfyUI 并重新检查连接。列表无法验证权重内容、显存或运行时节点版本。模型需自行安装，Woody 不会下载权重。
 - 画布采用[节点与端口操作](https://docs.comfy.org/interface/overview)，支持最多 8 个内容节点、8 个视频节点和 1 个合成节点。仅执行 Woody 内置的图结构。当前不导入任意 ComfyUI JSON 或自定义 Python 节点。Agent 只提议内容，不授予执行权限。
+
+### 调整采样与复用镜头
+
+![每个节点独立调整采样与负面提示词](../media/workbench/creative-sampling.png)
+
+1. 选择图片或视频节点，选好模型后展开 **采样参数**。全局画幅作用于整张画布。横屏沿用上表，竖屏交换宽高，方图为 SDXL 和 SVD 的 768 × 768、Wan 的 640 × 640。实际分辨率以节点摘要为准。Wan 的横竖屏采用模型原生近似比例。混剪会等比缩放并补边。
+2. 保留自动值可沿用模型默认采样器。试着固定 Seed，再点 **复制节点**，只改副本的 CFG 或步数，对比结果。复制视频保留首帧连线，需单独把副本接入合成。SDXL 与 Wan 支持负面提示词，SVD 可调 Motion。不同权重与设备上的相同种子不保证像素完全一致。
+3. Seed 留空时，在预览执行计划或导出 API 图时选取一个随机正整数并回填。手填范围为 1 到 4503599627370495。核对参数与负面提示词再确认。重新编辑已执行的计划时会带回这些参数。
+4. 在 **执行计划** 展开任务，点产物旁的预览图标。图片直接预览，视频用 FFprobe 和 FFmpeg 抽取六帧查看节奏。仅处理与任务摘要匹配的本地文件，视频预览不包含音频或实时播放。
+
+**复制模板** 会把 Woody 格式的内容、模型名、参数和连线放入剪贴板。在空画布点 **粘贴模板** 恢复。模板不含授权、设备、预约、文件内容或任务回执。导入后先检查模型、提示词和收件人，再重新确认执行。剪贴板可能跨设备同步，请勿复制敏感内容。
+
+**复制 API JSON** 仅导出当前节点对应的 ComfyUI API 格式图，可保存为 JSON 供 ComfyUI 使用。图生视频引用占位输入 `woody-frame.png`，需自行在目标 ComfyUI 中选择对应首帧。不要把 API JSON 当作 Woody 模板粘贴。当前不加载任意自定义节点。
 
 ### 选择执行方式
 
