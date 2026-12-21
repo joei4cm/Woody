@@ -281,7 +281,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		if l := len(t.turns); t.input == nil && l > 0 && m.waiting == nil && t.pending == "" && t.mode != executeMode && t.reply == "" && t.extraText == "" && len(t.attachments) == 0 && t.proposal == "" && m.draft == "" {
 			last := t.turns[l-1]
 			if !m.overlayOpen() {
-				offer = t.next.Show(c, last.Question, last.Answer, l, false, false, false, &m.habits)
+				offer = t.next.Show(c, last.Question, last.Answer, l, assets.PromptContext{Image: hasImage(last.Files)}, &m.habits)
 			}
 		}
 	}
@@ -322,7 +322,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				m.actionButton(c, p, locale.T(c, "停止请求"), iconStop, false, false, m.waiting)
 				return
 			}
-			send := !m.overlayOpen() && !m.session.ConflictGate() && !m.chatBlocked() && strings.TrimSpace(m.draft) != ""
+			send := (!tools || m.mediaReady(nil, m.thread().input)) && !m.overlayOpen() && !m.session.ConflictGate() && !m.chatBlocked() && strings.TrimSpace(m.draft) != ""
 			hint := locale.T(c, "发送 · Ctrl Enter")
 			if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
 				hint = locale.T(c, "拆分协作 · Ctrl Enter")

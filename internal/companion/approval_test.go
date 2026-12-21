@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"woody/internal/link"
 	"woody/internal/locale"
+	"woody/internal/testui"
 )
 
 func approvalDesk() (*Model, *host) {
@@ -133,5 +134,65 @@ func TestApprovalOriginIsolation(t *testing.T) {
 	m.selectHost(m.hosts[1])
 	if h.approvalBack != nil {
 		t.Fatal("route crossed hosts")
+	}
+}
+
+func TestApprovalContext(t *testing.T) {
+	m, h := approvalDesk()
+	h.view.Branch = "feature/sync"
+	h.view.Work.Permission.Input = "func Sync(ctx context.Context) error"
+	tt := ui.NewTester(m.View, 320, 720)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "bullseye-approval")
+	if !tt.HasText(h.shortHost()) || !tt.HasText(h.view.Project) {
+		t.Fatal("missing approval target", tt.Texts())
+	}
+	if err := tt.Click("仅允许一次"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "bullseye-confirm")
+	if !tt.HasText(h.client.ActiveEndpoint()) || !tt.HasText(h.view.Branch) || h.pending == nil || h.busy {
+		t.Fatal("missing confirmation context", tt.Texts())
+	}
+}
+
+func TestApprovalInvalidation(t *testing.T) {
+	for _, kind := range []string{"allowOnce", "denyOnce"} {
+		for _, change := range []string{"stable", "branch", "host grant", "agent", "goal", "content", "expiry", "connection", "offline"} {
+			m, h := approvalDesk()
+			h.confirm(link.Operation{Kind: kind, Target: "one"})
+			next := h.view
+			work := *next.Work
+			req := *work.Permission
+			next.Work = &work
+			work.Permission = &req
+			work.PermissionMillis = 45000
+			switch change {
+			case "branch":
+				next.Branch = "other"
+			case "host grant":
+				next.Control = false
+			case "agent":
+				next.Agent = "Other"
+			case "goal":
+				work.PermissionGoal = "Other task"
+			case "content":
+				req.Input = "other input"
+			case "expiry":
+				work.PermissionMillis = 0
+			case "connection":
+				h.rechecking = true
+			case "offline":
+				next.Work = nil
+			}
+			h.syncDesk(next)
+			if (h.pending != nil) != (change == "stable") || h.busy || m.selected != h {
+				t.Errorf("%s %s: unexpected confirmation", kind, change)
+			}
+		}
 	}
 }

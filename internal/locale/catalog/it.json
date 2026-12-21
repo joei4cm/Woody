@@ -1814,5 +1814,8 @@
   "此 ACP 未声明支持音频输入": "Questo adattatore ACP non ha dichiarato il supporto per l’audio in ingresso.",
   "对话附件无效或超出限制": "Gli allegati della chat non sono validi o superano i limiti.",
   "仅只读对话支持附件": "Solo le chat in sola lettura supportano gli allegati.",
-  "导入素材到本机媒体库": "Importa file nella libreria multimediale locale"
+  "导入素材到本机媒体库": "Importa file nella libreria multimediale locale",
+  "需关注": "Da verificare",
+  "还没有作品。生成图片或导入素材后，就能在这里继续创作。": "Non ci sono ancora opere. Genera un’immagine o importa un riferimento.",
+  "基于最初的需求，再给两种视觉方向。": "Proponi altre due direzioni visive per la richiesta iniziale."
 }

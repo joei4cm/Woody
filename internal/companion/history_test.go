@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/link"
+	"woody/internal/testui"
 )
 
 func TestHistoryNavigation(t *testing.T) {
@@ -107,4 +108,30 @@ func TestHistoryPull(t *testing.T) {
 	if h.history != "协作板" || h.focusedTask != "review" {
 		t.Fatal("lost original record")
 	}
+}
+
+func TestHistoryAttention(t *testing.T) {
+	m, _, h := pairedTask()
+	m.selected = h
+	h.tab, h.history = task, "协作板"
+	h.view.Work.Tasks = []link.Task{
+		{ID: "k", Goal: "完成登录页", State: "kept"},
+		{ID: "b", Goal: "部署测试环境", State: "blocked", Owner: "Mika"},
+		{ID: "f", Goal: "修复支付回调", State: "failed", Owner: "Kai"},
+		{ID: "r", Goal: "迁移数据", State: "running"},
+	}
+	tt := ui.NewTester(m.View, 320, 718)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	for _, label := range []string{"未完成", "需关注"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err, tt.Texts())
+		}
+		tt.Frame()
+		tt.Frame()
+		if tt.HasText("完成登录页") || !tt.HasText("修复支付回调") || !tt.HasText("部署测试环境") || tt.HasText("迁移数据") != (label == "未完成") {
+			t.Fatal(label, tt.Texts())
+		}
+	}
+	testui.Capture(t, tt, "bullseye-attention")
 }

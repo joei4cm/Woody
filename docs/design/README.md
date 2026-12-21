@@ -4,6 +4,7 @@
 
 | 设计问题 | 规范与证据 | 实现入口 |
 | --- | --- | --- |
+| 第一次使用、引用作品、任务异常与手机审批如何衔接？ | [关键流程复查](flow-audit.md) | [附件与草稿](../../internal/app/media_input_test.go) · [审批保护](../../internal/companion/approval_test.go) |
 | 怎样在长对话里找回线索、接手运行中的任务？ | [日常工作三轮复查](daily-work.md) | [对话回归](../../internal/app/daily_work_test.go) · [接续回归](../../internal/companion/daily_work_test.go) |
 | 如何复查一次完整操作？ | [三轮 UX 对照与前后截图](ux-audit.md) | [桌面回归](../../internal/app/work_center_test.go) · [移动回归](../../internal/companion/style_test.go) |
 | 如何识别 Woody？ | [标志、留白与最小尺寸](brand.md) | [品牌文件](../../internal/app/assets/brand/) |

@@ -223,6 +223,44 @@ func (a *mediaInput) load(ctx context.Context, m *Model) ([]runner.Media, error)
 	return []runner.Media{{MIME: mime, Data: data}}, nil
 }
 
+func (m *Model) mediaReady(n *notebook, a *mediaInput) bool {
+	if a == nil {
+		return true
+	}
+	target, _ := m.inputTarget(n)
+	return a.check(target) == ""
+}
+
+func (m *Model) notebookAttachments(c *ui.Context, p paint, n *notebook) {
+	tr := func(k string) string { return locale.T(c, k) }
+	b := assets.Control(c).Label(tr("引用素材")).Tooltip(tr("引用素材")).Size(28, 28).Radius(6).Center().Disabled(n.cancel != nil)
+	fg := assets.Selection(c, b, b, n.input != nil)
+	b.Children(func() { assets.PressIcon(c, b, iconClipFile).TextColor(fg) })
+	b.PopoverMenuButton(func(menu *ui.Menu) {
+		if menu.Item(tr("导入素材到本机媒体库") + "  ·  PNG / JPEG / WebP / WAV").Chosen() {
+			m.stageMedia(n, &n.input, "", "")
+		}
+		if menu.Item(tr("媒体库")).Chosen() {
+			m.openCreative("")
+			m.creative.mode = libraryMode
+		}
+	})
+}
+
+// Once a reference is staged it replaces the generic welcome prompts.
+// This preview reads only the local copy and never starts a model request.
+func (m *Model) referencePreview(c *ui.Context, p paint, a *mediaInput, width float32) {
+	_, h := c.Size()
+	ui.Column(c).AlignItems(ui.Center).Gap(12).Padding(12, 0).Children(func() {
+		if filepath.Ext(a.name) == ".png" {
+			m.libraryThumbnail(c, p, a.name, min(540, max(100, width-20)), min(320, h*.38))
+		} else {
+			assets.Heading(c, iconClipFile).TextColor(p.brand)
+		}
+		ui.Text(c, locale.T(c, "引用素材")+"  ·  "+strings.ToUpper(filepath.Ext(a.name)[1:])).FontSize(13).TextColor(p.ink2)
+	})
+}
+
 func (m *Model) mediaBar(c *ui.Context, p paint, n *notebook, slot **mediaInput) {
 	a := *slot
 	if a == nil {
@@ -230,6 +268,9 @@ func (m *Model) mediaBar(c *ui.Context, p paint, n *notebook, slot **mediaInput)
 	}
 	target, label := m.inputTarget(n)
 	problem := a.check(target)
+	if n == nil && m.thread().mode != askMode {
+		problem = "仅只读对话支持附件"
+	}
 	tr := func(k string) string { return locale.T(c, k) }
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(4, 8).Radius(9).Background(p.subtle).Children(func() {
 		if a.loading {
@@ -252,9 +293,14 @@ func (m *Model) mediaBar(c *ui.Context, p paint, n *notebook, slot **mediaInput)
 				desc += " · " + label
 			}
 		}
-		ui.Text(c, desc).SingleLine().Grow(1).Basis(0).Tooltip(desc).FontSize(12).TextColor(color)
-		if problem == mediaChanged {
+		ui.Text(c, desc).MaxLines(2).Grow(1).Basis(0).Tooltip(desc).FontSize(12).TextColor(color)
+		switch problem {
+		case mediaChanged:
 			m.actionButton(c, p, tr("确认"), iconForward, false, false, func() { a.target = target })
+		case mediaRouteError:
+			m.actionButton(c, p, tr("本机 CLI"), iconAgentLocal, false, false, func() { m.openPreferences(settingsCLI) })
+		case "仅只读对话支持附件":
+			m.actionButton(c, p, tr("询问"), iconDM, false, false, func() { m.thread().mode = askMode })
 		}
 		if glyph(c, p, iconClose, tr("移除引用"), tr("移除引用"), false, false, true) {
 			*slot = nil

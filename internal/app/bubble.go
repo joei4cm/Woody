@@ -39,7 +39,8 @@ func (m *Model) question(c *ui.Context, p paint, r *room, msg post, latest bool)
 	return row
 }
 
-func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, question string) ui.Element {
+func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, question, files string) ui.Element {
+	mediaOnly := mediaPlaceholder(msg.Text, files)
 	row := ui.Row(c).AlignItems(ui.Start).Gap(9)
 	row.Children(func() {
 		cfg, cli := m.binding(msg.ID)
@@ -79,7 +80,7 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 				if !msg.At.IsZero() {
 					ui.Text(c, msg.At.Local().Format("15:04")).FontSize(11).TextColor(p.ink3)
 				}
-				if !latest && !msg.Failed {
+				if !latest && !msg.Failed && !mediaOnly {
 					ui.Row(c).Gap(2).Children(func() { tools(row.Hovered() || row.FocusWithin()) })
 				}
 			})
@@ -94,15 +95,19 @@ func (m *Model) answer(c *ui.Context, p paint, r *room, msg post, latest bool, q
 					ui.Text(c, msg.Text).FontSize(14).TextColor(p.red).Selectable()
 					return
 				}
+				if mediaOnly {
+					return
+				}
 				if msg.Phase == "synthesis" && (strings.Contains(msg.Text, "任务 · ") || strings.Contains(msg.Text, "Task · @")) {
 					m.synthesisBody(c, p, msg.Text)
 				} else {
 					p.fonts.Answer(c, msg.Text, false)
 				}
 			})
-			if (latest && !msg.Failed) || msg.Usage != "" {
+			m.mediaCards(c, p, files)
+			if (latest && !msg.Failed && !mediaOnly) || msg.Usage != "" {
 				ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-					if latest && !msg.Failed {
+					if latest && !msg.Failed && !mediaOnly {
 						tools(true)
 					}
 					if msg.Usage != "" {

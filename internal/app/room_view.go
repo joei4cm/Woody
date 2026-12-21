@@ -97,7 +97,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				if msg.ID == "" {
 					point.Observe(c, m.question(c, p, r, msg, latest), idx+1)
 				} else {
-					point.Observe(c, m.answer(c, p, r, msg, latest, ""), idx+1)
+					point.Observe(c, m.answer(c, p, r, msg, latest, "", ""), idx+1)
 				}
 			}
 			if shown == 0 {
@@ -176,7 +176,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			last := r.posts[l-1]
 			if last.ID != "" && !last.Failed {
 				if !m.overlayOpen() {
-					offer = r.next.Show(c, "", last.Text, l, true, false, false, &m.habits)
+					offer = r.next.Show(c, "", last.Text, l, assets.PromptContext{Team: true}, &m.habits)
 				}
 			}
 		}

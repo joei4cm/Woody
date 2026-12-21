@@ -1814,5 +1814,8 @@
   "此 ACP 未声明支持音频输入": "Dieser ACP-Adapter hat keine Unterstützung für Audioeingaben gemeldet.",
   "对话附件无效或超出限制": "Die Chat-Anhänge sind ungültig oder überschreiten die Grenzwerte.",
   "仅只读对话支持附件": "Anhänge sind nur in schreibgeschützten Chats möglich.",
-  "导入素材到本机媒体库": "Medien in die lokale Mediathek importieren"
+  "导入素材到本机媒体库": "Medien in die lokale Mediathek importieren",
+  "需关注": "Handlungsbedarf",
+  "还没有作品。生成图片或导入素材后，就能在这里继续创作。": "Noch keine Werke. Erstelle ein Bild oder importiere eine Vorlage.",
+  "基于最初的需求，再给两种视觉方向。": "Schlage zwei weitere visuelle Ansätze für die ursprüngliche Aufgabe vor."
 }

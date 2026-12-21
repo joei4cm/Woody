@@ -7,6 +7,7 @@ import (
 	"time"
 	"woody/internal/core"
 	"woody/internal/locale"
+	"woody/internal/testui"
 )
 
 func TestPersonalStart(t *testing.T) {
@@ -73,6 +74,11 @@ func TestPersonalLanguages(t *testing.T) {
 			tt.SetDirection(ui.LeftToRight)
 		}
 		tt.Frame()
+		if lang == "zh-Hans" || lang == "de" || lang == "ar" {
+			tt.Advance(350 * time.Millisecond)
+			tt.Frame()
+			testui.Capture(t, tt, "woody-start-"+lang)
+		}
 		for _, s := range []string{"安排今天的优先级", "整理会议笔记", "拆解项目需求", "发送问题", "选择仓库目录…"} {
 			b, ok := tt.Find(locale.Text(lang, s))
 			if !ok || b.W < 24 || b.H < 24 || b.X < 0 || b.X+b.W > 801 || b.Y+b.H > 621 {

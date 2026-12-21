@@ -55,6 +55,8 @@ func (m *Model) projectCrumb(c *ui.Context, p paint, title string) {
 	ui.Text(c, title).FontSize(14).FontWeight(600).SingleLine().Grow(1)
 }
 
+// Failed attempts and blocked dependencies still need attention, even
+// though an individual execution may have terminated.
 func (m *Model) boardPage(c *ui.Context, p paint) {
 	tasks := boardRows(m.projectTasks())
 	w, _ := c.Size()
@@ -107,7 +109,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	var detail *workspace.TaskRecord
 	for _, t := range tasks {
 		col := boardColumnOf(t.Status)
-		if col < 0 || (m.boardOpenOnly && col >= 3) {
+		if col < 0 || (m.boardOpenOnly && boardColumns[col].closed) {
 			continue
 		}
 		if !m.matchTask(c, query, t) {
@@ -122,7 +124,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	if detail == nil {
 		m.boardDetail = ""
 	}
-	list := m.boardLayout == "list" || m.boardLayout == "" && (count < len(boardColumns) || w < 900)
+	list := m.boardLayout == "list" || m.boardLayout == "" && (count < len(boardColumns) || w < 1080)
 	if count == 0 {
 		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 			assets.BrandSeal(c, 52, brandMark)
@@ -163,7 +165,7 @@ func (m *Model) boardPage(c *ui.Context, p paint) {
 	} else {
 		assets.Change(c, ui.Row(c), list).Grow(1).Padding(14).Gap(12).AlignItems(ui.Stretch).Children(func() {
 			for i, col := range boardColumns {
-				if m.boardOpenOnly && i >= 3 {
+				if m.boardOpenOnly && col.closed {
 					continue
 				}
 				tone := taskTone(p, i)

@@ -187,3 +187,42 @@ func (m *Model) libraryVersions(c *ui.Context, p paint) {
 		})
 	})
 }
+
+func (m *Model) libraryTile(c *ui.Context, p paint, name string, width float32, canShare bool) {
+	d := &m.creative
+	tile := ui.Column(c).Key(name).Width(width).Padding(9).Gap(8).Radius(12).Border(1, p.line).Background(p.canvas)
+	if name == d.selected || m.library.showing(name) || name == d.sending || name == d.deleting {
+		tile.Border(1, p.brand).Background(p.active)
+	} else if tile.Hovered() || tile.FocusWithin() {
+		tile.Background(p.hover)
+	}
+	tile.Children(func() {
+		ext := filepath.Ext(name)
+		h := min(204, (width-20)*9/16)
+		if ext == ".png" {
+			m.libraryThumbnail(c, p, name, width-20, h)
+		} else {
+			ui.Box(c).Height(h).Center().Radius(6).Background(p.subtle).Children(func() {
+				icon := iconComposeNote
+				switch ext {
+				case ".wav":
+					icon = iconClipFile
+				case ".mp4":
+					icon = iconPlay
+				case ".ics":
+					icon = iconPlan
+				case ".job":
+					icon = iconRetry
+				}
+				assets.Heading(c, icon).TextColor(p.brand)
+			})
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			pill(c, strings.ToUpper(ext[1:]), p.brand, p.active, p.line)
+			ui.Text(c, libraryLabel(name)).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1).Basis(0).Tooltip(name).Selectable()
+		})
+		ui.Row(c).Gap(5).Wrap().AlignItems(ui.Center).Children(func() {
+			m.deliveryActions(c, p, name, canShare)
+		})
+	})
+}

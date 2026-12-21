@@ -1814,5 +1814,8 @@
   "此 ACP 未声明支持音频输入": "Bu ACP bağdaştırıcısı ses girişini desteklediğini belirtmedi.",
   "对话附件无效或超出限制": "Sohbet ekleri geçersiz veya sınırları aşıyor.",
   "仅只读对话支持附件": "Ekler yalnızca salt okunur sohbetlerde desteklenir.",
-  "导入素材到本机媒体库": "Dosyaları yerel medya kitaplığına aktar"
+  "导入素材到本机媒体库": "Dosyaları yerel medya kitaplığına aktar",
+  "需关注": "İlgilenilmeli",
+  "还没有作品。生成图片或导入素材后，就能在这里继续创作。": "Henüz eser yok. Başlamak için bir görsel oluşturun veya referans içe aktarın.",
+  "基于最初的需求，再给两种视觉方向。": "İlk istek için iki görsel yaklaşım daha öner."
 }

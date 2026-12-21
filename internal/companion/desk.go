@@ -184,6 +184,19 @@ func (h *host) syncDesk(s link.Snapshot) {
 	if b == nil || h.jumpPatch != nil && !h.jumpPatch.Matches(b) {
 		h.jumpPatch = nil
 	}
+	if o := h.pending; o != nil && (o.Kind == "allowOnce" || o.Kind == "denyOnce") {
+		// A reused ID cannot carry an approval over to new tool arguments.
+		// Replaced IDs are handled below to reconcile the exact notification.
+		changed := !s.Control || b == nil || a == nil || a.Permission == nil || !fullAccess(h)
+		if !changed && b.Permission != nil && b.Permission.ID == o.Target {
+			changed = !h.hasApproval() || *a.Permission != *b.Permission || a.PermissionGoal != b.PermissionGoal ||
+				h.view.Goal != s.Goal || h.view.Project != s.Project || h.view.Branch != s.Branch || h.view.Agent != s.Agent
+		}
+		if changed {
+			h.pending = nil
+			h.notice = "主机状态已更新，请重新核对"
+		}
+	}
 	if b == nil {
 		return
 	}
@@ -767,7 +780,9 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 			}
 		})
 		identity := hostIdentity(h)
-		if o.Kind != "handoff" && o.Kind != "takeDraft" {
+		if approval {
+			ui.Row(c).Children(func() { approvalDestination(c, h) })
+		} else if o.Kind != "handoff" && o.Kind != "takeDraft" {
 			ui.Text(c, identity).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(identity)
 		}
 		// Only the review content scrolls. A long tool invocation can never
@@ -779,7 +794,11 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					if h.view.Work.PermissionGoal != "" {
 						name = h.view.Work.PermissionGoal
 					}
-					muted(c, h.client.ActiveEndpoint()+" · "+name)
+					ui.Text(c, h.client.ActiveEndpoint()).FontSize(12).TextColor(t.TextMuted).Selectable()
+					if h.view.Branch != "" {
+						ui.Text(c, h.view.Branch).FontSize(12).TextColor(t.Accent).Selectable()
+					}
+					muted(c, name)
 					ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
 					m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
 					return

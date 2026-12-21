@@ -216,14 +216,44 @@ func (m *Model) settingsContent(c *ui.Context, p paint) {
 	}
 	switch d.section {
 	case settingsHome:
-		row(tr("本机 CLI"), "Codex · Claude Code · Gemini · ACP", tr("接入"), "", iconAgentLocal, true, func() { m.settingsSection(settingsCLI) })
-		row(tr("模型 API"), "OpenAI · Anthropic · Coding Plan · Ollama", tr("接入"), "", iconKey, false, func() { m.settingsSection(settingsAPI) })
-		ui.Row(c).Gap(6).Wrap().Children(func() {
-			m.actionButton(c, p, tr("主题"), iconPalette, false, false, func() { d.open, m.themeOpen = false, true })
-			m.actionButton(c, p, tr("布局"), iconPanels, false, false, func() { d.open, m.layout.open = false, true })
-			m.actionButton(c, p, tr("设备连接"), iconDevices, false, false, func() { d.open, m.sharing.open = false, true })
+		m.connectionChoices(c, p)
+		ui.Box(c).Height(1).Margin(7, 0).Background(p.line)
+		scene := m.appearance.landscape()
+		ui.Column(c).Radius(10).Border(1, p.line).Clip().Children(func() {
+			for i, shortcut := range []struct {
+				label, detail string
+				icon          *ui.SVG
+				open          *bool
+			}{
+				{"主题", scene.Name, iconPalette, &m.themeOpen},
+				{"布局", m.currentDensity().label(), iconPanels, &m.layout.open},
+				{"设备连接", "", iconDevices, &m.sharing.open},
+			} {
+				if i > 0 {
+					ui.Box(c).Height(1).Background(p.line)
+				}
+				b := assets.Control(c).Label(tr(shortcut.label)).Height(38).Padding(0, 12).Gap(10).AlignItems(ui.Center)
+				if b.Hovered() || b.FocusWithin() {
+					b.Background(p.hover)
+				}
+				b.Children(func() {
+					assets.PressIcon(c, b, shortcut.icon).TextColor(p.ink2)
+					ui.Text(c, tr(shortcut.label)).FontSize(13).Grow(1).Basis(0).SingleLine()
+					if i == 0 {
+						ui.Image(c, scene.Art).Size(66, 23).Fit(ui.Contain)
+					}
+					if shortcut.detail != "" {
+						ui.Text(c, tr(shortcut.detail)).FontSize(12).TextColor(p.ink2).MaxWidthPercent(34).SingleLine()
+					}
+					assets.Inline(c, iconForward).TextColor(p.ink3)
+				})
+				if b.Clicked() {
+					d.open = false
+					*shortcut.open = true
+				}
+			}
 		})
-		m.habits.Controls(c, false)
+		ui.Column(c).Padding(5, 10).Children(func() { m.habits.Controls(c, false) })
 		if len(m.own) > 0 {
 			note(tr("我的 Pal"))
 		}
@@ -306,4 +336,37 @@ func (m *Model) settingsContent(c *ui.Context, p paint) {
 	case settingsVersion:
 		d.updates.View(c, "woody", false, brandMark)
 	}
+}
+
+// Both entry points use the same names, examples and destination.
+func (m *Model) connectionChoices(c *ui.Context, p paint) {
+	ui.Row(c).Gap(9).Wrap().Children(func() {
+		for _, choice := range []struct {
+			section         int
+			title, examples string
+			icon            *ui.SVG
+		}{
+			{settingsCLI, "本机 CLI", "Codex · Claude Code · ACP", iconAgentLocal},
+			{settingsAPI, "模型 API", "OpenAI · Anthropic · Ollama", iconKey},
+		} {
+			label := locale.T(c, choice.title)
+			b := assets.Control(c).Label(label).Tooltip(choice.examples).Grow(1).Basis(206).Shrink(1).Padding(10).AlignItems(ui.Center).Gap(9).Radius(10).Border(1, p.line).Background(p.canvas)
+			if b.Hovered() || b.FocusWithin() {
+				b.Background(p.hover).Border(1, p.brand.Alpha(.45))
+			}
+			b.Children(func() {
+				ui.Box(c).Size(30, 30).Radius(8).Center().Background(p.active).Children(func() {
+					assets.PressIcon(c, b, choice.icon).TextColor(p.brand)
+				})
+				ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
+					ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
+					ui.Text(c, choice.examples).FontSize(12).TextColor(p.ink2).SingleLine()
+				})
+				assets.Inline(c, iconForward).TextColor(p.ink3)
+			})
+			if b.Clicked() {
+				m.openPreferences(choice.section)
+			}
+		}
+	})
 }
