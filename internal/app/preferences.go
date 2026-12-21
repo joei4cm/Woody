@@ -2,7 +2,6 @@ package app
 
 import (
 	"os"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -20,7 +19,7 @@ const (
 	settingsVersion
 )
 
-type preferences struct {
+type settingsPanel struct {
 	open     bool
 	section  int
 	query    string
@@ -67,6 +66,7 @@ func (m *Model) setupSource(id, name string, cli bool) {
 	m.NewProvider()
 	m.editName = name
 	m.page, m.settingsTab, m.compactCatalog = pageProvider, 1, false
+	m.palPane, m.accounts = false, false
 	m.prefs.open = false
 	m.providerPick, m.modelQuery = "", ""
 	if cli {

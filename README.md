@@ -22,7 +22,9 @@ Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs 
 
 ## Try it locally
 
-Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes, approve tasks and [pick up files or run creative workflows](docs/guides/native-workflows.md#在手机或平板接续).
+Install **Woody** (`woody-ui`) on the computer that runs tasks. Open **Settings** with Ctrl+, or ⌘, to connect an agent CLI or a model API, launch a desktop tool or check for updates.
+
+Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on another computer, phone or tablet with a Woody host to resume chats, review changes, approve tasks and [pick up files or run creative workflows](docs/guides/native-workflows.md#在手机或平板接续).
 
 [Download the preview](https://github.com/joei4cm/Woody/releases) for Windows, macOS, Linux, Android and the iOS simulator. The iOS device archive requires Apple signing. [Package guide](docs/release.md)
 

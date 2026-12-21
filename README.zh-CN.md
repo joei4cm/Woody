@@ -16,7 +16,9 @@
 
 ## 试跑
 
-在手机或平板上使用 <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、审查代码、审批任务，也能[让主机生成图片和短片，随时取回文件](docs/guides/native-workflows.md#在手机或平板接续)。
+执行任务的电脑安装 **Woody**（`woody-ui`）。用齿轮或 Ctrl+, / ⌘, 打开设置，接入本机 CLI 或模型 API，启动桌面应用，或检查更新。
+
+在另一台电脑、手机或平板上使用 <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、审查代码、审批任务，也能[让主机生成图片和短片，随时取回文件](docs/guides/native-workflows.md#在手机或平板接续)。
 
 [下载预发布版本](https://github.com/joei4cm/Woody/releases)，支持 Windows、macOS、Linux、Android 和 iOS 模拟器。iOS 真机归档需 Apple 签名。[选包说明](docs/release.md)
 
