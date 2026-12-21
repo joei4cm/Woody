@@ -67,7 +67,8 @@ func (p Proposal) Valid() bool {
 }
 
 type Step struct {
-	Sampling Sampling
+	Reference Reference
+	Sampling  Sampling
 	Idea
 	Model          string
 	Inputs         []int

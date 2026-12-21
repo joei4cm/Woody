@@ -22,6 +22,7 @@ import (
 
 type personalDirector struct {
 	workflow.Journal
+	gpu                                  gpuQueue
 	previewName                          string
 	preview                              ui.ImageSource
 	approved                             workflow.Routine
@@ -131,11 +132,22 @@ func (m *Model) wakeDirector() {
 		return
 	}
 	index := -1
+	now := time.Now()
 	for i, r := range d.Tasks {
+		if d.GPUHold && gpuRoutine(r) {
+			continue
+		}
 		if r.Trigger == "device" && m.deviceFor(r) == nil {
 			continue
 		}
-		if r.State == workflow.Waiting && !r.Due.IsZero() && (index < 0 || r.Due.Before(d.Tasks[index].Due)) {
+		if r.State != workflow.Waiting || r.Due.IsZero() {
+			continue
+		}
+		if r.ID == d.NextGPU && !r.Due.After(now) && gpuRoutine(r) {
+			index = i
+			break
+		}
+		if index < 0 || r.Due.Before(d.Tasks[index].Due) {
 			index = i
 		}
 	}
@@ -179,12 +191,17 @@ func (m *Model) startRoutine(index int) {
 	d := &m.director
 	current := &d.Tasks[index]
 	before := cloneRoutine(*current)
+	priority := d.NextGPU
+	if priority == current.ID {
+		d.NextGPU = ""
+	}
 	current.Begin()
 	dir, err := m.outputRoot(true)
 	if err != nil || !m.saveDirector() {
 		if dir != nil {
 			dir.Close()
 		}
+		d.NextGPU = priority
 		*current = before
 		current.State = workflow.Paused
 		d.problem = "保存失败，请检查目录权限"
@@ -198,12 +215,16 @@ func (m *Model) startRoutine(index int) {
 	go func() {
 		defer cancel()
 		defer dir.Close()
-		err := workflow.Run(ctx, dir, &r, workflow.Local(), func(progress workflow.Routine) error {
+		engine := workflow.Local().Live(func(p workflow.Progress) { m.updateGPU(r.ID, p) })
+		err := workflow.Run(ctx, dir, &r, engine, func(progress workflow.Routine) error {
 			m.mu.Lock()
 			i := d.index(r.ID)
 			if i < 0 {
 				m.mu.Unlock()
 				return workflow.ErrStore
+			}
+			if progress.Cursor() != d.Tasks[i].Cursor() {
+				d.gpu.clearProgress()
 			}
 			d.Tasks[i] = cloneRoutine(progress)
 			ok := m.saveDirector()
@@ -221,6 +242,7 @@ func (m *Model) startRoutine(index int) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		d.active, d.cancel, d.owner = "", nil, nil
+		d.gpu.clearProgress()
 		if m.resident.shuttingDown {
 			return
 		}
@@ -323,7 +345,7 @@ func (m *Model) compileRoutine(now time.Time) (workflow.Routine, error) {
 	if err != nil {
 		return r, err
 	}
-	if !d.configure(&r) {
+	if !d.configure(&r) || !m.readyGuides(r) {
 		return r, workflow.ErrPlan
 	}
 	if r.Image != "" && !slices.Contains(c.models, r.Image) {

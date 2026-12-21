@@ -92,8 +92,9 @@ func ModelsFor(all []string, video bool) []string {
 }
 
 type Library struct {
-	Models  []string
-	Missing []string
+	LoRAs, Controls []string
+	Models          []string
+	Missing         []string
 }
 
 func (e Engine) Library(ctx context.Context) (Library, error) {
@@ -116,6 +117,12 @@ func (e Engine) Library(ctx context.Context) (Library, error) {
 		}
 		return names
 	}
+	weights := func(folder string) []string {
+		files := slices.DeleteFunc(list(folder), func(n string) bool { return !validModel(n) })
+		slices.Sort(files)
+		return slices.Compact(files)
+	}
+	lib.LoRAs, lib.Controls = weights("loras"), weights("controlnet")
 	// Only ask for companion weights if a supported diffusion model exists.
 	var candidates []string
 	vision := false

@@ -36,6 +36,7 @@ func (m *Model) directorView(c *ui.Context, p paint, w float32) {
 		m.approveCanvas(c, p)
 		return
 	}
+	m.queueBar(c, p)
 	m.nodeWorkbench(c, p, w)
 	if len(d.Tasks) > 0 {
 		ui.Box(c).Height(1).Background(p.line)
@@ -222,6 +223,10 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 				ui.Text(c, workflow.VideoProfile(node.Model).Label()+"  ·  "+node.Model).FontSize(13).TextColor(p.brand)
 			}
 			samplingLabel(c, p, node, r)
+			if node.Sampling.UsesFrame() {
+				ui.Text(c, tr("参考图将发送至本机 ComfyUI")+" · "+node.Reference.Name).FontSize(12).TextColor(p.ink2)
+				d.maskSheet(c, p, &d.sample[i], 190, false)
+			}
 			if node.Text != "" {
 				ui.Text(c, node.Text).FontSize(14).LineHeight(1.5).Selectable()
 			}
@@ -336,6 +341,9 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			}
 			if r.State != workflow.Finished {
 				if r.State == workflow.Waiting {
+					if gpuRoutine(r) && !r.Due.IsZero() && !r.Due.After(time.Now()) {
+						m.actionButton(c, p, tr("优先执行"), iconStepUp, false, d.NextGPU == r.ID, func() { m.changeRoutine(r.ID, "promote") })
+					}
 					m.actionButton(c, p, tr("停止"), iconStop, false, false, func() { m.changeRoutine(r.ID, "pause") })
 				} else {
 					title := tr("继续执行")
@@ -368,7 +376,18 @@ func (m *Model) changeRoutine(id, op string) {
 		return
 	}
 	old := slices.Clone(d.Tasks)
+	priority := d.NextGPU
+	if d.NextGPU == id {
+		d.NextGPU = ""
+	}
 	switch op {
+	case "promote":
+		r := d.Tasks[i]
+		if !gpuRoutine(r) || r.State != workflow.Waiting || r.Due.IsZero() || r.Due.After(time.Now()) {
+			d.NextGPU = priority
+			return
+		}
+		d.NextGPU = id
 	case "remove":
 		d.Tasks = slices.Delete(slices.Clone(d.Tasks), i, i+1)
 	case "pause":
@@ -380,6 +399,7 @@ func (m *Model) changeRoutine(id, op string) {
 	}
 	d.armed = ""
 	if !m.saveDirector() {
+		d.NextGPU = priority
 		d.Tasks = old
 		return
 	}

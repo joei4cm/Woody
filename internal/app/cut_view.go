@@ -68,6 +68,15 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 	_, height := c.Size()
 	board := func() {
 		ui.Column(c).Gap(8).Children(func() {
+			if d.gpu.enlarged && d.gpu.picture != nil {
+				framePanel(c, p, d.gpu.picture, min(710, max(370, height-310)))
+				m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.gpu.enlarged = false })
+				return
+			}
+			if d.paintMask && !d.draft && d.selected < len(d.proposal.Steps) {
+				m.maskBoard(c, p, min(710, max(370, height-290)))
+				return
+			}
 			m.cutSurface(c, p, min(710, max(392, height-282)))
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				if glyph(c, p, iconCollapse, tr("缩小"), tr("缩小"), false, false, true) {
@@ -95,6 +104,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 					if k := r.Cursor(); k < len(r.Steps) {
 						ui.Text(c, routineStepLabel(c, k, r.Steps[k])).FontSize(13)
 					}
+				}
+				if d.gpu.picture != nil && !d.gpu.enlarged {
+					framePanel(c, p, d.gpu.picture, 214)
 				}
 				m.planSource(c, p)
 				return
@@ -167,6 +179,13 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		}
 	})
+	if n.kind == "shot" {
+		if d.paintMask {
+			m.guideEditor(c, p, id)
+			return
+		}
+		m.actionButton(c, p, "LoRA · ControlNet · "+tr("局部重绘"), iconPalette, false, false, func() { d.paintMask = true; d.tuning = false })
+	}
 	if n.kind == "shot" || n.kind == "video" {
 		disclosure(c, p, iconSettings, tr("采样参数"), &d.tuning)
 		if d.tuning {

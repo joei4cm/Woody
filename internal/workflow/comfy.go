@@ -9,7 +9,6 @@ import (
 	"errors"
 	"image/png"
 	"io"
-
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -23,8 +22,10 @@ import (
 // A local ComfyUI instance with built-in nodes. No proxy, redirect, CLI,
 // arbitrary graph, remote URL, or node name supplied by a model.
 type Engine struct {
-	base   string
-	client *http.Client
+	update   func(Progress)
+	clientID string
+	base     string
+	client   *http.Client
 }
 
 func Local() Engine {
@@ -124,14 +125,20 @@ func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []
 	p := VideoProfile(model)
 	video := p.Name != ""
 	empty := strings.TrimSpace(prompt) == ""
-	if len(prompt) > 8192 || (!video && (!IsImage(model) || frame != nil || empty)) ||
+	if len(prompt) > 8192 || (!video && (!IsImage(model) || (frame != nil) != s.UsesFrame() || empty)) ||
 		video && ((frame == nil) != p.TextOnly || p.TextOnly && empty || !p.Wan && prompt != "") {
 		return Job{}, ErrJob
 	}
 	s.Pin()
 	name := ""
 	if frame != nil {
-		data, err := Frame(frame)
+		var data []byte
+		var err error
+		if s.UsesFrame() {
+			data, err = GuidedFrame(frame, aspect, s.Mask)
+		} else {
+			data, err = Frame(frame)
+		}
 		if err != nil {
 			return Job{}, err
 		}
@@ -158,7 +165,11 @@ func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []
 		}
 	}
 	graph := s.graph(model, prompt, name, aspect)
-	data, err := json.Marshal(object{"prompt": graph})
+	body := object{"prompt": graph}
+	if e.clientID != "" {
+		body["client_id"] = e.clientID
+	}
+	data, err := json.Marshal(body)
 	if err != nil {
 		return Job{}, err
 	}

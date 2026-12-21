@@ -37,6 +37,7 @@ func (m *Model) LoadAppearance(dir string) {
 	}
 	m.path = filepath.Join(dir, "companion-appearance.json")
 	m.typePicker.Load(m.path)
+	m.habits.Load(m.path)
 	if data, err := os.ReadFile(m.path + ".read"); err == nil {
 		_ = json.Unmarshal(data, &m.readAlerts)
 	}
@@ -265,6 +266,7 @@ func (m *Model) layoutControls(c *ui.Context) {
 	} else if !landscapeTabs(c) {
 		m.panels.Nav.Controls(c, locale.T(c, "导航栏"), 48, 48, 84, 8, m.savePanels)
 	}
+	m.habits.Controls(c, true)
 	m.panels.Input.Controls(c, locale.T(c, "输入区"), 48, 48, min(h*.24, 230), 20, m.savePanels)
 	if m.button(c, locale.T(c, "恢复默认布局"), false, false) {
 		m.panels = panelSizes{}

@@ -205,6 +205,9 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 			return changed
 		}
 	case "png", "mp4":
+		if m.director.GPUHold {
+			return changed
+		}
 		if !slices.Contains(workflow.ModelsFor(s.models, o.Mode == "mp4"), o.Model) {
 			return changed
 		}

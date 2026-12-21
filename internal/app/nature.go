@@ -30,6 +30,7 @@ func (a appearance) landscape() assets.Scene {
 func (m *Model) loadAppearance(path string) {
 	m.appearancePath = path
 	m.typePicker.Load(path)
+	m.habits.Load(path)
 	var d density
 	if data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "density.json")); err == nil && json.Unmarshal(data, &d) == nil && d >= densityCompact && d <= densityComfortable {
 		m.density = d

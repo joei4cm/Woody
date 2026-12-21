@@ -14,6 +14,7 @@ import (
 )
 
 type computerSession struct {
+	guidedSession
 	open                         bool
 	member, goal, problem, phase string
 	frame                        computer.Frame
@@ -67,6 +68,7 @@ func (m *Model) computerStep(phase string, delay time.Duration) {
 	goal, frame, action, driver := strings.TrimSpace(s.goal), s.frame, s.action, s.driver
 	switch phase {
 	case "observe":
+		s.guidedSession = guidedSession{}
 		s.picture, s.frame = nil, computer.Frame{}
 	case "plan":
 		if !ready || goal == "" || len(goal) > 3000 || scrub(goal) != goal || frame.Stamp == "" {
@@ -109,10 +111,7 @@ func (m *Model) computerStep(phase string, delay time.Duration) {
 				var reply provider.CallResult
 				reply, err = provider.Vision(ctx, cfg, agent.ComputerPrompt, fmt.Sprintf("Image: %d x %d px\nGoal: %s", frame.Width, frame.Height, goal), frame.JPEG)
 				if err == nil {
-					proposed, err = computer.Parse(reply.Text, frame)
-					if scrub(reply.Text) != reply.Text || scrub(proposed.Text) != proposed.Text || scrub(proposed.Reason) != proposed.Reason {
-						err = computer.ErrAction
-					}
+					proposed, err = safeProposal(reply.Text, frame)
 				}
 			}
 		}

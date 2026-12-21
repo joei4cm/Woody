@@ -16,9 +16,9 @@
 
 **Woody** brings local agent CLIs and model APIs into one desktop app built with Go and [mygo](https://github.com/egoist/mygo). Ask a question across projects, choose a repository for changes, then review the diff and test results before keeping or reverting the work.
 
-Pick an editable follow-up after a reply, or use [Computer Use](docs/guides/computer-use.md) to inspect a desktop window and approve one action at a time.
+Follow-up suggestions learn from your choices on each device. With [Computer Use](docs/guides/computer-use.md), review each action or mark one-time click targets for a short guided run.
 
-Use the [creative canvas](docs/guides/native-workflows.md) to plan a checklist, schedule a handoff or turn a storyboard into a short film with local ComfyUI and FFmpeg. A trusted Bullseye device can start a reviewed plan and receive the files.
+Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs or make short films with local ComfyUI and FFmpeg. Paint a mask, tune LoRA and ControlNet, and follow live previews in the GPU queue. A trusted Bullseye device can start a reviewed plan and receive the files.
 
 ## Try it locally
 

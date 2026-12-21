@@ -60,6 +60,13 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		return s.publish(dir, ".ics", Calendar(events, time.Now()))
 	case "shot":
 		model, prompt, ext = r.Image, s.Text, ".png"
+		if s.Pending == nil && s.Sampling.UsesFrame() {
+			b, err := s.Reference.Read(dir)
+			if err != nil {
+				return "", err
+			}
+			frame = b
+		}
 	case "video":
 		model, prompt, ext = s.Model, s.Text, ".mp4"
 		if !r.Wired {
@@ -94,6 +101,12 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		return "", ErrPlan
 	}
 	if s.Pending == nil {
+		e, live := engine.(Engine)
+		ws := e.openStream(ctx)
+		if ws != nil {
+			defer ws.Close()
+			engine = e
+		}
 		var job Job
 		var err error
 		if e, ok := engine.(interface {
@@ -111,6 +124,12 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		s.Pending = &job
 		if err := checkpoint(); err != nil {
 			return "", ErrStore
+		}
+		if live && e.update != nil {
+			e.update(Progress{ID: job.ID})
+			if ws != nil {
+				defer e.listen(ctx, ws, job.ID)()
+			}
 		}
 	}
 	if s.Pending.Video != (s.Tool == "video") {

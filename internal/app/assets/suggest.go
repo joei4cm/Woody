@@ -10,11 +10,13 @@ import (
 // NextPrompt lives only in the conversation. Neither model output nor a
 // remotely supplied command can become the text offered to the user.
 type NextPrompt struct {
-	q, a     string
-	team     bool
-	turn, at int
-	hidden   bool
-	ranked   []string
+	q, a       string
+	team       bool
+	turn, at   int
+	hidden     bool
+	ranked     []string
+	topic      string
+	generation int
 }
 
 func excerptEnd(s string) string {
@@ -53,23 +55,38 @@ func predict(q, a string, team bool) []string {
 	return append(choices, "用一个具体例子解释一下。", "拆成步骤，标明依赖和验收标准。", "还有哪些风险容易被忽略？", "总结最重要的三点。")
 }
 
-func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool) string {
+func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool, history ...*Habits) string {
+	var h *Habits
+	if len(history) > 0 {
+		h = history[0]
+	}
 	q, a = excerptEnd(q), excerptEnd(a)
 	if a == "" {
 		return ""
 	}
 	if s.team != team || s.turn != n || s.q != q || s.a != a {
 		*s = NextPrompt{team: team, turn: n, q: strings.Clone(q), a: strings.Clone(a), ranked: predict(q, a, team)}
+		s.topic = s.ranked[0]
+		s.ranked = h.rank(s.ranked)
+		if h != nil {
+			s.generation = h.generation
+		}
+	} else if !s.hidden && h != nil && s.generation != h.generation {
+		s.ranked = h.rank(predict(q, a, team))
+		s.generation = h.generation
+		s.at = 0
 	}
 	if s.hidden {
 		return ""
 	}
+	var keys [3]string
 	options := [3]string{}
 	count := 0
 	for _, k := range s.ranked {
 		v := locale.T(c, k)
 		if v != strings.TrimSpace(q) {
 			options[count] = v
+			keys[count] = k
 			count++
 		}
 		if count == len(options) {
@@ -78,13 +95,13 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool) s
 	}
 	v := options[s.at]
 	var result string
-	h := float32(28)
+	height := float32(28)
 	if touch {
-		h = 48
+		height = 48
 	}
 	t := c.Theme()
-	ui.Row(c).Height(h).Gap(2).AlignItems(ui.Center).Children(func() {
-		b := Control(c).Height(h).Basis(0).Grow(1).Radius(7).Padding(0, 6).Gap(6).AlignItems(ui.Center).Label(v).Tooltip(v)
+	ui.Row(c).Height(height).Gap(2).AlignItems(ui.Center).Children(func() {
+		b := Control(c).Height(height).Basis(0).Grow(1).Radius(7).Padding(0, 6).Gap(6).AlignItems(ui.Center).Label(v).Tooltip(v)
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
 		}
@@ -93,6 +110,7 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool) s
 			ui.Text(c, v).FontSize(ReadingSize(c, 13)).SingleLine().Shrink(1).TextColor(t.Text)
 		})
 		if b.Clicked() {
+			h.learn(s.topic, keys[s.at], true)
 			result = v
 			s.hidden = true
 		}
@@ -101,12 +119,16 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool) s
 			if i == 1 {
 				label = locale.T(c, "关闭")
 			}
-			btn := Control(c).Size(h, h).Center().Radius(7).Label(label).Tooltip(label)
+			btn := Control(c).Size(height, height).Center().Radius(7).Label(label).Tooltip(label)
 			if btn.Hovered() {
 				btn.Background(t.SurfaceHover)
 			}
 			btn.Children(func() { Inline(c, suggestionIcons[i]).TextColor(t.TextMuted) })
 			if btn.Clicked() {
+				h.learn(s.topic, keys[s.at], false)
+				if h != nil {
+					s.generation = h.generation
+				}
 				if i == 1 {
 					s.hidden = true
 				} else {

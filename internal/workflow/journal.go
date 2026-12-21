@@ -13,12 +13,14 @@ import (
 // Local-only personal state. The desktop and headless service already
 // acquire an exclusive profile lease before entering the scheduler.
 type Journal struct {
-	Memory []string
-	Tasks  []Routine
+	GPUHold bool
+	NextGPU string
+	Memory  []string
+	Tasks   []Routine
 }
 
 func (j Journal) valid() bool {
-	if len(j.Memory) > 12 || len(j.Tasks) > 24 {
+	if len(j.NextGPU) > 26 || len(j.Memory) > 12 || len(j.Tasks) > 24 {
 		return false
 	}
 	for _, v := range j.Memory {
@@ -76,6 +78,13 @@ func (j Journal) valid() bool {
 		cursor := r.Cursor()
 		for i, node := range r.Steps {
 			expected := compiled.Steps[i]
+			if node.Sampling.UsesFrame() {
+				if node.Tool != "shot" || !node.Reference.Valid() {
+					return false
+				}
+			} else if node.Reference != (Reference{}) {
+				return false
+			}
 			if node.Model != expected.Model || node.Idea != expected.Idea || !slices.Equal(expected.Inputs, node.Inputs) {
 				return false
 			}

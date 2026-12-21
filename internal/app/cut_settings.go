@@ -11,7 +11,11 @@ import (
 
 type nodeSettings struct {
 	workflow.Sampling
-	seed string
+	reference  workflow.Reference
+	refPreview ui.ImageSource
+	loading    *byte
+	undo       []string
+	seed       string
 }
 
 func (n nodeSettings) values(model, aspect string) (workflow.Sampling, bool) {
@@ -56,6 +60,9 @@ func (d *personalDirector) configure(r *workflow.Routine) bool {
 			return false
 		}
 		r.Steps[i].Sampling = s
+		if s.UsesFrame() {
+			r.Steps[i].Reference = d.sample[d.sampleIndex(i)].reference
+		}
 	}
 	return true
 }
@@ -66,6 +73,7 @@ func (d *personalDirector) restoreDraft(r workflow.Routine) {
 		if n.Tool == "shot" || n.Tool == "video" {
 			f := &d.sample[d.sampleIndex(i)]
 			f.Sampling = n.Sampling
+			f.reference = n.Reference
 			if n.Sampling.Seed != 0 {
 				f.seed = fmt.Sprint(n.Sampling.Seed)
 			}
@@ -89,6 +97,8 @@ func (d *personalDirector) duplicate(id int) {
 		d.proposal.Steps = append(d.proposal.Steps, d.proposal.Steps[id])
 	}
 	d.sample[d.selected] = d.sample[id]
+	d.sample[d.selected].undo = nil
+	d.sample[d.selected].loading = nil
 	d.zoom, d.pan = 0, ui.Point{}
 }
 
@@ -163,7 +173,7 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 	} else {
 		ui.Text(c, s.Summary(model, d.aspect)).FontSize(12).TextColor(p.brand)
 	}
-	if prof.Name != "" && !prof.TextOnly {
+	if prof.Name != "" && !prof.TextOnly || s.UsesFrame() {
 		ui.Text(c, "LoadImage → woody-frame.png").FontSize(12).TextColor(p.ink2)
 	}
 	ui.Row(c).Wrap().Gap(6).Children(func() {

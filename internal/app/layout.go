@@ -107,6 +107,7 @@ func (m *Model) layoutDialog(c *ui.Context, p paint) {
 					}
 				}
 				if m.page == pageResearch || m.page == pageDM && canCompose(m.sessionState()) {
+					m.habits.Controls(c, false)
 					a.Editor.Controls(c, locale.T(c, "输入区"), 92, 80, h*.38, 24, m.saveLayout)
 				}
 				if m.page == pageBoard && m.boardDetail != "" {

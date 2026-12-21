@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/nearby"
 )
@@ -39,6 +40,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	habits       assets.Habits
 	networkTimer *time.Timer
 	networkEpoch uint64
 	join         pairingFlow
