@@ -20,7 +20,7 @@ Use [desktop workflows](docs/guides/native-workflows.md) to turn a conversation 
 
 ## Try it locally
 
-Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes and approve tasks.
+Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes, approve tasks and [pick up files or run creative workflows](docs/guides/native-workflows.md#在手机或平板接续).
 
 [Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
 

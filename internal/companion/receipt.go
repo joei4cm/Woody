@@ -28,7 +28,7 @@ func trackedWrite(cmd link.Command) string {
 	}
 	if cmd.Op != nil {
 		switch cmd.Op.Kind {
-		case "allowOnce", "denyOnce", "send", "discuss", "branch", "aside", "inspectReview", "keep", "revert", "partial", "previous", "reviewLoop", "retryInspection", "recheckLoop", "revise", "team", "resolve", "protectEdits", "retest":
+		case "workflow", "allowOnce", "denyOnce", "send", "discuss", "branch", "aside", "inspectReview", "keep", "revert", "partial", "previous", "reviewLoop", "retryInspection", "recheckLoop", "revise", "team", "resolve", "protectEdits", "retest":
 			return cmd.Op.Kind
 		}
 	}

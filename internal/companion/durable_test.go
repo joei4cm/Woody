@@ -22,7 +22,7 @@ func TestDurablePhone(t *testing.T) {
 	receipt := ""
 	srv.SaveTrusted = func([]link.TrustedDevice) error { return nil }
 	srv.WorkView = func(link.Snapshot) *link.Workbench {
-		return &link.Workbench{Node: "node", Member: "owner", CanChat: true, Ready: true, SupportsPositions: true, Revision: "1", Tasks: []link.Task{{ID: "item"}}, TakenDraft: receipt}
+		return &link.Workbench{Studio: &link.StudioView{}, Node: "node", Member: "owner", CanChat: true, Ready: true, SupportsPositions: true, Revision: "1", Tasks: []link.Task{{ID: "item"}}, TakenDraft: receipt}
 	}
 	srv.WorkAction = func(*link.Device, link.Operation) error { t.Error("replayed a command"); return nil }
 	srv.InviteTrusted(true)
@@ -62,6 +62,7 @@ func TestDurablePhone(t *testing.T) {
 		t.Fatalf("missing store %s", h.problem)
 	}
 	h.formFor().text = "phone"
+	h.studio.draft = "private checklist"
 	h.goTo(task)
 	h.history, h.focusedTask, h.armed = "协作板", "item", link.Confirm
 	h.claim = &draftClaim{offer: link.DraftOffer{ID: "one", Member: "owner", Text: "desktop"}, local: "phone"}
@@ -73,6 +74,9 @@ func TestDurablePhone(t *testing.T) {
 	receipt = "one"
 	lock.Unlock()
 	m, h = start()
+	if h.studio.draft != "private checklist" {
+		t.Fatal("lost workflow draft")
+	}
 	if h.tab != task || h.focusedTask != "item" || h.formFor().text != "phone\ndesktop" || h.claim != nil {
 		t.Fatalf("receipt or location lost %v %s %q", h.tab, h.focusedTask, h.formFor().text)
 	}

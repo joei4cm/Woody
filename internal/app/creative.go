@@ -21,7 +21,7 @@ import (
 // device projection. A job captures exactly the input visible on submission.
 type creativeSpace struct {
 	open, unread, clear       bool
-	deleting                  string
+	deleting, sending         string
 	limit                     int
 	mode                      int
 	text, incoming            string
@@ -44,7 +44,7 @@ func (m *Model) openCreative(text string) {
 	d := &m.creative
 	m.commandOpen, m.projectMenuOpen = false, false
 	d.open, d.unread, d.clear = true, false, false
-	d.deleting = ""
+	d.deleting, d.sending = "", ""
 	d.limit = 16
 	if text != "" {
 		if d.cancel == nil {
@@ -390,6 +390,8 @@ func (m *Model) removeOutput(name string) {
 	}
 	if err != nil {
 		d.problem = "无法移除本机记录"
+	} else {
+		m.forgetOutput(name)
 	}
 	m.loadOutputs()
 }

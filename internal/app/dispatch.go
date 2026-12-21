@@ -359,6 +359,7 @@ func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) er
 }
 func (m *Model) deviceRoutes(device *link.Device, w *link.Workbench) {
 	m.offerToDevice(device, w)
+	w.Studio = m.studioView(device)
 	w.DraftInbox = m.sharing.inbox(device)
 	if p, goal := m.deviceTool(device); p != nil && p.canPreview() {
 		w.Permission = m.toolPreview(p)

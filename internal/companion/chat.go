@@ -805,7 +805,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 			if msg.Pending || (!showActions && index != f.expanded) {
 				return
 			}
-			ui.Row(c).Gap(1).Children(func() {
+			ui.Row(c).Gap(1).Wrap().Children(func() {
 				if glyph(c, copyIcon, locale.T(c, "复制"), false, false) {
 					c.WriteClipboard(msg.Text)
 				}
@@ -828,6 +828,9 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 					} else {
 						f.separate("branch", msg.Member, msg.Text, "")
 					}
+				}
+				if h.view.Work.Studio != nil && glyph(c, studioIcon, locale.T(c, "转到工作流"), false, !fullAccess(h)) {
+					h.openStudio(msg.Text)
 				}
 				if glyph(c, asideIcon, locale.T(c, "旁问"), false, false) {
 					f.separate("aside", msg.Member, "", msg.Text)

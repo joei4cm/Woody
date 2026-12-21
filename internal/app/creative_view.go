@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"slices"
 	"woody/internal/app/assets"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/windowframe"
 	"woody/internal/workflow"
@@ -263,40 +265,8 @@ func (m *Model) creativePreview(c *ui.Context, p paint, h float32) {
 		if len(d.text) > workflow.MaxText {
 			return
 		}
-		markdownTasks(c, p, &d.text)
+		p.fonts.MarkdownTasks(c, &d.text)
 	}
-}
-
-func markdownTasks(c *ui.Context, p paint, text *string) {
-	lines := strings.Split(*text, "\n")
-	start := 0
-	fenced := false
-	flush := func(end int) {
-		if end > start {
-			p.fonts.Answer(c, strings.Join(lines[start:end], "\n"), false)
-		}
-	}
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-		}
-		if fenced || len(line) < 7 || !(strings.HasPrefix(line, "- [ ] ") || strings.HasPrefix(line, "- [x] ") || strings.HasPrefix(line, "- [X] ")) {
-			continue
-		}
-		flush(i)
-		done := line[3] != ' '
-		ui.Checkbox(c.Key(i), &done, line[6:])
-		if done != (line[3] != ' ') {
-			prefix := "- [ ] "
-			if done {
-				prefix = "- [x] "
-			}
-			lines[i] = prefix + line[6:]
-			*text = strings.Join(lines, "\n")
-		}
-		start = i + 1
-	}
-	flush(len(lines))
 }
 
 func (m *Model) outputList(c *ui.Context, p paint) {
@@ -311,6 +281,14 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 			m.loadOutputs()
 		}
 	})
+	var targets []*link.Device
+	if h := m.sharing.host; h != nil {
+		for _, dev := range h.Devices() {
+			if dev.CanReceiveDraft() {
+				targets = append(targets, dev)
+			}
+		}
+	}
 	for _, name := range d.files[:min(d.limit, len(d.files))] {
 		ext := filepath.Ext(name)
 		busy := d.cancel != nil
@@ -331,11 +309,18 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 				return
 			}
 			if glyph(c, p, iconTrash, locale.T(c, "删除副本"), locale.T(c, "删除副本"), false, busy, true) {
-				d.deleting = name
+				d.deleting, d.sending = name, ""
 			}
 			if ext == ".job" {
 				m.actionButton(c, p, locale.T(c, "继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
 				return
+			}
+			if len(targets) > 0 && glyph(c, p, iconDevices, locale.T(c, "交给设备继续"), locale.T(c, "交给设备继续"), d.sending == name, busy, true) {
+				if d.sending == name {
+					d.sending = ""
+				} else {
+					d.sending = name
+				}
 			}
 			if ext == ".md" || ext == ".png" {
 				label := "重新编辑"
@@ -346,6 +331,35 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 			}
 			m.actionButton(c, p, locale.T(c, "另存为"), iconSave, false, busy, func() { m.exportOutput(name) })
 		})
+		if d.sending == name && !busy && len(targets) > 0 {
+			ui.Column(c).Padding(8).Radius(9).Background(p.subtle).Gap(4).Children(func() {
+				ui.Text(c, locale.T(c, "交给设备继续")+"  ·  "+name).FontSize(12).TextColor(p.ink2).SingleLine()
+				for _, dev := range targets {
+					s := m.studioFor(dev)
+					if s == nil {
+						continue
+					}
+					i := slices.IndexFunc(s.items, func(item studioEntry) bool { return item.Name == name })
+					if i < 0 {
+						if deviceChoice(c, p, dev) {
+							m.sendOutput(name, dev)
+						}
+					} else {
+						ui.Row(c).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, deviceLabel(dev)).SingleLine().Grow(1).Basis(0).FontSize(13)
+							m.actionButton(c, p, locale.T(c, "停止共享文件"), iconClose, false, false, func() {
+								if s.save(slices.Delete(slices.Clone(s.items), i, i+1)) != nil {
+									d.problem = "无法移除本机记录"
+								} else {
+									d.status = ""
+									d.sending = ""
+								}
+							})
+						})
+					}
+				}
+			})
+		}
 	}
 	if d.limit < len(d.files) {
 		m.actionButton(c, p, locale.T(c, "加载更多"), iconDown, false, false, func() { d.limit += 16 })

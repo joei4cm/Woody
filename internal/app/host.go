@@ -23,6 +23,7 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
+	studios map[*link.Device]*deviceStudio
 	directPanel
 	networks                    []link.Network
 	serveHelp, adFailed, qrTail bool
@@ -121,6 +122,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	h.DeviceView = m.deviceRoutes
 	m.sharing.incoming = make(map[transferKey]*upload)
 	h.WorkAction = m.workAction
+	h.ReadOutput = m.readOutput
 	m.sharing.pulls = map[*link.Device]*pullPanel{}
 	h.GitHub = m.deviceGitHub
 	h.OnRevoke = m.closeDeviceGitHub

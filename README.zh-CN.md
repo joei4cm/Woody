@@ -14,7 +14,7 @@
 
 ## 试跑
 
-在手机或平板上使用 <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、查看差异并审批任务。
+在手机或平板上使用 <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** 配对 Woody 主机，接续对话、审查代码、审批任务，也能[让主机生成图片和短片，随时取回文件](docs/guides/native-workflows.md#在手机或平板接续)。
 
 可从 GitHub Actions [下载测试包](docs/devices/devices.md#构建与验证)，支持 Windows、macOS、Linux、Android 和 iOS 模拟器。
 

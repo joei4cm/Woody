@@ -67,6 +67,17 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 		})
 		return
 	}
+	if h.history == "交付物" && w.Studio != nil {
+		label := locale.T(c, "工作流")
+		if w.Studio.Active != "" {
+			label += "  ·  " + locale.T(c, "执行中")
+		} else if len(w.Studio.Items) > 0 {
+			label += fmt.Sprintf("  ·  %d", len(w.Studio.Items))
+		}
+		if gitActionRow(c, studioIcon, label, !fullAccess(h)) {
+			h.openStudio("")
+		}
+	}
 	reset := func() { h.taskScroll = nil }
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(0, 14).Children(func() {
 		name := locale.T(c, "搜索任务或负责人")

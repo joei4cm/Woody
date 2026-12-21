@@ -33,6 +33,7 @@ type compose struct {
 	followTail, jumpToTail bool
 }
 type desk struct {
+	studio       mobileStudio
 	approvalBack *approvalOrigin
 	readingState
 	claim                                                                     *draftClaim
@@ -136,6 +137,7 @@ func (h *host) restoreHistory() {
 }
 
 func (h *host) goTo(tab int) {
+	h.studio.stopDownload()
 	h.approvalBack = nil
 	h.positionMenu = false
 	h.checkingPosition = ""
@@ -250,6 +252,8 @@ func (h *host) completed(o link.Operation, f *compose) {
 	h.notice = ""
 	h.pending = nil
 	switch o.Kind {
+	case "workflow":
+		h.studio.note = ""
 	case "allowOnce":
 		h.notice = "已允许一次"
 	case "denyOnce":
@@ -670,6 +674,8 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 					}
 				}
 				switch {
+				case h.panel == "studio" && w.Studio != nil:
+					m.studioPage(c, h, w.Studio)
 				case h.panel == "roster":
 					section(c, "people", func() { m.roster(c, h) })
 				case h.panel == "aside":

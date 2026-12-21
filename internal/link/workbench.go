@@ -52,6 +52,7 @@ type TaskUsage struct {
 }
 
 type Workbench struct {
+	Studio        *StudioView    `json:",omitempty"`
 	TaskUsage     *TaskUsage     `json:",omitempty"`
 	ReplySummary  string         `json:",omitempty"`
 	CanRegenerate bool           `json:",omitempty"`
@@ -179,6 +180,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"workflow":    "工作流",
 	"recheckLoop": "复测并复核", "reviewLoop": "自动返修", "stopLoop": "停止返修",
 	"retryInspection": "重试失败批次", "inspectReview": "独立复核", "stopInspection": "停止复核",
 	"protectEdits": "保护外部编辑", "stopTest": "停止验证",
