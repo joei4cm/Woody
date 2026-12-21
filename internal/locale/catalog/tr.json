@@ -1805,5 +1805,14 @@
   "，可能修改主机或发送数据。": ". . Dosyaları düzenleyebilir veya veri gönderebilir.",
   "，然后点「重新扫描」。": " Sonra yeniden taraman.",
   "，然后重新扫描再发。": " Sonra yeniden kurun ve resm.",
-  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Bazı medya dosyaları kaydedilemedi. Biçimi, boyutu ve boş alanı kontrol edin. Dış bağlantılar otomatik indirilmez."
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Bazı medya dosyaları kaydedilemedi. Biçimi, boyutu ve boş alanı kontrol edin. Dış bağlantılar otomatik indirilmez.",
+  "媒体库": "Medya kitaplığı",
+  "搜索文件名或日期": "Dosya adına veya tarihe göre ara",
+  "引用素材": "Referans olarak kullan",
+  "请选择支持媒体的 ACP 成员": "Medyayı destekleyen bir ACP ajanı seçin.",
+  "此 ACP 未声明支持图片输入": "Bu ACP bağdaştırıcısı görüntü girişini desteklediğini belirtmedi.",
+  "此 ACP 未声明支持音频输入": "Bu ACP bağdaştırıcısı ses girişini desteklediğini belirtmedi.",
+  "对话附件无效或超出限制": "Sohbet ekleri geçersiz veya sınırları aşıyor.",
+  "仅只读对话支持附件": "Ekler yalnızca salt okunur sohbetlerde desteklenir.",
+  "导入素材到本机媒体库": "Dosyaları yerel medya kitaplığına aktar"
 }

@@ -1805,5 +1805,14 @@
   "，可能修改主机或发送数据。": ". Het kan bestanden bewerken of gegevens verzenden.",
   "，然后点「重新扫描」。": " dan opnieuw scannen.",
   "，然后重新扫描再发。": " dan opnieuw scannen en opnieuw verzenden.",
-  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Sommige media zijn niet opgeslagen. Controleer formaat, grootte en opslagruimte. Externe links worden nooit automatisch gedownload."
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "Sommige media zijn niet opgeslagen. Controleer formaat, grootte en opslagruimte. Externe links worden nooit automatisch gedownload.",
+  "媒体库": "Mediabibliotheek",
+  "搜索文件名或日期": "Zoeken op bestandsnaam of datum",
+  "引用素材": "Als referentie gebruiken",
+  "请选择支持媒体的 ACP 成员": "Kies een ACP-agent die media ondersteunt.",
+  "此 ACP 未声明支持图片输入": "Deze ACP-adapter heeft niet aangegeven dat hij beeldinvoer ondersteunt.",
+  "此 ACP 未声明支持音频输入": "Deze ACP-adapter heeft niet aangegeven dat hij audio-invoer ondersteunt.",
+  "对话附件无效或超出限制": "De chatbijlagen zijn ongeldig of overschrijden de limieten.",
+  "仅只读对话支持附件": "Alleen chats met leestoegang zonder schrijfrechten ondersteunen bijlagen.",
+  "导入素材到本机媒体库": "Media importeren in de lokale mediabibliotheek"
 }

@@ -44,6 +44,7 @@ const (
 	imageMode
 	videoMode
 	directorMode
+	libraryMode
 )
 
 func (m *Model) openCreative(text string) {

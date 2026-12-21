@@ -1805,5 +1805,14 @@
   "，可能修改主机或发送数据。": ". Puede editar archivos o enviar datos.",
   "，然后点「重新扫描」。": " Luego se reescan.",
   "，然后重新扫描再发。": " Luego reescane y reenvíe.",
-  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "No se guardaron algunos archivos. Comprueba el formato, tamaño y espacio. Los enlaces externos no se descargan automáticamente."
+  "部分媒体未保存，请检查格式、大小和本机存储。外部链接不会自动下载。": "No se guardaron algunos archivos. Comprueba el formato, tamaño y espacio. Los enlaces externos no se descargan automáticamente.",
+  "媒体库": "Biblioteca multimedia",
+  "搜索文件名或日期": "Buscar por nombre de archivo o fecha",
+  "引用素材": "Usar como referencia",
+  "请选择支持媒体的 ACP 成员": "Elige un agente ACP compatible con contenido multimedia.",
+  "此 ACP 未声明支持图片输入": "Este adaptador ACP no ha indicado que admita imágenes como entrada.",
+  "此 ACP 未声明支持音频输入": "Este adaptador ACP no ha indicado que admita audio como entrada.",
+  "对话附件无效或超出限制": "Los archivos adjuntos del chat no son válidos o superan los límites.",
+  "仅只读对话支持附件": "Solo los chats de solo lectura admiten archivos adjuntos.",
+  "导入素材到本机媒体库": "Importar archivos a la biblioteca multimedia local"
 }
