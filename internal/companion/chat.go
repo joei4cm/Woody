@@ -823,16 +823,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 						if item.ID != id || !item.Valid() {
 							continue
 						}
-						preview := item.Format == "png"
-						action := locale.T(c, "另存为")
-						if preview {
-							action = locale.T(c, "预览")
-						}
-						label := fmt.Sprintf("%s · %s  %s", action, strings.ToUpper(item.Format), studioSize(item.Size))
-						if m.button(c, label, false, h.studio.transfer != nil) {
-							h.openStudio("")
-							m.fetchOutput(h, item, preview)
-						}
+						m.chatOutput(c, h, item)
 					}
 				}
 			}
@@ -975,4 +966,47 @@ func languageServices(c *ui.Context, w *link.Workbench) {
 	if w.TextOnlyLanguages != "" {
 		muted(c, locale.T(c, "仅文本检索")+" · "+w.TextOnlyLanguages)
 	}
+}
+
+func (m *Model) chatOutput(c *ui.Context, h *host, item link.Output) {
+	s := &h.studio
+	tr := func(key string) string { return locale.T(c, key) }
+	active := s.inline == item
+	preview := active && s.picture != nil
+	card := ui.Column(c.Key(item.ID)).Radius(10).Clip().Background(c.Theme().SurfaceHover).Padding(6, 8).Gap(4)
+	card.Children(func() {
+		if preview {
+			ui.Box(c).Height(184).Center().Children(func() {
+				ui.Image(c, s.picture).Fill().Fit(ui.Contain)
+			})
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
+			ui.Text(c, strings.ToUpper(item.Format)+" · "+studioSize(item.Size)).FontSize(12).Grow(1).SingleLine()
+			if s.transfer != nil && s.transfer.id == item.ID {
+				muted(c, fmt.Sprintf("%d%%", s.transfer.percent))
+				if glyph(c, xmark, tr("取消"), false, false) {
+					s.stopDownload()
+				}
+				return
+			}
+			busy := s.transfer != nil
+			if preview {
+				if glyph(c, studioIcons[3], tr("图生视频"), false, busy) {
+					h.openStudio("")
+					s.frame, s.image, s.mode = item.ID, s.picture, 3
+				}
+				if glyph(c, xmark, tr("收起"), false, busy) {
+					s.inline, s.picture = link.Output{}, nil
+				}
+			} else if item.Format == "png" && glyph(c, previewIcon, tr("预览"), false, busy) {
+				m.fetchOutput(h, item, true)
+			}
+			if glyph(c, reviewSave, tr("下载"), false, busy) {
+				m.fetchOutput(h, item, false)
+			}
+		})
+		if active && s.note != "" {
+			muted(c, tr(s.note))
+		}
+	})
 }

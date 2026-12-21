@@ -15,6 +15,8 @@ import (
 )
 
 type mobileStudio struct {
+	inline                         link.Output
+	picture                        ui.ImageSource
 	mode                           int
 	clear, preview                 bool
 	draft, incoming, note, dismiss string
@@ -31,6 +33,7 @@ type outputTransfer struct {
 }
 
 func (s *mobileStudio) stopDownload() {
+	s.inline, s.picture = link.Output{}, nil
 	if s.transfer != nil {
 		s.transfer.cancel()
 		s.transfer = nil
@@ -78,6 +81,10 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 	tr := &outputTransfer{cancel: cancel, id: item.ID}
 	h.studio.transfer, h.studio.note = tr, ""
 	client := h.client
+	inline := h.panel == "" && h.tab == chat
+	if inline && h.studio.inline != item {
+		h.studio.inline, h.studio.picture = item, nil
+	}
 	go func() {
 		defer cancel()
 		progress := func(done int) {
@@ -87,7 +94,8 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 			m.refresh()
 		}
 		valid := func() bool {
-			return !m.suspended && m.selected == h && h.panel == "studio" && h.studio.transfer == tr && h.hasOutput(item) && ctx.Err() == nil
+			onScreen := !inline && h.panel == "studio" || inline && h.panel == "" && h.tab == chat && h.studio.inline == item
+			return !m.suspended && m.selected == h && onScreen && h.studio.transfer == tr && h.hasOutput(item) && ctx.Err() == nil
 		}
 		var picture ui.ImageSource
 		var markdown string
@@ -143,7 +151,11 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 				h.openStudio(markdown)
 				h.studio.preview = h.studio.incoming == ""
 			} else if picture != nil && valid() {
-				h.studio.frame, h.studio.image, h.studio.mode = item.ID, picture, 3
+				if inline {
+					h.studio.picture = picture
+				} else {
+					h.studio.frame, h.studio.image, h.studio.mode = item.ID, picture, 3
+				}
 			}
 			h.studio.transfer, h.studio.note = nil, note
 		}

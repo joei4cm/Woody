@@ -19,7 +19,7 @@ runs:
       shell: bash
       run: |
         export WOODY_TEST_SCREENSHOTS="$RUNNER_TEMP/ux"
-        go test ./internal/app/assets ./internal/app ./internal/companion -run '^Test(NextPrompt|PromptKeys|NotebookPromptKeyboard|NextMobileDraft|ConnectionPreferences|ClientUpdatesBeforePairing|ChatMedia)$' -count=1
+        go test ./internal/app/assets ./internal/app ./internal/companion -run '^Test(NextPrompt|PromptKeys|NotebookPromptKeyboard|NextMobileDraft|ConnectionPreferences|ClientUpdatesBeforePairing|ChatMedia|MobileChatMedia)$' -count=1
     - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
       if: always() && inputs.platform == 'linux/amd64'
       with:
