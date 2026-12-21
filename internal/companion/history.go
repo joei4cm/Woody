@@ -2,6 +2,7 @@ package companion
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -92,7 +93,11 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 	board := h.history == "协作板"
 	if board {
 		ui.Row(c).Role(ui.RoleRadioGroup).Padding(4, 14).Gap(4).Children(func() {
-			for _, key := range []string{"全部", "未完成", "待验收"} {
+			keys := []string{"全部", "未完成", "待验收"}
+			if h.taskFilter == "需关注" || slices.ContainsFunc(w.Tasks, taskNeedsAttention) {
+				keys = append(keys, "需关注")
+			}
+			for _, key := range keys {
 				if choice(c, locale.T(c, key), h.taskFilter == key || key == "全部" && h.taskFilter == "") {
 					h.taskFilter = key
 					reset()
@@ -115,9 +120,12 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 				if board && h.taskFilter == "待验收" && !review {
 					continue
 				}
+				if board && h.taskFilter == "需关注" && !taskNeedsAttention(r) {
+					continue
+				}
 				if board && h.taskFilter == "未完成" {
 					switch r.State {
-					case "kept", "reverted", "cancelled", "failed", "blocked", "done":
+					case "kept", "reverted", "cancelled", "done":
 						continue
 					}
 				}
@@ -233,4 +241,8 @@ func (m *Model) historyDetail(c *ui.Context, h *host, r link.Task) {
 			muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))
 		}
 	})
+}
+
+func taskNeedsAttention(task link.Task) bool {
+	return task.State == "failed" || task.State == "blocked"
 }

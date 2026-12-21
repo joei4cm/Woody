@@ -99,6 +99,13 @@ func TestMediaConversation(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
+	waitFor(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		img, _ := m.thumbnail(input.name)
+		return img != nil
+	})
+	tt.Frame()
 	testui.Capture(t, tt, "woody-media-input")
 	m.askResearch(n)
 	waitFor(t, func() bool {
@@ -122,6 +129,17 @@ func TestMediaConversation(t *testing.T) {
 	m.openCreative("")
 	m.creative.mode = libraryMode
 	tt.Frame()
+	tt.Frame()
+	waitFor(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for _, name := range line {
+			if img, _ := m.thumbnail(name); img == nil {
+				return false
+			}
+		}
+		return true
+	})
 	tt.Frame()
 	testui.Capture(t, tt, "woody-media-library")
 	if err := dir.WriteFile(input.name, []byte("changed"), 0600); err != nil {
@@ -168,5 +186,49 @@ func TestPairedMediaConversation(t *testing.T) {
 	}
 	if len(fetchWork(t, other).Work.Studio.Items) != 0 {
 		t.Fatal("new version leaked to another grant")
+	}
+}
+
+func TestReferenceRecipient(t *testing.T) {
+	m := NewModel(t.TempDir() + "/providers.json")
+	m.page = pageResearch
+	m.newNotebook()
+	m.agents = []discover.Agent{{ID: "opencode", Name: "OpenCode", Status: discover.Ready, BinaryPath: imagePeer(t)}}
+	n := m.research.current
+	a := testMedia(t)
+	a.store(t.Context(), m, "")
+	name := a.publish(m, nil)
+	a.discard()
+	n.member, n.draft = "opencode", "保留构图，改成冬天"
+	n.input = &mediaInput{name: name, target: "other"}
+	tt := ui.NewTester(m.View, 1000, 720)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("确认") || m.mediaReady(n, n.input) {
+		t.Fatal("wrong recipient accepted")
+	}
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Frame()
+	if n.cancel != nil || n.draft == "" || n.problem != "" {
+		t.Fatal("shortcut bypassed the disabled send action")
+	}
+	clickSave(t, tt, "确认")
+	if !m.mediaReady(n, n.input) || n.cancel != nil {
+		t.Fatal("confirmation must bind without sending")
+	}
+	clickSave(t, tt, "移除引用", "引用素材")
+	tt.Frame()
+	if !tt.HasText("媒体库") {
+		t.Fatal("missing attachment menu", tt.Texts())
+	}
+	clickSave(t, tt, "媒体库")
+	if !m.creative.open || m.creative.mode != libraryMode {
+		t.Fatal("attachment menu did not open library")
+	}
+	clickSave(t, tt, "引用素材")
+	waitFor(t, func() bool { m.mu.Lock(); defer m.mu.Unlock(); return n.input != nil && !n.input.loading })
+	if n.draft != "保留构图，改成冬天" || n.input.name != name || !m.mediaReady(n, n.input) || m.creative.open {
+		t.Fatal("draft or attachment lost")
 	}
 }

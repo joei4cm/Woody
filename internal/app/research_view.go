@@ -177,7 +177,11 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 	ui.Scroll(c).Key(n).Grow(1).TrackScroll(&n.scroll).Children(func() {
 		ui.Column(c).Gap(24).Padding(26, pad).Children(func() {
 			if len(n.turns) == 0 && len(n.refs) == 0 {
-				m.welcome(c, p, n, width)
+				if n.input != nil && n.input.problem == "" && n.input.name != "" {
+					m.referencePreview(c, p, n.input, width)
+				} else {
+					m.welcome(c, p, n, width)
+				}
 			} else if len(n.turns) == 0 {
 				ui.Column(c).Gap(9).Padding(22, 0).Children(func() {
 					ui.Text(c, locale.T(c, "想了解哪些项目？")).Bold().FontSize(21)
@@ -234,6 +238,13 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 							}
 						})
 						assets.SummaryBody(c, n.summary, expanded)
+						if mediaPlaceholder(t.answer, t.files) {
+							m.mediaCards(c, p, t.files)
+							if last && n.usage != "" {
+								ui.Text(c, assets.UsageLabel(c, n.usage)).FontSize(11).TextColor(p.ink2)
+							}
+							return
+						}
 						p.fonts.Answer(c, t.answer, false)
 						m.mediaCards(c, p, t.files)
 						show := i == len(n.turns)-1 || response.Hovered() || response.FocusWithin()
@@ -287,15 +298,44 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		if n.inspect && n.cancel == nil {
 			m.noteContext(c, p, n, h)
 		}
+		var members []option
+		add := func(id string) {
+			if s, ok := m.readSpeaker(id); ok {
+				members = append(members, option{id, s.name})
+			}
+		}
+		if m.fixture {
+			add("fake")
+		}
+		for _, a := range m.own {
+			add("provider:" + a.ID)
+		}
+		for _, a := range m.agents {
+			add(a.ID)
+		}
+		_, ready := m.readSpeaker(n.member)
+		if !ready && len(members) > 0 && len(n.turns) == 0 {
+			if n.member != "" {
+				n.selectSpeaker(members[0].key)
+			} else {
+				n.member = members[0].key
+			}
+			ready = true
+		}
+
+		showSetup := n.setup || !n.hideSetup && h >= 590 && len(n.turns) == 0 && n.input == nil && len(n.refs) == 0
+		if len(members) == 0 && showSetup {
+			m.firstConnection(c, p, n)
+		}
 		var offer assets.PromptOffer
 		m.mediaBar(c, p, n, &n.input)
 		if l := len(n.turns); n.input == nil && l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
 			last := n.turns[l-1]
 			if !m.overlayOpen() {
-				offer = n.next.Show(c, last.question, last.answer, l, false, false, false, &m.habits)
+				offer = n.next.Show(c, last.question, last.answer, l, assets.PromptContext{Image: hasImage(last.files)}, &m.habits)
 			}
 		}
-		needAgent := false
+
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
 		composer := assets.Composer(c.Key("notebook-composer")).Height(height)
 		if paths := composer.DroppedFiles(); len(paths) == 1 && !m.overlayOpen() {
@@ -313,36 +353,11 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				n.focus = false
 			}
 			ui.Row(c).Height(30).AlignItems(ui.Center).Gap(6).Children(func() {
-				if glyph(c, p, iconAttach, locale.T(c, "引用素材"), locale.T(c, "导入素材到本机媒体库")+" · PNG / JPEG / WebP / WAV", n.input != nil, n.cancel != nil, true) {
-					m.stageMedia(n, &n.input, "", "")
-				}
-				var members []option
-				add := func(id string) {
-					if s, ok := m.readSpeaker(id); ok {
-						members = append(members, option{id, s.name})
-					}
-				}
-				if m.fixture {
-					add("fake")
-				}
-				for _, a := range m.own {
-					add("provider:" + a.ID)
-				}
-				for _, a := range m.agents {
-					add(a.ID)
-				}
-				_, ready := m.readSpeaker(n.member)
-				if !ready && len(members) > 0 && len(n.turns) == 0 {
-					if n.member != "" {
-						n.selectSpeaker(members[0].key)
-					} else {
-						n.member = members[0].key
-					}
-					ready = true
-				}
+				m.notebookAttachments(c, p, n)
 				if len(members) == 0 {
-					needAgent = true
-					m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, !n.setup, false, func() { n.setup = !n.setup })
+					if !showSetup {
+						m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, true, false, func() { n.setup, n.hideSetup = true, false })
+					}
 				} else {
 					picker := assets.Control(c).Disabled(n.cancel != nil).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
 					if picker.Hovered() {
@@ -390,7 +405,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				if n.cancel != nil {
 					m.actionButton(c, p, locale.T(c, "停止分析"), iconStop, false, false, n.cancel)
 				} else {
-					disabled := !ready || strings.TrimSpace(n.draft) == "" || m.overlayOpen()
+					disabled := !ready || !m.mediaReady(n, n.input) || strings.TrimSpace(n.draft) == "" || m.overlayOpen()
 					if assets.Send(c, iconSend, locale.T(c, "发送问题"), locale.T(c, "发送问题 · Ctrl Enter"), disabled, 30) || !disabled && pressedOnce(c, ui.Cmd, ui.KeyEnter) {
 						m.askResearch(n)
 						if n.cancel != nil {
@@ -401,9 +416,6 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 			})
 			m.editorGrip(c, height)
 		})
-		if needAgent && n.setup {
-			m.firstConnection(c, p, n)
-		}
 	})
 }
 
@@ -411,23 +423,14 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 // the history sent to the selected agent.
 func (m *Model) firstConnection(c *ui.Context, p paint, n *notebook) {
 	assets.Enter(c, ui.Column(c)).Gap(8).Radius(10).Padding(10, 12).Background(p.subtle).Children(func() {
-		ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).TextColor(p.ink2)
-		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			for _, cli := range []bool{true, false} {
-				label, icon := "API", iconKey
-				if cli {
-					label, icon = locale.T(c, "本机 CLI"), iconScan
-				}
-				m.actionButton(c, p, label, icon, false, false, func() {
-					if cli {
-						m.openPreferences(settingsCLI)
-					} else {
-						m.openPreferences(settingsAPI)
-					}
-				})
-			}
+		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).Grow(1).Basis(0).FontSize(13).TextColor(p.ink2)
 			m.actionButton(c, p, locale.T(c, "演示"), iconPlay, false, false, func() { n.sample = !n.sample })
+			if glyph(c, p, iconClose, locale.T(c, "收起"), locale.T(c, "收起"), false, false, true) {
+				n.setup, n.hideSetup = false, true
+			}
 		})
+		m.connectionChoices(c, p)
 		if n.sample {
 			assets.Enter(c, ui.Column(c)).Gap(5).Padding(10).Radius(8).Background(p.canvas).Children(func() {
 				ui.Text(c, locale.T(c, "演示只读阶段 · 未调用模型")).FontSize(12).TextColor(p.brand)
@@ -654,9 +657,11 @@ func matchesNotebook(n *notebook, query string) bool {
 
 // welcome offers editable starting points, never immediate model calls.
 func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
-	ui.Column(c).Gap(16).Children(func() {
+	_, height := c.Size()
+	cover := max(float32(90), min(148, height-556))
+	ui.Column(c).Gap(12).Children(func() {
 		ui.Column(c).Radius(16).Clip().Children(func() {
-			assets.PanoramaActive(c, ui.Column(c).Height(148).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
+			assets.PanoramaActive(c, ui.Column(c).Height(cover).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
 				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
 					size := float32(56)
 					if width < 500 {

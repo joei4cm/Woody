@@ -3,11 +3,12 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"slices"
+
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/locale"
@@ -23,20 +24,35 @@ var creativeModes = []struct {
 }
 
 func (m *Model) creativeStart(c *ui.Context, p paint, n *notebook) {
-	title := locale.T(c, "工作流")
-	b := assets.Control(c).Label(title).Tooltip(title).AlignSelf(ui.Center).Radius(8).Height(36).Padding(0, 12).AlignItems(ui.Center).Gap(7)
-	if b.Hovered() {
-		b.Background(p.hover)
-	}
-	b.Children(func() {
-		assets.PressIcon(c, b, iconFlow).TextColor(p.brand)
-		ui.Text(c, title).FontSize(13).FontWeight(550)
-		ui.Text(c, "Markdown  /  ICS  /  PNG  /  WAV  /  MP4").FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
-		assets.Inline(c, iconForward).TextColor(p.ink3)
+	ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
+		for _, section := range []int{documentMode, libraryMode} {
+			title := locale.T(c, "工作流")
+			icon := iconFlow
+			if section == libraryMode {
+				title = locale.T(c, "媒体库")
+				icon = iconHistory
+			}
+			b := assets.Control(c).Label(title).Tooltip(title).Radius(7).Height(32).Padding(0, 10).Gap(6).AlignItems(ui.Center)
+			if b.Hovered() || b.FocusWithin() {
+				b.Background(p.hover)
+			}
+			b.Children(func() {
+				assets.PressIcon(c, b, icon).TextColor(p.brand)
+				ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(p.ink2)
+			})
+			if b.Clicked() {
+				if section == libraryMode {
+					m.openCreative("")
+					m.creative.mode = libraryMode
+				} else {
+					if m.creative.mode == libraryMode {
+						m.creative.mode = documentMode
+					}
+					m.openCreative(n.draft)
+				}
+			}
+		}
 	})
-	if b.Clicked() {
-		m.openCreative(n.draft)
-	}
 }
 
 func (m *Model) creativeView(c *ui.Context, p paint) {
@@ -305,7 +321,9 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 	d, l := &m.creative, &m.library
 	tr := func(k string) string { return locale.T(c, k) }
 	w, _ := c.Size()
-	ui.Box(c).Height(1).Background(p.line)
+	if d.mode != libraryMode {
+		ui.Box(c).Height(1).Background(p.line)
+	}
 	ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 		assets.Symbol(c, iconHistory).TextColor(p.ink2)
 		ui.Text(c, tr("媒体库")).FontSize(14).FontWeight(600)
@@ -316,6 +334,16 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 			m.loadOutputs()
 		}
 	})
+	if len(d.files) == 0 && l.query == "" && l.ext == "" {
+		if d.mode == libraryMode {
+			ui.Column(c).AlignItems(ui.Center).Padding(48, 8).Gap(14).Children(func() {
+				assets.Heading(c, iconPalette).TextColor(p.brand)
+				ui.Text(c, tr("还没有作品。生成图片或导入素材后，就能在这里继续创作。")).TextColor(p.ink2).FontSize(14)
+				m.actionButton(c, p, tr("生成图片"), iconPalette, true, d.cancel != nil, func() { d.mode = imageMode })
+			})
+		}
+		return
+	}
 	m.libraryFilters(c, p)
 	files := l.matches(d.files)
 	if len(files) < len(d.files) {
@@ -333,100 +361,136 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 			}
 		}
 	}
-	for _, name := range files[:min(d.limit, len(files))] {
-		ext := filepath.Ext(name)
-		busy := d.cancel != nil
-		row := ui.Row(c).Key(name).Gap(7).Padding(6, 9).AlignItems(ui.Center).Wrap().Radius(8)
-		if name == d.selected || l.showing(name) {
-			row.Background(p.active)
-		} else if row.Hovered() {
-			row.Background(p.hover)
-		}
-		row.Children(func() {
-			if ext == ".png" {
-				m.libraryThumbnail(c, p, name, 72, 48)
-			} else {
-				pill(c, strings.ToUpper(ext[1:]), p.brand, p.active, p.line)
-			}
-			ui.Text(c, libraryLabel(name)).SingleLine().Grow(1).Basis(160).FontSize(13).Tooltip(name).Selectable()
-			if d.deleting == name {
-				m.actionButton(c, p, tr("取消"), nil, false, false, func() { d.deleting = "" })
-				m.actionButton(c, p, locale.Confirm(c, "删除副本"), iconTrash, false, busy, func() {
-					l.versions = nil
-					m.removeOutput(name)
-				})
-				return
-			}
-			if ext == ".png" || ext == ".wav" {
-				if w >= 700 {
-					m.actionButton(c, p, tr("引用素材"), iconClipFile, false, busy, func() { m.attachLibrary(name) })
-				} else if glyph(c, p, iconClipFile, tr("引用素材"), tr("引用素材"), false, busy, true) {
-					m.attachLibrary(name)
-				}
-				if ext == ".png" && glyph(c, p, iconBranch, tr("版本"), tr("历史记录"), l.showing(name), busy, true) {
-					m.toggleVersions(name)
-				}
-			}
-			switch ext {
-			case ".png":
-				if glyph(c, p, iconPlay, tr("图生视频"), tr("图生视频"), false, busy, true) {
-					m.useOutput(name)
-				}
-			case ".md":
-				m.actionButton(c, p, tr("重新编辑"), iconForward, false, busy, func() { m.useOutput(name) })
-			case ".job":
-				m.actionButton(c, p, tr("继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
-			}
-			if ext != ".job" {
-				if len(targets) > 0 && glyph(c, p, iconDevices, tr("交给设备继续"), tr("交给设备继续"), d.sending == name, busy, true) {
-					if d.sending == name {
-						d.sending = ""
-					} else {
-						d.sending = name
-					}
-				}
-				if glyph(c, p, iconSave, tr("另存为"), tr("另存为"), false, busy, true) {
-					m.exportOutput(name)
-				}
-			}
-			if glyph(c, p, iconTrash, tr("删除副本"), tr("删除副本"), false, busy, true) {
-				d.deleting, d.sending = name, ""
-			}
-		})
-		if l.showing(name) && d.deleting != name {
-			m.libraryVersions(c, p)
-		}
-		if d.sending == name && !busy && len(targets) > 0 {
-			ui.Column(c).Padding(8).Radius(9).Background(p.subtle).Gap(4).Children(func() {
-				ui.Text(c, locale.T(c, "交给设备继续")+"  ·  "+name).FontSize(12).TextColor(p.ink2).SingleLine()
-				for _, dev := range targets {
-					s := m.studioFor(dev)
-					if s == nil {
-						continue
-					}
-					i := slices.IndexFunc(s.items, func(item studioEntry) bool { return item.Name == name })
-					if i < 0 {
-						if deviceChoice(c, p, dev) {
-							m.sendOutput(name, dev)
-						}
-					} else {
-						ui.Row(c).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, deviceLabel(dev)).SingleLine().Grow(1).Basis(0).FontSize(13)
-							m.actionButton(c, p, locale.T(c, "停止共享文件"), iconClose, false, false, func() {
-								if s.save(slices.Delete(slices.Clone(s.items), i, i+1)) != nil {
-									d.problem = "无法移除本机记录"
-								} else {
-									d.status = ""
-									d.sending = ""
-								}
-							})
-						})
-					}
+	visible := files[:min(d.limit, len(files))]
+	if d.mode == libraryMode {
+		// Fixed column widths keep the last row and its action targets stable
+		// when a filter shortens the result set.
+		width := min(float32(1080), w-58)
+		cols := max(1, min(3, int((width+14)/320)))
+		tile := (width - 14*float32(cols-1)) / float32(cols)
+		for group := range slices.Chunk(visible, cols) {
+			ui.Row(c).Gap(14).AlignItems(ui.Stretch).Children(func() {
+				for _, name := range group {
+					m.libraryTile(c, p, name, tile, len(targets) > 0)
 				}
 			})
+			for _, name := range group {
+				m.deliveryDetails(c, p, name, targets)
+			}
+		}
+	} else {
+		for _, name := range visible {
+			ext := filepath.Ext(name)
+			row := ui.Row(c).Key(name).Gap(7).Padding(6, 9).AlignItems(ui.Center).Wrap().Radius(8)
+			if name == d.selected || l.showing(name) {
+				row.Background(p.active)
+			} else if row.Hovered() {
+				row.Background(p.hover)
+			}
+			row.Children(func() {
+				if ext == ".png" {
+					m.libraryThumbnail(c, p, name, 72, 48)
+				} else {
+					pill(c, strings.ToUpper(ext[1:]), p.brand, p.active, p.line)
+				}
+				ui.Text(c, libraryLabel(name)).SingleLine().Grow(1).Basis(160).FontSize(13).Tooltip(name).Selectable()
+				m.deliveryActions(c, p, name, len(targets) > 0)
+			})
+			m.deliveryDetails(c, p, name, targets)
 		}
 	}
 	if d.limit < len(files) {
 		m.actionButton(c, p, locale.T(c, "加载更多"), iconDown, false, false, func() { d.limit += 16 })
 	}
+}
+
+func (m *Model) deliveryActions(c *ui.Context, p paint, name string, canShare bool) {
+	d, l := &m.creative, &m.library
+	tr := func(k string) string { return locale.T(c, k) }
+	w, _ := c.Size()
+	ext, busy := filepath.Ext(name), d.cancel != nil
+	if d.deleting == name {
+		m.actionButton(c, p, tr("取消"), nil, false, false, func() { d.deleting = "" })
+		m.actionButton(c, p, locale.Confirm(c, "删除副本"), iconTrash, false, busy, func() {
+			l.versions = nil
+			m.removeOutput(name)
+		})
+		return
+	}
+	if ext == ".png" || ext == ".wav" {
+		if w >= 700 || d.mode == libraryMode {
+			m.actionButton(c, p, tr("引用素材"), iconClipFile, false, busy, func() { m.attachLibrary(name) })
+		} else if glyph(c, p, iconClipFile, tr("引用素材"), tr("引用素材"), false, busy, true) {
+			m.attachLibrary(name)
+		}
+		if ext == ".png" && glyph(c, p, iconBranch, tr("版本"), tr("历史记录"), l.showing(name), busy, true) {
+			m.toggleVersions(name)
+		}
+	}
+	switch ext {
+	case ".png":
+		if glyph(c, p, iconPlay, tr("图生视频"), tr("图生视频"), false, busy, true) {
+			m.useOutput(name)
+		}
+	case ".md":
+		m.actionButton(c, p, tr("重新编辑"), iconForward, false, busy, func() { m.useOutput(name) })
+	case ".job":
+		m.actionButton(c, p, tr("继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
+	}
+	if ext != ".job" {
+		if canShare && glyph(c, p, iconDevices, tr("交给设备继续"), tr("交给设备继续"), d.sending == name, busy, true) {
+			if d.sending == name {
+				d.sending = ""
+			} else {
+				d.sending = name
+			}
+		}
+		if glyph(c, p, iconSave, tr("另存为"), tr("另存为"), false, busy, true) {
+			m.exportOutput(name)
+		}
+	}
+	if d.mode == libraryMode {
+		ui.Spacer(c)
+	}
+	if glyph(c, p, iconTrash, tr("删除副本"), tr("删除副本"), false, busy, true) {
+		d.deleting, d.sending = name, ""
+	}
+}
+
+func (m *Model) deliveryDetails(c *ui.Context, p paint, name string, targets []*link.Device) {
+	d, l := &m.creative, &m.library
+	busy := d.cancel != nil
+	if l.showing(name) && d.deleting != name {
+		m.libraryVersions(c, p)
+	}
+	if d.sending == name && !busy && len(targets) > 0 {
+		ui.Column(c).Padding(8).Radius(9).Background(p.subtle).Gap(4).Children(func() {
+			ui.Text(c, locale.T(c, "交给设备继续")+"  ·  "+name).FontSize(12).TextColor(p.ink2).SingleLine()
+			for _, dev := range targets {
+				s := m.studioFor(dev)
+				if s == nil {
+					continue
+				}
+				i := slices.IndexFunc(s.items, func(item studioEntry) bool { return item.Name == name })
+				if i < 0 {
+					if deviceChoice(c, p, dev) {
+						m.sendOutput(name, dev)
+					}
+				} else {
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, deviceLabel(dev)).SingleLine().Grow(1).Basis(0).FontSize(13)
+						m.actionButton(c, p, locale.T(c, "停止共享文件"), iconClose, false, false, func() {
+							if s.save(slices.Delete(slices.Clone(s.items), i, i+1)) != nil {
+								d.problem = "无法移除本机记录"
+							} else {
+								d.status = ""
+								d.sending = ""
+							}
+						})
+					})
+				}
+			}
+		})
+	}
+
 }

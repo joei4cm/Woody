@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/locale"
+	"woody/internal/testui"
 	"woody/internal/workspace"
 )
 
@@ -24,6 +25,8 @@ func TestProjectOverviewDrilldown(t *testing.T) {
 	b.Goal = "Unsaved"
 	tt := ui.NewTester(m.View, 1180, 800)
 	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "woody-project")
 	// The matching task now carries the same status text as the filter.
 	// Exercise the summary button, not the first text label on the page.
 	filter, ok := tt.AccessByRole(ui.RoleButton, "待验收")
@@ -132,5 +135,39 @@ func TestBriefSummaryPreservesEdits(t *testing.T) {
 	m.briefs = nil
 	if m.brief().Goal != "New goal" || m.brief().Acceptance != "Verify" {
 		t.Fatal("saved brief changed")
+	}
+}
+
+func TestProjectAttention(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageOverview
+	m.taskRecords = []workspace.TaskRecord{
+		{ID: "kept", Status: "kept", Description: "完成登录页"},
+		{ID: "review", Status: "reviewing", Description: "复核数据迁移"},
+		{ID: "fail", Status: "failed", Description: "修复支付回调"},
+		{ID: "blocked", Status: "blocked", Description: "部署测试环境"},
+		{ID: "cancelled", Status: "cancelled", Description: "旧版打包"},
+	}
+	tt := ui.NewTester(m.View, 1180, 800)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "woody-attention")
+	if attentionRecord(m.taskRecords) != 2 || projectCounts(m.taskRecords)[4] != 1 {
+		t.Fatal("unresolved work reported as closed")
+	}
+	clickSave(t, tt, "需关注")
+	if !tt.HasText("部署测试环境") || !tt.HasText("修复支付回调") || tt.HasText("旧版打包") || tt.HasText("完成登录页") {
+		t.Fatal("attention filter includes the wrong records", tt.Texts())
+	}
+	clickSave(t, tt, "需求定义", "修复支付回调")
+	if m.page != pageBoard || m.boardDetail != "fail" || m.session.Task() != nil {
+		t.Fatal("should only open the record")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	clickSave(t, tt, "未完成")
+	if tt.HasText("完成登录页") || tt.HasText("旧版打包") || !tt.HasText("修复支付回调") || !tt.HasText("部署测试环境") {
+		t.Fatal("unexpected unfinished tasks", tt.Texts())
 	}
 }

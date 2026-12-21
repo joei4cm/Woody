@@ -314,7 +314,7 @@ func projectCounts(tasks []workspace.TaskRecord) []int {
 }
 
 func taskTone(p paint, i int) ui.Color {
-	return []ui.Color{p.ink3, p.info, p.amberDot, p.brand, p.img}[i]
+	return []ui.Color{p.ink3, p.info, p.amberDot, p.brand, p.img, p.red}[i]
 }
 
 func (m *Model) projectSummary(c *ui.Context, p paint, tasks []workspace.TaskRecord, b *projectBrief) {
@@ -475,6 +475,8 @@ func (m *Model) activity(c *ui.Context, p paint, tasks []workspace.TaskRecord) {
 					icon = iconReady
 				case 4:
 					icon = iconArchive
+				case 5:
+					icon = iconUnverified
 				}
 				ui.Box(c).Size(30, 30).Radius(9).Center().Background(fg.Alpha(.09)).Children(func() { assets.PressIcon(c, btn, icon).TextColor(fg) })
 				ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
@@ -561,6 +563,12 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 			history := tasks
 			if live := m.session.Task(); live != nil && (!ready || m.sessionState() == core.StateFailed) {
 				history = slices.DeleteFunc(slices.Clone(tasks), func(t workspace.TaskRecord) bool { return t.ID == live.ID })
+			}
+			if ready && m.sessionState() != core.StateFailed {
+				if i := attentionRecord(history); i >= 0 {
+					m.attentionShortcut(c, p, history[i])
+					history = slices.Delete(slices.Clone(history), i, i+1)
+				}
 			}
 			if len(history) > 0 {
 				m.recentActivity(c, p, history, 3)
@@ -778,4 +786,50 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 			}
 		}
 	})
+}
+
+// Show one useful next stop even when the summary rail is hidden. Opening
+// a historical record never accepts a review, retries a job or starts work.
+func attentionRecord(tasks []workspace.TaskRecord) int {
+	review := -1
+	for i, t := range tasks {
+		switch t.Status {
+		case "failed", "blocked", "review-findings":
+			return i
+		case "reviewing", "review-pending", "assembled":
+			if review < 0 {
+				review = i
+			}
+		}
+	}
+	return review
+}
+
+func (m *Model) attentionShortcut(c *ui.Context, p paint, t workspace.TaskRecord) {
+	fg, _ := statusColors(p, t.Status)
+	icon := iconDiff
+	if t.Status == "failed" || t.Status == "blocked" {
+		icon = iconUnverified
+	}
+	btn := assets.Control(c).Key(t.ID).Radius(10).Padding(11, 13).Gap(11).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
+	btn.Background(p.canvas.Mix(fg, .045)).Border(1, fg.Alpha(.24))
+	if btn.Hovered() || btn.FocusWithin() {
+		btn.Background(p.canvas.Mix(fg, .09))
+	}
+	btn.Children(func() {
+		assets.PressIcon(c, btn, icon).TextColor(fg)
+		ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, locale.T(c, taskStatusLabel(t.Status))).FontSize(12).TextColor(fg).FontWeight(600).SingleLine().Shrink(1)
+				ui.Text(c, m.ownerLabel(c, t)).FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
+			})
+			ui.Text(c, t.Description).FontSize(14).FontWeight(550).MaxLines(2)
+		})
+		ui.Text(c, locale.T(c, "任务详情")).FontSize(12).TextColor(p.ink2).MaxWidthPercent(25).SingleLine()
+		assets.Inline(c, iconForward).TextColor(p.ink2)
+	})
+	if btn.Clicked() {
+		m.showRecord(t.ID)
+		m.panels().Output.Hidden = false
+	}
 }

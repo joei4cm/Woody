@@ -124,9 +124,13 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest, he
 			}
 		})
 		line(c)
+		// Never let a long tool input scroll the destination away.
+		if width < 560 {
+			ui.Row(c).Padding(6, 12, 0, 12).Children(func() { approvalDestination(c, h) })
+		}
 		ui.Row(c).AlignItems(ui.Center).Justify(ui.End).Padding(2, 12).Gap(10).Children(func() {
-			if width >= 375 {
-				ui.Text(c, h.shortHost()).Tooltip(hostIdentity(h)).SingleLine().Grow(1).Basis(0).FontSize(12).TextColor(t.TextMuted)
+			if width >= 560 {
+				approvalDestination(c, h)
 			}
 			locked := !h.hasApproval() || h.busy || h.outstanding != nil || h.pending != nil || m.selected != h
 			for _, kind := range []string{"denyOnce", "allowOnce"} {
@@ -135,5 +139,17 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest, he
 				}
 			}
 		})
+	})
+}
+
+// Keep the paired name stable across LAN and Tailscale changes. The review
+// sheet separately exposes the full endpoint used for this request.
+func approvalDestination(c *ui.Context, h *host) {
+	t := c.Theme()
+	ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Center).Gap(6).Children(func() {
+		assets.Inline(c, monitor).TextColor(t.Accent)
+		ui.Text(c, h.shortHost()).FontSize(12).FontWeight(600).MaxWidthPercent(42).SingleLine().Tooltip(hostIdentity(h))
+		assets.Inline(c, repo).TextColor(t.TextMuted)
+		ui.Text(c, h.view.Project).FontSize(12).SingleLine().Grow(1).Basis(0).Tooltip(h.view.Project)
 	})
 }

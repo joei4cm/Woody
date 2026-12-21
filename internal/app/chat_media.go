@@ -150,6 +150,25 @@ func (m *Model) thumbnail(name string) (ui.ImageSource, bool) {
 	return nil, false
 }
 
+// Compatibility with stored image-only turns: suppress the synthetic label
+// and its text-only actions only when the exact attachment list backs it.
+func mediaPlaceholder(answer, files string) bool {
+	if files == "" || len(files) > 256 || !strings.HasPrefix(answer, "ACP · ") {
+		return false
+	}
+	var formats []string
+	for _, name := range strings.Fields(files) {
+		if name == "!" {
+			continue
+		}
+		if !workflow.MediaName(name) || len(formats) >= 4 {
+			return false
+		}
+		formats = append(formats, strings.ToUpper(filepath.Ext(name)[1:]))
+	}
+	return len(formats) > 0 && answer == "ACP · "+strings.Join(formats, " · ")
+}
+
 func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 	if files == "" || len(files) > 256 {
 		return
@@ -189,9 +208,7 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 				ui.Text(c, fmt.Sprintf("%02d  /  %s", i+1, strings.ToUpper(ext[1:]))).FontSize(12).FontWeight(600).TextColor(p.ink2)
 				ui.Spacer(c)
 				if ext == ".png" || ext == ".wav" {
-					if glyph(c, p, iconAttach, tr("引用素材"), tr("引用素材"), false, busy, true) {
-						m.attachLibrary(name)
-					}
+					m.actionButton(c, p, tr("引用素材"), iconClipFile, false, busy, func() { m.attachLibrary(name) })
 				}
 				if ext == ".png" {
 					m.actionButton(c, p, tr("图生视频"), iconPlay, false, busy, func() {
@@ -199,7 +216,7 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 						m.useOutput(name)
 					})
 				}
-				if glyph(c, p, iconHistory, tr("查看交付物"), name, false, busy, true) {
+				if glyph(c, p, iconHistory, tr("查看交付物"), tr("媒体库"), false, busy, true) {
 					m.openCreative("")
 					m.creative.mode = libraryMode
 					for j, file := range m.creative.files {
@@ -210,7 +227,7 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 						}
 					}
 				}
-				if glyph(c, p, iconSave, tr("另存为"), name, false, busy, true) {
+				if glyph(c, p, iconSave, tr("另存为"), tr("另存为"), false, busy, true) {
 					m.exportOutput(name)
 				}
 			})
@@ -327,4 +344,16 @@ func (m *Model) grantedInput(device *link.Device, id string) *mediaInput {
 		return nil
 	}
 	return &mediaInput{name: entry.Name, digest: item.Digest}
+}
+
+func hasImage(files string) bool {
+	if files == "" || len(files) > 256 {
+		return false
+	}
+	for _, name := range strings.Fields(files) {
+		if filepath.Ext(name) == ".png" && workflow.MediaName(name) {
+			return true
+		}
+	}
+	return false
 }

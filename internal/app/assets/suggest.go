@@ -10,22 +10,22 @@ import (
 // NextPrompt lives only in the conversation. Neither model output nor a
 // remotely supplied command can become the text offered to the user.
 type NextPrompt struct {
-	q, a       string
-	team       bool
-	turn, at   int
-	hidden     bool
-	ranked     []string
-	topic      string
-	generation int
-	armed      string
-	pasted     bool
+	q, a        string
+	team, image bool
+	turn, at    int
+	hidden      bool
+	ranked      []string
+	topic       string
+	generation  int
+	armed       string
+	pasted      bool
 }
 
 func excerptEnd(s string) string {
 	return s[max(0, len(s)-4096):]
 }
 
-func predict(q, a string, team bool) []string {
+func predict(q, a string, team, image bool) []string {
 	text := strings.ToLower(excerptEnd(q) + " " + excerptEnd(a))
 	has := func(words ...string) bool {
 		for _, w := range words {
@@ -42,7 +42,9 @@ func predict(q, a string, team bool) []string {
 	if !has("已修复", "已解决", "已通过", "fixed the", "resolved the", "all tests passed") && has("报错", "失败", "异常", "错误", "error", "failed", "panic:", "traceback", "fehler", "エラー", "오류", "erreur", "ошиб", "errore", "ошибка", "помилк", "fout", "błąd", "hata", "gagal", "lỗi", "خطأ") {
 		choices = append(choices, "怎么复现并定位这个问题？")
 	}
-	if has("镜头", "视频", "画面", "分镜", "video", "storyboard", "動画", "vidéo", "영상", "видео", "vídeo", "відео", "сценар", "film", "kamera", "фільм", "فيديو", "cảnh") {
+	if image {
+		choices = append(choices, "基于最初的需求，再给两种视觉方向。", "按镜头列出画面、运镜和时长。")
+	} else if has("镜头", "视频", "画面", "分镜", "video", "storyboard", "動画", "vidéo", "영상", "видео", "vídeo", "відео", "сценар", "film", "kamera", "фільм", "فيديو", "cảnh") {
 		choices = append(choices, "按镜头列出画面、运镜和时长。")
 	}
 	if has("会议", "日程", "纪要", "meeting", "agenda", "会議", "회의", "réunion", "reunión", "termin ", "riunione", "vergadering", "réunion", "spotkanie", "reunião", "встреч", "зустріч", "toplantı", "rapat", "cuộc họp", "اجتماع") {
@@ -100,20 +102,27 @@ func (o PromptOffer) Bind(area ui.Element, draft *string) {
 	o.habits.learn(s.topic, o.choice, true)
 }
 
-func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch, softKeyboard bool, h *Habits) PromptOffer {
+// Only the fact that this turn delivered an image enters the ranking.
+// No bytes, paths or tickets are included in suggestions or saved weights.
+type PromptContext struct {
+	Team, Image, Touch, SoftKeyboard bool
+}
+
+func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, context PromptContext, h *Habits) PromptOffer {
+	team, image := context.Team, context.Image
 	q, a = excerptEnd(q), excerptEnd(a)
 	if a == "" {
 		return PromptOffer{}
 	}
-	if s.team != team || s.turn != n || s.q != q || s.a != a {
-		*s = NextPrompt{team: team, turn: n, q: strings.Clone(q), a: strings.Clone(a), ranked: predict(q, a, team)}
+	if s.team != team || s.image != image || s.turn != n || s.q != q || s.a != a {
+		*s = NextPrompt{team: team, image: image, turn: n, q: strings.Clone(q), a: strings.Clone(a), ranked: predict(q, a, team, image)}
 		s.topic = s.ranked[0]
 		s.ranked = h.rank(s.ranked)
 		if h != nil {
 			s.generation = h.generation
 		}
 	} else if !s.hidden && h != nil && s.generation != h.generation {
-		s.ranked = h.rank(predict(q, a, team))
+		s.ranked = h.rank(predict(q, a, team, image))
 		s.generation = h.generation
 		s.at = 0
 	}
@@ -135,9 +144,9 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch, softKe
 		}
 	}
 	v := options[s.at]
-	result := PromptOffer{owner: s, habits: h, value: v, choice: keys[s.at], space: softKeyboard}
+	result := PromptOffer{owner: s, habits: h, value: v, choice: keys[s.at], space: context.SoftKeyboard}
 	height := float32(28)
-	if touch {
+	if context.Touch {
 		height = 48
 	}
 	t := c.Theme()
@@ -149,7 +158,7 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch, softKe
 		b.Children(func() {
 			Inline(c, suggestionIcons[2]).TextColor(t.Accent)
 			line := ui.Text(c, v).FontSize(ReadingSize(c, 13)).Shrink(1).TextColor(t.Text)
-			if touch && ReadingSize(c, 13) <= 17 {
+			if context.Touch && ReadingSize(c, 13) <= 17 {
 				line.LineHeight(1.25).MaxLines(2)
 			} else {
 				line.SingleLine()

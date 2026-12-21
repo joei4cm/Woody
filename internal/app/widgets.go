@@ -79,9 +79,9 @@ func statusColors(p paint, s string) (ui.Color, ui.Color) {
 	switch s {
 	case "kept":
 		return p.green, p.greenBg
-	case "failed":
+	case "failed", "blocked":
 		return p.red, p.redBg
-	case "reviewing", "planned":
+	case "reviewing", "planned", "review-findings", "review-pending":
 		return p.amber, p.amberBg
 	case "running", "planning":
 		return p.info, p.infoBg

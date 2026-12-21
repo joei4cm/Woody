@@ -38,21 +38,22 @@ type excerpt struct {
 }
 type exchange struct{ question, answer, member, name, sources, files string }
 type notebook struct {
-	input                            *mediaInput
-	next                             assets.NextPrompt
-	retryBase                        int
-	lastIsolated                     bool
-	lastSource, lastModel            string
-	find                             transcriptFind
-	summary, usage                   string
-	repeatable                       bool
-	isolated, inspect, setup, sample bool
-	draft, member, problem, stream   string
-	turns                            []exchange
-	refs                             []excerpt
-	cancel                           context.CancelFunc
-	scroll                           ui.ScrollState
-	follow, reveal, focus            bool
+	input                          *mediaInput
+	next                           assets.NextPrompt
+	retryBase                      int
+	lastIsolated                   bool
+	lastSource, lastModel          string
+	find                           transcriptFind
+	summary, usage                 string
+	repeatable                     bool
+	isolated, inspect, sample      bool
+	setup, hideSetup               bool
+	draft, member, problem, stream string
+	turns                          []exchange
+	refs                           []excerpt
+	cancel                         context.CancelFunc
+	scroll                         ui.ScrollState
+	follow, reveal, focus          bool
 }
 
 func (m *Model) newNotebook() {

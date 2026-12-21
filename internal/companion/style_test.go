@@ -383,6 +383,7 @@ func TestMobileChatMedia(t *testing.T) {
 	w.Messages = []link.Message{{Anchor: "1", Text: "画一片傍晚的山林", Mine: true}, {Anchor: "2", Name: "Mika", Text: "傍晚的山林", Media: item.ID}}
 	h := &host{view: link.Snapshot{Work: w, Project: "林间", State: "repo-open", Control: true}, next: time.Now().Add(time.Hour)}
 	m := &Model{selected: h, hosts: []*host{h}}
+	m.softKeyboard = true
 	tt := ui.NewTester(m.View, 320, 780)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -396,12 +397,25 @@ func TestMobileChatMedia(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 		testui.Capture(t, tt, "bullseye-chat-media-"+strconv.Itoa(width))
-		for _, label := range []string{"图生视频", "下载"} {
+		if !tt.HasText("PNG · 60.5 KB") {
+			t.Fatal("missing image size", tt.Texts())
+		}
+		copyRect, ok := tt.Find("复制")
+		asideRect, found := tt.Find("旁问")
+		if !ok || !found || copyRect.Y != asideRect.Y {
+			t.Fatal("wrapped message actions", copyRect, asideRect)
+		}
+		for _, label := range []string{"图生视频", "下载", "收起", "引用素材", "转到工作流"} {
 			b, ok := tt.Find(label)
 			if !ok || b.X < 0 || b.X+b.W > float32(width) || b.H < 44 {
 				t.Fatal(width, label, b, tt.Texts())
 			}
 		}
+	}
+	w.Messages[1].Text = "ACP · PNG"
+	tt.Frame()
+	if tt.HasText("ACP · PNG") {
+		t.Fatal("projected a technical placeholder instead of the image")
 	}
 	if err := tt.Click("引用素材"); err != nil {
 		t.Fatal(err)

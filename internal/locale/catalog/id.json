@@ -1814,5 +1814,8 @@
   "此 ACP 未声明支持音频输入": "Adaptor ACP ini belum menyatakan dukungan untuk masukan audio.",
   "对话附件无效或超出限制": "Lampiran chat tidak valid atau melebihi batas.",
   "仅只读对话支持附件": "Lampiran hanya didukung dalam chat mode baca saja.",
-  "导入素材到本机媒体库": "Impor media ke pustaka media lokal"
+  "导入素材到本机媒体库": "Impor media ke pustaka media lokal",
+  "需关注": "Perlu perhatian",
+  "还没有作品。生成图片或导入素材后，就能在这里继续创作。": "Belum ada karya. Buat gambar atau impor referensi untuk memulai.",
+  "基于最初的需求，再给两种视觉方向。": "Sarankan dua arah visual lain untuk permintaan awal."
 }

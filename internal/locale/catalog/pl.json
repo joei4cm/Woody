@@ -1814,5 +1814,8 @@
   "此 ACP 未声明支持音频输入": "Ten adapter ACP nie zadeklarował obsługi dźwięku wejściowego.",
   "对话附件无效或超出限制": "Załączniki czatu są nieprawidłowe lub przekraczają limity.",
   "仅只读对话支持附件": "Załączniki są dostępne tylko w czatach w trybie tylko do odczytu.",
-  "导入素材到本机媒体库": "Importuj pliki do lokalnej biblioteki multimediów"
+  "导入素材到本机媒体库": "Importuj pliki do lokalnej biblioteki multimediów",
+  "需关注": "Wymaga uwagi",
+  "还没有作品。生成图片或导入素材后，就能在这里继续创作。": "Brak prac. Wygeneruj obraz lub zaimportuj materiał referencyjny.",
+  "基于最初的需求，再给两种视觉方向。": "Zaproponuj jeszcze dwa kierunki wizualne zgodne z pierwotnym opisem."
 }

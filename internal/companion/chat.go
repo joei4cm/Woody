@@ -540,10 +540,16 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		if f.media.item.ID != "" {
 			ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 				label := locale.T(c, "引用素材") + " · " + strings.ToUpper(f.media.item.Format) + "  " + studioSize(f.media.item.Size)
+				color := t.Accent
 				if !f.canSendMedia(h) {
 					label = locale.T(c, "接入已变更，请重新选择")
+					color = t.Danger
+				} else if h.studio.inline == f.media.item && h.studio.picture != nil {
+					ui.Image(c, h.studio.picture).Size(40, 32).Fit(ui.Contain)
+				} else {
+					assets.Symbol(c, attach).TextColor(t.Accent)
 				}
-				ui.Text(c, label).FontSize(13).Grow(1).SingleLine().TextColor(t.Accent)
+				ui.Text(c, label).FontSize(13).Grow(1).Basis(0).MaxLines(2).TextColor(color)
 				if glyph(c, xmark, locale.T(c, "移除引用"), false, false) {
 					f.media = chatReference{}
 				}
@@ -591,7 +597,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				if l >= 2 && w.Messages[l-2].Mine {
 					q = w.Messages[l-2].Text
 				}
-				offer = f.next.Show(c, q, last.Text, w.MessageBase+l, w.InRoom, true, m.softKeyboard, &m.habits)
+				items, _ := messageOutputs(h, last)
+				ctx := assets.PromptContext{Team: w.InRoom, Touch: true, SoftKeyboard: m.softKeyboard, Image: slices.ContainsFunc(items, func(item link.Output) bool { return item.Format == "png" })}
+				offer = f.next.Show(c, q, last.Text, w.MessageBase+l, ctx, &m.habits)
 			}
 		}
 		available := content - 2*pad - 28
@@ -768,6 +776,7 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 		return row
 	}
 	row.AlignItems(ui.Start).Gap(9).Children(func() {
+		outputs, mediaOnly := messageOutputs(h, msg)
 		retry := index == len(w.Messages) && showActions && w.CanRegenerate && w.CanChat && fullAccess(h) && !w.InRoom && f.saved == nil && f.route.Node == "" && f.attachment == "" && f.chat == w.Chat && f.model == w.Model && msg.Anchor != ""
 		headingHeight := float32(26)
 		summary := ""
@@ -775,7 +784,11 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 			summary = w.ReplySummary
 		}
 		expanded := false
-		if summary != "" || retry || !showActions && !msg.Pending {
+		// Keep the five conversation actions together even on a 320pt screen.
+		// Sending to Studio changes destinations, so it belongs in the header.
+		showMore := !mediaOnly && !showActions && !msg.Pending
+		studio := !mediaOnly && !msg.Pending && w.Studio != nil && fullAccess(h) && (showActions || f.expanded == index)
+		if summary != "" || retry || studio || showMore {
 			headingHeight = 48
 		}
 		portrait := ui.Box(c).Size(24, headingHeight).Center()
@@ -796,14 +809,18 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 					muted(c, locale.T(c, "正在回复…"))
 				}
 				expanded = assets.SummaryToggle(c, summary, true)
+				if retry || studio || showMore {
+					ui.Spacer(c)
+				}
+				if studio && glyph(c, studioIcon, locale.T(c, "转到工作流"), false, false) {
+					h.openStudio(msg.Text)
+				}
 				if retry {
-					ui.Box(c).Grow(1)
 					if glyph(c, retryAnswer, locale.T(c, "重新生成"), false, h.busy || !w.Ready || f.text != "" || f.quote != "" || h.outstanding != nil) {
 						m.issue(h, link.Operation{Kind: "send", Mode: "regenerate", Target: msg.Anchor})
 					}
 				}
-				if !showActions && !msg.Pending {
-					ui.Box(c).Grow(1)
+				if showMore {
 					if glyph(c, more, locale.T(c, "消息操作"), f.expanded == index, false) {
 						if f.expanded == index {
 							f.expanded, f.expandedMessage = 0, link.Message{}
@@ -820,24 +837,20 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 			bubble.Children(func() {
 				assets.SummaryBody(c, summary, expanded)
 				assets.QuoteStrip(c, msg.Quote, t.TextMuted)
+				if mediaOnly {
+					return
+				}
 				if msg.Text != "" {
 					m.typePicker.Active.Answer(c, msg.Text, msg.Pending)
 				} else {
 					muted(c, "…")
 				}
 			})
-			if msg.Media != "" && fullAccess(h) && w.Studio != nil {
-				for i, id := range strings.Fields(msg.Media) {
-					if i >= 4 {
-						break
-					}
-					for _, item := range w.Studio.Items {
-						if item.ID != id || !item.Valid() {
-							continue
-						}
-						m.chatOutput(c, h, f, item)
-					}
-				}
+			for _, item := range outputs {
+				m.chatOutput(c, h, f, item)
+			}
+			if mediaOnly {
+				return
 			}
 			if msg.Pending || (!showActions && index != f.expanded) {
 				return
@@ -865,9 +878,6 @@ func (m *Model) message(c *ui.Context, h *host, f *compose, msg link.Message, in
 					} else {
 						f.separate("branch", msg.Member, msg.Text, "")
 					}
-				}
-				if h.view.Work.Studio != nil && glyph(c, studioIcon, locale.T(c, "转到工作流"), false, !fullAccess(h)) {
-					h.openStudio(msg.Text)
 				}
 				if glyph(c, asideIcon, locale.T(c, "旁问"), false, false) {
 					f.separate("aside", msg.Member, "", msg.Text)
@@ -1011,8 +1021,17 @@ func (m *Model) chatOutput(c *ui.Context, h *host, f *compose, item link.Output)
 	card := ui.Column(c.Key(item.ID)).Radius(10).Clip().Background(c.Theme().SurfaceHover).Padding(6, 8).Gap(4)
 	card.Children(func() {
 		if preview {
-			ui.Box(c).Height(184).Center().Children(func() {
-				ui.Image(c, s.picture).Fill().Fit(ui.Contain)
+			ui.Box(c).Height(184).Center().Radius(7).Clip().Background(c.Theme().Background).Children(func() {
+				assets.Enter(c, ui.Image(c, s.picture).Fill().Fit(ui.Contain))
+				close := assets.Control(c).Absolute().Top(0).Right(0).Size(48, 48).Center().Label(tr("收起")).Disabled(s.transfer != nil)
+				close.Children(func() {
+					assets.Feedback(c, ui.Box(c).Size(28, 28).Radius(14).Center().Background(c.Theme().Background.Alpha(.94)).Border(1, c.Theme().Border)).Children(func() {
+						assets.PressIcon(c, close, down).TextColor(c.Theme().Text)
+					})
+				})
+				if close.Clicked() && s.transfer == nil {
+					s.inline, s.picture = link.Output{}, nil
+				}
 			})
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
@@ -1030,14 +1049,11 @@ func (m *Model) chatOutput(c *ui.Context, h *host, f *compose, item link.Output)
 					h.openStudio("")
 					s.frame, s.image, s.mode = item.ID, s.picture, 3
 				}
-				if glyph(c, xmark, tr("收起"), false, busy) {
-					s.inline, s.picture = link.Output{}, nil
-				}
 			} else if item.Format == "png" && glyph(c, previewIcon, tr("预览"), false, busy) {
 				m.fetchOutput(h, item, true)
 			}
 			if f.mediaSource(h.view.Work) && f.saved == nil && f.route.Node == "" && item.Size <= 8<<20 && (item.Format == "png" || item.Format == "wav") {
-				if glyph(c, quote, tr("引用素材"), f.media.item == item, busy || f.attachment != "") {
+				if glyph(c, attach, tr("引用素材"), f.media.item == item, busy || f.attachment != "") {
 					f.mode = "ask"
 					f.media = chatReference{item, h.view.Work.Member, f.model, f.chat}
 					f.jumpToTail = true
@@ -1051,4 +1067,27 @@ func (m *Model) chatOutput(c *ui.Context, h *host, f *compose, item link.Output)
 			muted(c, tr(s.note))
 		}
 	})
+}
+
+// Resolve only the current grant’s tickets. A caption that merely looks like
+// an ACP format summary is still text if its backing outputs are absent.
+func messageOutputs(h *host, msg link.Message) ([]link.Output, bool) {
+	if msg.Media == "" || !fullAccess(h) || h.view.Work.Studio == nil {
+		return nil, false
+	}
+	var items []link.Output
+	var formats []string
+	for i, id := range strings.Fields(msg.Media) {
+		if i >= 4 {
+			break
+		}
+		for _, item := range h.view.Work.Studio.Items {
+			if item.ID == id && item.Valid() {
+				items = append(items, item)
+				formats = append(formats, strings.ToUpper(item.Format))
+				break
+			}
+		}
+	}
+	return items, len(items) > 0 && msg.Text == "ACP · "+strings.Join(formats, " · ")
 }

@@ -1179,14 +1179,16 @@ func taskStatusLabel(s string) string {
 type boardColumn struct {
 	label    string
 	statuses []string
+	closed   bool
 }
 
 var boardColumns = []boardColumn{
-	{"待办", []string{"task-draft", "planning", "planned", "waiting"}},
-	{"进行中", []string{"running"}},
-	{"待验收", []string{"reviewing", "assembled", "review-findings", "review-pending"}},
-	{"已保留", []string{"kept"}},
-	{"已收尾", []string{"reverted", "cancelled", "failed", "blocked"}},
+	{"待办", []string{"task-draft", "planning", "planned", "waiting"}, false},
+	{"进行中", []string{"running"}, false},
+	{"待验收", []string{"reviewing", "assembled", "review-findings", "review-pending"}, false},
+	{"已保留", []string{"kept"}, true},
+	{"已收尾", []string{"reverted", "cancelled"}, true},
+	{"需关注", []string{"failed", "blocked"}, false},
 }
 
 func boardColumnOf(status string) int {

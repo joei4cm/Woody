@@ -12,13 +12,13 @@ import (
 
 // IDs are append-only. Device preferences store bounded counters, never
 // questions, answers, filenames, project IDs, model IDs or timestamps.
-var intents = []string{
-	"汇总分歧，建议下一步分工。", "怎么复现并定位这个问题？", "按镜头列出画面、运镜和时长。", "整理决定、负责人和待办。", "补充边界用例和验证步骤。", "比较各方案的代价，给出推荐。", "用一个具体例子解释一下。", "拆成步骤，标明依赖和验收标准。", "还有哪些风险容易被忽略？", "总结最重要的三点。",
+var intents = [...]string{
+	"汇总分歧，建议下一步分工。", "怎么复现并定位这个问题？", "按镜头列出画面、运镜和时长。", "整理决定、负责人和待办。", "补充边界用例和验证步骤。", "比较各方案的代价，给出推荐。", "用一个具体例子解释一下。", "拆成步骤，标明依赖和验收标准。", "还有哪些风险容易被忽略？", "总结最重要的三点。", "基于最初的需求，再给两种视觉方向。",
 }
 
 type historyWeights struct {
 	Off    bool
-	Scores [10][10]int8
+	Scores [len(intents)][len(intents)]int8
 }
 
 type Habits struct {
@@ -70,7 +70,7 @@ func (h *Habits) learn(topic, choice string, take bool) {
 	if h == nil || h.state.Off {
 		return
 	}
-	i, j := slices.Index(intents, topic), slices.Index(intents, choice)
+	i, j := slices.Index(intents[:], topic), slices.Index(intents[:], choice)
 	if i < 0 || j < 0 {
 		return
 	}
@@ -89,13 +89,13 @@ func (h *Habits) rank(choices []string) []string {
 	if h == nil || h.state.Off || len(choices) == 0 {
 		return choices
 	}
-	i := slices.Index(intents, choices[0])
+	i := slices.Index(intents[:], choices[0])
 	if i < 0 {
 		return choices
 	}
 	out := slices.Clone(choices)
 	weight := func(k string) int {
-		j := slices.Index(intents, k)
+		j := slices.Index(intents[:], k)
 		if j < 0 {
 			return 0
 		}

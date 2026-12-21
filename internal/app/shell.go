@@ -252,6 +252,9 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 		width, height := c.Size()
 		size := min(730, width-48)
 		top := max(float32(24), (height-m.currentDensity().headerHeight()-418)*.41)
+		if m.page == pageDM && height < 720 {
+			top = 16
+		}
 		if len(m.projects) > 0 || m.repoError != "" {
 			top = min(48, top)
 		}
@@ -263,9 +266,15 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 				n := m.research.current
 				if !m.opening && m.repoError == "" && m.page == pageDM {
 					if len(n.turns) == 0 && len(n.refs) == 0 {
-						m.welcome(c, p, n, size)
+						if n.input != nil && n.input.name != "" && n.input.problem == "" {
+							m.referencePreview(c, p, n.input, size)
+						} else {
+							m.welcome(c, p, n, size)
+						}
 						m.researchComposer(c, p, n, 0, size, height)
-						m.starters(c, p, n, size)
+						if n.input == nil {
+							m.starters(c, p, n, size)
+						}
 						if len(m.projects) > 0 && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), true, false) {
 							m.openWorkCenter()
 						}
