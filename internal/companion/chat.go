@@ -578,7 +578,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				if l >= 2 && w.Messages[l-2].Mine {
 					q = w.Messages[l-2].Text
 				}
-				if v := f.next.Show(c, q, last.Text, w.MessageBase+l, w.InRoom, true); v != "" {
+				if v := f.next.Show(c, q, last.Text, w.MessageBase+l, w.InRoom, true, &m.habits); v != "" {
 					f.text = v
 				}
 			}

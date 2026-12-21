@@ -55,24 +55,53 @@ func (m *Model) computerView(c *ui.Context, p paint) {
 			if over && px >= ox && py >= oy {
 				x, y := int((px-ox)/scale), int((py-oy)/scale)
 				if x < f.Width && y < f.Height {
-					s.action = computer.Action{Kind: "click", X: &x, Y: &y, Reason: tr("手动选择")}
+					if s.limit > 0 {
+						s.pin(computer.Target{X: x, Y: y})
+					} else {
+						s.action = computer.Action{Kind: "click", X: &x, Y: &y, Reason: tr("手动选择")}
+					}
 					s.problem = ""
 				}
 			}
 		}
+		pins := s.pins
 		if a := s.action; a.X != nil {
-			surface.DrawOver(func(g *ui.Painter, b ui.Rect) {
-				x, y := b.X+ox+(float32(*a.X)+.5)*scale, b.Y+oy+(float32(*a.Y)+.5)*scale
+			pins = []computer.Target{{X: *a.X, Y: *a.Y}}
+		}
+		surface.DrawOver(func(g *ui.Painter, b ui.Rect) {
+			for _, point := range pins {
+				x, y := b.X+ox+(float32(point.X)+.5)*scale, b.Y+oy+(float32(point.Y)+.5)*scale
 				g.Stroke(ui.Rect{X: x - 13, Y: y - 13, W: 26, H: 26}, ui.RGBA(255, 255, 255, .95), 13, 5)
 				g.Stroke(ui.Rect{X: x - 13, Y: y - 13, W: 26, H: 26}, p.brand, 13, 3)
 				g.Fill(ui.Rect{X: x - 3, Y: y - 3, W: 6, H: 6}, p.brand, 3)
-			})
-		}
+			}
+		})
 	}
 	panel := func() {
 		ui.Column(c).Gap(12).Padding(14).Background(p.canvas).Radius(12).Border(1, p.line).Children(func() {
-			ui.Text(c, tr("单步控制")).FontSize(15).FontWeight(600)
-			ui.Text(c, tr("先在本机预览。仅确认发送后，视觉模型才会收到窗口图像和目标。")).FontSize(13).LineHeight(1.45).TextColor(p.ink2)
+			if s.picture != nil && s.cancel == nil && s.action.Kind == "" {
+				ui.Row(c).Height(32).Children(func() {
+					choose(c, fmt.Sprint(s.limit), []option{{"0", tr("单步控制")}, {"3", tr("自主执行") + " · 3"}, {"6", tr("自主执行") + " · 6"}}, func(v string) { s.guidedSession = guidedSession{limit: map[string]int{"3": 3, "6": 6}[v]} })
+				})
+			} else if s.limit > 0 {
+				ui.Text(c, fmt.Sprintf("%s   %d / %d", tr("自主执行"), s.completed, s.limit)).FontWeight(600)
+				assets.StepTrack(c, s.completed, s.limit, true)
+			} else {
+				ui.Text(c, tr("单步控制")).FontSize(15).FontWeight(600)
+			}
+			if s.limit > 0 {
+				ui.Text(c, tr("每步发送窗口给所选模型。可滚动，每个标记只点一次，输入需确认。")).FontSize(13).LineHeight(1.45).TextColor(p.ink2)
+				if s.cancel == nil {
+					ui.Text(c, fmt.Sprintf("%s  ·  %d / %d", tr("点击画面选择位置"), len(s.pins), s.limit)).TextColor(p.brand).FontSize(12)
+				}
+			} else {
+				ui.Text(c, tr("先在本机预览。仅确认发送后，视觉模型才会收到窗口图像和目标。")).FontSize(13).LineHeight(1.45).TextColor(p.ink2)
+			}
+			if len(s.trace) > 0 {
+				for i, entry := range s.trace {
+					ui.Text(c, fmt.Sprintf("✓ %02d   %s", i+1, entry)).SingleLine().Tooltip(entry).FontSize(12).TextColor(p.ink2)
+				}
+			}
 			if s.problem != "" {
 				ui.Text(c, tr(s.problem)).FontSize(13).TextColor(p.red)
 			}
@@ -132,6 +161,14 @@ func (m *Model) computerView(c *ui.Context, p paint) {
 			valid := strings.TrimSpace(s.goal) != "" && len(s.goal) <= 3000 && scrub(s.goal) == s.goal
 			if s.goal != "" && !valid {
 				ui.Text(c, tr("请缩短内容并移除凭据")).FontSize(12).TextColor(p.red)
+			}
+			if s.limit > 0 {
+				expired := time.Since(s.frame.At) > 2*time.Minute
+				if expired {
+					ui.Text(c, tr("请检查目标窗口后重新截取")).TextColor(p.red).FontSize(12)
+				}
+				m.actionButton(c, p, fmt.Sprintf("%s · %d · 5s", tr("自主执行"), s.limit), iconPlay, true, !ok || !valid || expired, func() { m.guide(5 * time.Second) })
+				return
 			}
 			m.actionButton(c, p, tr("发送画面并建议下一步"), iconAgentWoody, true, !ok || !valid || s.picture == nil, func() { m.computerStep("plan", 0) })
 		})

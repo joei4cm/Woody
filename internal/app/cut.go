@@ -17,17 +17,21 @@ const (
 
 type cuttingRoom struct {
 	workflow.Board
-	sample       [cutNode]nodeSettings
-	aspect       string
-	tuning       bool
-	pausedPrompt [firstClip]string
-	selected     int
-	draft        bool
-	offset       [cutNode + 1]ui.Point
-	pan, pointer ui.Point
-	zoom         float32
-	linking      int // source + 1, zero when idle
-	dragging     bool
+	sample           [cutNode]nodeSettings
+	aspect           string
+	tuning           bool
+	paintMask, erase bool
+	brush            int
+	painting         bool
+	lastX, lastY     int
+	pausedPrompt     [firstClip]string
+	selected         int
+	draft            bool
+	offset           [cutNode + 1]ui.Point
+	pan, pointer     ui.Point
+	zoom             float32
+	linking          int // source + 1, zero when idle
+	dragging         bool
 }
 
 func (d *personalDirector) nodeCount() int {
@@ -39,7 +43,7 @@ func (d *personalDirector) nodeCount() int {
 }
 
 func (d *personalDirector) selectNode(id int) {
-	d.tuning = false
+	d.tuning, d.paintMask, d.painting = false, false, false
 	d.selected, d.draft, d.linking, d.dragging, d.armed = id, false, 0, false, ""
 }
 
@@ -204,6 +208,9 @@ func (d *personalDirector) issue(models []string, image string) string {
 			return "请选择图片模型"
 		}
 		if s.Tool == "shot" {
+			if d.sample[i].UsesFrame() && d.sample[i].refPreview == nil {
+				return "选择参考图"
+			}
 			if _, ok := d.sample[i].values(image, d.aspect); !ok {
 				return "请检查采样参数"
 			}

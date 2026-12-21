@@ -1,6 +1,9 @@
 package assets
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -46,5 +49,30 @@ func TestNextPrompt(t *testing.T) {
 	tap("关闭")
 	if !s.hidden {
 		t.Fatal("dismiss")
+	}
+}
+
+func TestHabitsDeviceOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "appearance")
+	var h Habits
+	h.Load(path)
+	a := predict("personal message", "视频", false)
+	h.learn(a[0], a[2], true)
+	var restored Habits
+	restored.Load(path)
+	if restored.rank(a)[0] != a[2] {
+		t.Fatal("preference lost")
+	}
+	b := predict("unit test", "code", false)
+	if restored.rank(b)[0] != b[0] {
+		t.Fatal("cross-topic leak")
+	}
+	data, err := os.ReadFile(h.path)
+	if err != nil || bytes.Contains(data, []byte("personal")) || bytes.Contains(data, []byte("视频")) {
+		t.Fatal(err)
+	}
+	restored.state.Off = true
+	if restored.rank(a)[0] != a[0] {
+		t.Fatal("disable")
 	}
 }

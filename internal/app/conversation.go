@@ -278,7 +278,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		t := m.thread()
 		if l := len(t.turns); l > 0 && m.waiting == nil && t.pending == "" && t.mode != executeMode && t.reply == "" && t.extraText == "" && len(t.attachments) == 0 && t.proposal == "" && m.draft == "" {
 			last := t.turns[l-1]
-			if v := t.next.Show(c, last.Question, last.Answer, l, false, false); v != "" {
+			if v := t.next.Show(c, last.Question, last.Answer, l, false, false, &m.habits); v != "" {
 				m.draft, m.focusDraft = v, true
 			}
 		}

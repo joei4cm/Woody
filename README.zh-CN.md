@@ -10,9 +10,9 @@
 
 **Woody** 是用 Go 和 [mygo](https://github.com/egoist/mygo) 构建的原生 Agent 工作台。你可以在会话中查阅多个项目，选定仓库后，让本地 CLI 或模型 API 参与分工。变更完成后，对照代码差异和测试结果决定保留、返修或回退。
 
-回复后可一键采用下一步建议。打开 [Computer Use](docs/guides/computer-use.md) 预览桌面窗口，逐步确认点击、滚动或输入。
+每台设备都会根据你的选择调整追问建议。打开 [Computer Use](docs/guides/computer-use.md)，可以逐步确认操作，也可以标出允许点击的位置，让 Woody 连续完成几步。
 
-用[创作画布](docs/guides/native-workflows.md)编排行动清单，预约交接，或用本机 ComfyUI 与 FFmpeg 把分镜做成短片。指定的 Bullseye 设备可以启动已核准的计划并接收文件。
+用[创作画布](docs/guides/native-workflows.md)预约交接，或用本机 ComfyUI 与 FFmpeg 把分镜做成短片。可涂抹局部重绘、调整 LoRA 和 ControlNet，在 GPU 队列里查看实时预览。指定的 Bullseye 设备可以启动已核准的计划并接收文件。
 
 ## 试跑
 

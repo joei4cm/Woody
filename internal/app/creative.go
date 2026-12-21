@@ -21,6 +21,7 @@ import (
 // Personal workflows have no repository write path, agent credentials or
 // device projection. A job captures exactly the input visible on submission.
 type creativeSpace struct {
+	loras, controls           []string
 	open, unread, clear       bool
 	deleting, sending         string
 	limit                     int
@@ -199,6 +200,7 @@ func (m *Model) discoverMedia() {
 		lib, err := workflow.Local().Library(ctx)
 		return func() {
 			d := &m.creative
+			d.loras, d.controls = lib.LoRAs, lib.Controls
 			d.models, d.missing, d.scanned = lib.Models, lib.Missing, err == nil
 			for i, model := range d.model {
 				if !slices.Contains(workflow.ModelsFor(lib.Models, i == 1), model) {
@@ -211,28 +213,35 @@ func (m *Model) discoverMedia() {
 
 func (m *Model) pickFrame() {
 	m.startCreative("选择文件", func(ctx context.Context) (func(), error) {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "PNG", Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}}})
-		if err != nil {
-			return nil, workflow.ErrOutput
-		}
-		if len(paths) == 0 {
-			return nil, nil
-		}
-		info, err := os.Lstat(paths[0])
-		if err != nil || !info.Mode().IsRegular() || info.Size() > workflow.MaxPNG {
-			return nil, workflow.ErrOutput
-		}
-		f, err := os.Open(paths[0])
-		if err != nil {
-			return nil, workflow.ErrOutput
-		}
-		defer f.Close()
-		b, err := io.ReadAll(io.LimitReader(f, workflow.MaxPNG+1))
-		if err != nil {
-			return nil, workflow.ErrOutput
+		b, err := pickPNG()
+		if err != nil || len(b) == 0 {
+			return nil, err
 		}
 		return m.frameUpdate(b)
 	})
+}
+func pickPNG() ([]byte, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "PNG", Filters: []mygo.FileFilter{{Name: "PNG", Extensions: []string{"png"}}}})
+	if err != nil {
+		return nil, workflow.ErrOutput
+	}
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	info, err := os.Lstat(paths[0])
+	if err != nil || !info.Mode().IsRegular() || info.Size() > workflow.MaxPNG {
+		return nil, workflow.ErrOutput
+	}
+	f, err := os.Open(paths[0])
+	if err != nil {
+		return nil, workflow.ErrOutput
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, workflow.MaxPNG+1))
+	if err != nil {
+		return nil, workflow.ErrOutput
+	}
+	return b, nil
 }
 
 func (m *Model) frameUpdate(data []byte) (func(), error) {
@@ -266,6 +275,10 @@ func (m *Model) renderMedia(ticket string) {
 	var prompt, model string
 	var frame []byte
 	if ticket == "" {
+		if m.director.GPUHold {
+			d.problem = "队列已暂停"
+			return
+		}
 		if d.mode != imageMode && d.mode != videoMode {
 			return
 		}

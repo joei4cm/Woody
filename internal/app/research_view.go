@@ -285,7 +285,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		}
 		if l := len(n.turns); l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
 			last := n.turns[l-1]
-			if v := n.next.Show(c, last.question, last.answer, l, false, false); v != "" {
+			if v := n.next.Show(c, last.question, last.answer, l, false, false, &m.habits); v != "" {
 				n.draft, n.focus = v, true
 			}
 		}

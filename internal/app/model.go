@@ -93,6 +93,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	habits            assets.Habits
 	meter             *runMeter
 	resident          resident
 	plugins           []mux.Plugin

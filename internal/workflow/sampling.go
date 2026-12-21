@@ -12,16 +12,19 @@ import (
 
 // Zero values keep the native checkpoint profile and pre-studio journals.
 type Sampling struct {
-	Seed                         int64
-	Steps                        int
-	CFG                          float64
-	Sampler, Scheduler, Negative string
-	Motion                       int
+	LoRA, Control, Mask                string
+	Edges                              bool
+	LoRAWeight, ControlWeight, Denoise float64
+	Seed                               int64
+	Steps                              int
+	CFG                                float64
+	Sampler, Scheduler, Negative       string
+	Motion                             int
 }
 
 func (s Sampling) Valid(model, aspect string) bool {
 	p := VideoProfile(model)
-	if !IsImage(model) && p.Name == "" || s.Seed < 0 || s.Seed >= 1<<52 || s.Steps < 0 || s.Steps > 80 ||
+	if !s.guideValid(model) || !IsImage(model) && p.Name == "" || s.Seed < 0 || s.Seed >= 1<<52 || s.Steps < 0 || s.Steps > 80 ||
 		math.IsNaN(s.CFG) || s.CFG < 0 || s.CFG > 20 || len(s.Negative) > 2048 || !utf8.ValidString(s.Negative) || strings.IndexByte(s.Negative, 0) >= 0 {
 		return false
 	}
@@ -100,6 +103,7 @@ func (s Sampling) graph(model, text, name, aspect string) object {
 	if s.Scheduler != "" {
 		k["scheduler"] = s.Scheduler
 	}
+	s.adapt(g, name)
 	return g
 }
 
@@ -116,6 +120,18 @@ func (s Sampling) Summary(model, aspect string) string {
 	}
 	if s.Seed != 0 {
 		label += fmt.Sprintf("  ·  Seed %d", s.Seed)
+	}
+	if s.LoRA != "" {
+		label += fmt.Sprintf("\nLoRA  %.2f × %s", s.LoRAWeight, s.LoRA)
+	}
+	if s.Control != "" {
+		label += fmt.Sprintf("\nControlNet  %.2f × %s", s.ControlWeight, s.Control)
+		if s.Edges {
+			label += " · Canny"
+		}
+	}
+	if s.Mask != "" {
+		label += fmt.Sprintf("\nDenoise  %.2f", s.Denoise)
 	}
 	return label
 }
