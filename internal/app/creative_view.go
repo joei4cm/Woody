@@ -19,7 +19,7 @@ var creativeModes = []struct {
 	title string
 	icon  *ui.SVG
 }{
-	{"Markdown", iconComposeNote}, {"日历", iconPlan}, {"生成图片", iconPalette}, {"图生视频", iconPlay},
+	{"Markdown", iconComposeNote}, {"日历", iconPlan}, {"生成图片", iconPalette}, {"图生视频", iconPlay}, {"创作画布", iconCanvas},
 }
 
 func (m *Model) creativeStart(c *ui.Context, p paint, n *notebook) {
@@ -61,7 +61,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 		if msg != "" {
 			ui.Text(c, locale.T(c, msg)).FontSize(12).TextColor(color).SingleLine().Shrink(1).Tooltip(locale.T(c, msg))
 		}
-		if busy && d.status == "等待 ComfyUI" {
+		if busy && (d.status == "等待 ComfyUI" || m.director.planning) {
 			m.actionButton(c, p, locale.T(c, "停止等待"), iconStop, false, false, d.cancel)
 		}
 	})
@@ -70,6 +70,8 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 			for i, item := range creativeModes {
 				if p.fonts.SectionTab(c, item.icon, locale.T(c, item.title), d.mode == i, w < 640, 0, chooseHeight(w < 640)) {
 					d.mode = i
+					m.director.reviewing = false
+					m.director.armed = ""
 					d.clear = false
 					d.deleting = ""
 					if !busy {
@@ -91,7 +93,9 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 		ui.Scroll(c).Key(d.mode).Grow(1).Children(func() {
 			ui.Column(c).AlignItems(ui.Center).Padding(14).Children(func() {
 				ui.Column(c).Width(min(1080, w-58)).Gap(16).Children(func() {
-					if w >= 810 {
+					if d.mode == directorMode {
+						m.directorView(c, p, w)
+					} else if w >= 810 {
 						ui.Row(c).Gap(20).AlignItems(ui.Stretch).Children(func() {
 							ui.Column(c).Basis(0).Grow(1).Gap(10).Children(func() { m.creativeEditor(c, p, h) })
 							ui.Column(c).Basis(0).Grow(1).Gap(9).Children(func() { m.creativePreview(c, p, h) })

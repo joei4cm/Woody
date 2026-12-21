@@ -18,6 +18,10 @@ type Alert struct {
 
 func (a Alert) Label() string {
 	switch a.State {
+	case "personal":
+		return "工作流已完成"
+	case "personal-failed":
+		return "请检查工作流"
 	case "planned":
 		return "待确认"
 	case "approval":

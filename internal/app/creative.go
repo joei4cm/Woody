@@ -38,6 +38,7 @@ const (
 	agendaMode
 	imageMode
 	videoMode
+	directorMode
 )
 
 func (m *Model) openCreative(text string) {
@@ -59,6 +60,13 @@ func (m *Model) openCreative(text string) {
 		d.mode = documentMode
 	}
 	m.loadOutputs()
+	m.loadDirector()
+	m.director.reviewing = false
+	m.director.armed = ""
+	m.director.member = m.selectedID
+	if m.page == pageResearch && m.research.current != nil {
+		m.director.member = m.research.current.member
+	}
 }
 
 func (m *Model) outputRoot(create bool) (*os.Root, error) {
@@ -241,7 +249,8 @@ func (m *Model) previewFrame(b []byte, switchMode bool) (func(), error) {
 
 func (m *Model) renderMedia(ticket string) {
 	d := &m.creative
-	if d.cancel != nil {
+	if m.mediaOccupied() {
+		d.problem = "请检查工作流"
 		return
 	}
 	var prompt, model string

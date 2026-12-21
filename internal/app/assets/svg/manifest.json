@@ -458,6 +458,16 @@
       "usage": "Check"
     },
     {
+      "name": "up",
+      "file": "svg/mono/up.svg",
+      "mode": "mono",
+      "category": "workbench",
+      "keywords": [
+        "up"
+      ],
+      "usage": "Up"
+    },
+    {
       "name": "down",
       "file": "svg/mono/down.svg",
       "mode": "mono",

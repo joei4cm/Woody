@@ -1,0 +1,144 @@
+package workflow
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"time"
+)
+
+// The caller must durably record Running before entering. If the app dies
+// between a POST and the receipt, do not issue another paid request.
+type Media interface {
+	Submit(context.Context, string, string, []byte) (Job, error)
+	Result(context.Context, Job) ([]byte, error)
+}
+
+func digest(data []byte) string {
+	h := sha256.Sum256(data)
+	return hex.EncodeToString(h[:])
+}
+func (s *Step) publish(dir *os.Root, ext string, b []byte) (string, error) {
+	s.Digest = digest(b)
+	switch ext {
+	case ".md", ".ics":
+		return Save(dir, ext, b)
+	case ".png":
+		if len(b) == 0 || len(b) > MaxPNG {
+			return "", ErrOutput
+		}
+	case ".mp4":
+		if len(b) > MaxMP4 || !completeMP4(b) {
+			return "", ErrOutput
+		}
+	default:
+		return "", ErrOutput
+	}
+	name := filename(ext)
+	return name, write(dir, name, b)
+}
+
+func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media, checkpoint func() error) (string, error) {
+	s := &r.Steps[i]
+	var model, prompt, ext string
+	var frame []byte
+	for _, id := range s.Inputs {
+		if id < 0 || id >= i || r.Steps[id].Output == "" {
+			return "", ErrPlan
+		}
+	}
+	switch s.Tool {
+	case "md":
+		return s.publish(dir, ".md", []byte(s.Text))
+	case "ics":
+		events, line := Agenda(s.Text)
+		if line != 0 {
+			return "", ErrPlan
+		}
+		return s.publish(dir, ".ics", Calendar(events, time.Now()))
+	case "shot":
+		model, prompt, ext = r.Image, s.Text, ".png"
+	case "video":
+		if len(s.Inputs) != 1 || r.Steps[s.Inputs[0]].Tool != "shot" {
+			return "", ErrPlan
+		}
+		model, ext = r.Video, ".mp4"
+		if s.Pending == nil {
+			b, err := Read(dir, r.Steps[s.Inputs[0]].Output)
+			if err != nil {
+				return "", err
+			}
+			if digest(b) != r.Steps[s.Inputs[0]].Digest {
+				return "", ErrOutput
+			}
+			frame = b
+		}
+	case "join":
+		var files []Step
+		for _, idx := range s.Inputs {
+			if r.Steps[idx].Tool != "video" {
+				return "", ErrPlan
+			}
+			files = append(files, r.Steps[idx])
+		}
+		return s.assemble(ctx, dir, files)
+	default:
+		return "", ErrPlan
+	}
+	if s.Pending == nil {
+		job, err := engine.Submit(ctx, model, prompt, frame)
+		if err != nil {
+			return "", err
+		}
+		s.Pending = &job
+		if err := checkpoint(); err != nil {
+			return "", ErrStore
+		}
+	}
+	if s.Pending.Video != (s.Tool == "video") {
+		return "", ErrPlan
+	}
+	for delay := time.Second; ; delay = min(10*time.Second, delay*2) {
+		data, err := engine.Result(ctx, *s.Pending)
+		// An explicit failure can only be submitted again after the
+		// user reconciles the queue. Keep receipts for transport errors.
+		if errors.Is(err, errRejected) {
+			s.Pending = nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if data != nil {
+			return s.publish(dir, ext, data)
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
+func Run(ctx context.Context, dir *os.Root, r *Routine, engine Media, save func(Routine) error) error {
+	if r.State != Running || len(r.Steps) == 0 || len(r.Steps) > MaxIdeas*2+1 {
+		return ErrPlan
+	}
+	checkpoint := func() error { return save(*r) }
+	for i := r.Cursor(); i < len(r.Steps); i++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		name, err := execute(ctx, dir, r, i, engine, checkpoint)
+		if err != nil {
+			return err
+		}
+		r.Steps[i].Output = name
+		r.Steps[i].Pending = nil
+		if err = checkpoint(); err != nil {
+			return errors.Join(ErrStore, err)
+		}
+	}
+	return nil
+}

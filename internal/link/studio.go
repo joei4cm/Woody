@@ -8,9 +8,18 @@ import (
 	"time"
 )
 
+type Launch struct {
+	ID, Title    string
+	Created      time.Time
+	Steps, Done  int
+	State        string
+	Video, Image bool
+}
+
 // Never project a host path, prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
 	Items           []Output
+	Plans           []Launch
 	Models          []string
 	Active, Problem string
 }

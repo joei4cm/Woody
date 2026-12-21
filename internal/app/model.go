@@ -104,6 +104,7 @@ type Model struct {
 	layout            workLayout
 	research          researchSpace
 	creative          creativeSpace
+	director          personalDirector
 	briefs            map[string]*projectBrief
 	roomsState
 	messageTools

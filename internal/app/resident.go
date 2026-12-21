@@ -97,6 +97,9 @@ func (m *Model) loadAlerts() {
 	}
 }
 func (m *Model) alert(state string, issue int) {
+	if issue == 0 && (state == "reviewing" || state == "review-pending" || state == "review-findings") {
+		m.reviewTrigger()
+	}
 	a := link.Alert{State: state, Issue: issue}
 	if t := m.session.Task(); issue == 0 && t != nil {
 		a.Task = t.ID
@@ -190,6 +193,9 @@ func (m *Model) Startup(path string, scan bool) {
 	}
 	if path != "" {
 		m.OpenRepo(path)
+	}
+	if scan && !m.fixture && m.demo == demoNone {
+		m.loadDirector()
 	}
 }
 

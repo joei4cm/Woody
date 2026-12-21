@@ -55,6 +55,9 @@ type hostPanel struct {
 // requests that arrived before a project switch but have not been admitted.
 func (m *Model) stopSharing() { m.endSharing(false) }
 func (m *Model) endSharing(preserve bool) {
+	if m.director.owner != nil && m.director.cancel != nil {
+		m.director.cancel()
+	}
 	m.sharing.stopNetworking()
 	m.closeContinuity(preserve)
 	var problem string
@@ -91,6 +94,7 @@ func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.resident.shuttingDown = true
+	m.stopDirector()
 	m.stopCycle()
 	m.endSharing(true)
 }
