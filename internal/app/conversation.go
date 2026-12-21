@@ -277,7 +277,8 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		}
 		height = m.editorSize(c, height)
 		t := m.thread()
-		if l := len(t.turns); l > 0 && m.waiting == nil && t.pending == "" && t.mode != executeMode && t.reply == "" && t.extraText == "" && len(t.attachments) == 0 && t.proposal == "" && m.draft == "" {
+		m.mediaBar(c, p, nil, &t.input)
+		if l := len(t.turns); t.input == nil && l > 0 && m.waiting == nil && t.pending == "" && t.mode != executeMode && t.reply == "" && t.extraText == "" && len(t.attachments) == 0 && t.proposal == "" && m.draft == "" {
 			last := t.turns[l-1]
 			if !m.overlayOpen() {
 				offer = t.next.Show(c, last.Question, last.Answer, l, false, false, false, &m.habits)
@@ -285,6 +286,11 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		}
 	}
 	box := assets.Composer(c.Key("project-composer")).Height(height)
+	if tools && !m.overlayOpen() {
+		if paths := box.DroppedFiles(); len(paths) == 1 {
+			m.stageMedia(nil, &m.thread().input, "", paths[0])
+		}
+	}
 	box.Children(func() {
 		hint := locale.T(c, "描述工程目标、涉及的文件和验收条件…")
 		switch m.thread().mode {

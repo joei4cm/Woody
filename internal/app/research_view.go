@@ -247,6 +247,9 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 							if glyph(c, p, iconDuplicate, locale.T(c, "复制回答"), locale.T(c, "复制回答"), false, false, show) {
 								c.WriteClipboard(t.answer)
 							}
+							if t.files == "" && glyph(c, p, iconPalette, locale.T(c, "生成图片"), locale.T(c, "生成图片"), false, m.creative.cancel != nil, show) {
+								m.routeCreative(t.answer, false)
+							}
 							if glyph(c, p, iconFlow, locale.T(c, "转到工作流"), locale.T(c, "转到工作流"), false, false, show) {
 								m.openCreative(t.answer)
 							}
@@ -285,7 +288,8 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 			m.noteContext(c, p, n, h)
 		}
 		var offer assets.PromptOffer
-		if l := len(n.turns); l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
+		m.mediaBar(c, p, n, &n.input)
+		if l := len(n.turns); n.input == nil && l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
 			last := n.turns[l-1]
 			if !m.overlayOpen() {
 				offer = n.next.Show(c, last.question, last.answer, l, false, false, false, &m.habits)
@@ -293,7 +297,11 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		}
 		needAgent := false
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
-		assets.Composer(c.Key("notebook-composer")).Height(height).Children(func() {
+		composer := assets.Composer(c.Key("notebook-composer")).Height(height)
+		if paths := composer.DroppedFiles(); len(paths) == 1 && !m.overlayOpen() {
+			m.stageMedia(n, &n.input, "", paths[0])
+		}
+		composer.Children(func() {
 			hint := locale.T(c, "写下想法，或粘贴材料…")
 			if len(n.refs) > 0 {
 				hint = locale.T(c, "询问成员，或对照引用的项目资料…")
@@ -305,6 +313,9 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				n.focus = false
 			}
 			ui.Row(c).Height(30).AlignItems(ui.Center).Gap(6).Children(func() {
+				if glyph(c, p, iconAttach, locale.T(c, "引用素材"), locale.T(c, "导入素材到本机媒体库")+" · PNG / JPEG / WebP / WAV", n.input != nil, n.cancel != nil, true) {
+					m.stageMedia(n, &n.input, "", "")
+				}
 				var members []option
 				add := func(id string) {
 					if s, ok := m.readSpeaker(id); ok {

@@ -1,10 +1,14 @@
 package runner
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -182,14 +186,104 @@ func TestACPCancel(t *testing.T) {
 func TestACPProbe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
-	if err := fixtureACP(t, "probe").Probe(ctx); err != nil {
+	client := fixtureACP(t, "probe")
+	client.Inputs = []Media{{MIME: "invalid"}}
+	if err := client.Probe(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestACPInspect(t *testing.T) {
-	levels, err := fixtureACP(t, "inspect").Inspect(t.Context())
+	client := fixtureACP(t, "inspect")
+	client.Inputs = []Media{{MIME: "invalid"}}
+	levels, err := client.Inspect(t.Context())
 	if err != nil || strings.Join(levels, " ") != "low xhigh" {
 		t.Fatal(err, levels)
+	}
+}
+
+func TestACPInputNegotiation(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	const wav = "UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="
+	image, err := base64.StdEncoding.DecodeString(png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio, err := base64.StdEncoding.DecodeString(wav)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := ACP{Inputs: []Media{{"image/png", image}, {"audio/wav", audio}}}
+	for _, tc := range []struct {
+		caps string
+		ok   bool
+	}{
+		{`{"promptCapabilities":{"image":true,"audio":true}}`, true},
+		{`{}`, false},
+		{`{"image":true,"audio":true}`, false},
+		{`{"promptCapabilities":{"image":true,"audio":false}}`, false},
+		{`{"promptCapabilities":{"audio":true}}`, false},
+		{`{"promptCapabilities":{"image":"true","audio":true}}`, false},
+		{`{"promptCapabilities":{"image":true,"Audio":true}}`, false},
+	} {
+		raw := fmt.Sprintf(`{"id":1,"result":{"protocolVersion":1,"agentCapabilities":%s}}
+{"id":2,"result":{"sessionId":"s"}}
+{"id":3,"result":{"stopReason":"end_turn"}}
+`, tc.caps)
+		var out bytes.Buffer
+		c := acpClient{in: bufio.NewScanner(strings.NewReader(raw)), out: json.NewEncoder(&out)}
+		if err := c.initialize(); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "private") || strings.Contains(out.String(), png) || strings.Contains(out.String(), wav) {
+			t.Fatal("private content in initialize")
+		}
+		before := out.Len()
+		err := c.run(a, "/tmp", "private", true)
+		if !tc.ok {
+			if err == nil || out.Len() != before || strings.Contains(err.Error(), "private") {
+				t.Fatalf("expected rejection before session creation for %s", tc.caps)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var hello, session, prompt object
+		dec := json.NewDecoder(&out)
+		if dec.Decode(&hello) != nil || dec.Decode(&session) != nil || dec.Decode(&prompt) != nil {
+			t.Fatal("invalid request stream")
+		}
+		if !reflect.DeepEqual(session["params"], object{"cwd": "/tmp", "mcpServers": []any{}}) {
+			t.Fatal("unexpected session parameters")
+		}
+		want := object{"sessionId": "s", "prompt": []any{
+			object{"type": "text", "text": "private"},
+			object{"type": "image", "mimeType": "image/png", "data": png},
+			object{"type": "audio", "mimeType": "audio/wav", "data": wav},
+		}}
+		if prompt["method"] != "session/prompt" || !reflect.DeepEqual(prompt["params"], want) {
+			t.Fatal("unexpected inline input blocks")
+		}
+	}
+	if _, err := a.Run(t.Context(), &agent.Request{}, "private", nil); err == nil || err.Error() != "仅只读对话支持附件" {
+		t.Fatal("task did not reject chat attachments before launch")
+	}
+}
+
+func TestACPInputLimits(t *testing.T) {
+	c := acpClient{prompts: object{"image": true, "audio": true}}
+	large := Media{"image/png", make([]byte, 8<<20)}
+	small := Media{"audio/wav", []byte("private")}
+	for _, inputs := range [][]Media{
+		{{"file:///private", small.Data}},
+		{{"image/png", nil}},
+		{{"audio/wav", make([]byte, len(large.Data)+1)}},
+		{large, large, small},
+		{small, small, small, small, small},
+	} {
+		if blocks, err := c.promptBlocks("private", inputs); err == nil || blocks != nil || strings.Contains(err.Error(), "private") {
+			t.Fatal("invalid attachment accepted or disclosed")
+		}
 	}
 }

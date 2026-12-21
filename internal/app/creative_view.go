@@ -44,7 +44,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	w, h := c.Size()
 	busy := d.cancel != nil
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
-		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
+		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || !m.previews.viewer.open && len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
 			d.open = false
 			m.director.preview, m.director.previewName = nil, ""
 			d.clear = false
@@ -82,9 +82,15 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 			}
 		})
 		ui.Box(c).Height(1).Background(p.line)
-		if d.incoming != "" {
+		if d.incoming != "" && d.mode != videoMode {
 			ui.Row(c).Gap(6).Padding(6, 12).Background(p.active).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, d.incoming).FontSize(13).SingleLine().Grow(1).Basis(0).Tooltip(limited(d.incoming, 400))
+				if d.mode == imageMode {
+					m.actionButton(c, p, locale.T(c, "切换草稿"), nil, false, busy, func() {
+						d.text, d.incoming = d.incoming, d.text
+						d.clear = false
+					})
+				}
 				m.actionButton(c, p, locale.T(c, "追加到草稿"), iconComposeNote, false, false, func() { d.text = strings.TrimSpace(d.text + "\n\n" + d.incoming); d.incoming = "" })
 				if glyph(c, p, iconClose, locale.T(c, "取消"), locale.T(c, "取消"), false, false, true) {
 					d.incoming = ""
@@ -177,9 +183,12 @@ func (m *Model) creativeEditor(c *ui.Context, p paint, h float32) {
 		valid = valid && bad == 0
 	}
 	if media {
+		video := d.mode == videoMode
+		models := workflow.ModelsFor(d.models, video)
+		model := d.mediaModel(models)
 		label := "SDXL · 1024 × 576"
 		if d.mode == videoMode {
-			label = workflow.VideoProfile(d.model[1]).Label()
+			label = workflow.VideoProfile(model).Label()
 			if label == "" {
 				label = locale.T(c, "视频模型")
 			}
@@ -188,19 +197,22 @@ func (m *Model) creativeEditor(c *ui.Context, p paint, h float32) {
 			ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 			m.actionButton(c, p, locale.T(c, "检查连接"), iconScan, false, busy, m.discoverMedia)
 		})
-		model := &d.model[d.mode-imageMode]
-		models := workflow.ModelsFor(d.models, d.mode == videoMode)
-		if len(models) > 0 {
-			options := []option{{"", locale.T(c, "选择模型")}}
+		if d.scanned && len(models) > 0 {
+			current := model
+			if model != "" && d.model[d.mode-imageMode] == "" {
+				current = autoMediaKey
+			}
+			auto := locale.T(c, "自动") + " · " + recommendMedia(models, model, video)
+			options := []option{{"", locale.T(c, "选择模型")}, {autoMediaKey, auto}}
 			for _, v := range models {
 				options = append(options, option{v, v})
 			}
-			ui.Row(c).Height(32).Children(func() { choose(c, *model, options, func(s string) { *model = s }) })
+			ui.Row(c).Height(32).Children(func() { choose(c, current, options, d.chooseMedia) })
 		}
 		if d.scanned && len(models) == 0 {
 			ui.Text(c, locale.T(c, "未找到兼容模型")).TextColor(p.red).FontSize(12)
 		}
-		valid = slices.Contains(models, *model) && (d.mode == imageMode && valid && len(d.text) <= 8192 || d.mode == videoMode && d.frame != nil)
+		valid = model != "" && (!video && valid && len(d.text) <= 8192 || video && len(d.frame) > 0)
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if d.mode != videoMode {
@@ -286,17 +298,29 @@ func (m *Model) creativePreview(c *ui.Context, p paint, h float32) {
 }
 
 func (m *Model) outputList(c *ui.Context, p paint) {
-	d := &m.creative
+	d, l := &m.creative, &m.library
+	tr := func(k string) string { return locale.T(c, k) }
+	w, _ := c.Size()
 	ui.Box(c).Height(1).Background(p.line)
 	ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 		assets.Symbol(c, iconHistory).TextColor(p.ink2)
-		ui.Text(c, locale.T(c, "交付物")).FontSize(14).FontWeight(600)
+		ui.Text(c, tr("媒体库")).FontSize(14).FontWeight(600)
 		ui.Text(c, fmt.Sprint(len(d.files))).FontSize(12).TextColor(p.ink2)
 		ui.Spacer(c)
-		if glyph(c, p, iconRetry, locale.T(c, "刷新"), locale.T(c, "刷新"), false, d.cancel != nil, true) {
+		if glyph(c, p, iconRetry, tr("刷新"), tr("刷新"), false, d.cancel != nil, true) {
+			m.resetLibraryPage()
 			m.loadOutputs()
 		}
 	})
+	m.libraryFilters(c, p)
+	files := l.matches(d.files)
+	if len(files) < len(d.files) {
+		label := tr("搜索结果")
+		if len(files) == 0 {
+			label = tr("没有匹配项")
+		}
+		ui.Text(c, fmt.Sprintf("%s  ·  %d / %d", label, len(files), len(d.files))).FontSize(12).TextColor(p.ink2)
+	}
 	var targets []*link.Device
 	if h := m.sharing.host; h != nil {
 		for _, dev := range h.Devices() {
@@ -305,48 +329,69 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 			}
 		}
 	}
-	for _, name := range d.files[:min(d.limit, len(d.files))] {
+	for _, name := range files[:min(d.limit, len(files))] {
 		ext := filepath.Ext(name)
 		busy := d.cancel != nil
-		row := ui.Row(c).Key(name).Gap(9).Padding(4, 9).AlignItems(ui.Center).Radius(8)
-		if name == d.selected {
+		row := ui.Row(c).Key(name).Gap(7).Padding(6, 9).AlignItems(ui.Center).Wrap().Radius(8)
+		if name == d.selected || l.showing(name) {
 			row.Background(p.active)
 		} else if row.Hovered() {
 			row.Background(p.hover)
 		}
 		row.Children(func() {
-			pill(c, strings.ToUpper(ext[1:]), p.brand, p.active, p.line)
-			stamp, _ := time.Parse("20060102-150405", name[6:21])
-			label := stamp.Format("2006-01-02  15:04:05") + "   ·   " + name[22:26]
-			ui.Text(c, label).SingleLine().Grow(1).Basis(0).FontSize(13).Tooltip(name).Selectable()
+			if ext == ".png" {
+				m.libraryThumbnail(c, p, name, 72, 48)
+			} else {
+				pill(c, strings.ToUpper(ext[1:]), p.brand, p.active, p.line)
+			}
+			ui.Text(c, libraryLabel(name)).SingleLine().Grow(1).Basis(160).FontSize(13).Tooltip(name).Selectable()
 			if d.deleting == name {
-				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { d.deleting = "" })
-				m.actionButton(c, p, locale.Confirm(c, "删除副本"), iconTrash, false, busy, func() { m.removeOutput(name) })
+				m.actionButton(c, p, tr("取消"), nil, false, false, func() { d.deleting = "" })
+				m.actionButton(c, p, locale.Confirm(c, "删除副本"), iconTrash, false, busy, func() {
+					l.versions = nil
+					m.removeOutput(name)
+				})
 				return
 			}
-			if glyph(c, p, iconTrash, locale.T(c, "删除副本"), locale.T(c, "删除副本"), false, busy, true) {
+			if ext == ".png" || ext == ".wav" {
+				if w >= 700 {
+					m.actionButton(c, p, tr("引用素材"), iconClipFile, false, busy, func() { m.attachLibrary(name) })
+				} else if glyph(c, p, iconClipFile, tr("引用素材"), tr("引用素材"), false, busy, true) {
+					m.attachLibrary(name)
+				}
+				if ext == ".png" && glyph(c, p, iconBranch, tr("版本"), tr("历史记录"), l.showing(name), busy, true) {
+					m.toggleVersions(name)
+				}
+			}
+			switch ext {
+			case ".png":
+				if glyph(c, p, iconPlay, tr("图生视频"), tr("图生视频"), false, busy, true) {
+					m.useOutput(name)
+				}
+			case ".md":
+				m.actionButton(c, p, tr("重新编辑"), iconForward, false, busy, func() { m.useOutput(name) })
+			case ".job":
+				m.actionButton(c, p, tr("继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
+			}
+			if ext != ".job" {
+				if len(targets) > 0 && glyph(c, p, iconDevices, tr("交给设备继续"), tr("交给设备继续"), d.sending == name, busy, true) {
+					if d.sending == name {
+						d.sending = ""
+					} else {
+						d.sending = name
+					}
+				}
+				if glyph(c, p, iconSave, tr("另存为"), tr("另存为"), false, busy, true) {
+					m.exportOutput(name)
+				}
+			}
+			if glyph(c, p, iconTrash, tr("删除副本"), tr("删除副本"), false, busy, true) {
 				d.deleting, d.sending = name, ""
 			}
-			if ext == ".job" {
-				m.actionButton(c, p, locale.T(c, "继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
-				return
-			}
-			if len(targets) > 0 && glyph(c, p, iconDevices, locale.T(c, "交给设备继续"), locale.T(c, "交给设备继续"), d.sending == name, busy, true) {
-				if d.sending == name {
-					d.sending = ""
-				} else {
-					d.sending = name
-				}
-			}
-			if ext == ".md" || ext == ".png" {
-				label := "重新编辑"
-				if ext == ".png" {
-					label = "图生视频"
-				}
-				m.actionButton(c, p, locale.T(c, label), iconForward, false, busy, func() { m.useOutput(name) })
-			}
-			m.actionButton(c, p, locale.T(c, "另存为"), iconSave, false, busy, func() { m.exportOutput(name) })
 		})
+		if l.showing(name) && d.deleting != name {
+			m.libraryVersions(c, p)
+		}
 		if d.sending == name && !busy && len(targets) > 0 {
 			ui.Column(c).Padding(8).Radius(9).Background(p.subtle).Gap(4).Children(func() {
 				ui.Text(c, locale.T(c, "交给设备继续")+"  ·  "+name).FontSize(12).TextColor(p.ink2).SingleLine()
@@ -377,7 +422,7 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 			})
 		}
 	}
-	if d.limit < len(d.files) {
+	if d.limit < len(files) {
 		m.actionButton(c, p, locale.T(c, "加载更多"), iconDown, false, false, func() { d.limit += 16 })
 	}
 }

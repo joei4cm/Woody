@@ -14,6 +14,7 @@ import (
 )
 
 type compose struct {
+	media                                                      chatReference
 	next                                                       assets.NextPrompt
 	coding, repair                                             bool
 	route                                                      link.Assignment
@@ -82,7 +83,7 @@ func (f *compose) separate(mode, target, body, quote string) {
 	}
 	f.mode, f.target, f.text, f.quote = mode, target, body, quote
 	f.coding, f.repair = false, false
-	f.path, f.attachment = "", ""
+	f.path, f.attachment, f.media = "", "", chatReference{}
 }
 
 func (f *compose) resume() {
@@ -260,6 +261,9 @@ func (h *host) completed(o link.Operation, f *compose) {
 	case "denyOnce":
 		h.notice = "已拒绝"
 	case "send", "discuss", "aside", "branch":
+		if o.Media != "" && o.Media == f.media.item.ID {
+			f.media = chatReference{}
+		}
 		if o.Mode != "regenerate" && strings.TrimSpace(f.text) == strings.TrimSpace(o.Text) {
 			f.text = ""
 			f.quote = ""

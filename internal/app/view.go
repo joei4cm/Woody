@@ -114,6 +114,9 @@ func (m *Model) View(c *ui.Context) {
 		})
 	})
 	if m.creative.open || m.computer.open {
+		if m.creative.open {
+			m.imageDialog(c, p)
+		}
 		m.permissionDialog(c, p)
 		return
 	}

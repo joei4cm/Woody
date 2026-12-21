@@ -47,6 +47,9 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 }
 
 func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation) error {
+	if o.Media != "" && (device == nil || !device.CanReceiveDraft() || o.Kind != "send" || o.Mode != "ask" || o.Node != "" || o.Target != "" || len(o.Media) != 26) {
+		return changed
+	}
 	text := strings.TrimSpace(o.Text)
 	if o.Kind == "stopLoop" {
 		if device == nil || !device.Full || !o.Confirmed || !m.cycleActive() || m.cycle.view.Stopping {
@@ -295,7 +298,7 @@ func (m *Model) previousGoal() bool {
 
 func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	t := m.thread()
-	if m.inRoom || m.selectedBlocked() || strings.TrimSpace(o.Text) == "" {
+	if t.input != nil || m.inRoom || m.selectedBlocked() || strings.TrimSpace(o.Text) == "" {
 		return changed
 	}
 	mode, ok := map[string]composeMode{"ask": askMode, "plan": planMode, "execute": executeMode}[o.Mode]
@@ -341,6 +344,13 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 			return changed
 		}
 		return nil
+	}
+	var input *mediaInput
+	if o.Media != "" {
+		input = m.grantedInput(device, o.Media)
+		if input == nil || mode != askMode {
+			return changed
+		}
 	}
 	binding, cli := m.selection()
 	var key string
@@ -408,7 +418,10 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	m.dispatchWorkgroup = false
 	m.page = pageDM
 	m.toolError = ""
-	m.submitFor(t.turns, device)
+	if input != nil {
+		input.target, _ = m.inputTarget(nil)
+	}
+	m.submitInput(t.turns, device, input)
 	t.attachments = nil
 	if m.toolError != "" {
 		m.draft = prior

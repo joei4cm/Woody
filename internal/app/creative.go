@@ -31,6 +31,7 @@ type creativeSpace struct {
 	scanned                   bool
 	files, models             []string
 	model                     [2]string
+	routes                    [2]mediaRoute
 	selected, status, problem string
 	frame                     []byte
 	picture                   ui.ImageSource
@@ -51,6 +52,7 @@ func (m *Model) openCreative(text string) {
 	d.open, d.unread, d.clear = true, false, false
 	d.deleting, d.sending = "", ""
 	d.limit = 16
+	m.library = libraryState{}
 	if text != "" {
 		if d.cancel == nil {
 			d.status, d.problem = "", ""
@@ -198,16 +200,7 @@ func (m *Model) startCreative(label string, run func(context.Context) (func(), e
 func (m *Model) discoverMedia() {
 	m.startCreative("正在连接…", func(ctx context.Context) (func(), error) {
 		lib, err := workflow.Local().Library(ctx)
-		return func() {
-			d := &m.creative
-			d.loras, d.controls = lib.LoRAs, lib.Controls
-			d.models, d.missing, d.scanned = lib.Models, lib.Missing, err == nil
-			for i, model := range d.model {
-				if !slices.Contains(workflow.ModelsFor(lib.Models, i == 1), model) {
-					d.model[i] = ""
-				}
-			}
-		}, err
+		return func() { m.creative.installMediaLibrary(lib, err) }, err
 	})
 }
 
@@ -268,6 +261,9 @@ func (m *Model) previewFrame(b []byte, switchMode bool) (func(), error) {
 
 func (m *Model) renderMedia(ticket string) {
 	d := &m.creative
+	if d.cancel != nil {
+		return
+	}
 	if m.mediaOccupied() {
 		d.problem = "请检查工作流"
 		return
@@ -282,15 +278,21 @@ func (m *Model) renderMedia(ticket string) {
 		if d.mode != imageMode && d.mode != videoMode {
 			return
 		}
-		model = d.model[d.mode-imageMode]
-		if !slices.Contains(workflow.ModelsFor(d.models, d.mode == videoMode), model) {
+		model = d.mediaModel(workflow.ModelsFor(d.models, d.mode == videoMode))
+		if model == "" {
 			d.problem = "请选择兼容的模型"
 			return
 		}
 		if d.mode == imageMode {
 			prompt = d.text
+			if strings.TrimSpace(prompt) == "" || len(prompt) > 8192 {
+				return
+			}
 		} else {
 			frame = d.frame
+			if len(frame) == 0 {
+				return
+			}
 		}
 	}
 	dir, err := m.outputRoot(true)
@@ -302,6 +304,16 @@ func (m *Model) renderMedia(ticket string) {
 		defer dir.Close()
 		engine := workflow.Local()
 		if ticket == "" {
+			// Revalidate the exact reviewed file before uploading any input.
+			lib, err := engine.Library(ctx)
+			if err != nil || !slices.Contains(workflow.ModelsFor(lib.Models, frame != nil), model) {
+				return func() {
+					d.installMediaLibrary(lib, err)
+					if err == nil {
+						d.problem = "请选择兼容的模型"
+					}
+				}, err
+			}
 			job, err := engine.Submit(ctx, model, prompt, frame)
 			if err != nil {
 				return nil, err

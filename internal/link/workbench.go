@@ -61,6 +61,7 @@ type Workbench struct {
 	// Display names only. Empty on older hosts.
 	ConfiguredLSP, TextOnlyLanguages string      `json:",omitempty"`
 	CanCode, ScopedCode, AutoRepair  bool        `json:",omitempty"`
+	MediaInputs                      bool        `json:",omitempty"`
 	SupportsPositions                bool        `json:",omitempty"`
 	Position                         *Position   `json:",omitempty"`
 	PositionID, PlanID               string      `json:",omitempty"`
@@ -167,6 +168,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	Media                                                  string    `json:",omitempty"`
 	AcceptRisk                                             bool      `json:",omitempty"`
 	ScopedCode, AutoRepair                                 bool      `json:",omitempty"`
 	Position                                               *Position `json:",omitempty"`

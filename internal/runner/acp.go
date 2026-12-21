@@ -20,6 +20,7 @@ type ACP struct {
 	inspect       func([]string)
 	Approval      string
 	Ask           func(context.Context, Permission) bool
+	Inputs        []Media // Validated PNG and PCM WAV bytes for this read-only turn only.
 	OnMedia       func([]Media, int)
 	OnUsage       func(used, size int)
 	Binary        string
@@ -44,6 +45,11 @@ func (a ACP) Run(ctx context.Context, task *agent.Request, prompt string, delta 
 	return a.exchange(ctx, task, prompt, delta, false)
 }
 func (a ACP) exchange(ctx context.Context, task *agent.Request, prompt string, delta func(string), probe bool) (string, error) {
+	if probe || a.inspect != nil {
+		a.Inputs = nil
+	} else if task != nil && len(a.Inputs) != 0 {
+		return "", errors.New("仅只读对话支持附件")
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var cmd *exec.Cmd
@@ -151,6 +157,7 @@ func (b *cappedLog) Write(p []byte) (int, error) {
 }
 
 type acpClient struct {
+	prompts    object
 	media      *mediaCollector
 	permission func(acpPermission) string
 	usage      func(used, size int)
@@ -264,17 +271,61 @@ func (c *acpClient) call(method string, params object, dest any) error {
 	return errors.New("请检查 CLI 登录与版本")
 }
 func (c *acpClient) initialize() error {
-	var hello struct{ ProtocolVersion int }
+	var hello map[string]json.RawMessage
 	if err := c.call("initialize", object{"protocolVersion": 1, "clientCapabilities": object{}, "clientInfo": object{"name": "woody", "version": "1"}}, &hello); err != nil {
 		return err
 	}
-	if hello.ProtocolVersion != 1 {
+	if string(hello["protocolVersion"]) != "1" {
 		return errors.New("需要 ACP v1")
+	}
+	// Capability names are case-sensitive. Missing or malformed declarations
+	// leave text available but grant no permission to send an attachment.
+	c.prompts = nil
+	var caps object
+	if json.Unmarshal(hello["agentCapabilities"], &caps) == nil {
+		c.prompts, _ = caps["promptCapabilities"].(object)
 	}
 	return nil
 }
 
+func (c *acpClient) promptBlocks(prompt string, inputs []Media) ([]object, error) {
+	invalid := errors.New("对话附件无效或超出限制")
+	if len(inputs) > 4 {
+		return nil, invalid
+	}
+	blocks := []object{{"type": "text", "text": prompt}}
+	total := 0
+	for _, input := range inputs {
+		if len(input.Data) == 0 || len(input.Data) > 8<<20 || total+len(input.Data) > 16<<20 {
+			return nil, invalid
+		}
+		total += len(input.Data)
+		var kind string
+		switch input.MIME {
+		case "image/png":
+			if c.prompts["image"] != true {
+				return nil, errors.New("此 ACP 未声明支持图片输入")
+			}
+			kind = "image"
+		case "audio/wav":
+			if c.prompts["audio"] != true {
+				return nil, errors.New("此 ACP 未声明支持音频输入")
+			}
+			kind = "audio"
+		default:
+			return nil, invalid
+		}
+		// encoding/json emits []byte as inline standard base64.
+		blocks = append(blocks, object{"type": kind, "mimeType": input.MIME, "data": input.Data})
+	}
+	return blocks, nil
+}
+
 func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
+	blocks, err := c.promptBlocks(prompt, a.Inputs)
+	if err != nil {
+		return err
+	}
 	var session struct {
 		SessionID     string
 		ConfigOptions []acpOption
@@ -342,7 +393,7 @@ func (c *acpClient) run(a ACP, dir, prompt string, read bool) error {
 		return nil
 	}
 	var response struct{ StopReason string }
-	if err := c.call("session/prompt", object{"sessionId": c.session, "prompt": []object{{"type": "text", "text": prompt}}}, &response); err != nil {
+	if err := c.call("session/prompt", object{"sessionId": c.session, "prompt": blocks}, &response); err != nil {
 		return err
 	}
 	if response.StopReason != "end_turn" {

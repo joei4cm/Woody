@@ -19,6 +19,7 @@ import (
 // The conversation owns references only. A text reply cannot synthesize
 // an attachment, authorize a transfer or read a host path.
 type chatMedia struct {
+	parent  *mediaInput
 	raw     []runner.Media
 	dir     *os.Root
 	names   []string
@@ -51,6 +52,11 @@ func (a *chatMedia) store(ctx context.Context, m *Model, text string) string {
 		if err != nil {
 			a.skipped++
 			continue
+		}
+		if a.parent != nil && filepath.Ext(a.parent.name) == ".png" && filepath.Ext(name) == ".png" {
+			if workflow.RecordParent(a.dir, name, a.parent.name) != nil {
+				a.skipped++
+			}
 		}
 		a.names = append(a.names, name)
 		a.files = append(a.files, describeStudio(data))
@@ -182,9 +188,14 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 			ui.Row(c).AlignItems(ui.Center).Padding(5, 9).Gap(6).Wrap().Children(func() {
 				ui.Text(c, fmt.Sprintf("%02d  /  %s", i+1, strings.ToUpper(ext[1:]))).FontSize(12).FontWeight(600).TextColor(p.ink2)
 				ui.Spacer(c)
+				if ext == ".png" || ext == ".wav" {
+					if glyph(c, p, iconAttach, tr("引用素材"), tr("引用素材"), false, busy, true) {
+						m.attachLibrary(name)
+					}
+				}
 				if ext == ".png" {
 					m.actionButton(c, p, tr("图生视频"), iconPlay, false, busy, func() {
-						m.openCreative("")
+						m.routeCreative("", true)
 						m.useOutput(name)
 					})
 				}
@@ -297,4 +308,22 @@ func (m *Model) imageDialog(c *ui.Context, p paint) {
 			}
 		})
 	})
+}
+
+// An opaque output ticket is scoped to its issuing grant. A peer can never
+// choose a host filename or use another client's output as an attachment.
+func (m *Model) grantedInput(device *link.Device, id string) *mediaInput {
+	if device == nil || !device.CanReceiveDraft() {
+		return nil
+	}
+	s := m.studioFor(device)
+	if s == nil {
+		return nil
+	}
+	entry := s.lookup(id)
+	item := entry.Output
+	if !item.Valid() || item.Size > 8<<20 || item.Format != "png" && item.Format != "wav" || !workflow.MediaName(entry.Name) || filepath.Ext(entry.Name) != "."+item.Format {
+		return nil
+	}
+	return &mediaInput{name: entry.Name, digest: item.Digest}
 }
