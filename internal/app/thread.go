@@ -47,6 +47,9 @@ type heldDraft struct {
 
 func (m *Model) holdDraft() {
 	t := m.thread()
+	if t.input != nil && t.input.loading {
+		t.input = nil
+	}
 	if t.input != nil || m.draft != "" || len(t.attachments) > 0 || t.extraText != "" || t.reply != "" || t.proposal != "" {
 		t.held = append(t.held, heldDraft{t.input, m.draft, t.reply, t.proposal, t.extraName, t.extraText, t.mode, t.attachments})
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/discover"
+	"woody/internal/link"
 	"woody/internal/testui"
 	"woody/internal/workflow"
 )
@@ -51,7 +52,8 @@ func TestImagePeer(t *testing.T) {
 	os.Exit(0)
 }
 
-func TestMediaConversation(t *testing.T) {
+func imagePeer(t *testing.T) string {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX test launcher")
 	}
@@ -65,6 +67,12 @@ func TestMediaConversation(t *testing.T) {
 	if err = os.WriteFile(bin, []byte("#!/bin/sh\nexec \"$WOODY_MEDIA_PEER\" -test.run=^TestImagePeer$\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	return bin
+}
+
+func TestMediaConversation(t *testing.T) {
+	bin := imagePeer(t)
+	root := t.TempDir()
 	m := NewModel(filepath.Join(root, "providers.json"))
 	t.Cleanup(m.CloseSharing)
 	m.page = pageResearch
@@ -121,5 +129,44 @@ func TestMediaConversation(t *testing.T) {
 	}
 	if _, err := input.load(t.Context(), m); err == nil {
 		t.Fatal("accepted modified input")
+	}
+}
+
+func TestPairedMediaConversation(t *testing.T) {
+	bin := imagePeer(t)
+	m := workspaceModel(t)
+	m.agents = []discover.Agent{{ID: "opencode", Name: "OpenCode", Status: discover.Ready, BinaryPath: bin}}
+	m.SelectAgent("opencode")
+	phone := grantWork(t, m, true)
+	other := grantWork(t, m, true)
+	a := testMedia(t)
+	text := a.store(t.Context(), m, "first")
+	m.mu.Lock()
+	device := m.sharing.host.Devices()[0]
+	files := a.publish(m, device)
+	m.thread().turns = []turn{{Question: "one", Answer: text, Files: files}}
+	m.mu.Unlock()
+	a.discard()
+	view := fetchWork(t, phone).Work
+	if !view.MediaInputs || len(view.Studio.Items) != 1 {
+		t.Fatal("media capability not advertised", view.CanChat, view.Member)
+	}
+	op := link.Operation{Kind: "send", Mode: "ask", Media: view.Studio.Items[0].ID, Text: "edit"}
+	op.Revision = fetchWork(t, other).Work.Revision
+	if err := other.Send(t.Context(), link.Command{Op: &op}); err == nil {
+		t.Fatal("foreign ticket accepted")
+	}
+	operate(t, phone, op)
+	waitFor(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.waiting == nil
+	})
+	v := fetchWork(t, phone).Work
+	if len(v.Studio.Items) != 2 || len(v.Messages) != 4 || v.Messages[3].Media == "" || v.Messages[3].Media == op.Media || v.CanRegenerate {
+		t.Fatal("missing private revision", m.toolError, v.Messages, v.Studio.Items)
+	}
+	if len(fetchWork(t, other).Work.Studio.Items) != 0 {
+		t.Fatal("new version leaked to another grant")
 	}
 }

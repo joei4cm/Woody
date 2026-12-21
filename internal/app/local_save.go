@@ -164,7 +164,7 @@ func (m *Model) restoreSave(review bool) error {
 		t.lastReply, t.repeatable, t.replySummary, t.find = turn{}, false, "", transcriptFind{}
 		t.sample = contextSample{}
 		t.older, t.showLatest, t.anchorOffset = 0, true, 0
-		t.mode, t.proposal, t.turns, t.attachments = c.Mode, c.Proposal, c.Turns, nil
+		t.mode, t.proposal, t.turns, t.attachments, t.input = c.Mode, c.Proposal, c.Turns, nil, nil
 		m.draft, m.focusDraft, m.toolError = c.Draft, true, ""
 		return nil
 	}

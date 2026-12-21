@@ -379,7 +379,7 @@ func TestMessageActions(t *testing.T) {
 
 func TestMobileChatMedia(t *testing.T) {
 	item := link.Output{ID: strings.Repeat("A", 26), Digest: strings.Repeat("a", 64), Size: 61952, Format: "png"}
-	w := &link.Workbench{MediaInputs: true, Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Mika"}}, Studio: &link.StudioView{Items: []link.Output{item}}}
+	w := &link.Workbench{MediaInputs: true, Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Mika", ACP: true, Reader: true}}, Studio: &link.StudioView{Items: []link.Output{item}}}
 	w.Messages = []link.Message{{Anchor: "1", Text: "画一片傍晚的山林", Mine: true}, {Anchor: "2", Name: "Mika", Text: "傍晚的山林", Media: item.ID}}
 	h := &host{view: link.Snapshot{Work: w, Project: "林间", State: "repo-open", Control: true}, next: time.Now().Add(time.Hour)}
 	m := &Model{selected: h, hosts: []*host{h}}

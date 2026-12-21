@@ -986,9 +986,21 @@ type chatReference struct {
 	chat          link.ChatOptions
 }
 
+func (f *compose) mediaSource(w *link.Workbench) bool {
+	if w == nil || !w.MediaInputs || w.InRoom {
+		return false
+	}
+	id := f.chat.Source
+	if id == "" {
+		id = w.Member
+	}
+	member := findMember(w, id)
+	return member.ID == id && member.ACP && member.Reader && !member.Disabled
+}
+
 func (f *compose) canSendMedia(h *host) bool {
 	r := f.media
-	return r.item.ID == "" || h.hasOutput(r.item) && h.view.Work.MediaInputs && !h.view.Work.InRoom && h.view.Work.Member == r.member && f.model == r.model && f.chat == r.chat && f.mode == "ask" && f.attachment == "" && f.route.Node == "" && f.saved == nil
+	return r.item.ID == "" || h.hasOutput(r.item) && f.mediaSource(h.view.Work) && h.view.Work.Member == r.member && f.model == r.model && f.chat == r.chat && f.mode == "ask" && f.attachment == "" && f.route.Node == "" && f.saved == nil
 }
 
 func (m *Model) chatOutput(c *ui.Context, h *host, f *compose, item link.Output) {
@@ -1024,7 +1036,7 @@ func (m *Model) chatOutput(c *ui.Context, h *host, f *compose, item link.Output)
 			} else if item.Format == "png" && glyph(c, previewIcon, tr("预览"), false, busy) {
 				m.fetchOutput(h, item, true)
 			}
-			if h.view.Work.MediaInputs && f.saved == nil && f.route.Node == "" && item.Size <= 8<<20 && (item.Format == "png" || item.Format == "wav") {
+			if f.mediaSource(h.view.Work) && f.saved == nil && f.route.Node == "" && item.Size <= 8<<20 && (item.Format == "png" || item.Format == "wav") {
 				if glyph(c, quote, tr("引用素材"), f.media.item == item, busy || f.attachment != "") {
 					f.mode = "ask"
 					f.media = chatReference{item, h.view.Work.Member, f.model, f.chat}

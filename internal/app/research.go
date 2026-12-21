@@ -312,5 +312,5 @@ func (m *Model) registerReference(path string) error {
 }
 
 func plainTarget(t *thread) bool {
-	return t.reply == "" && t.proposal == "" && t.extraText == "" && len(t.attachments) == 0
+	return t.input == nil && t.reply == "" && t.proposal == "" && t.extraText == "" && len(t.attachments) == 0
 }
