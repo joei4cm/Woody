@@ -1,0 +1,353 @@
+package app
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
+	"woody/internal/locale"
+	"woody/internal/windowframe"
+	"woody/internal/workflow"
+)
+
+var creativeModes = []struct {
+	title string
+	icon  *ui.SVG
+}{
+	{"Markdown", iconComposeNote}, {"日历", iconPlan}, {"生成图片", iconPalette}, {"图生视频", iconPlay},
+}
+
+func (m *Model) creativeStart(c *ui.Context, p paint, n *notebook) {
+	title := locale.T(c, "工作流")
+	b := assets.Control(c).Label(title).Tooltip(title).AlignSelf(ui.Center).Radius(8).Height(36).Padding(0, 12).AlignItems(ui.Center).Gap(7)
+	if b.Hovered() {
+		b.Background(p.hover)
+	}
+	b.Children(func() {
+		assets.PressIcon(c, b, iconFlow).TextColor(p.brand)
+		ui.Text(c, title).FontSize(13).FontWeight(550)
+		ui.Text(c, "Markdown  /  ICS  /  PNG  /  MP4").FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
+		assets.Inline(c, iconForward).TextColor(p.ink3)
+	})
+	if b.Clicked() {
+		m.openCreative(n.draft)
+	}
+}
+
+func (m *Model) creativeView(c *ui.Context, p paint) {
+	d := &m.creative
+	w, h := c.Size()
+	busy := d.cancel != nil
+	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
+		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
+			d.open = false
+			d.clear = false
+		}
+		brandMark(c, 24)
+		ui.Text(c, locale.T(c, "工作流")).FontWeight(600).FontSize(14)
+		ui.Spacer(c)
+		if busy {
+			assets.Activity(c, p.brand)
+		}
+		msg, color := d.status, p.ink2
+		if d.problem != "" {
+			msg, color = d.problem, p.red
+		}
+		if msg != "" {
+			ui.Text(c, locale.T(c, msg)).FontSize(12).TextColor(color).SingleLine().Shrink(1).Tooltip(locale.T(c, msg))
+		}
+		if busy && d.status == "等待 ComfyUI" {
+			m.actionButton(c, p, locale.T(c, "停止等待"), iconStop, false, false, d.cancel)
+		}
+	})
+	ui.Column(c).Grow(1).Margin(8, 10, 10, 10).Radius(12).Clip().Border(1, p.line).Background(p.canvas).Children(func() {
+		ui.Row(c).Role(ui.RoleTabList).Padding(0, 10).Gap(4).AlignItems(ui.Center).Children(func() {
+			for i, item := range creativeModes {
+				if p.fonts.SectionTab(c, item.icon, locale.T(c, item.title), d.mode == i, w < 640, 0, chooseHeight(w < 640)) {
+					d.mode = i
+					d.clear = false
+					d.deleting = ""
+					if !busy {
+						d.status, d.problem = "", ""
+					}
+				}
+			}
+		})
+		ui.Box(c).Height(1).Background(p.line)
+		if d.incoming != "" {
+			ui.Row(c).Gap(6).Padding(6, 12).Background(p.active).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, d.incoming).FontSize(13).SingleLine().Grow(1).Basis(0).Tooltip(limited(d.incoming, 400))
+				m.actionButton(c, p, locale.T(c, "追加到草稿"), iconComposeNote, false, false, func() { d.text = strings.TrimSpace(d.text + "\n\n" + d.incoming); d.incoming = "" })
+				if glyph(c, p, iconClose, locale.T(c, "取消"), locale.T(c, "取消"), false, false, true) {
+					d.incoming = ""
+				}
+			})
+		}
+		ui.Scroll(c).Key(d.mode).Grow(1).Children(func() {
+			ui.Column(c).AlignItems(ui.Center).Padding(14).Children(func() {
+				ui.Column(c).Width(min(1080, w-58)).Gap(16).Children(func() {
+					if w >= 810 {
+						ui.Row(c).Gap(20).AlignItems(ui.Stretch).Children(func() {
+							ui.Column(c).Basis(0).Grow(1).Gap(10).Children(func() { m.creativeEditor(c, p, h) })
+							ui.Column(c).Basis(0).Grow(1).Gap(9).Children(func() { m.creativePreview(c, p, h) })
+						})
+					} else {
+						m.creativeEditor(c, p, min(h, 530))
+						m.creativePreview(c, p, min(h, 530))
+					}
+					m.outputList(c, p)
+				})
+			})
+		})
+	})
+}
+
+func chooseHeight(stacked bool) float32 {
+	if stacked {
+		return 60
+	}
+	return 44
+}
+
+func (m *Model) creativeEditor(c *ui.Context, p paint, h float32) {
+	d := &m.creative
+	busy := d.cancel != nil
+	media := d.mode >= imageMode
+	title := locale.T(c, "草稿")
+	hint := locale.T(c, "写下想法，或粘贴材料…")
+	if d.mode == agendaMode {
+		hint = time.Now().Format("2006-01-02") + " 09:00-09:30  " + locale.T(c, "标题")
+	}
+	if d.mode == imageMode {
+		title = locale.T(c, "提示词")
+		hint = locale.T(c, "描述画面、构图与光线")
+	}
+	if d.mode == videoMode {
+		title = "PNG  ·  1024 × 576"
+	}
+	ui.Row(c).Height(30).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Text(c, title).FontSize(14).FontWeight(600)
+		ui.Spacer(c)
+		if d.mode != videoMode {
+			if glyph(c, p, iconDuplicate, locale.T(c, "复制全文"), locale.T(c, "复制全文"), false, d.text == "", true) {
+				c.WriteClipboard(d.text)
+			}
+			if d.clear {
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { d.clear = false })
+				m.actionButton(c, p, locale.T(c, "确认清空"), nil, false, busy, func() { d.text = ""; d.clear = false; d.status = "" })
+			} else if glyph(c, p, iconClose, locale.T(c, "清空"), locale.T(c, "清空"), false, d.text == "" || busy, true) {
+				d.clear = true
+			}
+		} else {
+			m.actionButton(c, p, locale.T(c, "选择文件"), iconClipFile, false, busy, m.pickFrame)
+		}
+	})
+	size := max(148, min(366, h*.39))
+	if d.mode == videoMode {
+		framePanel(c, p, d.picture, size)
+	} else {
+		field := ui.TextAreaBase(c.Key(d.mode), &d.text).Label(title).Placeholder(hint).Height(size).FontSize(14).LineHeight(1.52).Background(p.subtle).Radius(10).Padding(12)
+		if field.Changed() && !busy {
+			d.status = ""
+			d.clear = false
+		}
+		if field.FocusWithin() {
+			field.Border(1, p.brand)
+		} else {
+			field.Border(1, p.line)
+		}
+	}
+	valid := strings.TrimSpace(d.text) != "" && len(d.text) <= workflow.MaxText
+	if d.mode == agendaMode {
+		_, bad := workflow.Agenda(d.text)
+		valid = valid && bad == 0
+	}
+	if media {
+		label := "SDXL · 1024 × 576"
+		if d.mode == videoMode {
+			label = "SVD · 14 / 6 fps"
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Text(c, label).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+			m.actionButton(c, p, locale.T(c, "检查连接"), iconScan, false, busy, m.discoverMedia)
+		})
+		model := &d.model[d.mode-imageMode]
+		if len(d.models) > 0 {
+			options := []option{{"", locale.T(c, "选择模型")}}
+			for _, v := range d.models {
+				options = append(options, option{v, v})
+			}
+			ui.Row(c).Height(32).Children(func() { choose(c, *model, options, func(s string) { *model = s }) })
+		}
+		valid = *model != "" && (d.mode == imageMode && valid && len(d.text) <= 8192 || d.mode == videoMode && d.frame != nil)
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		if d.mode != videoMode {
+			limit := workflow.MaxText
+			if media {
+				limit = 8192
+			}
+			col := p.ink3
+			if len(d.text) > limit {
+				col = p.red
+			}
+			ui.Text(c, fmt.Sprintf("%d / %d B", len(d.text), limit)).FontSize(11).TextColor(col).SingleLine().Shrink(1)
+		}
+		ui.Spacer(c)
+		if media {
+			m.actionButton(c, p, locale.T(c, creativeModes[d.mode].title), iconPlay, true, busy || !valid, func() { m.renderMedia("") })
+		} else {
+			m.actionButton(c, p, locale.T(c, "保存到本机"), iconSave, true, busy || !valid, m.saveOutput)
+		}
+	})
+}
+
+func framePanel(c *ui.Context, p paint, img ui.ImageSource, h float32) {
+	ui.Column(c).Radius(10).Background(p.subtle).Height(h).Clip().Center().Children(func() {
+		if img != nil {
+			ui.Image(c, img).Fill().Fit(ui.Contain)
+		} else {
+			assets.Heading(c, iconPalette).TextColor(p.ink3)
+			ui.Text(c, "PNG").FontSize(13).TextColor(p.ink2)
+		}
+	})
+}
+
+func (m *Model) creativePreview(c *ui.Context, p paint, h float32) {
+	d := &m.creative
+	ui.Row(c).Height(30).AlignItems(ui.Center).Gap(5).Children(func() {
+		ui.Text(c, locale.T(c, "预览")).FontSize(14).FontWeight(600)
+		ui.Spacer(c)
+		if d.mode >= imageMode {
+			ui.Text(c, "ComfyUI · 127.0.0.1:8188").FontSize(12).TextColor(p.ink2)
+		}
+	})
+	switch d.mode {
+	case agendaMode:
+		ui.Text(c, "YYYY-MM-DD HH:MM-HH:MM  "+locale.T(c, "标题")).FontSize(13).TextColor(p.brand)
+		ui.Text(c, locale.T(c, "按本地时间导出 ICS，不直接写入日历")).FontSize(13).TextColor(p.ink2)
+		events, bad := workflow.Agenda(d.text)
+		if bad != 0 && d.text != "" {
+			ui.Text(c, fmt.Sprintf(locale.T(c, "请检查第 %d 行的日期和时间"), bad)).TextColor(p.red).FontSize(13)
+		}
+		for _, e := range events {
+			ui.Row(c).Padding(9).Gap(9).Radius(8).Background(p.subtle).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(3, 32).Radius(2).Background(p.brand)
+				ui.Column(c).Grow(1).Basis(0).Gap(3).Children(func() {
+					ui.Text(c, e.Start.Format("2006-01-02   15:04")+"–"+e.End.Format("15:04")).FontSize(12).TextColor(p.brand)
+					ui.Text(c, e.Title).FontSize(14).FontWeight(500)
+				})
+			})
+		}
+	case imageMode, videoMode:
+		if d.mode == imageMode && d.picture != nil {
+			framePanel(c, p, d.picture, min(265, h*.32))
+			m.actionButton(c, p, locale.T(c, "图生视频"), iconPlay, false, d.cancel != nil, func() { d.mode = videoMode })
+		} else {
+			ui.Column(c).Radius(10).Clip().Children(func() {
+				assets.PanoramaActive(c, ui.Column(c).Height(122).Justify(ui.Center).Padding(16), m.appearance.landscape().ID, false).Children(func() {
+					ui.Text(c, "PNG   →   MP4").FontWeight(600).FontSize(17)
+				})
+			})
+		}
+		ui.Text(c, locale.T(c, "仅提交提示词或所选图片到本机 ComfyUI")).FontSize(13).LineHeight(1.5).TextColor(p.ink2)
+		ui.Text(c, "SDXL  ·  SVD  ·  .safetensors").FontSize(12).TextColor(p.ink3)
+	default:
+		if d.text == "" {
+			ui.Text(c, "# Markdown\n\n- [ ] "+locale.T(c, "待办")).FontSize(14).TextColor(p.ink3)
+			return
+		}
+		if len(d.text) > workflow.MaxText {
+			return
+		}
+		markdownTasks(c, p, &d.text)
+	}
+}
+
+func markdownTasks(c *ui.Context, p paint, text *string) {
+	lines := strings.Split(*text, "\n")
+	start := 0
+	fenced := false
+	flush := func(end int) {
+		if end > start {
+			p.fonts.Answer(c, strings.Join(lines[start:end], "\n"), false)
+		}
+	}
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+		}
+		if fenced || len(line) < 7 || !(strings.HasPrefix(line, "- [ ] ") || strings.HasPrefix(line, "- [x] ") || strings.HasPrefix(line, "- [X] ")) {
+			continue
+		}
+		flush(i)
+		done := line[3] != ' '
+		ui.Checkbox(c.Key(i), &done, line[6:])
+		if done != (line[3] != ' ') {
+			prefix := "- [ ] "
+			if done {
+				prefix = "- [x] "
+			}
+			lines[i] = prefix + line[6:]
+			*text = strings.Join(lines, "\n")
+		}
+		start = i + 1
+	}
+	flush(len(lines))
+}
+
+func (m *Model) outputList(c *ui.Context, p paint) {
+	d := &m.creative
+	ui.Box(c).Height(1).Background(p.line)
+	ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+		assets.Symbol(c, iconHistory).TextColor(p.ink2)
+		ui.Text(c, locale.T(c, "交付物")).FontSize(14).FontWeight(600)
+		ui.Text(c, fmt.Sprint(len(d.files))).FontSize(12).TextColor(p.ink2)
+		ui.Spacer(c)
+		if glyph(c, p, iconRetry, locale.T(c, "刷新"), locale.T(c, "刷新"), false, d.cancel != nil, true) {
+			m.loadOutputs()
+		}
+	})
+	for _, name := range d.files[:min(d.limit, len(d.files))] {
+		ext := filepath.Ext(name)
+		busy := d.cancel != nil
+		row := ui.Row(c).Key(name).Gap(9).Padding(4, 9).AlignItems(ui.Center).Radius(8)
+		if name == d.selected {
+			row.Background(p.active)
+		} else if row.Hovered() {
+			row.Background(p.hover)
+		}
+		row.Children(func() {
+			pill(c, strings.ToUpper(ext[1:]), p.brand, p.active, p.line)
+			stamp, _ := time.Parse("20060102-150405", name[6:21])
+			label := stamp.Format("2006-01-02  15:04:05") + "   ·   " + name[22:26]
+			ui.Text(c, label).SingleLine().Grow(1).Basis(0).FontSize(13).Tooltip(name).Selectable()
+			if d.deleting == name {
+				m.actionButton(c, p, locale.T(c, "取消"), nil, false, false, func() { d.deleting = "" })
+				m.actionButton(c, p, locale.Confirm(c, "删除副本"), iconTrash, false, busy, func() { m.removeOutput(name) })
+				return
+			}
+			if glyph(c, p, iconTrash, locale.T(c, "删除副本"), locale.T(c, "删除副本"), false, busy, true) {
+				d.deleting = name
+			}
+			if ext == ".job" {
+				m.actionButton(c, p, locale.T(c, "继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
+				return
+			}
+			if ext == ".md" || ext == ".png" {
+				label := "重新编辑"
+				if ext == ".png" {
+					label = "图生视频"
+				}
+				m.actionButton(c, p, locale.T(c, label), iconForward, false, busy, func() { m.useOutput(name) })
+			}
+			m.actionButton(c, p, locale.T(c, "另存为"), iconSave, false, busy, func() { m.exportOutput(name) })
+		})
+	}
+	if d.limit < len(d.files) {
+		m.actionButton(c, p, locale.T(c, "加载更多"), iconDown, false, false, func() { d.limit += 16 })
+	}
+}

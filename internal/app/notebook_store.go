@@ -43,6 +43,9 @@ const noteLimit = 2 << 20
 const libraryLimit = 32
 
 func (m *Model) noteRoot(create bool) (*os.Root, error) {
+	return m.privateRoot("notebooks", create)
+}
+func (m *Model) privateRoot(folder string, create bool) (*os.Root, error) {
 	if create {
 		if err := os.MkdirAll(filepath.Dir(m.appearancePath), 0700); err != nil {
 			return nil, err
@@ -52,7 +55,7 @@ func (m *Model) noteRoot(create bool) (*os.Root, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(parent, "notebooks")
+	dir := filepath.Join(parent, folder)
 	roots := []string{m.repoPath}
 	for _, p := range m.projects {
 		roots = append(roots, p.RootPath)

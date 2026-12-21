@@ -103,6 +103,7 @@ type Model struct {
 	sharing           hostPanel
 	layout            workLayout
 	research          researchSpace
+	creative          creativeSpace
 	briefs            map[string]*projectBrief
 	roomsState
 	messageTools

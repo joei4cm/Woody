@@ -246,6 +246,9 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 							if glyph(c, p, iconDuplicate, locale.T(c, "复制回答"), locale.T(c, "复制回答"), false, false, show) {
 								c.WriteClipboard(t.answer)
 							}
+							if glyph(c, p, iconFlow, locale.T(c, "转到工作流"), locale.T(c, "转到工作流"), false, false, show) {
+								m.openCreative(t.answer)
+							}
 							if len(m.projects) > 0 && glyph(c, p, iconBranch, locale.T(c, "从回答起草"), locale.T(c, "核对后转为项目任务"), false, !m.canSwitchRepo() || n.cancel != nil, show) {
 								r.task = projectTransfer{text: t.answer}
 								r.handoff = true
@@ -651,6 +654,7 @@ func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
 		if m.page == pageResearch {
 			m.starters(c, p, n, width)
 		}
+		m.creativeStart(c, p, n)
 	})
 }
 
