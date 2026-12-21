@@ -24,7 +24,7 @@ Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs 
 
 Pair <img src="resources/icon.png" width="24" alt=""> **[Bullseye](docs/devices/devices.md)** on your phone or tablet with a Woody host to resume chats, review changes, approve tasks and [pick up files or run creative workflows](docs/guides/native-workflows.md#在手机或平板接续).
 
-[Download test builds](docs/engineering/development.md#ci-builds) for Windows, macOS, Linux, Android and the iOS simulator.
+[Download the preview](https://github.com/joei4cm/Woody/releases) for Windows, macOS, Linux, Android and the iOS simulator. The iOS device archive requires Apple signing. [Package guide](docs/release.md)
 
 Use **Go 1.27.3+**, Git and a desktop display. Linux with X11 is the tested host. Linux uses `strace` for direct CLI write tracking. Without tracing, trusted desktop CLI tasks use a [temporary Git copy](docs/guides/agent-runtime.md).
 
