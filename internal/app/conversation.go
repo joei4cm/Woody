@@ -284,7 +284,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 			}
 		}
 	}
-	box := assets.Composer(c).Height(height)
+	box := assets.Composer(c.Key("project-composer")).Height(height)
 	box.Children(func() {
 		hint := locale.T(c, "描述工程目标、涉及的文件和验收条件…")
 		switch m.thread().mode {

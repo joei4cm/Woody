@@ -28,4 +28,12 @@ func TestNotebookPromptKeyboard(t *testing.T) {
 		t.Fatal("Tab must only fill the focused draft", n.draft, tt.Texts())
 	}
 	testui.Capture(t, tt, "woody-draft")
+	prev := n.draft
+	tt.Type("!")
+	tt.Frame()
+	tt.Frame()
+	if n.draft != prev+"!" {
+		t.Fatal("lost composer focus or caret", n.draft)
+	}
+
 }

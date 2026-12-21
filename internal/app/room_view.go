@@ -181,7 +181,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			}
 		}
 		queue, err := r.schedule(people)
-		box := assets.Composer(c)
+		box := assets.Composer(c.Key("group-composer"))
 		box.Children(func() {
 			if r.quote != "" {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

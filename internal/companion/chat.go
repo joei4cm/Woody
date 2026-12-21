@@ -591,7 +591,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				m.panels.Input.Grip(c, locale.T(c, "输入区"), false, -1, size, 48, min(height*.24, 230), m.savePanels)
 			})
 		}
-		box := assets.Composer(c).Padding(5, 6, 4, 6)
+		box := assets.Composer(c.Key("chat-composer")).Padding(5, 6, 4, 6)
 		box.Children(func() {
 			area := ui.TextAreaBase(c, &f.text).Label(locale.T(c, "输入消息")).FontSize(assets.ReadingSize(c, 15)).Padding(3, 6).Placeholder(placeholder).Height(size)
 			offer.Bind(area, &f.text)

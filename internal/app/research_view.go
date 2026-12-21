@@ -292,7 +292,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		}
 		needAgent := false
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
-		assets.Composer(c).Height(height).Children(func() {
+		assets.Composer(c.Key("notebook-composer")).Height(height).Children(func() {
 			hint := locale.T(c, "写下想法，或粘贴材料…")
 			if len(n.refs) > 0 {
 				hint = locale.T(c, "询问成员，或对照引用的项目资料…")
