@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 	"woody/internal/app/assets"
 
 	"github.com/egoist/mygo"
@@ -173,7 +172,7 @@ func (m *Model) askNotebook(n *notebook, retry bool) {
 		return
 	}
 	sys := agent.ConversationPrompt(memberPrompt(s.cfg), labels != "")
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), chatTimeout(s.cli))
 	n.cancel = cancel
 	n.turns = append(n.turns, exchange{question: q, member: s.id, name: s.name, sources: labels})
 	n.draft, n.problem = "", ""
