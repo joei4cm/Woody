@@ -18,7 +18,8 @@ type mobileStudio struct {
 	inline                         link.Output
 	picture                        ui.ImageSource
 	mode                           int
-	clear, preview                 bool
+	clear, preview, files          bool
+	launch                         link.Launch
 	draft, incoming, note, dismiss string
 	models                         [2]string
 	image                          ui.ImageSource
@@ -48,7 +49,7 @@ func (h *host) openStudio(text string) {
 	s := &h.studio
 	h.panel = "studio"
 	s.dismiss = ""
-	s.clear = false
+	s.clear, s.files, s.launch = false, false, link.Launch{}
 	if text != "" {
 		s.mode = 0
 		s.preview = false
@@ -60,12 +61,23 @@ func (h *host) openStudio(text string) {
 	}
 }
 
+// Give the system back gesture the same one-level behavior as the header.
+func (s *mobileStudio) backToEditor() {
+	s.stopDownload()
+	s.files, s.dismiss, s.launch, s.clear = false, "", link.Launch{}, false
+}
+
+func (s *mobileStudio) selectFrame(id string, image ui.ImageSource) {
+	s.frame, s.image, s.mode = id, image, 3
+	s.files, s.clear, s.dismiss, s.launch = false, false, "", link.Launch{}
+}
+
 func (m *Model) studioSend(h *host, op link.Operation) {
 	if !fullAccess(h) || h.view.Work.Studio == nil || h.view.Work.Studio.Active != "" && op.Mode != "pause" || h.outstanding != nil || h.view.Receipt == nil || h.busy {
 		return
 	}
 	op.Kind, op.Confirmed = "workflow", true
-	h.studio.note, h.studio.dismiss = "", ""
+	h.studio.note, h.studio.dismiss, h.studio.launch = "", "", link.Launch{}
 	m.issue(h, op)
 }
 
@@ -154,7 +166,7 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 				if inline {
 					h.studio.picture = picture
 				} else {
-					h.studio.frame, h.studio.image, h.studio.mode = item.ID, picture, 3
+					h.studio.selectFrame(item.ID, picture)
 				}
 			}
 			h.studio.transfer, h.studio.note = nil, note

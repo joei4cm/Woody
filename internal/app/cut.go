@@ -30,6 +30,9 @@ type cuttingRoom struct {
 	offset           [cutNode + 1]ui.Point
 	pan, pointer     ui.Point
 	zoom             float32
+	manualView       bool
+	viewCenter       ui.Point
+	reveal           bool
 	linking          int // source + 1, zero when idle
 	dragging         bool
 }
@@ -96,6 +99,7 @@ func (d *personalDirector) addNode(tool, text string) {
 		d.proposal.Steps = append(d.proposal.Steps, workflow.Idea{Tool: tool, Text: text})
 	}
 	d.problem = ""
+	d.manualView = false
 	d.pan = ui.Point{}
 	d.zoom = 0
 }
@@ -135,6 +139,7 @@ func (d *personalDirector) removeNode(id int) {
 	}
 	d.offset = [cutNode + 1]ui.Point{}
 	d.pan = ui.Point{}
+	d.manualView = false
 	next := 0
 	if len(d.proposal.Steps) == 0 {
 		next = firstClip
@@ -202,40 +207,66 @@ func (d *personalDirector) setClipModel(idx int, model string) {
 	d.linking, d.problem = 0, ""
 }
 
-func (d *personalDirector) issue(models []string, image string) string {
+// Return the editable graph ID, not the display ordinal. Clips live after
+// a fixed range of source IDs regardless of the number of sources.
+func (d *personalDirector) issue(models []string, image string) (int, string) {
 	for i, s := range d.proposal.Steps {
 		if s.Tool == "shot" && !slices.Contains(models, image) {
-			return "请选择图片模型"
+			return i, "请选择图片模型"
 		}
 		if s.Tool == "shot" {
 			if d.sample[i].UsesFrame() && d.sample[i].refPreview == nil {
-				return "选择参考图"
+				return i, "选择参考图"
 			}
 			if _, ok := d.sample[i].values(image, d.aspect); !ok {
-				return "请检查采样参数"
+				return i, "请检查采样参数"
+			}
+		}
+		if s.Tool == "ics" {
+			if _, bad := workflow.Agenda(s.Text); bad != 0 {
+				return i, "请检查工作流"
 			}
 		}
 		if strings.TrimSpace(s.Text) == "" {
-			return "请填写节点内容"
+			return i, "请填写节点内容"
 		}
 	}
 	for i, clip := range d.Clips {
 		p := workflow.VideoProfile(clip.Model)
 		if p.Name == "" || !slices.Contains(models, clip.Model) {
-			return "请选择视频模型"
+			return firstClip + i, "请选择视频模型"
 		}
 		if _, ok := d.sample[firstClip+i].values(clip.Model, d.aspect); !ok {
-			return "请检查采样参数"
+			return firstClip + i, "请检查采样参数"
 		}
 		if p.TextOnly && strings.TrimSpace(clip.Prompt) == "" {
-			return "请填写节点内容"
+			return firstClip + i, "请填写节点内容"
 		}
 		if !p.TextOnly && clip.Source < 0 {
-			return "请连接分镜"
+			return firstClip + i, "请连接分镜"
 		}
 	}
 	if d.Cut != nil && len(d.Cut) < 2 {
-		return "请连接至少两个视频"
+		return cutNode, "请连接至少两个视频"
 	}
-	return "请检查工作流"
+	return -1, "请检查工作流"
+}
+
+// Traverse in execution order, skipping unused slots between sources,
+// clips and the optional join. This also works with only a single clip.
+func (d *personalDirector) stepID(ordinal int) int {
+	if ordinal < 0 || ordinal >= d.nodeCount() {
+		return -1
+	}
+	if ordinal < len(d.proposal.Steps) {
+		return ordinal
+	}
+	if i := ordinal - len(d.proposal.Steps); i < len(d.Clips) {
+		return firstClip + i
+	}
+	return cutNode
+}
+func (d *personalDirector) revealNode(id int) {
+	d.selectNode(id)
+	d.reveal = true
 }

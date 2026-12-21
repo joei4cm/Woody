@@ -14,6 +14,7 @@ import (
 )
 
 type compose struct {
+	outline                                                    assets.Outline
 	media                                                      chatReference
 	next                                                       assets.NextPrompt
 	coding, repair                                             bool

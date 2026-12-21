@@ -71,6 +71,7 @@ func (m *Model) rotateDraft() {
 }
 
 type thread struct {
+	outline                assets.Outline
 	input                  *mediaInput
 	next                   assets.NextPrompt
 	retryBase              int

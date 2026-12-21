@@ -118,6 +118,23 @@ func (m *Model) currentModelButton(c *ui.Context, p paint, box ui.Element, inlin
 
 func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) {
 	t := m.thread()
+	point := &m.sharing.chatPoint
+	if t.find.open || m.historyOpen || m.waiting != nil || point.Jump > 0 || len(t.turns) < 3 {
+		t.outline = assets.Outline{}
+	}
+	if t.outline.Open {
+		rows := make([]assets.OutlineRow, len(t.turns))
+		name := m.selectedTitle()
+		for i, v := range t.turns {
+			rows[i] = assets.OutlineRow{Question: v.Question, Answer: v.Answer, Speaker: name, Media: v.Files != "", Start: i*2 + 1, End: i*2 + 2}
+		}
+		t.outline.View(c, rows, point, pad, false)
+		return
+	}
+	if point.Jump > 0 {
+		t.older = max(t.older, len(t.turns)-(point.Jump+1)/2+1-6)
+		t.showLatest, t.follow = false, false
+	}
 	t.find.bar(c, p, len(t.turns), func(i int) (string, string) { return t.turns[i].Question, t.turns[i].Answer })
 	if t.find.jump > 0 {
 		t.older = max(t.older, len(t.turns)-t.find.jump+1-6)
@@ -127,7 +144,7 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 	}
 	t.follow, t.showLatest = false, false
 	viewport := ui.Scroll(c).TrackScroll(&t.scroll).Grow(1)
-	point := &m.sharing.chatPoint
+
 	point.Begin(viewport)
 	viewport.Children(func() {
 		stack := ui.Column(c).Padding(14, pad, 8, pad).Gap(10)

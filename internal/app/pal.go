@@ -126,38 +126,29 @@ func (m *Model) reuseSource(a provider.ConfiguredAgent) {
 }
 func (m *Model) palSource(c *ui.Context, p paint) {
 	a, err := m.editorConfig()
-	if err == nil {
-		if a.ExecKind == "cli" {
-			local, _ := m.local(a.ExecCLI)
-			_, err = cliLocation(a, local)
-		} else {
-			err = a.Ready()
-		}
-	}
-	ui.Column(c).Background(p.subtle).Padding(15).Radius(13).Gap(12).Children(func() {
+	issue := m.connectionProblem(a, err)
+	ui.Column(c).Background(p.subtle).Padding(12).Radius(10).Gap(10).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			source := a.ProviderID
 			if a.ExecKind == "cli" {
 				source = a.ExecCLI
 			}
 			assets.ProviderMark(c, source, a.ExecKind == "cli", 38)
-			ui.Column(c).Gap(3).Grow(1).Children(func() {
+			ui.Column(c).Gap(3).Basis(0).Grow(1).Children(func() {
 				ui.Text(c, sourceLabel(c, a)).SingleLine().Bold().FontSize(14)
 				note, col := locale.T(c, "已配置")+" · "+locale.T(c, "未验证"), p.ink2
-				if m.verifiedEndpoint() {
-					note, col = m.checkResult, p.green
+				if !m.checking && m.checkedSource == m.connectionKey() && m.checkResult != "" {
+					note, col = agentNotice(c, m.checkResult), p.green
+					if !m.checkOK {
+						col = p.amber
+					}
 				}
-				if err != nil {
-					note, col = err.Error(), p.amber
-				}
-				if a.ExecKind != "cli" && a.ModelID == "" {
-					note, col = locale.T(c, "从左侧选择模型，或切换到本机 CLI"), p.ink2
+				if issue != "" {
+					note, col = agentNotice(c, issue), p.amber
 				}
 				ui.Text(c, note).SingleLine().Tooltip(note).TextColor(col).FontSize(12)
 			})
-			if glyph(c, p, iconTune, locale.T(c, "更改接入"), locale.T(c, "更改接入"), false, false, true) {
-				m.settingsTab = 1
-			}
+			m.actionButton(c, p, locale.T(c, "更改接入"), iconTune, false, false, func() { m.settingsTab = 1 })
 		})
 		opts := []option{{"", locale.T(c, "复用其他 Pal 的接入…")}}
 		for i, a := range m.own {
@@ -295,10 +286,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		if local.BinaryPath != "" {
 			hint = local.BinaryPath
 		}
-		ui.Text(c, hint).Tooltip(hint).SingleLine().FontSize(12).TextColor(p.ink2)
+		cfg, err := m.editorConfig()
+		m.probeRow(c, p, cfg, err)
 		m.cliInfo(c, p)
 		if local.Status == discover.Missing || local.Status == discover.NotLoggedIn {
-			ui.Text(c, locale.T(c, statusLabel(local.Status))).FontSize(12).TextColor(p.amber)
+
 			if local.Status == discover.NotLoggedIn {
 				for _, account := range accounts {
 					if account.program == local.ID && strings.Contains(account.login, "login") {
@@ -384,36 +376,10 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			})
 			field(locale.T(c, "模型 ID"), &m.editModel, locale.T(c, "从目录选择或直接填写"))
 		})
-		ui.Row(c).Children(func() {
-			pick(locale.T(c, "执行引擎"), m.routeEdit.Engine, []option{{"", "Woody"}, {"pi", "Pi CLI"}}, false, func(id string) { m.routeEdit.Engine = id; m.routeEdit.Reasoning = "" })
-		})
 		preset := provider.Preset(m.editProvider)
 		cfg, err := m.editorConfig()
 		conn := cfg.Connection()
-		assets.EffortSlider(c, m.controls(cfg, ""), &m.routeEdit.Reasoning)
 		custom := preset.Base == "" || m.routeEdit.Base != ""
-		if err == nil {
-			err = cfg.Ready()
-		}
-		ui.Column(c).Gap(6).Padding(14).Background(p.subtle).Radius(12).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				col, ic := p.ink2, iconUnverified
-				label := locale.T(c, "已配置") + " · " + locale.T(c, "未验证")
-				if m.verifiedEndpoint() {
-					label, col, ic = m.checkResult, p.green, iconReady
-				}
-				if err != nil {
-					col, ic = p.amber, iconKey
-					label = err.Error()
-				}
-				assets.Symbol(c, ic).TextColor(col)
-				ui.Text(c, label).Grow(1).SingleLine().Tooltip(label).FontSize(13).TextColor(col)
-				ui.Text(c, conn.Protocol).FontSize(12).TextColor(p.ink2)
-			})
-			if conn.Validate() == nil {
-				ui.Text(c, conn.Base).FontSize(12).SingleLine().TextColor(p.ink2)
-			}
-		})
 		if custom || preset.KeyEnv != "" || m.advanced {
 			key := preset.KeyEnv
 			if custom || key == "" {
@@ -427,6 +393,11 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 				field(locale.T(c, "端点 · 包含版本路径"), &m.routeEdit.Base, preset.Base)
 			})
 		}
+		m.probeRow(c, p, cfg, err)
+		ui.Row(c).Children(func() {
+			pick(locale.T(c, "执行引擎"), m.routeEdit.Engine, []option{{"", "Woody"}, {"pi", "Pi CLI"}}, false, func(id string) { m.routeEdit.Engine = id; m.routeEdit.Reasoning = "" })
+		})
+		assets.EffortSlider(c, m.controls(cfg, ""), &m.routeEdit.Reasoning)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if m.controls(cfg, "").NoTools {
 				m.routeEdit.Edit = false
@@ -458,7 +429,6 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			ui.Text(c, locale.T(c, "已启用文件工具 · 确认后只可修改指定文件，聊天始终只读。")).FontSize(12).TextColor(p.amber)
 		}
 	}
-	m.connectionPanel(c, p)
 }
 
 var palTemplates = []struct{ label, body string }{

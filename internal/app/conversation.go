@@ -156,6 +156,9 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 		}
 		ui.Box(c).Grow(1)
 		if t := m.thread(); len(t.turns) > 0 {
+			if len(t.turns) >= 3 && m.waiting == nil && !m.historyOpen && t.outline.Button(c, false) {
+				t.find.open = false
+			}
 			t.find.toggle(c, p, !m.overlayOpen() && pressedOnce(c, ui.Cmd, ui.KeyF))
 		}
 		if _, ok := m.activeWorkgroup(); ok {

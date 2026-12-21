@@ -93,7 +93,7 @@ func (m *Model) connectionPanel(c *ui.Context, p paint) {
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		m.actionButton(c, p, label, iconScan, false, m.checking, m.checkConnection)
-		ui.Text(c, hint).Grow(1).FontSize(11.5).TextColor(p.ink2)
+		ui.Text(c, hint).Basis(0).Grow(1).FontSize(11.5).TextColor(p.ink2)
 	})
 	if !m.checking && m.checkedSource == m.connectionKey() && m.checkResult != "" {
 		col := p.amber
@@ -106,7 +106,7 @@ func (m *Model) connectionPanel(c *ui.Context, p paint) {
 		}
 		assets.Enter(c, ui.Row(c)).Gap(6).AlignItems(ui.Center).Children(func() {
 			assets.Inline(c, ic).TextColor(col)
-			ui.Text(c, locale.T(c, m.checkResult)).Grow(1).FontSize(12).TextColor(col)
+			ui.Text(c, agentNotice(c, m.checkResult)).Basis(0).Grow(1).FontSize(12).TextColor(col)
 		})
 	}
 }

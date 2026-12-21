@@ -30,6 +30,7 @@ type post struct {
 	Failed                       bool
 }
 type room struct {
+	outline                                           assets.Outline
 	next                                              assets.NextPrompt
 	focus, search                                     bool
 	scroll                                            ui.ScrollState

@@ -145,6 +145,29 @@ func (f *compose) updateViewport(width, height float32) {
 	f.jumpToTail, f.followTail = false, false
 }
 
+// Only pair adjacent question and answer messages. A host snapshot
+// may start with an answer or end while a question is pending.
+func chatOutline(w *link.Workbench) []assets.OutlineRow {
+	rows := make([]assets.OutlineRow, 0, len(w.Messages))
+	for i := 0; i < len(w.Messages); i++ {
+		msg := w.Messages[i]
+		row := assets.OutlineRow{Speaker: msg.Name, Start: i + 1, End: i + 1, Media: msg.Media != ""}
+		if msg.Mine {
+			row.Question = msg.Text
+			if !w.InRoom && i+1 < len(w.Messages) && !w.Messages[i+1].Mine {
+				i++
+				reply := w.Messages[i]
+				row.Speaker, row.Answer, row.End = reply.Name, reply.Text, i+1
+				row.Media = row.Media || reply.Media != ""
+			}
+		} else {
+			row.Answer = msg.Text
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
 func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	w, t, f := h.view.Work, c.Theme(), h.formFor()
 	var modelTrigger ui.Element
@@ -170,6 +193,9 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	// panel always retains the secondary tools and the full host identity.
 	showPosition := compact && fullAccess(h) && w.SupportsPositions && !m.panels.Nav.Hidden && w.AsideQuestion == "" && width >= 365 && (!showRoute || width >= 490)
 	showPalette := width >= 384 && w.AsideQuestion == "" && !showPosition && (!showRoute || width >= 490)
+	available := len(w.Messages) >= 5 && w.Permission == nil && !w.Waiting && w.Ready
+	showOutline := available && (!compact || w.AsideQuestion == "" && !m.panels.Nav.Hidden && !showPosition && (!showRoute || width >= 490 || width < 365 && f.route.Node == ""))
+
 	ui.Row(c).Gap(2).AlignItems(ui.Center).Padding(0, brandInset).Height(brandSlot).Background(t.Background).Children(func() {
 		if compact {
 			host := assets.Control(c).Label(locale.T(c, "我的主机")).Tooltip(hostIdentity(h)).Size(brandSlot, brandSlot).Shrink(0).Center()
@@ -270,6 +296,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			if glyph(c, monitor, locale.T(c, "跨设备接续"), h.unseenPosition(), false) {
 				h.positionMenu = true
 			}
+		} else if showOutline {
+			if f.outline.Button(c, true) {
+				f.options = ""
+				f.search = ""
+			}
 		} else if compact && showPalette && glyph(c, palette, locale.T(c, "主题"), false, false) {
 			m.open = true
 		}
@@ -287,6 +318,17 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		m.positionRow(c, h)
 	}
 	menu := f.options == "model" && w.Ready && !w.Waiting && !m.panels.Input.Hidden
+	if !available || f.options != "" || h.chatPoint.Jump != 0 {
+		f.outline = assets.Outline{}
+	}
+	if f.outline.Open {
+		content := width
+		if wide {
+			content -= m.sideWidth(width) + 16
+		}
+		f.outline.View(c, chatOutline(w), &h.chatPoint, assets.ReadingInset(content, 12), true)
+		return
+	}
 	if f.options != "" && !menu {
 		inlineRoute := f.options == "route" && height >= 600
 		render := func() {
@@ -295,7 +337,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					title(c, locale.T(c, "对话选项"))
 					ui.Box(c).Grow(1)
-					if compact && (!showPalette || m.panels.Nav.Hidden) && glyph(c, palette, locale.T(c, "主题"), false, false) {
+					if compact && (!showPalette || m.panels.Nav.Hidden || showOutline) && glyph(c, palette, locale.T(c, "主题"), false, false) {
 						m.open = true
 					}
 					if compact && glyph(c, reload, locale.T(c, "刷新"), false, h.busy) {
@@ -305,6 +347,10 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				if compact {
 					muted(c, h.view.Project+" · "+h.view.Branch+" · "+strings.TrimPrefix(h.client.ActiveEndpoint(), "https://"))
 				}
+			}
+			if all && available && !showOutline && gitActionRow(c, assets.OutlineIcon, locale.T(c, "对话速览"), false) {
+				f.options, f.search = "", ""
+				f.outline.Toggle()
 			}
 			if all && w.SupportsPositions && gitActionRow(c, devices, locale.T(c, "跨设备接续"), !fullAccess(h)) {
 				h.positionMenu = true
@@ -396,7 +442,14 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		pad = 7
 	}
 	f.keepReading(h, content, height)
-	f.updateViewport(content, height)
+	// An explicit reading point wins over tail following after rotation
+	// or dismissal of the on-screen keyboard.
+	if h.chatPoint.Jump != 0 {
+		f.jumpToTail, f.followTail = false, false
+		f.width, f.height = content, height
+	} else {
+		f.updateViewport(content, height)
+	}
 	if f.search != "" {
 		ui.Row(c).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(t.SurfaceHover).Children(func() {
 			assets.Symbol(c, historyIcon).TextColor(t.Accent)
@@ -412,7 +465,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 	viewport := ui.Scroll(c).Key(f).TrackScroll(f.scroll).Grow(1)
 	h.chatPoint.Begin(viewport)
 	viewport.Children(func() {
-		ui.Column(c).Gap(12).Padding(14, pad).Children(func() {
+		ui.Column(c).Gap(8).Padding(10, pad).Children(func() {
 			if w.Truncated {
 				muted(c, locale.T(c, "内容较多，仅显示部分记录"))
 			}
