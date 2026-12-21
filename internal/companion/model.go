@@ -41,6 +41,7 @@ type host struct {
 }
 type Model struct {
 	habits       assets.Habits
+	softKeyboard bool
 	networkTimer *time.Timer
 	networkEpoch uint64
 	join         pairingFlow
@@ -61,7 +62,7 @@ type Model struct {
 }
 
 func New() *Model {
-	return &Model{pairing: true, name: runtime.GOOS, join: pairingFlow{search: nearby.Search}}
+	return &Model{softKeyboard: runtime.GOOS == "android" || runtime.GOOS == "ios", pairing: true, name: runtime.GOOS, join: pairingFlow{search: nearby.Search}}
 }
 func (m *Model) refresh() {
 	if m.Refresh != nil {

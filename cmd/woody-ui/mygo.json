@@ -2,7 +2,7 @@
   "name": "Woody",
   "slug": "woody-ui",
   "identifier": "dev.woody.host",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "main": ".",
   "icon": "resources/icon.png",
   "out": "../../dist/host"

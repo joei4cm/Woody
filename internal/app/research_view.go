@@ -283,10 +283,11 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		if n.inspect && n.cancel == nil {
 			m.noteContext(c, p, n, h)
 		}
+		var offer assets.PromptOffer
 		if l := len(n.turns); l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
 			last := n.turns[l-1]
-			if v := n.next.Show(c, last.question, last.answer, l, false, false, &m.habits); v != "" {
-				n.draft, n.focus = v, true
+			if !m.overlayOpen() {
+				offer = n.next.Show(c, last.question, last.answer, l, false, false, false, &m.habits)
 			}
 		}
 		needAgent := false
@@ -297,6 +298,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				hint = locale.T(c, "询问成员，或对照引用的项目资料…")
 			}
 			field := ui.TextAreaBase(c, &n.draft).Label(locale.T(c, "会话草稿")).Grow(1).FontSize(assets.ReadingSize(c, 14)).Padding(3, 4).Placeholder(hint)
+			offer.Bind(field, &n.draft)
 			if n.focus {
 				field.Focus()
 				n.focus = false

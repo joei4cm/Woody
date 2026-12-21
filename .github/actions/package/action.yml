@@ -14,6 +14,18 @@ runs:
       if: inputs.platform == 'windows/amd64' || inputs.platform == 'darwin/universal' || inputs.platform == 'linux/amd64'
       shell: bash
       run: go test ./internal/team ./internal/baseline ./internal/agent -run '^Test(PortableRoundTrip|ReviewCoverage|IgnoredBuildCache|PublishedConcurrentWrite|DetectAndVerify)$' -count=1
+    - name: Check native composer input and capture synthetic layouts
+      if: inputs.platform == 'linux/amd64'
+      shell: bash
+      run: |
+        export WOODY_TEST_SCREENSHOTS="$RUNNER_TEMP/ux"
+        go test ./internal/app/assets ./internal/app ./internal/companion -run '^Test(NextPrompt|PromptKeys|NotebookPromptKeyboard|NextMobileDraft)$' -count=1
+    - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      if: always() && inputs.platform == 'linux/amd64'
+      with:
+        name: composer-ux
+        path: ${{ runner.temp }}/ux
+        retention-days: 7
     - name: Install the project's mygo version
       shell: bash
       run: |

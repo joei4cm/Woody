@@ -64,12 +64,7 @@ case "$platform" in
     # Preserve the bundle structure and executable bit inside the Actions ZIP.
     codesign --verify --deep --strict "$work"/ios-simulator/*.app
     ditto -c -k --keepParent "$work"/ios-simulator/*.app "$out/bullseye-simulator.zip"
-    # mygo requires an Apple identity to export a device IPA. Compile the Go
-    # archive against the device SDK separately without provisioning secrets.
-    sdk=$(xcrun --sdk iphoneos --show-sdk-path)
-    clang=$(xcrun --sdk iphoneos --find clang)
-    GOOS=ios GOARCH=arm64 CGO_ENABLED=1 CC="$clang -target arm64-apple-ios17.0 -isysroot $sdk" \
-      go build -trimpath -buildmode=c-archive -o "$work/companion-ios-arm64.a" ./cmd/woody-companion
+    bash .github/actions/package/device.sh "$work"
     ;;
   *)
     echo "Unsupported target: $platform" >&2

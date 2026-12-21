@@ -17,6 +17,8 @@ type NextPrompt struct {
 	ranked     []string
 	topic      string
 	generation int
+	armed      string
+	pasted     bool
 }
 
 func excerptEnd(s string) string {
@@ -55,14 +57,53 @@ func predict(q, a string, team bool) []string {
 	return append(choices, "用一个具体例子解释一下。", "拆成步骤，标明依赖和验收标准。", "还有哪些风险容易被忽略？", "总结最重要的三点。")
 }
 
-func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool, history ...*Habits) string {
-	var h *Habits
-	if len(history) > 0 {
-		h = history[0]
+// PromptOffer lives for a single view pass. Only the matching editor can
+// consume a visible suggestion. A zero offer leaves every key untouched.
+type PromptOffer struct {
+	owner         *NextPrompt
+	habits        *Habits
+	value, choice string
+	tap, space    bool
+}
+
+func (o PromptOffer) Bind(area ui.Element, draft *string) {
+	s := o.owner
+	if s == nil || s.hidden {
+		return
 	}
+	changed := area.Changed()
+	pasted := s.pasted
+	s.pasted = false
+	if o.space {
+		area.OnPaste(func(string) bool { s.pasted = true; return false })
+	}
+	ready := s.armed == o.value
+	s.armed = ""
+	if area.Composing() {
+		return
+	}
+	// Tab is scoped to this field, including on tablets with a keyboard.
+	// Soft keyboards generally commit a space as text without a key event.
+	tab := *draft == "" && area.Shortcut(0, ui.KeyTab)
+	space := o.space && *draft == " " && changed && !pasted
+	if *draft == "" {
+		s.armed = o.value
+	}
+	if !o.tap && !(ready && area.Focused() && (tab || space)) {
+		return
+	}
+	if *draft != "" && !space {
+		return
+	}
+	area.ReplaceText(0, len(*draft), o.value).Focus()
+	s.hidden = true
+	o.habits.learn(s.topic, o.choice, true)
+}
+
+func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch, softKeyboard bool, h *Habits) PromptOffer {
 	q, a = excerptEnd(q), excerptEnd(a)
 	if a == "" {
-		return ""
+		return PromptOffer{}
 	}
 	if s.team != team || s.turn != n || s.q != q || s.a != a {
 		*s = NextPrompt{team: team, turn: n, q: strings.Clone(q), a: strings.Clone(a), ranked: predict(q, a, team)}
@@ -77,7 +118,7 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool, h
 		s.at = 0
 	}
 	if s.hidden {
-		return ""
+		return PromptOffer{}
 	}
 	var keys [3]string
 	options := [3]string{}
@@ -94,7 +135,7 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool, h
 		}
 	}
 	v := options[s.at]
-	var result string
+	result := PromptOffer{owner: s, habits: h, value: v, choice: keys[s.at], space: softKeyboard}
 	height := float32(28)
 	if touch {
 		height = 48
@@ -108,11 +149,16 @@ func (s *NextPrompt) Show(c *ui.Context, q, a string, n int, team, touch bool, h
 		b.Children(func() {
 			Inline(c, suggestionIcons[2]).TextColor(t.Accent)
 			ui.Text(c, v).FontSize(ReadingSize(c, 13)).SingleLine().Shrink(1).TextColor(t.Text)
+			key := "Tab"
+			if result.space {
+				key = locale.T(c, "空格")
+			}
+			ui.Box(c).Shrink(0).Padding(1, 5).Radius(4).Background(t.SurfaceHover).Center().Children(func() {
+				ui.Text(c, key).SingleLine().FontSize(11).FontWeight(500).TextColor(t.TextMuted)
+			})
 		})
 		if b.Clicked() {
-			h.learn(s.topic, keys[s.at], true)
-			result = v
-			s.hidden = true
+			result.tap = true
 		}
 		for i := range 2 {
 			label := locale.T(c, "换一条")
