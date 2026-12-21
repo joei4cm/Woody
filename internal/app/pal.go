@@ -237,16 +237,15 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			m.checkResult = ""
 		}
 		if tab(c, p, iconAgentLocal, locale.T(c, "本机 CLI"), cli) {
-			m.editExecKind = "cli"
-			m.checkResult = ""
-			if m.editExecCLI == "" {
-				m.editExecCLI = "claude"
+			if !cli {
+				id := "claude"
 				for _, a := range m.agents {
 					if selectable(a.Status) {
-						m.editExecCLI = a.ID
+						id = a.ID
 						break
 					}
 				}
+				m.useAccount(id)
 			}
 		}
 		ui.Box(c).Grow(1)
@@ -288,11 +287,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			known = append(known, option{a.ID, a.Name})
 		}
 		ui.Row(c).Gap(12).Children(func() {
-			pick(locale.T(c, "本机程序"), m.editExecCLI, known, true, func(id string) {
-				m.approval, m.transport = "", ""
-				m.editExecCLI = id
-				m.cliPath, m.cliModel, m.effort, m.cliArgs = "", "", "", ""
-			})
+			pick(locale.T(c, "本机程序"), m.editExecCLI, known, true, m.useAccount)
 			field(locale.T(c, "模型 · 选填"), &m.cliModel, locale.T(c, "跟随 CLI 默认值"))
 		})
 		local, _ := m.local(m.editExecCLI)

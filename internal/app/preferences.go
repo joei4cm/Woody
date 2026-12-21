@@ -267,6 +267,7 @@ func (m *Model) settingsContent(c *ui.Context, p paint) {
 		}
 		note(tr("在终端登录，订阅权限与费用由 CLI 决定。"))
 		terms := assets.SearchTerms(d.query)
+		matches := 0
 		for _, installed := range []bool{true, false} {
 			for _, spec := range discover.Known() {
 				a, ok := m.local(spec.ID)
@@ -274,6 +275,7 @@ func (m *Model) settingsContent(c *ui.Context, p paint) {
 				if present != installed || !terms.Matches(spec.Name, spec.ID, a.BinaryPath) {
 					continue
 				}
+				matches++
 				badge, detail := tr("未安装"), spec.ID
 				if present {
 					badge, detail = tr(statusLabel(a.Status)), a.BinaryPath
@@ -282,6 +284,9 @@ func (m *Model) settingsContent(c *ui.Context, p paint) {
 				}
 				row(spec.Name, detail, badge, spec.ID, nil, true, func() { m.setupSource(spec.ID, spec.Name, true) })
 			}
+		}
+		if matches == 0 {
+			note(tr("没有匹配项"))
 		}
 	case settingsApps:
 		note(tr("仅打开应用，不传递对话或密钥。"))

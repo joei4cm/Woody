@@ -104,6 +104,7 @@ func (u *Updates) View(c *ui.Context, product string, touch bool, mark func(*ui.
 		ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 			if button(tr("检查更新"), true) {
 				u.start(product, false)
+				c.After(100 * time.Millisecond)
 			}
 			mode := tr("含预发布版")
 			if u.stable {
@@ -163,6 +164,7 @@ func (u *Updates) View(c *ui.Context, product string, touch bool, mark func(*ui.
 			}
 		} else if button(tr("下载并校验"), true) {
 			u.start(product, true)
+			c.After(100 * time.Millisecond)
 		}
 	})
 }

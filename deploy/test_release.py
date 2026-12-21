@@ -48,6 +48,12 @@ class PreviewTests(unittest.TestCase):
             digest, file = line.split()
             self.assertEqual(sums[file], digest)
 
+    def test_reject_mislabeled_client(self):
+        path = self.build / "Woody-windows-amd64" / "SHA256SUMS"
+        path.write_text(path.read_text().replace("woody-ui", "woody-companion"))
+        with self.assertRaisesRegex(ValueError, "Unexpected package name"):
+            collect(self.build, self.out)
+
     def test_bad_checksum(self):
         (self.build / "Bullseye-android-arm64/bullseye.apk").write_bytes(b"truncated")
         with self.assertRaisesRegex(ValueError, "Checksum"):

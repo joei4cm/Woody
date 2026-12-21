@@ -119,12 +119,10 @@ func (m *Model) offerCLI(c *ui.Context, p paint, a discover.Agent) {
 	}
 	label := locale.T(c, "添加为成员")
 	if glyph(c, p, iconPlus, label+" · "+a.Name, label+" · "+a.BinaryPath, false, !m.canSwitchRepo(), true) {
-		m.NewProvider()
-		m.useAccount(a.ID)
-		m.editName = a.Name
-		m.cliPath = a.BinaryPath
-		m.page = pageProvider
-		m.accounts = true
+		m.setupSource(a.ID, a.Name, true)
+		if selectable(a.Status) {
+			m.cliPath = a.BinaryPath
+		}
 		m.saveNotice = "保存后添加为成员"
 	}
 }
