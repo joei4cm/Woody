@@ -295,7 +295,7 @@ func readResponse(ctx context.Context, id, bin string, cfg provider.ConfiguredAg
 	if args, ok := discover.ACP(id); ok {
 		var usage provider.Usage
 		if media != nil {
-			system += "\n若用户明确要求生成媒体且当前接入支持，请直接返回 ACP 内联图像、WAV 或 MP4 媒体块；避免将编码内容、临时路径或下载凭据写入文字。不要执行命令、访问文件或申请额外权限来绕过限制。无法生成时请说明限制并提供可用于创作画布的提示词。历史中的媒体标签不代表你能看到原图。"
+			system += "\n仅在普通对话或询问模式，若用户明确要求生成媒体且当前接入支持，请直接返回 ACP 内联图像、WAV 或 MP4 媒体块；避免将编码内容、临时路径或下载凭据写入文字。不要执行命令、访问文件或申请额外权限来绕过限制。无法生成时请说明限制并提供可用于创作画布的提示词。历史中的媒体标签不代表你能看到原图。"
 		}
 		client := runner.ACP{OnMedia: media, Binary: bin, Args: args, Model: cfg.CLIModel, Effort: cfg.Effort, OnUsage: func(used, size int) { usage = provider.Usage{Used: used, Window: size, Reported: true} }}
 		out, err := client.Run(ctx, nil, system+"\n"+prompt, delta)
@@ -394,6 +394,13 @@ func (m *Model) submitMessage() { m.submitWithHistory(m.thread().turns) }
 
 func (m *Model) submitWithHistory(history []turn) { m.submitFor(history, nil) }
 
+func chatTimeout(cli string) time.Duration {
+	if _, ok := discover.ACP(cli); ok {
+		return 10 * time.Minute
+	}
+	return 2 * time.Minute
+}
+
 func (m *Model) submitFor(history []turn, device *link.Device) {
 	if m.waiting != nil || m.chatBlocked() || m.session.ConflictGate() {
 		return
@@ -422,7 +429,7 @@ func (m *Model) submitFor(history []turn, device *link.Device) {
 	}
 	plan := t.mode == planMode
 	repeatable := len(t.attachments) == 0 && t.extraText == "" && t.reply == "" && t.proposal == ""
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), chatTimeout(cli))
 	m.waiting = cancel
 	t.pending, m.draft = q, ""
 	t.showLatest = true

@@ -76,6 +76,28 @@ func TestACPFixture(t *testing.T) {
 	if msg["method"] != "session/prompt" || msg["params"].(object)["prompt"].([]any)[0].(object)["text"] != "hello" {
 		os.Exit(6)
 	}
+	if mode == "media" || mode == "incomplete" {
+		send := func(s, kind string, block any) {
+			out.Encode(object{"jsonrpc": "2.0", "method": "session/update", "params": object{"sessionId": s, "update": object{"sessionUpdate": kind, "content": block, "status": "completed"}}})
+		}
+		private := object{"type": "image", "mimeType": "image/png", "data": "cHJpdmF0ZQ=="}
+		send("other", "agent_message_chunk", private)
+		send("s", "agent_thought_chunk", private)
+		image := object{"type": "image", "mimeType": "image/png", "data": "aW1hZ2U="}
+		send("s", "agent_message_chunk", image)
+		send("s", "tool_call_update", []object{
+			{"type": "content", "content": image},
+			{"type": "content", "content": object{"type": "resource", "resource": object{"mimeType": "video/mp4", "blob": "bW92aWU="}}},
+		})
+		send("s", "agent_message_chunk", object{"type": "resource_link", "uri": "file:///private.png"})
+		send("s", "agent_message_chunk", object{"type": "audio", "mimeType": "audio/wav", "data": "invalid!"})
+		reason := "end_turn"
+		if mode == "incomplete" {
+			reason = "cancelled"
+		}
+		out.Encode(object{"jsonrpc": "2.0", "id": msg["id"], "result": object{"stopReason": reason}})
+		os.Exit(0)
+	}
 	if mode == "quota" {
 		out.Encode(object{"jsonrpc": "2.0", "id": msg["id"], "error": object{"code": -32603, "message": "insufficient_quota private-raw-message"}})
 		os.Exit(0)
@@ -110,6 +132,25 @@ func fixtureACP(t *testing.T, mode string) ACP {
 	}
 	return ACP{Binary: bin, Args: []string{"-test.run=^TestACPFixture$"}, Model: "m1", Effort: "high"}
 }
+func TestACPMedia(t *testing.T) {
+	for _, mode := range []string{"media", "incomplete"} {
+		client := fixtureACP(t, mode)
+		called := false
+		client.OnMedia = func(items []Media, skipped int) {
+			called = true
+			if len(items) != 2 || string(items[0].Data) != "image" || string(items[1].Data) != "movie" || skipped != 2 {
+				t.Fatal(items, skipped)
+			}
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+		out, err := client.Run(ctx, nil, "hello", func(string) { t.Error("non-text streamed as prose") })
+		cancel()
+		if called != (mode == "media") || (err == nil) != called || out != "" {
+			t.Fatal(mode, called, err, out)
+		}
+	}
+}
+
 func TestACPConversation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()

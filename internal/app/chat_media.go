@@ -98,6 +98,7 @@ func (a *chatMedia) discard() {
 }
 
 type mediaPreviews struct {
+	viewer imageViewer
 	active string
 	order  []string
 	images map[string]ui.ImageSource
@@ -161,7 +162,7 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 		card := ui.Column(c.Key(name)).MaxWidth(440).Radius(12).Clip().Background(p.subtle).Border(1, p.line)
 		card.Children(func() {
 			if ext == ".png" {
-				box := ui.Box(c).Height(218).Center()
+				box := assets.Control(c).Label(tr("预览")).Height(218).Center()
 				box.Children(func() {
 					if !box.InView() {
 						return
@@ -171,9 +172,12 @@ func (m *Model) mediaCards(c *ui.Context, p paint, files string) {
 					} else if !done {
 						assets.Activity(c, p.brand)
 					} else {
-						ui.Text(c, tr("下载或校验失败，请重试")).FontSize(12).TextColor(p.ink2)
+						ui.Text(c, tr("无效的媒体文件")).FontSize(12).TextColor(p.ink2)
 					}
 				})
+				if box.Clicked() {
+					m.inspectImage(name)
+				}
 			}
 			ui.Row(c).AlignItems(ui.Center).Padding(5, 9).Gap(6).Wrap().Children(func() {
 				ui.Text(c, fmt.Sprintf("%02d  /  %s", i+1, strings.ToUpper(ext[1:]))).FontSize(12).FontWeight(600).TextColor(p.ink2)
@@ -228,4 +232,69 @@ func (m *Model) messageMedia(device *link.Device, w *link.Workbench) {
 		}
 		w.Messages[i].Media = strings.Join(ids, " ")
 	}
+}
+
+type imageViewer struct {
+	open, loading bool
+	name          string
+	full          ui.ImageSource
+}
+
+func (m *Model) inspectImage(name string) {
+	if !workflow.MediaName(name) || filepath.Ext(name) != ".png" {
+		return
+	}
+	v := &m.previews.viewer
+	*v = imageViewer{open: true, name: name}
+	dir, err := m.outputRoot(false)
+	if err != nil {
+		return
+	}
+	v.loading = true
+	go func() {
+		defer dir.Close()
+		var img ui.ImageSource
+		if data, e := workflow.Read(dir, name); e == nil {
+			if b, e := workflow.Frame(data); e == nil {
+				img, _ = ui.DecodeBitmap(b)
+			}
+		}
+		m.mu.Lock()
+		if v.open && v.name == name {
+			v.full, v.loading = img, false
+		}
+		m.mu.Unlock()
+		m.poke()
+	}()
+}
+
+func (m *Model) imageDialog(c *ui.Context, p paint) {
+	v := &m.previews.viewer
+	if !v.open {
+		v.full = nil
+		return
+	}
+	w, h := c.Size()
+	ui.DialogBase(c, &v.open, func(bg, panel ui.Element) {
+		bg.Background(ui.RGBA(8, 16, 22, .55))
+		assets.Enter(c, panel).Width(min(1200, w-30)).Height(min(960, h-32)).Radius(14).Clip().Background(p.canvas)
+		ui.Row(c).Padding(8, 12).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, locale.T(c, "预览")+"  /  PNG").FontSize(13).FontWeight(600).Grow(1)
+			if glyph(c, p, iconSave, locale.T(c, "另存为"), v.name, false, v.full == nil || m.creative.cancel != nil, true) {
+				m.exportOutput(v.name)
+			}
+			if glyph(c, p, iconClose, locale.T(c, "关闭"), "Esc", false, false, true) {
+				v.open = false
+			}
+		})
+		ui.Box(c).Grow(1).Center().Background(p.subtle).Children(func() {
+			if v.full != nil {
+				ui.Image(c, v.full).Fill().Fit(ui.Contain)
+			} else if v.loading {
+				assets.Activity(c, p.brand)
+			} else {
+				ui.Text(c, locale.T(c, "无效的媒体文件")).TextColor(p.ink2)
+			}
+		})
+	})
 }

@@ -129,6 +129,7 @@ func (m *Model) View(c *ui.Context) {
 		m.newProjectDialog(c, p)
 		m.newWorkgroupDialog(c, p)
 	}
+	m.imageDialog(c, p)
 	m.preferencesDialog(c, p)
 	m.layoutDialog(c, p)
 	m.switchDialog(c, p)
