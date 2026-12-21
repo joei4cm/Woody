@@ -115,10 +115,8 @@ func (m *Model) header(c *ui.Context, p paint) {
 			if m.demo == demoNone && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), false, m.center.open) {
 				m.openWorkCenter()
 			}
-			if m.demo == demoNone && toolButton(c, p, iconPanels, locale.T(c, "布局"), false, m.layout.open) {
-				m.layout.open = true
-				m.commandOpen = false
-				m.projectMenuOpen = false
+			if m.demo == demoNone && toolButton(c, p, iconSettings, locale.T(c, "设置"), w >= 1240, m.prefs.open) {
+				m.openPreferences(settingsHome)
 			}
 			if m.page == pageDM && (m.repoPath != "" || m.demo != demoNone) {
 				label, ico := locale.T(c, "专注"), iconExpand

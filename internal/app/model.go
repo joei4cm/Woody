@@ -93,6 +93,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	prefs             preferences
 	habits            assets.Habits
 	meter             *runMeter
 	resident          resident
@@ -855,6 +856,7 @@ func (m *Model) loadEdit(id string) {
 	m.avatarPackFilter = ""
 	for _, a := range m.own {
 		if a.ID == id {
+			m.route = map[string]string{}
 			m.loadRoute(a)
 			m.editingID = a.ID
 			m.editName = a.Name()
@@ -1657,6 +1659,8 @@ func copyBindings(in map[string]string) map[string]string {
 // NewProvider starts a blank agent.
 func (m *Model) NewProvider() {
 	m.gatewayEditor = gatewayEditor{}
+	m.route = map[string]string{}
+	m.checkResult, m.checkedSource = "", ""
 	m.loadRoute(provider.ConfiguredAgent{})
 	m.editingID = ""
 	m.editName = ""

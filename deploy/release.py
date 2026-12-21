@@ -34,21 +34,26 @@ def sha256(path):
 
 def collect(build, out):
     expected = {
-        "linux-amd64": [".deb", ".deb", ".rpm", ".rpm", ".tar.gz", ".tar.gz", ".tar.gz"],
-        "windows-amd64": [".exe"] * 3,
-        "darwin-universal": [".dmg", ".dmg", ".tar.gz"],
-        "android-arm64": [".apk", ".aab"],
-        "ios-simulator": ["-simulator.zip", "-unsigned.xcarchive.zip"],
+        "Woody-linux-amd64": [".deb", ".rpm", ".tar.gz", ".tar.gz"],
+        "Bullseye-linux-amd64": [".deb", ".rpm", ".tar.gz"],
+        "Woody-windows-amd64": [".exe"] * 2,
+        "Bullseye-windows-amd64": [".exe"],
+        "Woody-darwin-universal": [".dmg", ".tar.gz"],
+        "Bullseye-darwin-universal": [".dmg"],
+        "Bullseye-android-arm64": [".apk", ".aab"],
+        "Bullseye-ios-simulator": ["-simulator.zip", "-unsigned.xcarchive.zip"],
     }
-    for target in ("linux", "windows"):
-        expected[target + "-arm64"] = expected[target + "-amd64"]
-    for target, endings in expected.items():
-        folder = build / ("Woody-" + target)
+    for brand in ("Woody-", "Bullseye-"):
+        for target in ("linux", "windows"):
+            expected[brand + target + "-arm64"] = expected[brand + target + "-amd64"]
+    for group, endings in expected.items():
+        folder = build / group
+        brand, target = group.split("-", 1)
         remaining = endings.copy()
         for entry in (folder / "SHA256SUMS").read_text().splitlines():
             digest, name = entry.split(maxsplit=1)
             name = name.removeprefix("*")
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]+", name):
+            if not name.startswith(brand.lower()) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]+", name):
                 raise ValueError("Unexpected package name")
             remaining.remove(next(e for e in remaining if name.endswith(e)))
             src = folder / name
@@ -56,8 +61,6 @@ def collect(build, out):
                 raise ValueError(f"Checksum mismatch for {name}")
             if name == "woody-headless.exe":
                 name = "woody-headless-" + target + ".exe"
-            if name.startswith("woody-companion-") or name.startswith("woody-companion_"):
-                name = name.replace("woody-companion", "bullseye", 1)
             if (out / name).exists():
                 raise ValueError(f"Duplicate package {name}")
             src.rename(out / name)

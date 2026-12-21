@@ -15,6 +15,7 @@ import (
 var accounts = []struct{ brand, name, program, login string }{
 	{"openai", "OpenAI · ChatGPT", "codex", "codex login"},
 	{"anthropic", "Anthropic · Claude", "claude", "claude auth login"},
+	{"agy", "Antigravity", "agy", "agy"},
 	{"antigravity", "Google · Antigravity", "antigravity", "antigravity acp --process-per-session"},
 	{"grok", "xAI · Grok Build", "grok", "grok agent stdio"},
 	{"codex", "Codex · ACP", "codex-acp", "codex-acp"},
@@ -32,8 +33,17 @@ func (m *Model) useAccount(id string) {
 		m.transport, m.approval = "", ""
 		m.cliPath, m.cliArgs, m.cliModel, m.effort = "", "", "", ""
 	}
+	if m.editingID == "" && m.editName == "" {
+		for _, a := range discover.Known() {
+			if a.ID == id {
+				m.editName = a.Name
+				break
+			}
+		}
+	}
 	m.editExecKind, m.editExecCLI = "cli", id
-	m.settingsTab, m.advanced = 1, false
+	a, ok := m.local(id)
+	m.settingsTab, m.advanced = 1, !ok || a.Status == discover.Missing
 	m.checkResult, m.saveNotice = "", ""
 }
 
@@ -73,6 +83,7 @@ func (m *Model) accountPane(c *ui.Context, p paint) {
 				})
 				if row.Clicked() {
 					m.useAccount(item.program)
+					m.compactCatalog = false
 				}
 			}
 		})

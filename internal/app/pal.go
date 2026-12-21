@@ -250,7 +250,7 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 			}
 		}
 		ui.Box(c).Grow(1)
-		if tab(c, p, iconSearch, locale.T(c, "选择模型"), false) {
+		if !cli && tab(c, p, iconSearch, locale.T(c, "选择模型"), false) {
 			m.pickSource(true)
 		}
 		if cli && glyph(c, p, iconScan, locale.T(c, "重新扫描"), locale.T(c, "重新扫描"), false, m.scanning, true) {
@@ -302,6 +302,17 @@ func (m *Model) gateway(c *ui.Context, p paint) {
 		}
 		ui.Text(c, hint).Tooltip(hint).SingleLine().FontSize(12).TextColor(p.ink2)
 		m.cliInfo(c, p)
+		if local.Status == discover.Missing || local.Status == discover.NotLoggedIn {
+			ui.Text(c, locale.T(c, statusLabel(local.Status))).FontSize(12).TextColor(p.amber)
+			if local.Status == discover.NotLoggedIn {
+				for _, account := range accounts {
+					if account.program == local.ID && strings.Contains(account.login, "login") {
+						cmd := account.login
+						m.actionButton(c, p, locale.T(c, "复制命令")+" · "+cmd, iconKey, false, false, func() { c.WriteClipboard(cmd) })
+					}
+				}
+			}
+		}
 		if _, acp := discover.ACP(m.editExecCLI); acp {
 			ui.Row(c).Children(func() {
 				pick(locale.T(c, "工具审批"), m.approval, []option{{"", locale.T(c, "逐次确认")}, {"scope", locale.T(c, "自动批准已授权文件")}, {"deny", locale.T(c, "拒绝额外权限")}}, false, func(v string) { m.approval = v })

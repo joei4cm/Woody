@@ -40,6 +40,7 @@ type host struct {
 	next                          time.Time
 }
 type Model struct {
+	updates      assets.Updates
 	habits       assets.Habits
 	softKeyboard bool
 	networkTimer *time.Timer

@@ -38,9 +38,18 @@ runs:
         PLATFORM: ${{ inputs.platform }}
       run: bash "$GITHUB_ACTION_PATH/build.sh" "$PLATFORM"
     - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      if: ${{ !startsWith(inputs.platform, 'ios/') && !startsWith(inputs.platform, 'android/') }}
       with:
         name: Woody-${{ steps.package.outputs.target }}
-        path: ${{ steps.package.outputs.directory }}
+        path: ${{ steps.package.outputs.directory }}/Woody
+        if-no-files-found: error
+        retention-days: 7
+        compression-level: 0
+
+    - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      with:
+        name: Bullseye-${{ steps.package.outputs.target }}
+        path: ${{ steps.package.outputs.directory }}/Bullseye
         if-no-files-found: error
         retention-days: 7
         compression-level: 0

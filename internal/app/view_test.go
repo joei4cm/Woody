@@ -389,6 +389,12 @@ func TestV5Keyboard(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyComma)
 	tt.Frame()
+	tt.Frame()
+	if !m.prefs.open || !tt.HasText("成员与模型") {
+		t.Fatalf("preferences missing: %v", tt.Texts())
+	}
+	clickSave(t, tt, "成员与设置")
+	tt.Frame()
 	if !tt.HasText("模型目录") || !tt.HasText("接入") {
 		t.Fatalf("settings did not open: %v", tt.Texts())
 	}

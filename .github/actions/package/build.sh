@@ -9,6 +9,19 @@ mkdir -p dist
 work=$(mktemp -d dist/build.XXXXXXXX)
 out="$work/packages"
 mkdir "$out"
+# Embed the exact build identity, even when the platform tool strips VCS info.
+stamp=internal/upgrade/ci_version.go
+[[ ! -e "$stamp" ]] || exit 1
+trap 'rm -f "$stamp"' EXIT
+python3 - "$stamp" <<'PY'
+import json, pathlib, re, subprocess, sys
+version = json.loads(pathlib.Path("mygo.json").read_text())["version"]
+assert version == json.loads(pathlib.Path("cmd/woody-ui/mygo.json").read_text())["version"]
+assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+assert re.fullmatch(r"[0-9a-f]{40}", sha)
+pathlib.Path(sys.argv[1]).write_text(f'package upgrade\n\nfunc init() {{ version, revision = "{version}", "{sha}" }}\n')
+PY
 cli="$work/woody-headless"
 
 case "$platform" in
@@ -53,10 +66,7 @@ case "$platform" in
     ;;
   android/arm64)
     mygo build -platform "$platform" -o "$work"
-    # Preserve the desktop package slug and Android application ID.
-    for file in "$work"/android/woody-companion-*.{apk,aab}; do
-      cp "$file" "$out/bullseye-${file##*/woody-companion-}"
-    done
+    cp "$work"/android/bullseye-*.{apk,aab} "$out/"
     "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$out"/*.apk
     ;;
   ios/simulator)
@@ -72,8 +82,22 @@ case "$platform" in
     ;;
 esac
 
+# A download is either the Woody host or the Bullseye remote client.
+mkdir "$out/Bullseye"
+for file in "$out"/bullseye*.*; do
+  [[ -s "$file" ]] || exit 1
+  mv "$file" "$out/Bullseye/"
+done
+case "$platform" in
+  android/*|ios/*) ;;
+  *)
+    mkdir "$out/Woody"
+    mv "$out"/woody-* "$out/Woody/"
+    ;;
+esac
+for brand in "$out"/*; do
 (
-  cd "$out"
+  cd "$brand"
   for file in *; do
     [[ -f "$file" && -s "$file" ]] || { echo "Missing or empty package: $file" >&2; exit 1; }
   done
@@ -84,6 +108,7 @@ esac
   fi
   cat SHA256SUMS
 )
+done
 echo "Packages: $out"
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   printf 'target=%s\ndirectory=%s\n' "$target" "$out" >> "$GITHUB_OUTPUT"
