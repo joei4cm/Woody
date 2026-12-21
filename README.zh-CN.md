@@ -10,7 +10,7 @@
 
 **Woody** 是用 Go 和 [mygo](https://github.com/egoist/mygo) 构建的原生 Agent 工作台。你可以在会话中查阅多个项目，选定仓库后，让本地 CLI 或模型 API 参与分工。变更完成后，对照代码差异和测试结果决定保留、返修或回退。
 
-用[桌面工作流](docs/guides/native-workflows.md)把会话整理成清单、导出日历，或接入本机 ComfyUI，从一段描述做出图片和短片。
+用[创作画布](docs/guides/native-workflows.md)编排行动清单，预约交接，或用本机 ComfyUI 与 FFmpeg 把分镜做成短片。指定的 Bullseye 设备可以启动已核准的计划并接收文件。
 
 ## 试跑
 

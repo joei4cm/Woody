@@ -129,6 +129,7 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 		return nil
 	}
 	v := &link.StudioView{Active: s.active, Problem: s.problem, Models: slices.Clone(s.models)}
+	v.Plans = m.devicePlans(d)
 	for _, item := range s.items {
 		v.Items = append(v.Items, item.Output)
 	}
@@ -177,6 +178,9 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 	if s == nil || s.cancel != nil || !o.Confirmed {
 		return changed
 	}
+	if o.Mode == "launch" {
+		return m.launchFromDevice(d, o.Target)
+	}
 	chosen := s.lookup(o.Target)
 	var data []byte
 	if o.Mode == "dismiss" && chosen.Output.Format == "job" {
@@ -217,7 +221,7 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 		return changed
 	}
 	if data == nil && o.Mode != "scan" {
-		if m.creative.cancel != nil {
+		if m.creative.cancel != nil || m.director.active != "" {
 			return changed
 		}
 		for _, other := range m.sharing.studios {

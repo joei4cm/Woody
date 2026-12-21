@@ -54,7 +54,7 @@ func installResident(win *mygo.Window, m *app.Model) {
 			show()
 		}
 	})
-	mygo.App.OnNotificationClick(func(string) { m.ShowAlerts(); show() })
+	mygo.App.OnNotificationClick(func(id string) { m.OpenNotification(id); show() })
 	// Reopening the app also works on desktops without a tray extension.
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "Woody", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},

@@ -119,6 +119,7 @@ func (m *Model) restorePool() {
 		}
 	}
 	m.sharing.host.RestoreTrusted(c.Trusted)
+	defer m.wakeDirector()
 	p := m.newPool(c, store)
 	if e := store.Load("inbox", &p.inbox); e != nil && !os.IsNotExist(e) {
 		p.warning = "请重新核对任务"

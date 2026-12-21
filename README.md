@@ -16,7 +16,7 @@
 
 **Woody** brings local agent CLIs and model APIs into one desktop app built with Go and [mygo](https://github.com/egoist/mygo). Ask a question across projects, choose a repository for changes, then review the diff and test results before keeping or reverting the work.
 
-Use [desktop workflows](docs/guides/native-workflows.md) to turn a conversation into a checklist, export a calendar or make an image and animate it with local ComfyUI.
+Use the [creative canvas](docs/guides/native-workflows.md) to plan a checklist, schedule a handoff or turn a storyboard into a short film with local ComfyUI and FFmpeg. A trusted Bullseye device can start a reviewed plan and receive the files.
 
 ## Try it locally
 

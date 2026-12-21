@@ -186,6 +186,46 @@ func (m *Model) studioEditor(c *ui.Context, h *host, v *link.StudioView, busy bo
 func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy bool) {
 	s, t := &h.studio, c.Theme()
 	tr := func(k string) string { return locale.T(c, k) }
+	for _, plan := range v.Plans {
+		if len(plan.ID) != 26 || plan.Steps < 1 || plan.Steps > 16 {
+			continue
+		}
+		ui.Column(c).Key(plan.ID).Gap(5).Background(t.Background).Radius(10).Padding(10).Children(func() {
+			caption := tr("创作画布") + "  ·  " + plan.ID[:5]
+			if plan.Video {
+				caption += "  ·  MP4"
+			} else if plan.Image {
+				caption += "  ·  PNG"
+			}
+			if plan.Title != "" {
+				ui.Text(c, plan.Title).FontSize(assets.LabelSize(c, 15)).FontWeight(600).MaxLines(2)
+				muted(c, caption)
+			} else {
+				title(c, caption)
+			}
+			muted(c, fmt.Sprintf("%s   ·   %d / %d", plan.Created.Local().Format("01-02 15:04"), plan.Done, plan.Steps))
+			switch plan.State {
+			case workflow.Waiting:
+				if s.dismiss == "launch"+plan.ID {
+					if m.action(c, tr("确认执行"), studioIcons[3], true, busy) {
+						m.studioSend(h, link.Operation{Mode: "launch", Target: plan.ID})
+					}
+					if m.action(c, tr("取消"), nil, false, false) {
+						s.dismiss = ""
+					}
+				} else if m.action(c, tr("立即执行"), studioIcons[3], false, busy) {
+					s.dismiss = "launch" + plan.ID
+				}
+			case workflow.Running:
+				assets.Activity(c, t.Accent)
+				muted(c, tr("执行中"))
+			case "queued":
+				muted(c, tr("等待"))
+			default:
+				muted(c, tr("请核对任务")+" · Woody")
+			}
+		})
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		title(c, tr("交付物"))
 		muted(c, fmt.Sprint(len(v.Items)))

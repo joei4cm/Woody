@@ -37,6 +37,7 @@ func Local() Engine {
 
 var ErrLocal = errors.New("ComfyUI unavailable")
 var ErrJob = errors.New("ComfyUI job rejected or failed")
+var errRejected = errors.Join(ErrJob, errors.New("failed in queue"))
 var ErrOutput = errors.New("invalid media output")
 var idPattern = regexp.MustCompile("^[A-Za-z0-9_-]{1,96}$")
 
@@ -200,7 +201,7 @@ func (e Engine) Result(ctx context.Context, j Job) ([]byte, error) {
 		return nil, nil
 	}
 	if row.Status.Status == "error" {
-		return nil, ErrJob
+		return nil, errRejected
 	}
 	if !row.Status.Completed {
 		return nil, nil
