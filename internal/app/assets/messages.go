@@ -2,6 +2,7 @@ package assets
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -65,4 +66,37 @@ func ReadingSize(c *ui.Context, base float32) float32 {
 // Chrome labels remain compact. Their complete names are exposed to AT.
 func LabelSize(c *ui.Context, base float32) float32 {
 	return min(base*1.25, ReadingSize(c, base))
+}
+
+// MarkdownTasks edits the source checklist while leaving fenced examples alone.
+func (fonts Typefaces) MarkdownTasks(c *ui.Context, text *string) {
+	lines := strings.Split(*text, "\n")
+	start := 0
+	fenced := false
+	flush := func(end int) {
+		if end > start {
+			fonts.Answer(c, strings.Join(lines[start:end], "\n"), false)
+		}
+	}
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+		}
+		if fenced || len(line) < 7 || !(strings.HasPrefix(line, "- [ ] ") || strings.HasPrefix(line, "- [x] ") || strings.HasPrefix(line, "- [X] ")) {
+			continue
+		}
+		flush(i)
+		done := line[3] != ' '
+		ui.Checkbox(c.Key(i), &done, line[6:])
+		if done != (line[3] != ' ') {
+			prefix := "- [ ] "
+			if done {
+				prefix = "- [x] "
+			}
+			lines[i] = prefix + line[6:]
+			*text = strings.Join(lines, "\n")
+		}
+		start = i + 1
+	}
+	flush(len(lines))
 }

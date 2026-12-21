@@ -584,6 +584,7 @@ func (m *Model) back(c *ui.Context) {
 		h.panel = "alerts"
 		h.focusedTask = ""
 	case h.panel != "":
+		h.studio.stopDownload()
 		h.panel = ""
 		h.tap = nil
 	case h.history == "GitHub":

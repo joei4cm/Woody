@@ -68,6 +68,7 @@ func (m *Model) refresh() {
 }
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
+		m.selected.studio.stopDownload()
 		m.selected.approvalBack = nil
 		m.selected.recovery.comparing = false
 		m.selected.positionMenu = false
@@ -224,6 +225,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			h.pending = nil
 			h.armed = ""
 			if errors.Is(err, link.ErrAccess) {
+				h.studio.stopDownload()
 				h.expired = true
 				if m.credentials.preferred == h {
 					m.credentials.preferred = nil
@@ -261,6 +263,13 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			if (snap.Work == nil || !snap.Control) && h.recovery.store != nil {
 				m.forgetPhone(h)
 				h.desk = desk{}
+			}
+			if snap.Work == nil || snap.Work.Studio == nil || !snap.Control {
+				h.studio.stopDownload()
+				h.studio = mobileStudio{}
+				if h.panel == "studio" {
+					h.panel = ""
+				}
 			}
 			h.syncDesk(snap)
 			h.view = snap

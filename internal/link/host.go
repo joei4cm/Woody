@@ -63,6 +63,7 @@ type Host struct {
 	control, full, trusted bool
 	SaveTrusted            func([]TrustedDevice) error
 	GitHub                 func(*Device, GitHubRequest) (GitHubView, error)
+	ReadOutput             func(*Device, OutputRead) ([]byte, error)
 	OnRevoke               func(*Device)
 	WorkView               func(Snapshot) *Workbench
 	WorkAction             func(*Device, Operation) error
@@ -156,12 +157,15 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		return
 	}
 	var cmd Command
+	var read OutputRead
 	var gh GitHubRequest
 	var pair pairing
 	var sub Subscription
 	var input any
 	limit := int64(32 << 10)
 	switch r.Method + " " + r.URL.Path {
+	case "POST " + path + "output":
+		input = &read
 	case "POST " + path + "pool":
 		h.pool(w, r, token)
 		return
@@ -197,7 +201,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	if r.Context().Err() != nil {
 		return
 	}
-	status, data := h.handle(token, r.URL.Path, pair, cmd, gh, sub)
+	status, data := h.handle(token, r.URL.Path, pair, cmd, gh, sub, read)
 	w.WriteHeader(status)
 	if data != nil {
 		enc := json.NewEncoder(w)
@@ -206,7 +210,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	}
 }
 
-func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription) (status int, result any) {
+func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription, read OutputRead) (status int, result any) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if h.closed {
@@ -285,6 +289,15 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			}()
 		}
 		switch op {
+		case path + "output":
+			if !device.CanReceiveDraft() || h.ReadOutput == nil {
+				return 403, nil
+			}
+			data, err := h.ReadOutput(device, read)
+			if err != nil {
+				return 409, nil
+			}
+			return 200, data
 		case path + "push":
 			return h.setPush(device, sub, token), nil
 		case path + "result", path + "github":
@@ -347,6 +360,9 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			if cmd.Op != nil {
 				if !device.Full || h.WorkAction == nil {
 					return 403, nil
+				}
+				if cmd.Op.Kind == "workflow" && ticket == nil {
+					return 409, nil
 				}
 				label, ok := Actions[cmd.Op.Kind]
 				if !ok || cmd.Action != "" || cmd.Op.Revision == "" {

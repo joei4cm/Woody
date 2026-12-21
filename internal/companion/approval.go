@@ -10,15 +10,17 @@ import (
 // A host-local navigation hint, never an operation or an approval token.
 // Returning must not reopen a confirmation or restore an earlier draft.
 type approvalOrigin struct {
-	inbox, alerts   bool
-	tab             int
-	history, record string
+	inbox, alerts, studio bool
+	tab                   int
+	history, record       string
 }
 
 func (a approvalOrigin) label() string {
 	switch {
 	case a.inbox:
 		return "工作中心"
+	case a.studio:
+		return "工作流"
 	case a.alerts:
 		return "任务通知"
 	case a.history != "":
@@ -32,7 +34,7 @@ func (h *host) openApproval(inbox bool) {
 	if !inbox && h.tab == task && (h.history == "" || h.history == "当前任务") && h.panel == "" {
 		return
 	}
-	origin := approvalOrigin{inbox: inbox, tab: h.tab, alerts: h.tab == settings && h.panel == "alerts"}
+	origin := approvalOrigin{inbox: inbox, studio: h.panel == "studio", tab: h.tab, alerts: h.tab == settings && h.panel == "alerts"}
 	if h.tab == task && h.history == "GitHub" {
 		origin.history = "GitHub"
 	} else if h.tab == task && (h.history == "协作板" || h.history == "交付物") {
@@ -52,6 +54,9 @@ func (m *Model) returnFromApproval(h *host) {
 		return
 	}
 	h.goTo(a.tab)
+	if a.studio && fullAccess(h) && h.view.Work.Studio != nil {
+		h.panel = "studio"
+	}
 	if a.alerts {
 		h.panel = "alerts"
 	}

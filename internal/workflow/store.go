@@ -149,3 +149,29 @@ func Remove(dir *os.Root, name string) error {
 	}
 	return dir.Remove(name)
 }
+
+// Block reads only a previously admitted immutable output. Never follow a
+// link substituted for a library entry or read more than a single block.
+func Block(dir *os.Root, name string, size, offset, count int) ([]byte, error) {
+	if !namePattern.MatchString(name) || filepath.Ext(name) == ".job" || offset < 0 || offset >= size || size > MaxMP4 || count < 1 || count > 1<<20 {
+		return nil, ErrStore
+	}
+	st, err := dir.Lstat(name)
+	if err != nil || !st.Mode().IsRegular() || st.Size() != int64(size) {
+		return nil, ErrStore
+	}
+	f, err := dir.Open(name)
+	if err != nil {
+		return nil, ErrStore
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		return nil, ErrStore
+	}
+	data := make([]byte, min(size-offset, count))
+	if _, err := f.ReadAt(data, int64(offset)); err != nil {
+		return nil, ErrStore
+	}
+	return data, nil
+}

@@ -26,12 +26,14 @@ type phoneRecovery struct {
 	comparing                          bool
 }
 type phoneMark struct {
+	Studio                  string
 	Scope, Text, Mode, Seen string
 	Plain                   bool
 	Point                   link.Position
 }
 type phoneText struct{ Text, Mode string }
 type phoneCheckpoint struct {
+	Studio         string
 	Outstanding    *writeRecord `json:",omitempty"`
 	Node, Seen     string
 	Drafts         map[string]phoneText
@@ -95,6 +97,11 @@ func (h *host) writePhone() bool {
 	}
 	s := phoneCheckpoint{Outstanding: h.outstanding, Node: w.Node, Seen: h.seenPosition, Point: r.last.Point, Drafts: map[string]phoneText{}, Variant: r.variant}
 	r.partial = false
+	if checkpointText(h.studio.draft) {
+		s.Studio = h.studio.draft
+	} else {
+		r.partial = true
+	}
 	for k, f := range h.forms {
 		f = savedEditor(f)
 		if f == nil || f.text == "" {
@@ -145,6 +152,9 @@ func (m *Model) recoverPhone(h *host) {
 	if err != nil || s.Node != w.Node {
 		r.blocked = true
 		return
+	}
+	if w.Studio != nil && checkpointText(s.Studio) && h.studio.draft == "" {
+		h.studio.draft = s.Studio
 	}
 	h.outstanding = s.Outstanding
 	h.seenPosition = s.Seen
@@ -204,7 +214,7 @@ func (m *Model) observePhone(h *host) {
 	}
 	r := &h.recovery
 	f := savedEditor(h.formFor())
-	mark := phoneMark{Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
+	mark := phoneMark{Studio: h.studio.draft, Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
 	if p := h.readingPosition(); p.Kind != "plan" && p.Kind != "tool" && p.Matches(h.view.Work) && h.jumpPatch == nil && h.chatPoint.Jump == 0 {
 		mark.Point = p
 	}
@@ -247,6 +257,7 @@ func (m *Model) Suspend() {
 	}
 	m.activation++
 	for _, h := range m.hosts {
+		h.studio.stopDownload()
 		h.cancelRead()
 		h.leaveGitHub()
 		h.recovery.comparing = false
