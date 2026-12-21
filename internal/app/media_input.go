@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,7 +37,11 @@ func mediaRecipient(member, cli, bin string, cfg provider.ConfiguredAgent) strin
 	if _, ok := discover.ACP(cli); !ok || member == "" || cfg.Disabled {
 		return ""
 	}
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q %q %q %#v", member, cli, bin, cfg))))
+	route, err := json.Marshal([]any{member, cli, bin, cfg})
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(route))
 }
 
 func (m *Model) chatBinary(cli string, cfg provider.ConfiguredAgent) string {
@@ -60,7 +65,11 @@ func (m *Model) inputTarget(n *notebook) (string, string) {
 	if err != nil || m.thread().mode != askMode {
 		return "", ""
 	}
-	return mediaRecipient(m.selectedID, cli, m.chatBinary(cli, cfg), cfg), cli + " · " + contextModel(cfg, cli)
+	label := cli
+	if model := contextModel(cfg, cli); model != "" && model != cli {
+		label += " · " + model
+	}
+	return mediaRecipient(m.selectedID, cli, m.chatBinary(cli, cfg), cfg), label
 }
 
 func (a *mediaInput) check(target string) string {
@@ -239,10 +248,13 @@ func (m *Model) mediaBar(c *ui.Context, p paint, n *notebook, slot **mediaInput)
 		desc, color := strings.ToUpper(strings.TrimPrefix(filepath.Ext(a.name), "."))+"  →  "+label, p.ink2
 		if problem != "" {
 			desc, color = tr(problem), p.amber
+			if problem == mediaChanged {
+				desc += " · " + label
+			}
 		}
 		ui.Text(c, desc).SingleLine().Grow(1).Basis(0).Tooltip(desc).FontSize(12).TextColor(color)
 		if problem == mediaChanged {
-			m.actionButton(c, p, tr("确认")+" · "+label, iconForward, false, false, func() { a.target = target })
+			m.actionButton(c, p, tr("确认"), iconForward, false, false, func() { a.target = target })
 		}
 		if glyph(c, p, iconClose, tr("移除引用"), tr("移除引用"), false, false, true) {
 			*slot = nil

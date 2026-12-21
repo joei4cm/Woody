@@ -107,6 +107,7 @@ type Preset struct{ ID, Name string }
 type Member struct {
 	Controls                                                              modelopts.Controls
 	WindowSize                                                            int    `json:",omitempty"`
+	ACP                                                                   bool   `json:",omitempty"`
 	AvatarID                                                              string `json:",omitempty"`
 	CLI, Edit, NoStream, Locked                                           bool
 	ID, Name, Role, Specialty, Personality, Skills, Prompt, Source, Model string

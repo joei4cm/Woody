@@ -133,7 +133,7 @@ func (m *Model) observeContinuity() {
 	}
 	t := m.thread()
 	mark := desktopMark{Member: m.selectedID, Group: m.currentWorkgroupID, Room: m.inRoom, Team: m.dispatchWorkgroup, Page: m.page, State: m.sessionState(), Draft: m.draft, Record: m.boardDetail, File: m.diffFile, Message: d.chatPoint.Visible, Round: m.roundOnly, Turns: len(t.turns), Mode: t.mode}
-	mark.Attached = len(t.attachments) != 0 || t.proposal != "" || t.reply != "" || t.extraText != ""
+	mark.Attached = t.input != nil || len(t.attachments) != 0 || t.proposal != "" || t.reply != "" || t.extraText != ""
 	if m.inRoom {
 		mark.Quoted = m.groupRoom().quote != ""
 		mark.RoomDraft = m.groupRoom().draft
@@ -263,7 +263,7 @@ func (m *Model) saveContinuity() bool {
 		if text == "" {
 			continue
 		}
-		if len(t.attachments) != 0 || t.proposal != "" || t.reply != "" || t.extraText != "" || !safeLocalText(text) {
+		if t.input != nil || len(t.attachments) != 0 || t.proposal != "" || t.reply != "" || t.extraText != "" || !safeLocalText(text) {
 			r.partial = true
 			continue
 		}

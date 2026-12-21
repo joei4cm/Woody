@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"woody/internal/core"
+	"woody/internal/discover"
 	"woody/internal/link"
 	"woody/internal/redact"
 )
@@ -144,6 +145,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		_, reader := m.readSpeaker(id)
 		p := link.Member{ID: id, Name: clean(m.agentDisplayName(id), 96), Source: clean(a.ProviderID, 120), Model: clean(a.ModelID, 128), Managed: a.ID != "", Disabled: a.Disabled, Reader: reader, Writer: slices.Contains(writers, id)}
 		p.CLI = cli != ""
+		_, p.ACP = discover.ACP(cli)
 		if cli == "codex" && reader && !a.Disabled {
 			w.Codex = m.codexModels
 		}

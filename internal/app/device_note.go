@@ -89,7 +89,7 @@ func (m *Model) canAppendNote(n *deviceNote) bool {
 	}
 	// A team draft must keep its original destination.
 	t := m.thread()
-	return (!m.dispatchWorkgroup || m.draft == "") && m.canSwitchRepo() && !m.blockRemoteDraft() && t.proposal == "" && t.reply == "" && t.extraText == "" && len(t.attachments) == 0 && (n.from.ContinuityID() == "" || safeLocalText(m.draft+"\n"+n.text))
+	return (!m.dispatchWorkgroup || m.draft == "") && m.canSwitchRepo() && !m.blockRemoteDraft() && t.proposal == "" && t.reply == "" && t.extraText == "" && t.input == nil && len(t.attachments) == 0 && (n.from.ContinuityID() == "" || safeLocalText(m.draft+"\n"+n.text))
 }
 
 func (m *Model) noteCard(c *ui.Context, p paint, n *deviceNote) {

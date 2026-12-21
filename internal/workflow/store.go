@@ -147,7 +147,16 @@ func Remove(dir *os.Root, name string) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return ErrStore
 	}
-	return dir.Remove(name)
+	if err := dir.Remove(name); err != nil {
+		return err
+	}
+	if MediaName(name) {
+		if records, err := openVersions(dir); err == nil {
+			_ = records.Remove(name + ".parent")
+			records.Close()
+		}
+	}
+	return nil
 }
 
 // Block reads only a previously admitted immutable output. Never follow a

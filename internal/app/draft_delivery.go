@@ -32,7 +32,7 @@ func (m *Model) plainDraft() bool {
 		return false
 	}
 	t := m.thread()
-	return len(t.attachments) == 0 && t.proposal == "" && t.reply == "" && t.extraText == ""
+	return t.input == nil && len(t.attachments) == 0 && t.proposal == "" && t.reply == "" && t.extraText == ""
 }
 
 func (m *Model) matchesDelivery(p *outgoingDraft) bool {

@@ -99,7 +99,7 @@ func (m *Model) saveDialog(c *ui.Context, p paint, review bool) {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 			busy := m.waiting != nil || m.opening
 			if !review {
-				m.actionButton(c, p, locale.T(c, "清空对话"), nil, false, busy || len(t.turns) == 0 && t.proposal == "" && len(t.attachments) == 0, func() { m.pending = "清空对话" })
+				m.actionButton(c, p, locale.T(c, "清空对话"), nil, false, busy || t.input == nil && len(t.turns) == 0 && t.proposal == "" && len(t.attachments) == 0, func() { m.pending = "清空对话" })
 			}
 			if saved {
 				m.actionButton(c, p, locale.T(c, "删除存档"), nil, false, busy, func() { m.pending = "删除存档" })
@@ -112,7 +112,7 @@ func (m *Model) saveDialog(c *ui.Context, p paint, review bool) {
 					label = "恢复审查"
 				}
 				m.actionButton(c, p, locale.T(c, label), nil, review, busy, func() {
-					if m.draft != "" || !review && len(t.turns) != 0 || len(t.attachments) != 0 || t.proposal != "" {
+					if t.input != nil || m.draft != "" || !review && len(t.turns) != 0 || len(t.attachments) != 0 || t.proposal != "" {
 						m.pending = label
 						return
 					}
@@ -146,7 +146,7 @@ func (m *Model) saveAction(review bool, label string) {
 	switch label {
 	case "清空对话":
 		t := m.thread()
-		t.turns, t.proposal, t.attachments = nil, "", nil
+		t.turns, t.proposal, t.attachments, t.input = nil, "", nil, nil
 		t.usage, t.reply, t.pending = "", "", ""
 		t.sample = contextSample{}
 		t.lastReply, t.repeatable, t.replySummary, t.find = turn{}, false, "", transcriptFind{}
