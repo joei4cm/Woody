@@ -277,6 +277,9 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			}
 			h.syncDesk(snap)
 			h.view = snap
+			if h.studio.inline.ID != "" && !h.hasOutput(h.studio.inline) {
+				h.studio.stopDownload()
+			}
 			if snap.Work != nil && slices.Contains(m.hosts, h) {
 				m.recoverPhone(h)
 				h.observeReceipt()

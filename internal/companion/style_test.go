@@ -377,6 +377,39 @@ func TestMessageActions(t *testing.T) {
 	}
 }
 
+func TestMobileChatMedia(t *testing.T) {
+	item := link.Output{ID: strings.Repeat("A", 26), Digest: strings.Repeat("a", 64), Size: 61952, Format: "png"}
+	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Mika"}}, Studio: &link.StudioView{Items: []link.Output{item}}}
+	w.Messages = []link.Message{{Anchor: "1", Text: "画一片傍晚的山林", Mine: true}, {Anchor: "2", Name: "Mika", Text: "傍晚的山林", Media: item.ID}}
+	h := &host{view: link.Snapshot{Work: w, Project: "林间", State: "repo-open", Control: true}, next: time.Now().Add(time.Hour)}
+	m := &Model{selected: h, hosts: []*host{h}}
+	tt := ui.NewTester(m.View, 320, 780)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("预览"); !ok || h.studio.transfer != nil {
+		t.Fatal("expected opt-in preview", tt.Texts())
+	}
+	h.studio.inline, h.studio.picture = item, assets.Scenes[0].Art
+	for _, width := range []int{320, 768} {
+		tt.SetSize(width, 780)
+		tt.Frame()
+		tt.Frame()
+		testui.Capture(t, tt, "bullseye-chat-media-"+strconv.Itoa(width))
+		for _, label := range []string{"图生视频", "下载"} {
+			b, ok := tt.Find(label)
+			if !ok || b.X < 0 || b.X+b.W > float32(width) || b.H < 44 {
+				t.Fatal(width, label, b, tt.Texts())
+			}
+		}
+	}
+	h.view.Control = false
+	tt.Frame()
+	if _, ok := tt.Find("图生视频"); ok {
+		t.Fatal("preview survived loss of grant")
+	}
+}
+
 func TestNextMobileDraft(t *testing.T) {
 	w := &link.Workbench{Ready: true, CanChat: true, Member: "dev", Members: []link.Member{{ID: "dev", Name: "Woody"}}, Messages: []link.Message{{Anchor: "1", Text: "请帮我做一个视频开场。", Mine: true}, {Anchor: "2", Name: "Woody", Text: "第一镜从林间的松针缓慢拉远，第二镜用海面反光接住晨光。"}}}
 	h := &host{view: link.Snapshot{Work: w, Project: "山海", State: "repo-open"}, next: time.Now().Add(time.Hour)}
