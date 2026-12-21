@@ -571,16 +571,15 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			placeholder = locale.T(c, "和团队讨论，@ 指定成员…")
 		}
 
-		if l := len(w.Messages); l > 0 && height >= 580 && !special && !h.busy && !w.Waiting && w.Ready && !w.HasDraft && (w.CanChat || w.InRoom) && f.mode != "execute" && f.text == "" && f.quote == "" && f.attachment == "" && f.options == "" && f.consult == nil {
+		var offer assets.PromptOffer
+		if l := len(w.Messages); l > 0 && height >= 390 && w.Permission == nil && !m.open && h.pending == nil && f.search == "" && !special && !h.busy && !w.Waiting && w.Ready && !w.HasDraft && (w.CanChat || w.InRoom) && f.mode != "execute" && f.text == "" && f.quote == "" && f.attachment == "" && f.options == "" && f.consult == nil {
 			last := w.Messages[l-1]
 			if !last.Pending && !last.Mine && !last.Failed && !last.Proposal {
 				q := ""
 				if l >= 2 && w.Messages[l-2].Mine {
 					q = w.Messages[l-2].Text
 				}
-				if v := f.next.Show(c, q, last.Text, w.MessageBase+l, w.InRoom, true, &m.habits); v != "" {
-					f.text = v
-				}
+				offer = f.next.Show(c, q, last.Text, w.MessageBase+l, w.InRoom, true, m.softKeyboard, &m.habits)
 			}
 		}
 		available := content - 2*pad - 28
@@ -595,6 +594,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		box := assets.Composer(c).Padding(5, 6, 4, 6)
 		box.Children(func() {
 			area := ui.TextAreaBase(c, &f.text).Label(locale.T(c, "输入消息")).FontSize(assets.ReadingSize(c, 15)).Padding(3, 6).Placeholder(placeholder).Height(size)
+			offer.Bind(area, &f.text)
 			inline := height < 490 && content >= 520
 			if inline {
 				box.Row().AlignItems(ui.Center)

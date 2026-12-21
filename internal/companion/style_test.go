@@ -9,9 +9,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"strconv"
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/modelopts"
+	"woody/internal/testui"
 )
 
 func TestCompanionAppearance(t *testing.T) {
@@ -364,20 +366,33 @@ func TestNextMobileDraft(t *testing.T) {
 	f.mode = "ask"
 	tt := ui.NewTester(m.View, 360, 780)
 	tt.SetLocale("zh-Hans")
+	m.softKeyboard = true
 	const label = "按镜头列出画面、运镜和时长。"
 	for _, width := range []int{320, 768, 390} {
 		tt.SetSize(width, 790)
 		tt.Frame()
 		tt.Frame()
+		testui.Capture(t, tt, "bullseye-"+strconv.Itoa(width))
 		b, ok := tt.AccessByRole(ui.RoleButton, label)
 		if !ok || b.Bounds.H < 48 || b.Bounds.X < 0 || b.Bounds.Y+b.Bounds.H > 790 || b.Bounds.X+b.Bounds.W > float32(width) {
 			t.Fatal(width, b.Bounds, tt.Texts())
 		}
 	}
-	if err := tt.Click(label); err != nil {
+	tt.SetSize(390, 450)
+	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "bullseye-keyboard")
+	if !tt.HasText("空格") {
+		t.Fatal("space shortcut lost after keyboard resize", tt.Texts())
+	}
+	if err := tt.Click("输入消息"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	tt.Type(" ")
+	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "bullseye-draft")
 	if h.formFor().text != label || h.busy {
 		t.Fatal("expected draft only")
 	}

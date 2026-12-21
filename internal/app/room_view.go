@@ -171,11 +171,12 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 				}
 			})
 		}
+		var offer assets.PromptOffer
 		if l := len(r.posts); l > 0 && !busy && r.quote == "" && r.draft == "" && r.pendingBrief == "" {
 			last := r.posts[l-1]
 			if last.ID != "" && !last.Failed {
-				if v := r.next.Show(c, "", last.Text, l, true, false, &m.habits); v != "" {
-					r.draft, r.focus = v, true
+				if !m.overlayOpen() {
+					offer = r.next.Show(c, "", last.Text, l, true, false, false, &m.habits)
 				}
 			}
 		}
@@ -193,6 +194,7 @@ func (m *Model) roomView(c *ui.Context, p paint) {
 			}
 			height := m.editorSize(c, 48+assets.DraftHeight(c, r.draft, w-left-2*pad-30, assets.ReadingSize(c, 14), 90))
 			area := ui.TextAreaBase(c, &r.draft).Height(height-48).Padding(3, 4).Label(locale.T(c, "群聊消息")).FontSize(assets.ReadingSize(c, 14)).Placeholder(locale.T(c, "问问工作组，或用 @ 点名…"))
+			offer.Bind(area, &r.draft)
 			if r.focus {
 				area.Focus()
 				r.focus = false
