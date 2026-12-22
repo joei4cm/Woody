@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "İlk istek için iki görsel yaklaşım daha öner.",
   "对话速览": "Sohbet dizini",
   "适应画布": "Tuvale sığdır",
-  "上一步": "Önceki adım"
+  "上一步": "Önceki adım",
+  "未同步": "Eşitlenmedi",
+  "已同步": "Eşitlendi",
+  "撤销编辑": "Düzenlemeyi geri al",
+  "重做编辑": "Düzenlemeyi yinele",
+  "接收画布": "Tuvali al",
+  "查看更改": "Değişiklikleri gör",
+  "使用主机版本": "Ana makine sürümü",
+  "保留我的版本": "Sürümümü koru",
+  "长按节点连线": "Bağlamak için düğümü basılı tutun"
 }

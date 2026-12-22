@@ -12,7 +12,7 @@
 
 每台设备都会根据你的选择调整追问建议。打开 [Computer Use](docs/guides/computer-use.md)，可以逐步确认操作，也可以标出允许点击的位置，让 Woody 连续完成几步。
 
-用[创作画布](docs/guides/native-workflows.md)预约交接，或用本机 ComfyUI 与 FFmpeg 把分镜做成短片。可涂抹局部重绘、调整 LoRA 和 ControlNet，在 GPU 队列里查看实时预览。指定的 Bullseye 设备可以启动已核准的计划并接收文件。
+用[创作画布](docs/guides/native-workflows.md)预约交接，或用本机 ComfyUI 与 FFmpeg 把分镜做成短片。可涂抹局部重绘、调整 LoRA 和 ControlNet，在 GPU 队列里查看实时预览。完整授权的 Bullseye 手机和平板可触控连线、接续草稿，核对后交给 Woody 执行。
 
 ## 试跑
 

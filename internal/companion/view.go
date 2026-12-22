@@ -584,6 +584,8 @@ func (m *Model) back(c *ui.Context) {
 	case h.panel == "receipt":
 		h.panel = "alerts"
 		h.focusedTask = ""
+	case h.panel == "studio" && h.studio.canvas.open:
+		h.studio.canvasBack()
 	case h.panel == "studio" && h.studio.files:
 		h.studio.backToEditor()
 	case h.panel != "":

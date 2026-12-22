@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Schlage zwei weitere visuelle Ansätze für die ursprüngliche Aufgabe vor.",
   "对话速览": "Gesprächsübersicht",
   "适应画布": "An Leinwand anpassen",
-  "上一步": "Vorheriger Schritt"
+  "上一步": "Vorheriger Schritt",
+  "未同步": "Nicht synchronisiert",
+  "已同步": "Synchronisiert",
+  "撤销编辑": "Bearbeitung rückgängig",
+  "重做编辑": "Wiederholen",
+  "接收画布": "Leinwand empfangen",
+  "查看更改": "Änderungen ansehen",
+  "使用主机版本": "Host-Version verwenden",
+  "保留我的版本": "Meine Version behalten",
+  "长按节点连线": "Zum Verbinden Knoten gedrückt halten"
 }

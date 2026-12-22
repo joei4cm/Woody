@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Suggest two more visual directions for the original brief.",
   "对话速览": "Chat outline",
   "适应画布": "Fit to canvas",
-  "上一步": "Previous step"
+  "上一步": "Previous step",
+  "未同步": "Not synced",
+  "已同步": "Synced",
+  "撤销编辑": "Undo edit",
+  "重做编辑": "Redo edit",
+  "接收画布": "Receive canvas",
+  "查看更改": "View changes",
+  "使用主机版本": "Use host version",
+  "保留我的版本": "Keep my version",
+  "长按节点连线": "Hold a node to connect"
 }

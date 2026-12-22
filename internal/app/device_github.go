@@ -36,6 +36,9 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	if m.director.transfer.device == device {
+		m.director.transfer = canvasTransfer{}
+	}
 	if m.director.owner == device && m.director.cancel != nil {
 		m.director.cancel()
 	}

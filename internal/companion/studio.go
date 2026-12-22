@@ -15,6 +15,7 @@ import (
 )
 
 type mobileStudio struct {
+	canvas                         canvasSession
 	inline                         link.Output
 	picture                        ui.ImageSource
 	mode                           int
@@ -48,6 +49,8 @@ func (h *host) openStudio(text string) {
 	}
 	s := &h.studio
 	h.panel = "studio"
+	s.canvas.disarm()
+	s.canvas.open = false
 	s.dismiss = ""
 	s.clear, s.files, s.launch = false, false, link.Launch{}
 	if text != "" {

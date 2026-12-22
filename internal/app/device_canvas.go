@@ -1,0 +1,156 @@
+package app
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+
+	"woody/internal/link"
+	"woody/internal/redact"
+	"woody/internal/workflow"
+)
+
+func canvasAssets(names []string) []string {
+	var out []string
+	for _, name := range names {
+		if name != "" && len(name) < 512 && scrub(name) == name {
+			out = append(out, name)
+		}
+		if len(out) == 64 {
+			break
+		}
+	}
+	return out
+}
+
+// Frame IDs are opaque and grant-local. Host filenames, authorizations,
+// schedules, and receipts never form part of the editable document.
+func (s *deviceStudio) canvasReference(id string) (workflow.Reference, bool) {
+	item := s.lookup(id)
+	ref := workflow.Reference{Name: item.Name, Digest: item.Output.Digest}
+	return ref, item.Output.Format == "png" && ref.Valid()
+}
+
+func (s *deviceStudio) acceptsCanvas(g workflow.Canvas) bool {
+	if !g.ValidDraft() {
+		return false
+	}
+	b, err := json.Marshal(g)
+	if err != nil || len(b) > 220<<10 {
+		return false
+	}
+	safe := redact.Environment()
+	if safe.String(g.Image) != g.Image {
+		return false
+	}
+	for _, n := range g.Nodes {
+		for _, v := range []string{n.Text, n.Model, n.Sampling.LoRA, n.Sampling.Control, n.Sampling.Negative} {
+			if safe.String(v) != v {
+				return false
+			}
+		}
+		if n.Frame != "" {
+			if _, ok := s.canvasReference(n.Frame); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (s *deviceStudio) storeCanvas(next link.CanvasSlot) error {
+	return s.commitCanvas(next, s.incoming)
+}
+func (s *deviceStudio) commitCanvas(next link.CanvasSlot, incoming *canvasInvitation) error {
+	if s.canvasStore != nil && s.canvasStore.Save(canvasState{next, incoming}) != nil {
+		return workflow.ErrStore
+	}
+	s.canvas, s.incoming = next, incoming
+	return nil
+}
+
+func (s *deviceStudio) publishCanvas(base string, g workflow.Canvas) error {
+	if s.canvas.Version != base || !s.acceptsCanvas(g) {
+		return changed
+	}
+	return s.storeCanvas(link.CanvasSlot{Version: rand.Text(), Graph: g.Clone()})
+}
+
+// Save and run are separate receipt-protected operations. A run refers to
+// one immutable saved revision. Nothing on the wire can select a local
+// path, another recipient or a privileged desktop trigger.
+func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation) error {
+	if !dev.CanReceiveDraft() || !o.Confirmed || m.repoPath == "" || m.opening {
+		return changed
+	}
+	if o.Mode == "canvas-share" || o.Mode == "canvas-accept" || o.Mode == "canvas-decline" {
+		return m.routeCanvas(dev, s, o)
+	}
+	if o.Mode == "canvas-save" {
+		if o.Canvas == nil || o.Canvas.Submitted {
+			return changed
+		}
+		return s.publishCanvas(o.Canvas.Version, o.Canvas.Graph)
+	}
+	slot := s.canvas
+	if o.Mode != "canvas-run" || o.Canvas != nil || o.Target == "" || o.Target != slot.Version || slot.Submitted || !s.acceptsCanvas(slot.Graph) {
+		return changed
+	}
+	r, _, err := slot.Graph.Compile()
+	if err != nil || len(r.Steps) > studioLimit {
+		return changed
+	}
+	if r.Image != "" && !slices.Contains(s.models, r.Image) {
+		return changed
+	}
+	for i, n := range r.Steps {
+		if n.Tool == "video" && !slices.Contains(s.models, n.Model) || n.Sampling.LoRA != "" && !slices.Contains(s.loras, n.Sampling.LoRA) || n.Sampling.Control != "" && !slices.Contains(s.controls, n.Sampling.Control) {
+			return changed
+		}
+		if n.Sampling.UsesFrame() {
+			ref, ok := s.canvasReference(slot.Graph.Nodes[i].Frame)
+			if !ok {
+				return changed
+			}
+			r.Steps[i].Reference = ref
+		}
+	}
+	m.loadDirector()
+	d := &m.director
+	if d.blocked || len(d.Tasks) >= 24 || d.index(slot.Version) >= 0 || m.resident.shuttingDown {
+		return changed
+	}
+	r.ID, r.Created, r.Trigger, r.State = slot.Version, time.Now(), "device", workflow.Waiting
+	r.Due, r.Project, r.Recipient, r.Label = r.Created, m.repoPath, planRecipient(dev), deviceLabel(dev)
+	if r.Recipient == "" {
+		// Expiring grants can run only while their exact device is present.
+		// The random alias is deliberately not recoverable after a restart.
+		if s.temporaryRecipient == "" {
+			s.temporaryRecipient = fmt.Sprintf("%x", sha256.Sum256([]byte(rand.Text())))
+		}
+		r.Recipient = s.temporaryRecipient
+	}
+	if m.deviceFor(r) != dev {
+		return changed
+	}
+	// Fail closed if power is lost between these writes. Never launch a
+	// second paid job by replaying an ambiguous confirmation.
+	next := slot
+	next.Submitted = true
+	if err := s.storeCanvas(next); err != nil {
+		return err
+	}
+	d.Tasks = append([]workflow.Routine{r}, d.Tasks...)
+	if !m.saveDirector() {
+		d.Tasks = d.Tasks[1:]
+		if err := s.storeCanvas(slot); err != nil {
+			return err
+		}
+		return changed
+	}
+	m.wakeDirector()
+	return nil
+}

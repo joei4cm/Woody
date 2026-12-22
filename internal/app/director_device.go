@@ -23,7 +23,7 @@ func (m *Model) deviceFor(r workflow.Routine) *link.Device {
 		return nil
 	}
 	for _, dev := range m.sharing.host.Devices() {
-		if planRecipient(dev) == r.Recipient {
+		if dev.CanReceiveDraft() && (planRecipient(dev) == r.Recipient || m.sharing.studios[dev] != nil && m.sharing.studios[dev].temporaryRecipient == r.Recipient) {
 			return dev
 		}
 	}

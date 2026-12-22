@@ -352,6 +352,16 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				f.options, f.search = "", ""
 				f.outline.Toggle()
 			}
+			if all && w.Studio != nil && w.Studio.Canvas != nil {
+				label := locale.T(c, "创作画布")
+				if w.Studio.Incoming != nil {
+					label = locale.T(c, "接收画布") + " · " + w.Studio.Incoming.From
+				}
+				if gitActionRow(c, editorJoin, label, !fullAccess(h)) {
+					f.options = ""
+					h.openCanvas()
+				}
+			}
 			if all && w.SupportsPositions && gitActionRow(c, devices, locale.T(c, "跨设备接续"), !fullAccess(h)) {
 				h.positionMenu = true
 			}

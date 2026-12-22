@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Stel nog twee visuele richtingen voor bij de oorspronkelijke opdracht.",
   "对话速览": "Gespreksoverzicht",
   "适应画布": "Aan canvas aanpassen",
-  "上一步": "Vorige stap"
+  "上一步": "Vorige stap",
+  "未同步": "Niet gesynchroniseerd",
+  "已同步": "Gesynchroniseerd",
+  "撤销编辑": "Bewerking ongedaan maken",
+  "重做编辑": "Bewerking opnieuw uitvoeren",
+  "接收画布": "Canvas ontvangen",
+  "查看更改": "Wijzigingen bekijken",
+  "使用主机版本": "Hostversie gebruiken",
+  "保留我的版本": "Mijn versie behouden",
+  "长按节点连线": "Houd een knooppunt vast om te verbinden"
 }

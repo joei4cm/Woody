@@ -20,6 +20,10 @@ var studioTabs = []string{"Markdown", "日历", "生成图片", "图生视频"}
 
 func (m *Model) studioPage(c *ui.Context, h *host, v *link.StudioView) {
 	s, t := &h.studio, c.Theme()
+	if s.canvas.open && v.Canvas != nil {
+		m.canvasPage(c, h, v)
+		return
+	}
 	tr := func(k string) string { return locale.T(c, k) }
 	width, _ := viewport(c)
 	split := width-m.sideWidth(width) >= 690
@@ -106,6 +110,9 @@ func (m *Model) studioEditor(c *ui.Context, h *host, v *link.StudioView, busy bo
 				s.mode = i
 				s.dismiss, s.note, s.launch = "", "", link.Launch{}
 			}
+		}
+		if v.Canvas != nil && m.typePicker.Active.SectionTab(c, editorJoin, tr("画布"), v.Incoming != nil || s.canvas.dirty, true, 0, 52) {
+			h.openCanvas()
 		}
 	})
 	if s.clear {
@@ -252,7 +259,7 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 		})
 	}
 	for _, plan := range v.Plans {
-		if len(plan.ID) != 26 || plan.Steps < 1 || plan.Steps > 16 || plan.Done < 0 || plan.Done > plan.Steps {
+		if len(plan.ID) != 26 || plan.Steps < 1 || plan.Steps > 2*workflow.MaxIdeas+1 || plan.Done < 0 || plan.Done > plan.Steps {
 			continue
 		}
 		ui.Column(c).Key(plan.ID).Gap(8).Background(t.Background).Radius(10).Padding(10).Children(func() {

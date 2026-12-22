@@ -16,6 +16,7 @@ const (
 )
 
 type cuttingRoom struct {
+	canvasIDs [cutNode + 1]int
 	workflow.Board
 	sample           [cutNode]nodeSettings
 	aspect           string
@@ -110,11 +111,14 @@ func (d *personalDirector) removeNode(id int) {
 		if id >= firstClip {
 			end = cutNode
 		}
+		copy(d.canvasIDs[id:end], d.canvasIDs[id+1:end])
+		d.canvasIDs[end-1] = 0
 		copy(d.sample[id:end], d.sample[id+1:end])
 		d.sample[end-1] = nodeSettings{}
 	}
 	switch {
 	case id == cutNode:
+		d.canvasIDs[cutNode] = 0
 		d.Cut = nil
 	case id >= firstClip:
 		idx := id - firstClip
@@ -152,6 +156,7 @@ func (d *personalDirector) removeNode(id int) {
 
 func (d *personalDirector) moveSource(i, j int) {
 	steps := d.proposal.Steps
+	d.canvasIDs[i], d.canvasIDs[j] = d.canvasIDs[j], d.canvasIDs[i]
 	d.sample[i], d.sample[j] = d.sample[j], d.sample[i]
 	steps[i], steps[j] = steps[j], steps[i]
 	for k, clip := range d.Clips {

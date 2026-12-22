@@ -21,6 +21,7 @@ import (
 )
 
 type personalDirector struct {
+	transfer canvasTransfer
 	workflow.Journal
 	gpu                                  gpuQueue
 	previewName                          string

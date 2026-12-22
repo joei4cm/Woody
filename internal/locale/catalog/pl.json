@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Zaproponuj jeszcze dwa kierunki wizualne zgodne z pierwotnym opisem.",
   "对话速览": "Spis rozmowy",
   "适应画布": "Dopasuj do płótna",
-  "上一步": "Poprzedni krok"
+  "上一步": "Poprzedni krok",
+  "未同步": "Nie zsynchronizowano",
+  "已同步": "Zsynchronizowano",
+  "撤销编辑": "Cofnij edycję",
+  "重做编辑": "Ponów edycję",
+  "接收画布": "Odbierz płótno",
+  "查看更改": "Zobacz zmiany",
+  "使用主机版本": "Użyj wersji hosta",
+  "保留我的版本": "Zachowaj moją wersję",
+  "长按节点连线": "Przytrzymaj węzeł, aby połączyć"
 }

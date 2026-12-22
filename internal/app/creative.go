@@ -48,6 +48,7 @@ const (
 )
 
 func (m *Model) openCreative(text string) {
+	m.director.transfer = canvasTransfer{}
 	d := &m.creative
 	m.commandOpen, m.projectMenuOpen = false, false
 	d.open, d.unread, d.clear = true, false, false

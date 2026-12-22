@@ -169,11 +169,12 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
-	Media                                                  string    `json:",omitempty"`
-	AcceptRisk                                             bool      `json:",omitempty"`
-	ScopedCode, AutoRepair                                 bool      `json:",omitempty"`
-	Position                                               *Position `json:",omitempty"`
-	Node, Peer                                             string    `json:",omitempty"`
+	Canvas                                                 *CanvasSlot `json:",omitempty"`
+	Media                                                  string      `json:",omitempty"`
+	AcceptRisk                                             bool        `json:",omitempty"`
+	ScopedCode, AutoRepair                                 bool        `json:",omitempty"`
+	Position                                               *Position   `json:",omitempty"`
+	Node, Peer                                             string      `json:",omitempty"`
 	Chat                                                   ChatOptions
 	Revision, Kind, Target, Text, Mode, Quote, Path, Model string
 	Members                                                []string

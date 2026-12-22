@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Đề xuất thêm hai hướng hình ảnh cho yêu cầu ban đầu.",
   "对话速览": "Mục lục hội thoại",
   "适应画布": "Vừa với khung vẽ",
-  "上一步": "Bước trước"
+  "上一步": "Bước trước",
+  "未同步": "Chưa đồng bộ",
+  "已同步": "Đã đồng bộ",
+  "撤销编辑": "Hoàn tác chỉnh sửa",
+  "重做编辑": "Làm lại chỉnh sửa",
+  "接收画布": "Nhận khung vẽ",
+  "查看更改": "Xem thay đổi",
+  "使用主机版本": "Dùng bản trên máy chủ",
+  "保留我的版本": "Giữ bản của tôi",
+  "长按节点连线": "Nhấn giữ nút để kết nối"
 }
