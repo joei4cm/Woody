@@ -42,14 +42,20 @@ func describeStudio(data []byte) studioContent {
 }
 
 type deviceStudio struct {
-	items           []studioEntry
-	store           *resume.Store
-	cancel          context.CancelFunc
-	active, problem string
-	models          []string
+	incoming           *canvasInvitation
+	peerID             string
+	canvas             link.CanvasSlot
+	canvasStore        *resume.Store
+	temporaryRecipient string
+	loras, controls    []string
+	items              []studioEntry
+	store              *resume.Store
+	cancel             context.CancelFunc
+	active, problem    string
+	models             []string
 }
 
-const studioLimit = 16
+const studioLimit = 2*workflow.MaxIdeas + 1
 
 func (m *Model) studioFor(d *link.Device) *deviceStudio {
 	if !d.CanReceiveDraft() || m.appearancePath == "" {
@@ -61,7 +67,7 @@ func (m *Model) studioFor(d *link.Device) *deviceStudio {
 	if s := m.sharing.studios[d]; s != nil {
 		return s
 	}
-	s := &deviceStudio{}
+	s := &deviceStudio{peerID: rand.Text()}
 	if key := d.ContinuityID(); key != "" {
 		root, err := m.outputRoot(true)
 		if err != nil {
@@ -72,6 +78,15 @@ func (m *Model) studioFor(d *link.Device) *deviceStudio {
 		if err != nil {
 			return nil
 		}
+		s.canvasStore, err = resume.New(root.Name(), "workflow-canvas", []byte(key))
+		if err != nil {
+			return nil
+		}
+		var saved canvasState
+		if err = s.canvasStore.Load(&saved); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		s.canvas, s.incoming = saved.CanvasSlot, saved.Incoming
 		if err = s.store.Load(&s.items); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -129,6 +144,12 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 		return nil
 	}
 	v := &link.StudioView{Active: s.active, Problem: s.problem, Models: slices.Clone(s.models)}
+	slot := s.canvas
+	slot.Graph = s.canvas.Graph.Clone()
+	slot.Submitted = slot.Submitted || slot.Version != "" && m.director.index(slot.Version) >= 0
+	v.Canvas = &slot
+	m.canvasPeers(d, s, v)
+	v.LoRAs, v.Controls = slices.Clone(s.loras), slices.Clone(s.controls)
 	v.Plans = m.devicePlans(d)
 	for _, item := range s.items {
 		v.Items = append(v.Items, item.Output)
@@ -177,6 +198,9 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 	}
 	if s == nil || s.cancel != nil || !o.Confirmed {
 		return changed
+	}
+	if strings.HasPrefix(o.Mode, "canvas-") {
+		return m.canvasAction(d, s, o)
 	}
 	if o.Mode == "launch" {
 		return m.launchFromDevice(d, o.Target)
@@ -244,7 +268,7 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 		defer dir.Close()
 		var name string
 		var file studioContent
-		var models []string
+		var models, loras, controls []string
 		var failure error
 		replace := ""
 		defer func() {
@@ -252,7 +276,7 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 			if m.sharing.studios[d] == s && d.CanReceiveDraft() {
 				s.cancel, s.active = nil, ""
 				if o.Mode == "scan" {
-					s.models = models
+					s.models, s.loras, s.controls = models, loras, controls
 				}
 				if failure == nil && name != "" {
 					failure = s.add(name, file, replace)
@@ -285,7 +309,14 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 			var lib workflow.Library
 			lib, failure = engine.Library(ctx)
 			// Keep video choices visible even with a large collection of stills.
-			all := append(workflow.ModelsFor(lib.Models, true), workflow.ModelsFor(lib.Models, false)...)
+			loras, controls = canvasAssets(lib.LoRAs), canvasAssets(lib.Controls)
+			var all []string
+			for _, name := range lib.Models {
+				if workflow.VideoProfile(name).Name != "" {
+					all = append(all, name)
+				}
+			}
+			all = append(all, workflow.ModelsFor(lib.Models, false)...)
 			for _, model := range all {
 				if scrub(model) == model {
 					models = append(models, model)

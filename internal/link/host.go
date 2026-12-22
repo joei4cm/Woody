@@ -184,6 +184,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		input = &pair
 	case "POST " + path + "control":
 		input = &cmd
+		limit = 256 << 10 // bounded graph with per-node masks
 	case "POST " + path + "disconnect":
 		input = &struct{}{}
 	default:
@@ -191,9 +192,11 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		return
 	}
 	if input != nil {
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+		reader := &io.LimitedReader{R: http.MaxBytesReader(w, r.Body, limit), N: limit + 1}
+		d := json.NewDecoder(reader)
 		d.DisallowUnknownFields()
-		if d.Decode(input) != nil || d.Decode(new(any)) != io.EOF {
+		if d.Decode(input) != nil || d.Decode(new(any)) != io.EOF ||
+			input == &cmd && !validControlPayload(cmd.Op, limit+1-reader.N) {
 			w.WriteHeader(400)
 			return
 		}
@@ -208,6 +211,13 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		enc.SetEscapeHTML(false)
 		_ = enc.Encode(data)
 	}
+}
+
+func validControlPayload(op *Operation, size int64) bool {
+	if op != nil && op.Canvas != nil {
+		return op.Kind == "workflow" && op.Mode == "canvas-save"
+	}
+	return size <= 32<<10
 }
 
 func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription, read OutputRead) (status int, result any) {

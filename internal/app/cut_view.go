@@ -49,6 +49,13 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			}
 		}
 		ui.Spacer(c)
+		if m.sharing.host != nil && m.repoPath != "" && !m.opening && len(m.sharing.host.Devices()) > 0 {
+			if glyph(c, p, iconDevices, tr("跨设备接续"), tr("跨设备接续"), d.transfer.open, d.planning, true) {
+				d.transfer = canvasTransfer{open: !d.transfer.open}
+			}
+		} else {
+			d.transfer = canvasTransfer{}
+		}
 		if !queueVisible && d.media() {
 			m.actionButton(c, p, tr("GPU 队列"), iconPanels, false, false, func() { d.gpu.opened = true; m.refreshGPU() })
 		}
@@ -90,6 +97,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		}
 	})
 
+	if d.transfer.open {
+		m.canvasTransfers(c, p)
+	}
 	board := func() {
 		ui.Column(c).Gap(8).Children(func() {
 			if d.gpu.enlarged && d.gpu.picture != nil {

@@ -73,6 +73,7 @@ func (m *Model) refresh() {
 func (m *Model) selectHost(h *host) {
 	if m.selected != nil {
 		m.selected.studio.stopDownload()
+		m.selected.studio.canvas.disarm()
 		m.selected.approvalBack = nil
 		m.selected.recovery.comparing = false
 		m.selected.positionMenu = false
@@ -228,6 +229,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			h.problem = err.Error()
 			h.pending = nil
 			h.armed = ""
+			h.studio.canvas.disarm()
 			if errors.Is(err, link.ErrAccess) {
 				h.studio.stopDownload()
 				h.expired = true
@@ -250,6 +252,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			}
 			h.problem = ""
 			if active := h.client.ActiveEndpoint(); previous != active {
+				h.studio.canvas.disarm()
 				h.switchedFrom, h.switchedUntil = networkName(previous), time.Now().Add(4*time.Second)
 				h.armed = ""
 				if h.pending != nil {
@@ -282,6 +285,9 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			}
 			if snap.Work != nil && slices.Contains(m.hosts, h) {
 				m.recoverPhone(h)
+				if snap.Work.Studio != nil {
+					h.studio.canvas.sync(snap.Work.Studio.Canvas)
+				}
 				h.observeReceipt()
 				m.refreshPush(h)
 				if h.tap != nil && m.selected == h {

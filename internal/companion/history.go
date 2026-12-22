@@ -75,6 +75,15 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 		} else if len(w.Studio.Items) > 0 {
 			label += fmt.Sprintf("  ·  %d", len(w.Studio.Items))
 		}
+		if w.Studio.Canvas != nil && (h.studio.canvas.dirty || w.Studio.Incoming != nil || len(w.Studio.Canvas.Graph.Nodes) > 0) {
+			name := locale.T(c, "创作画布")
+			if w.Studio.Incoming != nil {
+				name = locale.T(c, "接收画布") + " · " + w.Studio.Incoming.From
+			}
+			if gitActionRow(c, editorJoin, name, !fullAccess(h)) {
+				h.openCanvas()
+			}
+		}
 		if gitActionRow(c, studioIcon, label, !fullAccess(h)) {
 			h.openStudio("")
 		}

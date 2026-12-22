@@ -26,6 +26,8 @@ type phoneRecovery struct {
 	comparing                          bool
 }
 type phoneMark struct {
+	CanvasOpen              bool
+	Canvas                  uint64
 	Studio                  string
 	Scope, Text, Mode, Seen string
 	Plain                   bool
@@ -33,6 +35,8 @@ type phoneMark struct {
 }
 type phoneText struct{ Text, Mode string }
 type phoneCheckpoint struct {
+	CanvasOpen     bool              `json:",omitempty"`
+	Canvas         *canvasCheckpoint `json:",omitempty"`
 	Studio         string
 	Outstanding    *writeRecord `json:",omitempty"`
 	Node, Seen     string
@@ -95,8 +99,23 @@ func (h *host) writePhone() bool {
 	if h.expired || w == nil || !h.view.Control {
 		return false
 	}
-	s := phoneCheckpoint{Outstanding: h.outstanding, Node: w.Node, Seen: h.seenPosition, Point: r.last.Point, Drafts: map[string]phoneText{}, Variant: r.variant}
+	s := phoneCheckpoint{CanvasOpen: h.panel == "studio" && h.studio.canvas.open, Outstanding: h.outstanding, Node: w.Node, Seen: h.seenPosition, Point: r.last.Point, Drafts: map[string]phoneText{}, Variant: r.variant}
 	r.partial = false
+	if cs := &h.studio.canvas; cs.dirty {
+		g := cs.editor.graph
+		allowed := g.ValidDraft()
+		for _, n := range g.Nodes {
+			if !checkpointText(n.Text) || !checkpointText(n.Sampling.Negative) {
+				allowed = false
+				break
+			}
+		}
+		if allowed {
+			s.Canvas = &canvasCheckpoint{Base: cs.base, Graph: g}
+		} else {
+			r.partial = true
+		}
+	}
 	if checkpointText(h.studio.draft) {
 		s.Studio = h.studio.draft
 	} else {
@@ -153,6 +172,9 @@ func (m *Model) recoverPhone(h *host) {
 		r.blocked = true
 		return
 	}
+	if w.Studio != nil {
+		h.studio.canvas.recover(s.Canvas, w.Studio.Canvas)
+	}
 	if w.Studio != nil && checkpointText(s.Studio) && h.studio.draft == "" {
 		h.studio.draft = s.Studio
 	}
@@ -199,6 +221,11 @@ func (m *Model) recoverPhone(h *host) {
 	if h.tap != nil || w.Permission != nil || h.view.CanConfirm || w.Conflict {
 		return
 	}
+	if s.CanvasOpen && w.Studio != nil && w.Studio.Canvas != nil && h.outstanding == nil && s.Variant == nil && h.claim == nil && !h.view.CanCancel {
+		h.openCanvas()
+		r.restored = true
+		return
+	}
 	if s.Point.Kind == "task" && !s.Point.Matches(w) {
 		s.Point = link.Position{Kind: "board", Target: s.Point.Target}
 	}
@@ -214,7 +241,7 @@ func (m *Model) observePhone(h *host) {
 	}
 	r := &h.recovery
 	f := savedEditor(h.formFor())
-	mark := phoneMark{Studio: h.studio.draft, Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
+	mark := phoneMark{CanvasOpen: h.panel == "studio" && h.studio.canvas.open, Canvas: h.studio.canvas.stamp, Studio: h.studio.draft, Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
 	if p := h.readingPosition(); p.Kind != "plan" && p.Kind != "tool" && p.Matches(h.view.Work) && h.jumpPatch == nil && h.chatPoint.Jump == 0 {
 		mark.Point = p
 	}
@@ -257,6 +284,8 @@ func (m *Model) Suspend() {
 	}
 	m.activation++
 	for _, h := range m.hosts {
+		h.studio.canvas.disarm()
+		h.studio.launch = link.Launch{}
 		h.studio.stopDownload()
 		h.cancelRead()
 		h.leaveGitHub()

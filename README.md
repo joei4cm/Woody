@@ -18,7 +18,7 @@
 
 Follow-up suggestions learn from your choices on each device. With [Computer Use](docs/guides/computer-use.md), review each action or mark one-time click targets for a short guided run.
 
-Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs or make short films with local ComfyUI and FFmpeg. Paint a mask, tune LoRA and ControlNet, and follow live previews in the GPU queue. A trusted Bullseye device can start a reviewed plan and receive the files.
+Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs or make short films with local ComfyUI and FFmpeg. Paint a mask, tune LoRA and ControlNet, and follow live previews in the GPU queue. On a paired phone or tablet with full access, connect nodes by touch, pass a draft between devices and review it before Woody runs it.
 
 ## Try it locally
 

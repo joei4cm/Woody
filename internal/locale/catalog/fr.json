@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Propose deux autres pistes visuelles pour la demande initiale.",
   "对话速览": "Sommaire de la conversation",
   "适应画布": "Ajuster au canevas",
-  "上一步": "Étape précédente"
+  "上一步": "Étape précédente",
+  "未同步": "Non synchronisé",
+  "已同步": "Synchronisé",
+  "撤销编辑": "Annuler la modification",
+  "重做编辑": "Rétablir la modification",
+  "接收画布": "Recevoir le canevas",
+  "查看更改": "Voir les modifications",
+  "使用主机版本": "Utiliser la version de l’hôte",
+  "保留我的版本": "Garder ma version",
+  "长按节点连线": "Appui long sur un nœud pour relier"
 }

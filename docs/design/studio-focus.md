@@ -11,7 +11,13 @@
 | 把回答变成短片 | 转到工作流，选择单镜头或双镜头模板，逐步补齐参数。点击带编号的提示直接定位问题节点。 | 选择交付物中的图片继续生成视频。手机可直接切回编辑，平板将预览、任务与文件并排。 |
 | 决定何时运行 | 先预览再确认。节点按执行顺序编号，点击缩放百分比让所有节点重新入镜，自动布局才会清除手动位移。 | 核对任务、格式与进度后确认执行。主机返回的计划变化时，旧确认失效。 |
 
-Bullseye 展示主机共享的计划、进度和已授权文件。自由拖动节点、修改连线与采样细节仍在 Woody 完成。
+## 在触控屏上剪一条片子
+
+从[手机或平板接续](../guides/native-workflows.md#在手机或平板接续)进入画布。手机在画布和属性之间切换，编辑区域宽度达到 680 dp 时并排显示。返回先退出连线、删除确认或参数页。节点在不同布局下使用同一编号映射，交接保留位置、上游关系、选择和采样设置，各屏幕独立取景。
+
+- 缩放到 72% 以下时收起端口，避免相邻的 48 dp 触控区域重叠。长按源节点后，符合条件的目标会突出显示。还可以点工具栏的连接按钮。断线需再次确认。
+- 保留最近 24 步撤销，合并连续的输入、拖动和涂抹。改线和切换模型单独记录。自动布局可以撤销，适应画布只改变视口。
+- 每个授权独立保存一个版本和一份待接收邀请。交接显式复制，确认执行只对当前主机和已保存的版本有效。断线、切换线路或锁屏后重新核对。并发编辑显示两份内容，选择主机版本后仍可撤销回本机修改。
 
 ## 交互约束
 
@@ -27,7 +33,7 @@ Bullseye 展示主机共享的计划、进度和已授权文件。自由拖动�
 
 ```sh
 WOODY_TEST_SCREENSHOTS="$PWD/ux" go test ./internal/app ./internal/companion \
-  -run '^Test(ConversationOutlineUX|MobileReadingUX|StudioCanvasUX|AgentDetailsUX|MobileAgentUX|MobileStudioUX)$' -count=1
+  -run '^Test(ConversationOutlineUX|MobileReadingUX|StudioCanvasUX|AgentDetailsUX|MobileAgentUX|MobileStudioUX|TouchPlane|MobileCanvasEditor|Canvas.*|DurablePhone)$' -count=1
 ```
 
 Linux 构建上传 `composer-ux`，包含 320、390、1100 宽度的移动布局，以及两种桌面画布宽度。原生测试器可验证控件边界、输入、确认与返回路径。真机软键盘遮挡、长按返回手势、触感和 GPU 吞吐量需在目标设备上单独验证。

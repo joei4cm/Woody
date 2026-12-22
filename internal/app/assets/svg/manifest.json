@@ -13,6 +13,30 @@
   },
   "icons": [
     {
+      "name": "edit-redo",
+      "file": "svg/mono/edit-redo.svg",
+      "mode": "mono",
+      "category": "workflow",
+      "keywords": [
+        "redo",
+        "canvas",
+        "edit"
+      ],
+      "usage": "Redo a local canvas edit"
+    },
+    {
+      "name": "edit-undo",
+      "file": "svg/mono/edit-undo.svg",
+      "mode": "mono",
+      "category": "workflow",
+      "keywords": [
+        "undo",
+        "canvas",
+        "edit"
+      ],
+      "usage": "Undo a local canvas edit"
+    },
+    {
       "name": "context-window",
       "file": "svg/mono/context-window.svg",
       "mode": "mono",

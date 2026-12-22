@@ -1820,5 +1820,14 @@
   "基于最初的需求，再给两种视觉方向。": "Sarankan dua arah visual lain untuk permintaan awal.",
   "对话速览": "Ringkasan percakapan",
   "适应画布": "Sesuaikan dengan kanvas",
-  "上一步": "Langkah sebelumnya"
+  "上一步": "Langkah sebelumnya",
+  "未同步": "Belum disinkronkan",
+  "已同步": "Tersinkron",
+  "撤销编辑": "Urungkan edit",
+  "重做编辑": "Ulangi edit",
+  "接收画布": "Terima kanvas",
+  "查看更改": "Lihat perubahan",
+  "使用主机版本": "Gunakan versi host",
+  "保留我的版本": "Simpan versi saya",
+  "长按节点连线": "Tekan lama simpul untuk menghubungkan"
 }

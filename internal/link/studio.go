@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"io"
 	"time"
+
+	"woody/internal/workflow"
 )
 
 type Launch struct {
@@ -16,8 +18,26 @@ type Launch struct {
 	Video, Image bool
 }
 
-// Never project a host path, prompt, ComfyUI ID or another grant's history.
+// CanvasSlot holds only a draft explicitly shared with this grant. Its
+// version is independent of chat history, execution and other devices.
+type CanvasSlot struct {
+	Version   string
+	Graph     workflow.Canvas
+	Submitted bool
+}
+
+type CanvasPeer struct{ ID, Name string }
+type CanvasOffer struct {
+	ID, From string
+	Graph    workflow.Canvas
+}
+
+// Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
+	CanvasPeers     []CanvasPeer `json:",omitempty"`
+	Incoming        *CanvasOffer `json:",omitempty"`
+	Canvas          *CanvasSlot  `json:",omitempty"`
+	LoRAs, Controls []string     `json:",omitempty"`
 	Items           []Output
 	Plans           []Launch
 	Models          []string

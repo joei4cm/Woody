@@ -1,0 +1,251 @@
+package companion
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
+	"woody/internal/link"
+	"woody/internal/locale"
+	"woody/internal/workflow"
+)
+
+var canvasUndo = assets.Icon("edit-undo")
+var canvasRedo = assets.Icon("edit-redo")
+
+func canvasIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
+	if len(g.Nodes) == 0 {
+		return 0, ""
+	}
+	_, id, err := g.Compile()
+	if err != nil {
+		if n := g.Node(id); n != nil {
+			switch {
+			case n.Tool == "shot" && g.Image == "":
+				return id, "请选择图片模型"
+			case n.Tool == "video" && n.Model == "":
+				return id, "请选择视频模型"
+			case n.Tool == "video" && !workflow.VideoProfile(n.Model).TextOnly && len(n.Inputs) == 0:
+				return id, "请连接分镜"
+			case n.Tool == "join" && len(n.Inputs) < 2:
+				return id, "请连接至少两个视频"
+			case n.Sampling.UsesFrame() && n.Frame == "":
+				return id, "选择参考图"
+			case n.Text == "":
+				return id, "请填写节点内容"
+			}
+		}
+		return id, "请检查工作流"
+	}
+	for _, n := range g.Nodes {
+		if n.Tool == "shot" && !slices.Contains(v.Models, g.Image) {
+			return n.ID, "请选择图片模型"
+		}
+		if n.Tool == "video" && !slices.Contains(v.Models, n.Model) {
+			return n.ID, "请选择视频模型"
+		}
+		if n.Sampling.LoRA != "" && !slices.Contains(v.LoRAs, n.Sampling.LoRA) || n.Sampling.Control != "" && !slices.Contains(v.Controls, n.Sampling.Control) {
+			return n.ID, "缺少文件"
+		}
+		if n.Frame != "" && !slices.ContainsFunc(v.Items, func(o link.Output) bool { return n.Frame == o.ID && o.Format == "png" }) {
+			return n.ID, "选择参考图"
+		}
+	}
+	return 0, ""
+}
+
+func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
+	s := &h.studio.canvas
+	tr := func(k string) string { return locale.T(c, k) }
+	s.sync(v.Canvas)
+	e := &s.editor
+	g := &e.graph
+	conflict := s.base != v.Canvas.Version
+	busy := !fullAccess(h) || h.busy || h.outstanding != nil || h.view.Receipt == nil || v.Active != ""
+	offerID := ""
+	if v.Incoming != nil {
+		offerID = v.Incoming.ID
+	}
+	if s.share && (s.shareVersion != v.Canvas.Version || s.offerID != offerID || !fullAccess(h)) {
+		s.share, s.peer = false, ""
+		h.notice = "主机状态已更新，请重新核对"
+	}
+	if s.review != nil && (!fullAccess(h) || h.view.Work.Revision != s.workVersion || v.Active != "" || v.Canvas.Submitted) {
+		s.review = nil
+		h.notice = "主机状态已更新，请重新核对"
+	}
+	ui.Row(c).Padding(0, 6).AlignItems(ui.Center).Children(func() {
+		backLabel := tr("关闭画布")
+		if s.share || s.compare != nil || s.review != nil || e.editing && !e.split || e.page != "" {
+			backLabel = tr("返回")
+		}
+		if glyph(c, back, backLabel, false, false) {
+			h.studio.canvasBack()
+		}
+		ui.Column(c).Grow(1).Basis(0).Children(func() {
+			ui.Text(c, tr("创作画布")).FontSize(16).FontWeight(600).SingleLine()
+			status := tr("草稿")
+			switch {
+			case conflict:
+				status = tr("主机状态已更新，请重新核对")
+			case v.Incoming != nil:
+				status = tr("接收画布")
+			case s.dirty:
+				status = tr("未同步")
+			case v.Canvas.Submitted:
+				status = tr("主机已接收操作")
+			case s.base != "":
+				status = tr("已同步")
+			}
+			ui.Text(c, status).TextColor(c.Theme().TextMuted).FontSize(12).SingleLine()
+		})
+		if s.review == nil && s.compare == nil && !s.share {
+			if glyph(c, canvasUndo, tr("撤销编辑"), false, len(s.undo) == 0) {
+				s.stepHistory(false)
+			}
+			if glyph(c, canvasRedo, tr("重做编辑"), false, len(s.redo) == 0) {
+				s.stepHistory(true)
+			}
+			if (v.Incoming != nil || len(v.CanvasPeers) > 0) && glyph(c, devices, tr("跨设备接续"), v.Incoming != nil, false) {
+				s.share, s.peer, s.shareVersion, s.offerID = true, "", v.Canvas.Version, offerID
+			}
+			if glyph(c, reload, tr("检查连接"), v.Active == "scan", busy) {
+				m.studioSend(h, link.Operation{Mode: "scan"})
+			}
+		}
+	})
+	line(c)
+	if !s.open {
+		return
+	}
+	if s.share {
+		m.canvasHandoff(c, h, v, busy)
+		return
+	}
+	if s.review != nil || s.compare != nil {
+		section(c, "canvas-review", func() {
+			if s.compare != nil {
+				title(c, tr("主机状态已更新，请重新核对"))
+				title(c, tr("从桌面接续"))
+				canvasSummary(c, s.compare.Graph)
+				title(c, tr("草稿"))
+				canvasSummary(c, *g)
+			} else {
+				title(c, tr("预览"))
+				muted(c, hostIdentity(h)+" · "+h.view.Project)
+				canvasSummary(c, s.review.Graph)
+			}
+		})
+		line(c)
+		ui.Row(c).Gap(6).Padding(0, 10).AlignItems(ui.Center).Wrap().Children(func() {
+			if old := s.compare; old != nil {
+				if m.button(c, tr("使用主机版本"), false, busy) {
+					local := g.Clone()
+					s.load(old)
+					s.undo = []workflow.Canvas{local}
+					return
+				}
+				ui.Spacer(c)
+				if m.button(c, tr("保留我的版本"), true, busy) {
+					s.original = old.Graph.Clone()
+					s.base = old.Version
+					s.compare = nil
+					s.dirty = true
+					s.stamp++
+				}
+			} else if r := s.review; r != nil {
+				if m.button(c, tr("取消"), false, false) {
+					s.review = nil
+				}
+				ui.Spacer(c)
+				_, issue := canvasIssue(r.Graph, v)
+				if m.action(c, tr("确认执行"), play, true, busy || issue != "" || s.review == nil) {
+					s.review = nil
+					m.studioSend(h, link.Operation{Mode: "canvas-run", Target: r.Version, Revision: s.workVersion})
+				}
+			}
+		})
+		return
+	}
+	e.body(c, h, v, m)
+	s.observe(c.Now())
+	line(c)
+	id, issue := canvasIssue(*g, v)
+	if v.Problem != "" {
+		muted(c, tr(v.Problem))
+	}
+	ui.Row(c).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+		if conflict {
+			if m.action(c, tr("查看更改"), previewIcon, true, false) {
+				s.compare = v.Canvas
+			}
+			return
+		}
+		if issue != "" {
+			label := tr(issue)
+			if id > 0 {
+				label = fmt.Sprintf("%02d · %s", e.index(id)+1, label)
+			}
+			b := assets.Control(c).Label(label).Height(48).Basis(0).Grow(1).AlignItems(ui.Center).Gap(4)
+			b.Children(func() {
+				ui.Text(c, label).FontSize(13).MaxLines(2).TextColor(c.Theme().Warning).Grow(1).Basis(0)
+				assets.Inline(c, nextIcon).TextColor(c.Theme().Warning)
+			})
+			if b.Clicked() {
+				e.inspect(id)
+			}
+		} else {
+			if len(g.Nodes) > 0 {
+				label := fmt.Sprintf("%s · %d", tr("步骤"), len(g.Nodes))
+				if !e.editing && !e.split && !e.plane.manual && e.plane.zoom < .72 && e.plane.source == 0 && len(g.Nodes) > 1 && slices.ContainsFunc(g.Nodes, func(n workflow.CanvasNode) bool { return planeOutput(&n) }) {
+					label = tr("长按节点连线")
+				}
+				ui.Text(c, label).MaxLines(2).Shrink(1).FontSize(13).TextColor(c.Theme().TextMuted)
+			}
+			ui.Spacer(c)
+		}
+		if s.dirty || v.Canvas.Submitted {
+			if m.action(c, tr("保存到主机"), reviewSave, true, busy || !g.ValidDraft()) {
+				m.studioSend(h, link.Operation{Mode: "canvas-save", Canvas: &link.CanvasSlot{Graph: g.Clone(), Version: s.base}})
+			}
+		} else if m.action(c, tr("预览"), previewIcon, true, busy || issue != "" || s.base == "" || len(g.Nodes) == 0) {
+			s.review = v.Canvas
+			s.workVersion = h.view.Work.Revision
+		}
+	})
+}
+
+func canvasSummary(c *ui.Context, g workflow.Canvas) {
+	for i, n := range g.Nodes {
+		card(c, func() {
+			label := fmt.Sprintf("%02d  %s", i+1, editorTitle(c, n.Tool))
+			if len(n.Inputs) > 0 {
+				label += "   ←"
+				for _, in := range n.Inputs {
+					label += fmt.Sprintf(" %02d", slices.IndexFunc(g.Nodes, func(x workflow.CanvasNode) bool { return x.ID == in })+1)
+				}
+			}
+			ui.Text(c, label).FontWeight(550).FontSize(14)
+			if n.Text != "" {
+				ui.Text(c, n.Text).FontSize(14).Selectable()
+			}
+			model := n.Model
+			if n.Tool == "shot" {
+				model = g.Image
+			}
+			if model != "" {
+				muted(c, model)
+				if n.Sampling.Valid(model, g.Aspect) {
+					muted(c, n.Sampling.Summary(model, g.Aspect))
+				}
+			}
+			if n.Frame != "" {
+				muted(c, "PNG · "+n.Frame[:min(len(n.Frame), 6)])
+			}
+			if n.Sampling.Negative != "" {
+				muted(c, n.Sampling.Negative)
+			}
+		})
+	}
+}

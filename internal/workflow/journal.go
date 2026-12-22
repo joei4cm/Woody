@@ -45,7 +45,7 @@ func (j Journal) valid() bool {
 				return false
 			}
 		case "device":
-			if len(r.Title) > 120 || strings.ContainsAny(r.Title, "\r\n\x00") || len(r.Recipient) != 64 || r.Label == "" || r.Project == "" || len(r.Steps) > 16 {
+			if len(r.Title) > 120 || strings.ContainsAny(r.Title, "\r\n\x00") || len(r.Recipient) != 64 || r.Label == "" || r.Project == "" || len(r.Steps) > 2*MaxIdeas+1 {
 				return false
 			}
 		case "review":

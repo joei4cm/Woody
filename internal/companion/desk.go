@@ -140,6 +140,7 @@ func (h *host) restoreHistory() {
 }
 
 func (h *host) goTo(tab int) {
+	h.studio.canvas.disarm()
 	h.studio.stopDownload()
 	h.approvalBack = nil
 	h.positionMenu = false
@@ -269,6 +270,9 @@ func (h *host) completed(o link.Operation, f *compose) {
 	h.pending = nil
 	switch o.Kind {
 	case "workflow":
+		if o.Mode == "canvas-run" {
+			h.studio.canvas.open = false
+		}
 		h.studio.note = ""
 	case "allowOnce":
 		h.notice = "已允许一次"
