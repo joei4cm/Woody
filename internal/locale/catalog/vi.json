@@ -1829,5 +1829,21 @@
   "查看更改": "Xem thay đổi",
   "使用主机版本": "Dùng bản trên máy chủ",
   "保留我的版本": "Giữ bản của tôi",
-  "长按节点连线": "Nhấn giữ nút để kết nối"
+  "长按节点连线": "Nhấn giữ nút để kết nối",
+  "实时协作": "Cùng chỉnh sửa",
+  "加入协作": "Tham gia",
+  "退出协作": "Rời đi",
+  "正在同步": "Đang đồng bộ",
+  "本机修改": "Sửa trên máy",
+  "自动同步修改和引用图片": "Tự đồng bộ thay đổi và ảnh tham chiếu",
+  "同步冲突": "Xung đột đồng bộ",
+  "共享画布": "Bảng vẽ chung",
+  "重新同步": "Đồng bộ lại",
+  "使用共享版本": "Dùng bản chung",
+  "最新编辑": "Lần sửa cuối",
+  "开始协作": "Chia sẻ",
+  "结束协作": "Dừng chia sẻ",
+  "邀请": "Mời",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Thiết bị được chọn có thể xem và sửa bảng vẽ cùng ảnh tham chiếu. Thay đổi được đồng bộ tự động.",
+  "已删除": "Đã xóa"
 }

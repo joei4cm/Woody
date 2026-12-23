@@ -15,6 +15,7 @@ import (
 )
 
 type mobileStudio struct {
+	live                           *canvasLive
 	canvas                         canvasSession
 	inline                         link.Output
 	picture                        ui.ImageSource
@@ -49,7 +50,7 @@ func (h *host) openStudio(text string) {
 	}
 	s := &h.studio
 	h.panel = "studio"
-	s.canvas.disarm()
+	s.pauseCanvas()
 	s.canvas.open = false
 	s.dismiss = ""
 	s.clear, s.files, s.launch = false, false, link.Launch{}
@@ -85,7 +86,13 @@ func (m *Model) studioSend(h *host, op link.Operation) {
 }
 
 func (h *host) hasOutput(item link.Output) bool {
-	return fullAccess(h) && h.view.Work.Studio != nil && slices.Contains(h.view.Work.Studio.Items, item)
+	if !fullAccess(h) || h.view.Work.Studio == nil {
+		return false
+	}
+	if l := h.studio.activeLive(); l != nil && h.studio.canvas.open && slices.Contains(l.current.Items, item) {
+		return true
+	}
+	return slices.Contains(h.view.Work.Studio.Items, item)
 }
 
 func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {

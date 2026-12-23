@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -131,14 +132,27 @@ func (g Canvas) nextShot() int {
 	return 0
 }
 
+// NewCanvasID allocates a positive 31-bit identity independently on each
+// editor, even offline. It is not an access token. Concurrent editors must
+// not both choose max(existing)+1, or resurrect a just-deleted identity.
+func NewCanvasID(used []int) int {
+	for {
+		id := 1 + rand.IntN(math.MaxInt32)
+		if !slices.Contains(used, id) {
+			return id
+		}
+	}
+}
+
 func (g *Canvas) Add(tool string) int {
 	col := canvasColumn(tool)
 	if col < 0 {
 		return 0
 	}
-	id, at, count := 1, 0, 0
+	at, count := 0, 0
+	used := make([]int, 0, len(g.Nodes))
 	for _, n := range g.Nodes {
-		id = max(id, n.ID+1)
+		used = append(used, n.ID)
 		if canvasColumn(n.Tool) <= col {
 			at++
 		}
@@ -149,13 +163,7 @@ func (g *Canvas) Add(tool string) int {
 	if count >= MaxIdeas || col == 2 && count != 0 {
 		return 0
 	}
-	// Imported IDs can be sparse and may already use the highest ID.
-	if id > math.MaxInt32 {
-		id = 1
-		for g.Node(id) != nil {
-			id++
-		}
-	}
+	id := NewCanvasID(used)
 	n := CanvasNode{ID: id, Tool: tool, X: float32(col) * 240}
 	switch tool {
 	case "video":

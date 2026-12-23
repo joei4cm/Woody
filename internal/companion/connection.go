@@ -139,6 +139,7 @@ func (m *Model) networkRefresh() {
 		}
 		h.cancelRead()
 		h.client.NetworkChanged()
+		h.studio.pauseCanvas()
 		h.next = time.Time{}
 		h.armed = ""
 		if h.pending != nil {

@@ -96,7 +96,19 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 		return s.publishCanvas(o.Canvas.Version, o.Canvas.Graph)
 	}
 	slot := s.canvas
-	if o.Mode != "canvas-run" || o.Canvas != nil || o.Target == "" || o.Target != slot.Version || slot.Submitted || !s.acceptsCanvas(slot.Graph) {
+	live := o.Mode == "canvas-live-run"
+	source := s
+	store := s.storeCanvas
+	if live {
+		r := m.liveRoom()
+		if r == nil || r.ID != o.Peer || !m.liveMember(dev) {
+			return changed
+		}
+		source = &deviceStudio{items: r.Images}
+		slot = link.CanvasSlot{Version: r.Version, Graph: r.Graph, Submitted: r.Submitted}
+		store = func(v link.CanvasSlot) error { return m.markLiveSubmitted(o.Peer, v.Version, v.Submitted) }
+	}
+	if !live && o.Mode != "canvas-run" || o.Canvas != nil || o.Target == "" || o.Target != slot.Version || slot.Submitted || !source.acceptsCanvas(slot.Graph) {
 		return changed
 	}
 	r, _, err := slot.Graph.Compile()
@@ -111,7 +123,7 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 			return changed
 		}
 		if n.Sampling.UsesFrame() {
-			ref, ok := s.canvasReference(slot.Graph.Nodes[i].Frame)
+			ref, ok := source.canvasReference(slot.Graph.Nodes[i].Frame)
 			if !ok {
 				return changed
 			}
@@ -140,13 +152,13 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	// second paid job by replaying an ambiguous confirmation.
 	next := slot
 	next.Submitted = true
-	if err := s.storeCanvas(next); err != nil {
+	if err := store(next); err != nil {
 		return err
 	}
 	d.Tasks = append([]workflow.Routine{r}, d.Tasks...)
 	if !m.saveDirector() {
 		d.Tasks = d.Tasks[1:]
-		if err := s.storeCanvas(slot); err != nil {
+		if err := store(slot); err != nil {
 			return err
 		}
 		return changed

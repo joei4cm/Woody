@@ -18,6 +18,7 @@ import (
 // The viewport, inspector and brush are transient. Only the authored graph
 // belongs to the shared draft. Switching form factors keeps the same editor.
 type canvasEditor struct {
+	composing                bool
 	graph                    workflow.Canvas
 	plane                    canvasPlane
 	editing, split, removing bool
@@ -84,6 +85,8 @@ func (e *canvasEditor) index(id int) int {
 }
 
 func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model) {
+	e.composing = false
+	e.plane.holding = false
 	shell := ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Clip()
 	w, height := shell.Bounds().W, shell.Bounds().H
 	if w <= 0 || height <= 0 {
@@ -388,7 +391,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 		if n.Tool == "ics" {
 			hint = time.Now().Format("2006-01-02") + " 09:00-09:30  " + tr("标题")
 		}
-		ui.TextAreaBase(c.Key(n.ID), &n.Text).Label(tr("提示词")).Placeholder(hint).Height(118).Padding(12).FontSize(15).LineHeight(1.4).Background(c.Theme().Background).Radius(9).Border(1, assets.InputBorder(c))
+		e.composing = ui.TextAreaBase(c.Key(n.ID), &n.Text).Label(tr("提示词")).Placeholder(hint).Height(118).Padding(12).FontSize(15).LineHeight(1.4).Background(c.Theme().Background).Radius(9).Border(1, assets.InputBorder(c)).Composing()
 		if n.Tool == "ics" && n.Text != "" {
 			if _, bad := workflow.Agenda(n.Text); bad != 0 {
 				ui.Text(c, fmt.Sprintf(tr("请检查第 %d 行的日期和时间"), bad)).FontSize(13).TextColor(c.Theme().Danger)

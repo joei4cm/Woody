@@ -1829,5 +1829,21 @@
   "查看更改": "View changes",
   "使用主机版本": "Use host version",
   "保留我的版本": "Keep my version",
-  "长按节点连线": "Hold a node to connect"
+  "长按节点连线": "Hold a node to connect",
+  "实时协作": "Live editing",
+  "加入协作": "Join",
+  "退出协作": "Leave",
+  "正在同步": "Syncing",
+  "本机修改": "Local edits",
+  "自动同步修改和引用图片": "Edits and linked images sync automatically",
+  "同步冲突": "Sync conflict",
+  "共享画布": "Shared canvas",
+  "重新同步": "Sync again",
+  "使用共享版本": "Use shared version",
+  "最新编辑": "Last edit",
+  "开始协作": "Start sharing",
+  "结束协作": "End sharing",
+  "邀请": "Invite",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Selected devices can view and edit this canvas and its linked images. Changes sync automatically.",
+  "已删除": "Deleted"
 }

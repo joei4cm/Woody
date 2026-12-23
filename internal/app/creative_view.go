@@ -61,6 +61,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	busy := d.cancel != nil
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || !m.previews.viewer.open && len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
+			m.leaveLiveView(c.Now())
 			d.open = false
 			m.director.preview, m.director.previewName = nil, ""
 			d.clear = false
@@ -86,6 +87,9 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 		ui.Row(c).Role(ui.RoleTabList).Padding(0, 10).Gap(4).AlignItems(ui.Center).Children(func() {
 			for i, item := range creativeModes {
 				if p.fonts.SectionTab(c, item.icon, locale.T(c, item.title), d.mode == i, w < 840, 0, chooseHeight(w < 640)) {
+					if d.mode == directorMode && i != d.mode {
+						m.leaveLiveView(c.Now())
+					}
 					d.mode = i
 					m.director.reviewing = false
 					m.director.armed = ""

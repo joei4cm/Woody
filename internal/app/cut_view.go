@@ -45,11 +45,13 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(p.ink)
 			})
 			if b.Clicked() && !disabled && !d.planning {
-				d.addNode(tool, m.creative.text)
+				d.addNode(tool, m.canvasSeedText())
 			}
 		}
 		ui.Spacer(c)
-		if m.sharing.host != nil && m.repoPath != "" && !m.opening && len(m.sharing.host.Devices()) > 0 {
+		if d.live != nil || m.liveRoom() != nil {
+			m.liveBadge(c, p)
+		} else if m.sharing.host != nil && m.repoPath != "" && !m.opening && len(m.sharing.host.Devices()) > 0 {
 			if glyph(c, p, iconDevices, tr("跨设备接续"), tr("跨设备接续"), d.transfer.open, d.planning, true) {
 				d.transfer = canvasTransfer{open: !d.transfer.open}
 			}
@@ -59,7 +61,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		if !queueVisible && d.media() {
 			m.actionButton(c, p, tr("GPU 队列"), iconPanels, false, false, func() { d.gpu.opened = true; m.refreshGPU() })
 		}
-		if d.nodeCount() == 0 {
+		if d.nodeCount() == 0 && d.live == nil {
 			m.actionButton(c, p, tr("粘贴模板"), iconClipFile, false, d.planning, func() {
 				r, err := workflow.ParseTemplate(c.ReadClipboard())
 				if err != nil {
@@ -68,9 +70,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				}
 				m.useTemplate(r)
 			})
-		} else {
+		} else if d.nodeCount() > 0 {
 			m.actionButton(c, p, tr("复制模板"), iconFlow, false, d.planning, func() {
-				r, err := d.Board.Compile(d.proposal, m.creative.model[0])
+				r, err := d.Board.Compile(d.proposal, m.canvasModel())
 				if err != nil || !d.configure(&r) {
 					d.problem = "请检查工作流"
 					return
@@ -97,8 +99,17 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		}
 	})
 
+	if d.live != nil {
+		m.liveNotices(c, p)
+		if split && d.live.conflict != nil {
+			room = max(336, room-138)
+		}
+	}
 	if d.transfer.open {
 		m.canvasTransfers(c, p)
+		if split && d.live != nil {
+			room = max(336, room-108-float32(min(5, len(m.sharing.host.Devices())))*38)
+		}
 	}
 	board := func() {
 		ui.Column(c).Gap(8).Children(func() {
@@ -166,12 +177,16 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 					if d.gpu.picture != nil && !d.gpu.enlarged {
 						framePanel(c, p, d.gpu.picture, 214)
 					}
-					m.planSource(c, p)
+					if d.live == nil {
+						m.planSource(c, p)
+					} else {
+						ui.Text(c, tr("选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。")).FontSize(13).TextColor(p.ink2)
+					}
 				})
 				return
 			}
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ordinal := d.nodes(m.creative.model[0])[d.selected].index
+				ordinal := d.nodes(m.canvasModel())[d.selected].index
 				if glyph(c, p, iconBack, tr("上一步"), tr("上一步"), false, ordinal <= 1, true) {
 					d.revealNode(d.stepID(ordinal - 2))
 				}
@@ -182,19 +197,24 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				ui.Spacer(c)
 				if d.draft {
 					m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.draft = false })
-				} else {
+				} else if d.live == nil {
 					m.actionButton(c, p, tr("草稿"), iconComposeNote, false, false, func() { d.draft = true })
 				}
 			})
-			if d.draft {
+			if d.draft && d.live == nil {
 				ui.Scroll(c).Grow(1).Children(func() { m.planSource(c, p) })
 				return
 			}
+			// Identity follows the node across remote insertions and reordering.
+			inspector := d.selected
+			if d.live != nil && d.canvasIDs[inspector] != 0 {
+				inspector = d.canvasIDs[inspector]
+			}
 			inner := func() {
-				assets.Change(c, ui.Column(c).Gap(7).Padding(10).Radius(9).Background(p.subtle), d.selected).Children(func() { m.inspectNode(c, p) })
+				assets.Change(c, ui.Column(c).Key(inspector).Gap(7).Padding(10).Radius(9).Background(p.subtle), inspector).Children(func() { m.inspectNode(c, p) })
 			}
 			if split {
-				ui.Scroll(c.Key(d.selected)).Basis(0).Grow(1).Children(inner)
+				ui.Scroll(c.Key(inspector)).Basis(0).Grow(1).Children(inner)
 			} else {
 				inner()
 			}
@@ -235,7 +255,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 	d, s := &m.director, &m.creative
 	id := d.selected
 	tr := func(k string) string { return locale.T(c, k) }
-	nodes := d.nodes(s.model[0])
+	nodes := d.nodes(m.canvasModel())
 	n := nodes[id]
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 		assets.Symbol(c, planTools[n.kind].icon).TextColor(n.tone(p))
@@ -286,13 +306,13 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		}
 	}
 	editor := func(text *string) {
-		ui.TextAreaBase(c.Key(100+id), text).Label(tr("编辑")).Placeholder(tr("提示词")).Height(92).LineHeight(1.45).FontSize(14).Padding(10).Radius(8).Background(p.canvas).Border(1, p.lineStrong)
+		d.observeIME(ui.TextAreaBase(c.Key("node-text"), text).Label(tr("编辑")).Placeholder(tr("提示词")).Height(92).LineHeight(1.45).FontSize(14).Padding(10).Radius(8).Background(p.canvas).Border(1, p.lineStrong))
 	}
 	switch {
 	case id < firstClip:
 		idea := &d.proposal.Steps[id]
 		if idea.Tool == "shot" {
-			selectModel(false, s.model[0], func(v string) { s.model[0] = v })
+			selectModel(false, m.canvasModel(), m.setCanvasModel)
 		}
 		editor(&idea.Text)
 		if idea.Tool == "ics" {

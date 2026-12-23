@@ -22,6 +22,7 @@ import (
 
 type personalDirector struct {
 	transfer canvasTransfer
+	live     *desktopLive
 	workflow.Journal
 	gpu                                  gpuQueue
 	previewName                          string
@@ -108,6 +109,7 @@ func (d *personalDirector) index(id string) int {
 }
 
 func (m *Model) stopDirector() {
+	m.leaveLiveView(time.Now())
 	d := &m.director
 	if d.timer != nil {
 		d.timer.Stop()
@@ -342,7 +344,7 @@ func (m *Model) reviewTrigger() {
 
 func (m *Model) compileRoutine(now time.Time) (workflow.Routine, error) {
 	d, c := &m.director, &m.creative
-	r, err := d.Board.Compile(d.proposal, c.model[0])
+	r, err := d.Board.Compile(d.proposal, m.canvasModel())
 	if err != nil {
 		return r, err
 	}
@@ -411,22 +413,42 @@ func (m *Model) admitRoutine() {
 	if r.Trigger == "now" {
 		r.Due = d.approved.Due
 	}
-	if !reflect.DeepEqual(r, d.approved) {
+	if d.live != nil {
+		// A seed pinned only for this preview must not mutate the shared graph.
+		for i := range r.Steps {
+			if i < len(d.approved.Steps) && r.Steps[i].Sampling.Seed == 0 {
+				r.Steps[i].Sampling.Seed = d.approved.Steps[i].Sampling.Seed
+			}
+		}
+	}
+	if !reflect.DeepEqual(r, d.approved) || !m.liveApprovalReady() {
 		d.problem = "任务或权限已变化，请刷新后重新核对"
 		d.reviewing = false
 		return
 	}
 	r.ID = rand.Text()
+	if l := d.live; l != nil {
+		if err := m.markLiveSubmitted(l.room, l.version, true); err != nil {
+			d.problem = "任务或权限已变化，请刷新后重新核对"
+			d.reviewing = false
+			return
+		}
+	}
 	d.Tasks = append([]workflow.Routine{r}, d.Tasks...)
 	if !m.saveDirector() {
 		d.Tasks = d.Tasks[1:]
+		if l := d.live; l != nil {
+			_ = m.markLiveSubmitted(l.room, l.version, false)
+		}
 		return
 	}
 	d.title, d.recipient = "", ""
 	d.approved = workflow.Routine{}
 	d.focus, d.problem, d.reviewing = r.ID, "", false
-	d.proposal = workflow.Proposal{}
-	d.cuttingRoom = cuttingRoom{}
+	if d.live == nil {
+		d.proposal = workflow.Proposal{}
+		d.cuttingRoom = cuttingRoom{}
+	}
 	d.trigger = "now"
 	m.wakeDirector()
 }
@@ -435,7 +457,7 @@ func (m *Model) planWorkflow() {
 	d := &m.director
 	s, ok := m.readSpeaker(d.member)
 	text := strings.TrimSpace(m.creative.text)
-	if m.creative.cancel != nil || d.planning || d.nodeCount() != 0 || !ok || s.cli == "fake" || len(text) > 18000 || text == "" || scrub(text) != text {
+	if d.live != nil || m.creative.cancel != nil || d.planning || d.nodeCount() != 0 || !ok || s.cli == "fake" || len(text) > 18000 || text == "" || scrub(text) != text {
 		return
 	}
 	d.planning, d.problem = true, ""

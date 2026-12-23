@@ -100,6 +100,13 @@ func (m *Model) View(c *ui.Context) {
 			m.poll(h, "")
 		}
 	}
+	if h := m.selected; !m.pairing && h.offlineCanvas() {
+		defer m.observePhone(h)
+		ui.Column(c).Fill().Background(t.Surface).Padding(c.TitleBar().Height, 0, 0, 0).Children(func() {
+			m.canvasPage(c, h, h.view.Work.Studio)
+		})
+		return
+	}
 	if !m.pairing && m.selected != nil && m.selected.view.Work != nil && m.selected.problem == "" {
 		if m.selected.rechecking {
 			ui.Column(c).Fill().Gap(12).Center().Background(t.Background).Children(func() {
@@ -110,6 +117,14 @@ func (m *Model) View(c *ui.Context) {
 				}
 			})
 			return
+		}
+		// Finish a trailing edit even when the user immediately closes the
+		// editor. Never poll a hidden idle room or a background host.
+		if h := m.selected; h.panel != "studio" || !h.studio.canvas.open {
+			if l := h.studio.activeLive(); l != nil && l.dirty && !l.rejected && len(l.conflicts) == 0 {
+				l.schedule(c, h, m)
+				m.observePhone(h)
+			}
 		}
 		m.workspace(c, m.selected, wide)
 		return

@@ -3,6 +3,7 @@ package companion
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
@@ -56,12 +57,22 @@ func canvasIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 }
 
 func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
-	s := &h.studio.canvas
+	h.studio.authorizeLive(v.Live)
+	l := h.studio.activeLive()
+	s := h.studio.activeCanvas()
 	tr := func(k string) string { return locale.T(c, k) }
-	s.sync(v.Canvas)
+	if l != nil {
+		defer l.afterBody(c, m, h, l.stamp)
+		v = l.projection(v)
+	} else {
+		s.sync(v.Canvas)
+	}
 	e := &s.editor
 	g := &e.graph
 	conflict := s.base != v.Canvas.Version
+	if l != nil {
+		conflict = len(l.conflicts) > 0
+	}
 	busy := !fullAccess(h) || h.busy || h.outstanding != nil || h.view.Receipt == nil || v.Active != ""
 	offerID := ""
 	if v.Incoming != nil {
@@ -84,9 +95,15 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			h.studio.canvasBack()
 		}
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			ui.Text(c, tr("创作画布")).FontSize(16).FontWeight(600).SingleLine()
+			name := "创作画布"
+			if l != nil {
+				name = "共享画布"
+			}
+			ui.Text(c, tr(name)).FontSize(16).FontWeight(600).SingleLine()
 			status := tr("草稿")
 			switch {
+			case l != nil:
+				status = tr(l.label(h))
 			case conflict:
 				status = tr("主机状态已更新，请重新核对")
 			case v.Incoming != nil:
@@ -116,8 +133,18 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		}
 	})
 	line(c)
-	if !s.open {
+	if !h.studio.canvas.open {
 		return
+	}
+	if v.Live != nil && !s.share && s.compare == nil && s.review == nil {
+		if m.liveStrip(c, h, v, l) {
+			c.After(time.Millisecond)
+			return
+		}
+		if l != nil && !l.initialized {
+			ui.Column(c).Grow(1).Center().Children(func() { muted(c, tr(l.label(h))) })
+			return
+		}
 	}
 	if s.share {
 		m.canvasHandoff(c, h, v, busy)
@@ -125,7 +152,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	}
 	if s.review != nil || s.compare != nil {
 		section(c, "canvas-review", func() {
-			if s.compare != nil {
+			if s.compare != nil && l != nil {
+				l.compareView(c)
+			} else if s.compare != nil {
 				title(c, tr("主机状态已更新，请重新核对"))
 				title(c, tr("从桌面接续"))
 				canvasSummary(c, s.compare.Graph)
@@ -139,7 +168,16 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		})
 		line(c)
 		ui.Row(c).Gap(6).Padding(0, 10).AlignItems(ui.Center).Wrap().Children(func() {
-			if old := s.compare; old != nil {
+			if l != nil && s.compare != nil {
+				if m.button(c, tr("使用共享版本"), false, !l.canResolve(false)) {
+					l.resolve(false)
+					return
+				}
+				ui.Spacer(c)
+				if m.button(c, tr("保留我的版本"), true, !l.canResolve(true)) {
+					l.resolve(true)
+				}
+			} else if old := s.compare; old != nil {
 				if m.button(c, tr("使用主机版本"), false, busy) {
 					local := g.Clone()
 					s.load(old)
@@ -160,9 +198,13 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 				ui.Spacer(c)
 				_, issue := canvasIssue(r.Graph, v)
-				if m.action(c, tr("确认执行"), play, true, busy || issue != "" || s.review == nil) {
+				if m.action(c, tr("确认执行"), play, true, busy || issue != "" || s.review == nil || l != nil && !l.canReview()) {
 					s.review = nil
-					m.studioSend(h, link.Operation{Mode: "canvas-run", Target: r.Version, Revision: s.workVersion})
+					op := link.Operation{Mode: "canvas-run", Target: r.Version, Revision: s.workVersion}
+					if l != nil {
+						op.Mode, op.Peer = "canvas-live-run", l.current.ID
+					}
+					m.studioSend(h, op)
 				}
 			}
 		})
@@ -170,6 +212,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	}
 	e.body(c, h, v, m)
 	s.observe(c.Now())
+	if l != nil {
+		s.dirty = !workflow.EqualContent(*g, s.original)
+	}
 	line(c)
 	id, issue := canvasIssue(*g, v)
 	if v.Problem != "" {
@@ -177,6 +222,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	}
 	ui.Row(c).Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 		if conflict {
+			if l != nil {
+				ui.Text(c, l.conflictLabel(c)).TextColor(c.Theme().Warning).FontSize(13).Grow(1).Basis(0).MaxLines(2)
+			}
 			if m.action(c, tr("查看更改"), previewIcon, true, false) {
 				s.compare = v.Canvas
 			}
@@ -205,7 +253,20 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			}
 			ui.Spacer(c)
 		}
-		if s.dirty || v.Canvas.Submitted {
+		if l != nil {
+			if l.rejected || l.offline {
+				if m.action(c, tr("重新同步"), reload, false, false) {
+					l.rejected = false
+					l.readFirst = true
+					l.next = time.Time{}
+					h.next = time.Time{}
+					c.After(time.Millisecond)
+				}
+			} else if m.action(c, tr("预览"), previewIcon, true, busy || !l.canReview() || issue != "" || len(g.Nodes) == 0) {
+				s.review = v.Canvas
+				s.workVersion = h.view.Work.Revision
+			}
+		} else if s.dirty || v.Canvas.Submitted {
 			if m.action(c, tr("保存到主机"), reviewSave, true, busy || !g.ValidDraft()) {
 				m.studioSend(h, link.Operation{Mode: "canvas-save", Canvas: &link.CanvasSlot{Graph: g.Clone(), Version: s.base}})
 			}
@@ -217,7 +278,13 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 }
 
 func canvasSummary(c *ui.Context, g workflow.Canvas) {
+	canvasSummaryWhere(c, g, 0)
+}
+func canvasSummaryWhere(c *ui.Context, g workflow.Canvas, id int) {
 	for i, n := range g.Nodes {
+		if id != 0 && n.ID != id {
+			continue
+		}
 		card(c, func() {
 			label := fmt.Sprintf("%02d  %s", i+1, editorTitle(c, n.Tool))
 			if len(n.Inputs) > 0 {
@@ -225,6 +292,9 @@ func canvasSummary(c *ui.Context, g workflow.Canvas) {
 				for _, in := range n.Inputs {
 					label += fmt.Sprintf(" %02d", slices.IndexFunc(g.Nodes, func(x workflow.CanvasNode) bool { return x.ID == in })+1)
 				}
+			}
+			if id != 0 {
+				label += fmt.Sprintf("   ·   X %.1f   Y %.1f", n.X, n.Y)
 			}
 			ui.Text(c, label).FontWeight(550).FontSize(14)
 			if n.Text != "" {

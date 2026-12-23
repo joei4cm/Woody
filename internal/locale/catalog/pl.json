@@ -1829,5 +1829,21 @@
   "查看更改": "Zobacz zmiany",
   "使用主机版本": "Użyj wersji hosta",
   "保留我的版本": "Zachowaj moją wersję",
-  "长按节点连线": "Przytrzymaj węzeł, aby połączyć"
+  "长按节点连线": "Przytrzymaj węzeł, aby połączyć",
+  "实时协作": "Wspólna edycja",
+  "加入协作": "Dołącz",
+  "退出协作": "Opuść",
+  "正在同步": "Synchronizacja",
+  "本机修改": "Zmiany lokalne",
+  "自动同步修改和引用图片": "Zmiany i powiązane obrazy synchronizują się automatycznie",
+  "同步冲突": "Konflikt synchronizacji",
+  "共享画布": "Wspólne płótno",
+  "重新同步": "Synchronizuj ponownie",
+  "使用共享版本": "Użyj wspólnej wersji",
+  "最新编辑": "Ostatnia edycja",
+  "开始协作": "Udostępnij",
+  "结束协作": "Zakończ udostępnianie",
+  "邀请": "Zaproś",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Wybrane urządzenia mogą wyświetlać i edytować płótno oraz powiązane obrazy. Zmiany są synchronizowane automatycznie.",
+  "已删除": "Usunięto"
 }

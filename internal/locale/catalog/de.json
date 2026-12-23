@@ -1829,5 +1829,21 @@
   "查看更改": "Änderungen ansehen",
   "使用主机版本": "Host-Version verwenden",
   "保留我的版本": "Meine Version behalten",
-  "长按节点连线": "Zum Verbinden Knoten gedrückt halten"
+  "长按节点连线": "Zum Verbinden Knoten gedrückt halten",
+  "实时协作": "Live-Bearbeitung",
+  "加入协作": "Beitreten",
+  "退出协作": "Verlassen",
+  "正在同步": "Synchronisierung",
+  "本机修改": "Lokale Änderungen",
+  "自动同步修改和引用图片": "Änderungen und verknüpfte Bilder werden automatisch synchronisiert",
+  "同步冲突": "Synchronisierungskonflikt",
+  "共享画布": "Geteilte Leinwand",
+  "重新同步": "Neu abgleichen",
+  "使用共享版本": "Geteilte Version nutzen",
+  "最新编辑": "Zuletzt bearbeitet",
+  "开始协作": "Freigeben",
+  "结束协作": "Freigabe beenden",
+  "邀请": "Einladen",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Ausgewählte Geräte können diese Leinwand und verknüpfte Bilder ansehen und bearbeiten. Änderungen werden automatisch synchronisiert.",
+  "已删除": "Gelöscht"
 }

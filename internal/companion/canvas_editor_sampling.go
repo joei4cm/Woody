@@ -49,7 +49,9 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode)
 	seed := value(s.Seed)
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		muted(c, "Seed")
-		if assets.Field(c, &seed, 48).Grow(1).Basis(0).Label("Seed").Placeholder(tr("随机")).Autocorrect(false).Changed() {
+		seedInput := assets.Field(c, &seed, 48).Grow(1).Basis(0).Label("Seed").Placeholder(tr("随机")).Autocorrect(false)
+		e.composing = seedInput.Composing()
+		if seedInput.Changed() {
 			if seed == "" {
 				s.Seed = 0
 			} else if x, err := strconv.ParseInt(seed, 10, 64); err == nil && x >= 0 && x < 1<<52 {
@@ -86,7 +88,7 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode)
 	if profile.Name != "" && !profile.Wan {
 		selectOne("Motion", fmt.Sprint(s.Motion), []string{"16", "32", "64", "96", "127", "160", "192", "224", "255"}, func(v string) { s.Motion, _ = strconv.Atoi(v) })
 	} else {
-		ui.TextArea(c, &s.Negative).Label(tr("负面提示词")).Placeholder(tr("负面提示词")).Height(100)
+		e.composing = ui.TextArea(c, &s.Negative).Label(tr("负面提示词")).Placeholder(tr("负面提示词")).Height(100).Composing() || e.composing
 	}
 	if s.Valid(model, e.graph.Aspect) {
 		muted(c, s.Summary(model, e.graph.Aspect))
@@ -120,7 +122,7 @@ type canvasBrush struct {
 // paths or publish a late result after switching devices, drafts or frames.
 func (m *Model) canvasFrame(h *host, item link.Output) {
 	s := &h.studio
-	session := &s.canvas
+	session := s.activeCanvas()
 	if !item.Valid() || item.Format != "png" || !h.hasOutput(item) || m.selected != h || s.transfer != nil || m.suspended || !session.open {
 		return
 	}

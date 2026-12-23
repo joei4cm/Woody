@@ -18,6 +18,7 @@ import (
 )
 
 type Device struct {
+	waitingCanvas     bool
 	receipt           Receipt
 	displayID         string
 	subscription      Subscription
@@ -49,6 +50,7 @@ func (d *Device) CanReceiveDraft() bool {
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
+	canvasChanged          chan struct{}
 	Push                   PushStatus
 	Key                    ed25519.PrivateKey
 	Pool                   PoolHandler
@@ -63,6 +65,7 @@ type Host struct {
 	control, full, trusted bool
 	SaveTrusted            func([]TrustedDevice) error
 	GitHub                 func(*Device, GitHubRequest) (GitHubView, error)
+	CanvasSync             func(*Device, CanvasSync) (LiveCanvas, error)
 	ReadOutput             func(*Device, OutputRead) ([]byte, error)
 	OnRevoke               func(*Device)
 	WorkView               func(Snapshot) *Workbench
@@ -108,6 +111,9 @@ func (h *Host) Invite(control bool) {
 }
 func (h *Host) InviteFull() { h.Invite(true); h.full = true }
 func (h *Host) release(d *Device) {
+	if d.waitingCanvas {
+		h.CanvasChanged()
+	}
 	d.cancelPush()
 	if !d.revoked && h.OnRevoke != nil {
 		h.OnRevoke(d)
@@ -157,6 +163,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		return
 	}
 	var cmd Command
+	var canvas CanvasSync
 	var read OutputRead
 	var gh GitHubRequest
 	var pair pairing
@@ -164,6 +171,9 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	var input any
 	limit := int64(32 << 10)
 	switch r.Method + " " + r.URL.Path {
+	case "POST " + path + "canvas":
+		input = &canvas
+		limit = 256 << 10
 	case "POST " + path + "output":
 		input = &read
 	case "POST " + path + "pool":
@@ -204,7 +214,15 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	if r.Context().Err() != nil {
 		return
 	}
-	status, data := h.handle(token, r.URL.Path, pair, cmd, gh, sub, read)
+	status, data := h.handle(token, r.URL.Path, pair, cmd, gh, sub, read, canvas)
+	if wait, ok := data.(canvasWait); ok {
+		h.waitCanvas(r.Context(), wait)
+		if r.Context().Err() != nil {
+			return
+		}
+		canvas.Wait = false
+		status, data = h.handle(token, r.URL.Path, pair, cmd, gh, sub, read, canvas)
+	}
 	w.WriteHeader(status)
 	if data != nil {
 		enc := json.NewEncoder(w)
@@ -220,7 +238,7 @@ func validControlPayload(op *Operation, size int64) bool {
 	return size <= 32<<10
 }
 
-func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription, read OutputRead) (status int, result any) {
+func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequest, sub Subscription, read OutputRead, canvas CanvasSync) (status int, result any) {
 	h.lock.Lock()
 	defer h.lock.Unlock()
 	if h.closed {
@@ -299,6 +317,28 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			}()
 		}
 		switch op {
+		case path + "canvas":
+			if !device.CanReceiveDraft() || h.CanvasSync == nil {
+				return 403, nil
+			}
+			view, err := h.CanvasSync(device, canvas)
+			if err == ErrAccess {
+				return 403, nil
+			}
+			if err != nil {
+				return 409, nil
+			}
+			if canvas.Wait && canvas.Graph == nil && canvas.Version == view.Version && canvas.Submitted == view.Submitted && !device.waitingCanvas {
+				if h.canvasChanged == nil {
+					h.canvasChanged = make(chan struct{})
+				}
+				device.waitingCanvas = true
+				return 200, canvasWait{h.canvasChanged, device}
+			}
+			if view.Applied {
+				h.notify()
+			}
+			return 200, view
 		case path + "output":
 			if !device.CanReceiveDraft() || h.ReadOutput == nil {
 				return 403, nil

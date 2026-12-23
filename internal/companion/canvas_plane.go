@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
@@ -16,6 +17,9 @@ import (
 // Viewport and incomplete gestures belong to this device. Only world
 // coordinates and completed graph edits travel with a draft.
 type canvasPlane struct {
+	holding           bool
+	changed           map[int]ui.Point
+	animationStart    time.Time
 	center            ui.Point
 	zoom              float32
 	manual            bool
@@ -152,6 +156,42 @@ func (p *canvasPlane) link(graph *workflow.Canvas, id int) {
 	p.invalid, p.dragging = true, false
 }
 
+// A short settling motion keeps moved cards, sockets and wires aligned.
+// The model contains final coordinates throughout. No timer runs at rest.
+func (p *canvasPlane) animateRemote(before, after workflow.Canvas) {
+	p.changed = nil
+	p.animationStart = time.Time{}
+	for _, n := range after.Nodes {
+		point := ui.Point{X: n.X, Y: n.Y}
+		if old := before.Node(n.ID); old != nil {
+			if workflow.EqualContent(workflow.Canvas{Nodes: []workflow.CanvasNode{*old}}, workflow.Canvas{Nodes: []workflow.CanvasNode{n}}) {
+				continue
+			}
+			point = ui.Point{X: old.X, Y: old.Y}
+		}
+		if p.changed == nil {
+			p.changed = map[int]ui.Point{}
+		}
+		p.changed[n.ID] = point
+	}
+}
+
+func (p *canvasPlane) transition(c *ui.Context) float32 {
+	if len(p.changed) == 0 {
+		return 0
+	}
+	if p.animationStart.IsZero() {
+		p.animationStart = c.Now()
+	}
+	f := float32(c.Now().Sub(p.animationStart)) / float32(260*time.Millisecond)
+	if f >= 1 || c.Preferences().ReduceMotion || c.Preferences().HighContrast || !c.WindowActive() || p.holding || p.source != 0 {
+		p.changed = nil
+		return 0
+	}
+	c.After(time.Second / 60)
+	return 1 - f
+}
+
 func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32) (edit bool) {
 	t := c.Theme()
 	h := max(1, height-48)
@@ -178,9 +218,15 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 	if plane.Clicked() && !pan.moved {
 		p.cancel()
 	}
+	p.holding = held
+	rest := p.transition(c)
 	boxes := make(map[int]ui.Rect, len(graph.Nodes))
 	colors := make(map[int]ui.Color, len(graph.Nodes))
 	for _, n := range graph.Nodes {
+		if from, ok := p.changed[n.ID]; ok {
+			n.X += (from.X - n.X) * rest * rest * rest
+			n.Y += (from.Y - n.Y) * rest * rest * rest
+		}
 		boxes[n.ID] = p.box(n, w, h)
 		colors[n.ID] = planeTone(c, n.Tool)
 	}
@@ -208,12 +254,16 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 			if active || target || n.ID == p.source {
 				card.Border(2, tone).Background(t.Background.Mix(tone, .06))
 			}
+			if _, changed := p.changed[n.ID]; changed {
+				card.Background(t.Background.Mix(tone, .16*rest+.04))
+			}
 			if p.source != 0 && !target && n.ID != p.source {
 				card.Opacity(.48)
 			}
 			// A touch can end over the card even after a long drag because
 			// the card follows the finger. Never open the inspector then.
 			move, dx, dy, held, began := planeMotion(card)
+			p.holding = p.holding || held
 			if move.moved && p.source == 0 {
 				if began {
 					move.initial = ui.Point{X: n.X, Y: n.Y}

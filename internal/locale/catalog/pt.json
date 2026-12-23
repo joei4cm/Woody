@@ -1829,5 +1829,21 @@
   "查看更改": "Ver alterações",
   "使用主机版本": "Usar versão do host",
   "保留我的版本": "Manter minha versão",
-  "长按节点连线": "Segure um nó para conectar"
+  "长按节点连线": "Segure um nó para conectar",
+  "实时协作": "Edição ao vivo",
+  "加入协作": "Participar",
+  "退出协作": "Sair",
+  "正在同步": "Sincronizando",
+  "本机修改": "Alterações locais",
+  "自动同步修改和引用图片": "Alterações e imagens vinculadas são sincronizadas automaticamente",
+  "同步冲突": "Conflito de sincronização",
+  "共享画布": "Tela compartilhada",
+  "重新同步": "Sincronizar novamente",
+  "使用共享版本": "Usar versão compartilhada",
+  "最新编辑": "Última edição",
+  "开始协作": "Compartilhar",
+  "结束协作": "Parar de compartilhar",
+  "邀请": "Convidar",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Os dispositivos escolhidos podem ver e editar a tela e as imagens vinculadas. As alterações são sincronizadas automaticamente.",
+  "已删除": "Excluído"
 }
