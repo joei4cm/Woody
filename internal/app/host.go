@@ -23,6 +23,7 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
+	live    liveSpace
 	studios map[*link.Device]*deviceStudio
 	directPanel
 	networks                    []link.Network
@@ -61,6 +62,9 @@ func (m *Model) endSharing(preserve bool) {
 	m.sharing.stopNetworking()
 	m.closeContinuity(preserve)
 	var problem string
+	if !preserve && m.sharing.live.store != nil && m.sharing.live.store.Drop() != nil {
+		problem = "无法保存设置"
+	}
 	if p := m.sharing.pool; p != nil {
 		p.closing = true
 		if !preserve {
@@ -128,6 +132,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	m.sharing.incoming = make(map[transferKey]*upload)
 	h.WorkAction = m.workAction
 	h.ReadOutput = m.readOutput
+	h.CanvasSync = m.syncLive
 	m.sharing.pulls = map[*link.Device]*pullPanel{}
 	h.GitHub = m.deviceGitHub
 	h.OnRevoke = m.closeDeviceGitHub

@@ -91,7 +91,7 @@ const cardW, cardH, colGap, rowGap = 184, 102, 68, 40
 
 func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 	d := &m.director
-	image := m.creative.model[0]
+	image := m.canvasModel()
 	current := -1
 	// With an empty editor the active graph occupies the same surface.
 	// Its connections are immutable, so dragging cannot change an approved job.
@@ -148,6 +148,12 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 				card.Border(1, tone)
 			} else {
 				card.Border(1, p.lineStrong)
+			}
+			if d.live != nil {
+				if card.Pressed() {
+					d.live.hold = true
+				}
+				d.live.accent(c, p, card, d.canvasIDs[id])
 			}
 			if dx, dy, held := card.Dragged(); current < 0 && held && d.linking == 0 && (dx != 0 || dy != 0) {
 				d.selectNode(id)
@@ -387,7 +393,7 @@ func (m *Model) canvasStart(c *ui.Context, p paint, height float32) {
 				})
 				if b.Clicked() && !d.planning {
 					for range count {
-						d.addNode("shot", m.creative.text)
+						d.addNode("shot", m.canvasSeedText())
 						d.addNode("video", "")
 					}
 					if count == 2 {

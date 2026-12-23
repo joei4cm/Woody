@@ -26,6 +26,8 @@ var routineNames = map[string]string{workflow.Finished: "已完成", workflow.Pa
 
 func (m *Model) directorView(c *ui.Context, p paint, w float32) {
 	d := &m.director
+	m.liveBeforeFrame()
+	defer m.liveAfterFrame(c)
 	if d.problem != "" {
 		ui.Text(c, locale.T(c, d.problem)).FontSize(13).TextColor(p.red)
 	}
@@ -80,7 +82,7 @@ func (m *Model) planSource(c *ui.Context, p paint) {
 	if space.text != "" && !clean {
 		ui.Text(c, tr("请缩短内容并移除凭据")).FontSize(12).TextColor(p.red)
 	}
-	if d.nodeCount() == 0 {
+	if d.nodeCount() == 0 && d.live == nil {
 		s, ok := m.readSpeaker(d.member)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			label := tr("选择模型")
@@ -178,9 +180,9 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		mutedCount(c, p, len(d.Tasks), 24)
 	}
 	if err != nil && d.nodeCount() > 0 {
-		id, problem := d.issue(m.creative.models, m.creative.model[0])
+		id, problem := d.issue(m.creative.models, m.canvasModel())
 		if id >= 0 {
-			label := fmt.Sprintf("%02d · %s", d.nodes(m.creative.model[0])[id].index, tr(problem))
+			label := fmt.Sprintf("%02d · %s", d.nodes(m.canvasModel())[id].index, tr(problem))
 			hint := assets.Control(c).Height(26).Padding(0, 6).Gap(6).Radius(6).AlignItems(ui.Center).Label(label).Tooltip(label).Background(p.amberBg)
 			hint.Children(func() {
 				assets.Inline(c, iconUnverified).TextColor(p.amber)
@@ -194,11 +196,13 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 			ui.Text(c, tr(problem)).FontSize(12).TextColor(p.red)
 		}
 	}
-	m.actionButton(c, p, tr("预览"), iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning, func() {
+	m.actionButton(c, p, tr("预览"), iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning || !m.liveApprovalReady(), func() {
 		for i, n := range r.Steps {
 			if n.Tool == "shot" || n.Tool == "video" {
 				r.Steps[i].Sampling.Pin()
-				d.sample[d.sampleIndex(i)].seed = fmt.Sprint(r.Steps[i].Sampling.Seed)
+				if d.live == nil {
+					d.sample[d.sampleIndex(i)].seed = fmt.Sprint(r.Steps[i].Sampling.Seed)
+				}
 			}
 		}
 		d.approved = r
@@ -347,7 +351,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 				m.actionButton(c, p, tr("停止等待"), iconStop, false, false, d.cancel)
 				return
 			}
-			if r.Wired && d.nodeCount() == 0 && !d.planning && !d.reviewing {
+			if d.live == nil && r.Wired && d.nodeCount() == 0 && !d.planning && !d.reviewing {
 				m.actionButton(c, p, tr("重新编辑"), iconComposeNote, false, false, func() {
 					m.useTemplate(r)
 				})

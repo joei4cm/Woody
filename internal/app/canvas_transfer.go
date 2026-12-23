@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -18,14 +17,14 @@ import (
 // either direction. Keep the exact version visible when the choice was made.
 type canvasTransfer struct {
 	open, pulling bool
+	endVersion    string
 	device        *link.Device
 	version       string
 	local         workflow.Canvas
 	frames        map[int]workflow.Reference
 }
 
-func (d *personalDirector) canvasOrigin(id int, image string) ui.Point {
-	n := d.nodes(image)[id]
+func (d *personalDirector) canvasOrigin(id int, n cutCard) ui.Point {
 	y := float32(n.row * (cardH + rowGap))
 	if id == cutNode {
 		y = float32(max(0, len(d.Clips)-1)) * (cardH + rowGap) / 2
@@ -37,17 +36,17 @@ func (m *Model) desktopCanvas() (workflow.Canvas, map[int]workflow.Reference, er
 	d := &m.director
 	g := workflow.CanvasFromDraft(d.proposal, d.Board)
 	g.Aspect = d.aspect
+	if d.live != nil {
+		g.Image = d.live.image
+	}
 	frames := map[int]workflow.Reference{}
+	cards := d.nodes(m.canvasModel())
 	// Desktop indexes are sparse by node kind. Preserve incoming stable IDs
 	// across reordering and remap the generated ordinal input references.
 	for i := range g.Nodes {
 		id := d.stepID(i)
 		if d.canvasIDs[id] == 0 {
-			k := 1
-			for slices.Contains(d.canvasIDs[:], k) {
-				k++
-			}
-			d.canvasIDs[id] = k
+			d.canvasIDs[id] = workflow.NewCanvasID(d.canvasIDs[:])
 		}
 	}
 	for i := range g.Nodes {
@@ -63,11 +62,11 @@ func (m *Model) desktopCanvas() (workflow.Canvas, map[int]workflow.Reference, er
 		if id == d.selected {
 			g.Selected = n.ID
 		}
-		pos := d.canvasOrigin(id, g.Image)
+		pos := d.canvasOrigin(id, cards[id])
 		n.X = (pos.X + d.offset[id].X) * 240 / (cardW + colGap)
 		n.Y = (pos.Y + d.offset[id].Y) * 144 / (cardH + rowGap)
 		if n.Tool == "shot" {
-			g.Image = m.creative.model[0]
+			g.Image = m.canvasModel()
 		}
 		if n.Tool != "shot" && n.Tool != "video" {
 			continue
@@ -99,20 +98,30 @@ func (m *Model) takeCanvas(s *deviceStudio) error {
 		return changed
 	}
 	d := &m.director
-	d.resetBoard()
+	if d.live != nil {
+		return changed
+	}
+	m.restoreCanvas(g, s.canvasReference)
 	d.trigger, d.recipient, d.title = "now", "", ""
+	return nil
+}
+
+func (m *Model) restoreCanvas(g workflow.Canvas, lookup func(string) (workflow.Reference, bool)) {
+	d := &m.director
+	d.resetBoard()
 	d.proposal, d.Board = g.Draft()
 	d.aspect = g.Aspect
+	cards := d.nodes(g.Image)
 	for i, n := range g.Nodes {
 		id := d.stepID(i)
 		d.canvasIDs[id] = n.ID
 		if n.ID == g.Selected {
 			d.selectNode(id)
 		}
-		pos := d.canvasOrigin(id, g.Image)
+		pos := d.canvasOrigin(id, cards[id])
 		d.offset[id] = ui.Point{X: n.X*(cardW+colGap)/240 - pos.X, Y: n.Y*(cardH+rowGap)/144 - pos.Y}
 		if n.Tool == "shot" {
-			m.creative.model[0] = g.Image
+			m.setCanvasModel(g.Image)
 		}
 		if n.Tool != "shot" && n.Tool != "video" {
 			continue
@@ -123,14 +132,13 @@ func (m *Model) takeCanvas(s *deviceStudio) error {
 			f.seed = fmt.Sprint(n.Sampling.Seed)
 		}
 		if n.Frame != "" {
-			f.reference, _ = s.canvasReference(n.Frame)
+			f.reference, _ = lookup(n.Frame)
 		}
 	}
-	if g.Selected == 0 {
+	if g.Selected == 0 && len(g.Nodes) > 0 {
 		d.selectNode(d.stepID(0))
 	}
 	d.reveal = false
-	return nil
 }
 
 func (m *Model) transferCanvas(x canvasTransfer) {
@@ -222,6 +230,10 @@ func (m *Model) canvasTransfers(c *ui.Context, p paint) {
 		return
 	}
 	assets.Enter(c, ui.Column(c)).Gap(6).Radius(10).Background(p.subtle).Padding(8, 12).Children(func() {
+		m.liveControls(c, p)
+		if d.live != nil {
+			return
+		}
 		for _, dev := range m.sharing.host.Devices() {
 			if !dev.CanReceiveDraft() {
 				continue

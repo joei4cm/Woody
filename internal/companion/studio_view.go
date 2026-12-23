@@ -111,7 +111,7 @@ func (m *Model) studioEditor(c *ui.Context, h *host, v *link.StudioView, busy bo
 				s.dismiss, s.note, s.launch = "", "", link.Launch{}
 			}
 		}
-		if v.Canvas != nil && m.typePicker.Active.SectionTab(c, editorJoin, tr("画布"), v.Incoming != nil || s.canvas.dirty, true, 0, 52) {
+		if v.Canvas != nil && m.typePicker.Active.SectionTab(c, editorJoin, tr("画布"), v.Incoming != nil || s.canvas.dirty || v.Live != nil, true, 0, 52) {
 			h.openCanvas()
 		}
 	})

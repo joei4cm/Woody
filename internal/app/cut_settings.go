@@ -119,7 +119,7 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 	d := &m.director
 	f := &d.sample[id]
 	tr := func(k string) string { return locale.T(c, k) }
-	model, prompt := m.creative.model[0], ""
+	model, prompt := m.canvasModel(), ""
 	if id >= firstClip {
 		clip := d.Clips[id-firstClip]
 		model, prompt = clip.Model, clip.Prompt
@@ -151,7 +151,7 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 		choose(c, d.aspect, []option{{"", "16:9"}, {"9:16", "9:16"}, {"1:1", "1:1"}}, func(v string) { d.aspect = v })
 	})
 	row("Seed", func() {
-		ui.TextInput(c.Key(id+400), &f.seed).Label("Seed").Placeholder(tr("随机")).Height(31).Grow(1).Basis(0).Border(1, p.line).Radius(6)
+		d.observeIME(ui.TextInput(c.Key("node-seed"), &f.seed).Label("Seed").Placeholder(tr("随机")).Height(31).Grow(1).Basis(0).Border(1, p.line).Radius(6))
 		if glyph(c, p, iconRetry, tr("随机"), tr("随机"), false, false, true) {
 			s := workflow.Sampling{}
 			s.Pin()
@@ -165,7 +165,7 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 	if prof.Name != "" && !prof.Wan {
 		selectOne("Motion", fmt.Sprint(f.Motion), []string{"16", "32", "64", "96", "127", "160", "192", "224", "255"}, func(v string) { f.Motion, _ = strconv.Atoi(v) })
 	} else {
-		ui.TextAreaBase(c.Key(700+id), &f.Negative).Label(tr("负面提示词")).Placeholder(tr("负面提示词")).Height(64).FontSize(13).Padding(8).Background(p.canvas).Border(1, p.line).Radius(7)
+		d.observeIME(ui.TextAreaBase(c.Key("node-negative"), &f.Negative).Label(tr("负面提示词")).Placeholder(tr("负面提示词")).Height(64).FontSize(13).Padding(8).Background(p.canvas).Border(1, p.line).Radius(7))
 	}
 	s, ok := f.values(model, d.aspect)
 	if !ok {
@@ -195,6 +195,9 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 
 func (m *Model) useTemplate(r workflow.Routine) {
 	d := &m.director
+	if d.live != nil {
+		return
+	}
 	d.resetBoard()
 	d.restoreDraft(r)
 	if len(d.proposal.Steps) == 0 {
@@ -202,6 +205,6 @@ func (m *Model) useTemplate(r workflow.Routine) {
 	}
 	d.trigger, d.recipient, d.title = "now", "", ""
 	if r.Image != "" {
-		m.creative.model[0] = r.Image
+		m.setCanvasModel(r.Image)
 	}
 }

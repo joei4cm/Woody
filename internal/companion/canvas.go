@@ -152,7 +152,7 @@ func (s *canvasSession) stepHistory(redo bool) {
 	s.stamp++
 }
 func (ms *mobileStudio) canvasBack() {
-	s := &ms.canvas
+	s := ms.activeCanvas()
 	ms.stopDownload()
 	switch {
 	case s.share:
@@ -161,7 +161,8 @@ func (ms *mobileStudio) canvasBack() {
 		s.review, s.compare = nil, nil
 	case s.editor.back():
 	default:
-		s.open = false
+		ms.pauseCanvas()
+		ms.canvas.open = false
 	}
 }
 
@@ -171,6 +172,8 @@ func (s *canvasSession) disarm() {
 	s.editor.guide = canvasBrush{}
 	s.editor.removing = false
 	s.editor.plane.cancel()
+	s.editor.plane.holding = false
+	s.editor.composing = false
 }
 
 func (h *host) openCanvas() {

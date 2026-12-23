@@ -26,6 +26,9 @@ type phoneRecovery struct {
 	comparing                          bool
 }
 type phoneMark struct {
+	LiveID                  string
+	LiveStamp               uint64
+	LiveActive              bool
 	CanvasOpen              bool
 	Canvas                  uint64
 	Studio                  string
@@ -35,6 +38,8 @@ type phoneMark struct {
 }
 type phoneText struct{ Text, Mode string }
 type phoneCheckpoint struct {
+	LiveActive     bool              `json:",omitempty"`
+	Live           *liveCheckpoint   `json:",omitempty"`
 	CanvasOpen     bool              `json:",omitempty"`
 	Canvas         *canvasCheckpoint `json:",omitempty"`
 	Studio         string
@@ -103,16 +108,18 @@ func (h *host) writePhone() bool {
 	r.partial = false
 	if cs := &h.studio.canvas; cs.dirty {
 		g := cs.editor.graph
-		allowed := g.ValidDraft()
-		for _, n := range g.Nodes {
-			if !checkpointText(n.Text) || !checkpointText(n.Sampling.Negative) {
-				allowed = false
-				break
-			}
-		}
-		if allowed {
+		if validCheckpointGraph(g) {
 			s.Canvas = &canvasCheckpoint{Base: cs.base, Graph: g}
 		} else {
+			r.partial = true
+		}
+	}
+	if l := h.studio.live; l != nil && (l.open || l.dirty) {
+		s.LiveActive = l.open
+		s.Live = &liveCheckpoint{ID: l.current.ID}
+		if l.initialized && validCheckpointGraph(l.editor.graph) && validCheckpointGraph(l.original) {
+			s.Live.Base, s.Live.Graph, s.Live.Original = l.base, l.editor.graph, l.original
+		} else if l.dirty {
 			r.partial = true
 		}
 	}
@@ -174,6 +181,7 @@ func (m *Model) recoverPhone(h *host) {
 	}
 	if w.Studio != nil {
 		h.studio.canvas.recover(s.Canvas, w.Studio.Canvas)
+		h.studio.recoverLive(w.Studio.Live, s.Live, s.LiveActive)
 	}
 	if w.Studio != nil && checkpointText(s.Studio) && h.studio.draft == "" {
 		h.studio.draft = s.Studio
@@ -236,12 +244,17 @@ func (m *Model) recoverPhone(h *host) {
 }
 
 func (m *Model) observePhone(h *host) {
-	if !fullAccess(h) || h.recovery.store == nil || h.recovery.blocked {
+	if (!fullAccess(h) && !h.offlineCanvas()) || h.recovery.store == nil || h.recovery.blocked {
 		return
 	}
 	r := &h.recovery
 	f := savedEditor(h.formFor())
 	mark := phoneMark{CanvasOpen: h.panel == "studio" && h.studio.canvas.open, Canvas: h.studio.canvas.stamp, Studio: h.studio.draft, Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
+	if l := h.studio.live; l != nil {
+		mark.LiveID = l.current.ID
+		mark.LiveStamp = l.stamp
+		mark.LiveActive = l.open
+	}
 	if p := h.readingPosition(); p.Kind != "plan" && p.Kind != "tool" && p.Matches(h.view.Work) && h.jumpPatch == nil && h.chatPoint.Jump == 0 {
 		mark.Point = p
 	}
@@ -284,7 +297,7 @@ func (m *Model) Suspend() {
 	}
 	m.activation++
 	for _, h := range m.hosts {
-		h.studio.canvas.disarm()
+		h.studio.pauseCanvas()
 		h.studio.launch = link.Launch{}
 		h.studio.stopDownload()
 		h.cancelRead()

@@ -1829,5 +1829,21 @@
   "查看更改": "Voir les modifications",
   "使用主机版本": "Utiliser la version de l’hôte",
   "保留我的版本": "Garder ma version",
-  "长按节点连线": "Appui long sur un nœud pour relier"
+  "长按节点连线": "Appui long sur un nœud pour relier",
+  "实时协作": "Édition en direct",
+  "加入协作": "Rejoindre",
+  "退出协作": "Quitter",
+  "正在同步": "Synchronisation",
+  "本机修改": "Modifications locales",
+  "自动同步修改和引用图片": "Synchronisation automatique des modifications et images liées",
+  "同步冲突": "Conflit de synchronisation",
+  "共享画布": "Canevas partagé",
+  "重新同步": "Resynchroniser",
+  "使用共享版本": "Utiliser la version partagée",
+  "最新编辑": "Dernière modification",
+  "开始协作": "Partager",
+  "结束协作": "Arrêter le partage",
+  "邀请": "Inviter",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Les appareils choisis peuvent voir et modifier le canevas et les images liées. Les modifications sont automatiquement synchronisées.",
+  "已删除": "Supprimé"
 }

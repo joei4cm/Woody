@@ -34,6 +34,7 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
+	Live            *LiveCanvas  `json:",omitempty"`
 	CanvasPeers     []CanvasPeer `json:",omitempty"`
 	Incoming        *CanvasOffer `json:",omitempty"`
 	Canvas          *CanvasSlot  `json:",omitempty"`

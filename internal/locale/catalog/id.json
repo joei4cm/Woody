@@ -1829,5 +1829,21 @@
   "查看更改": "Lihat perubahan",
   "使用主机版本": "Gunakan versi host",
   "保留我的版本": "Simpan versi saya",
-  "长按节点连线": "Tekan lama simpul untuk menghubungkan"
+  "长按节点连线": "Tekan lama simpul untuk menghubungkan",
+  "实时协作": "Edit bersama",
+  "加入协作": "Gabung",
+  "退出协作": "Keluar",
+  "正在同步": "Menyinkronkan",
+  "本机修改": "Perubahan lokal",
+  "自动同步修改和引用图片": "Perubahan dan gambar terkait disinkronkan otomatis",
+  "同步冲突": "Konflik sinkronisasi",
+  "共享画布": "Kanvas bersama",
+  "重新同步": "Sinkronkan lagi",
+  "使用共享版本": "Gunakan versi bersama",
+  "最新编辑": "Edit terakhir",
+  "开始协作": "Bagikan",
+  "结束协作": "Berhenti berbagi",
+  "邀请": "Undang",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Perangkat yang dipilih dapat melihat dan mengedit kanvas serta gambar terkait. Perubahan disinkronkan otomatis.",
+  "已删除": "Dihapus"
 }

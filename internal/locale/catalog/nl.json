@@ -1829,5 +1829,21 @@
   "查看更改": "Wijzigingen bekijken",
   "使用主机版本": "Hostversie gebruiken",
   "保留我的版本": "Mijn versie behouden",
-  "长按节点连线": "Houd een knooppunt vast om te verbinden"
+  "长按节点连线": "Houd een knooppunt vast om te verbinden",
+  "实时协作": "Live bewerken",
+  "加入协作": "Deelnemen",
+  "退出协作": "Verlaten",
+  "正在同步": "Synchroniseren",
+  "本机修改": "Lokale wijzigingen",
+  "自动同步修改和引用图片": "Wijzigingen en gekoppelde afbeeldingen worden automatisch gesynchroniseerd",
+  "同步冲突": "Synchronisatieconflict",
+  "共享画布": "Gedeeld canvas",
+  "重新同步": "Opnieuw synchroniseren",
+  "使用共享版本": "Gedeelde versie gebruiken",
+  "最新编辑": "Laatste bewerking",
+  "开始协作": "Delen",
+  "结束协作": "Delen stoppen",
+  "邀请": "Uitnodigen",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Geselecteerde apparaten kunnen het canvas en de gekoppelde afbeeldingen bekijken en bewerken. Wijzigingen worden automatisch gesynchroniseerd.",
+  "已删除": "Verwijderd"
 }

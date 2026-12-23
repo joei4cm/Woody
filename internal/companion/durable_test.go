@@ -22,7 +22,7 @@ func TestDurablePhone(t *testing.T) {
 	receipt := ""
 	srv.SaveTrusted = func([]link.TrustedDevice) error { return nil }
 	srv.WorkView = func(link.Snapshot) *link.Workbench {
-		return &link.Workbench{Studio: &link.StudioView{Canvas: &link.CanvasSlot{}}, Node: "node", Member: "owner", CanChat: true, Ready: true, SupportsPositions: true, Revision: "1", Tasks: []link.Task{{ID: "item"}}, TakenDraft: receipt}
+		return &link.Workbench{Studio: &link.StudioView{Canvas: &link.CanvasSlot{}, Live: &link.LiveCanvas{ID: "room"}}, Node: "node", Member: "owner", CanChat: true, Ready: true, SupportsPositions: true, Revision: "1", Tasks: []link.Task{{ID: "item"}}, TakenDraft: receipt}
 	}
 	srv.WorkAction = func(*link.Device, link.Operation) error { t.Error("replayed a command"); return nil }
 	srv.InviteTrusted(true)
@@ -65,15 +65,34 @@ func TestDurablePhone(t *testing.T) {
 	h.studio.draft = "private checklist"
 	h.openCanvas()
 	h.studio.canvas.editor.graph.Starter(2, "first shot")
-	h.studio.canvas.editor.graph.Selected = 3
+	secondID := h.studio.canvas.editor.graph.Nodes[1].ID
+	h.studio.canvas.editor.graph.Selected = secondID
 	h.studio.canvas.observe(time.Now())
 	h.studio.canvas.review = h.view.Work.Studio.Canvas
+	h.studio.joinLive(h.view.Work.Studio.Live)
+	l := h.studio.activeLive()
+	live := liveDemo()
+	l.accept(liveReply{data: live})
+	l.editor.graph.Nodes[0].Text = "offline"
+	l.observe(time.Now())
+	l.review = l.current.Slot
 	m.Suspend()
 	m, h = start()
-	if h.panel != "studio" || !h.studio.canvas.open || !h.studio.canvas.dirty || h.studio.canvas.editor.graph.Selected != 3 || h.studio.canvas.editor.graph.Nodes[0].Text != "first shot" || h.studio.canvas.review != nil || h.outstanding != nil {
+	if h.panel != "studio" || !h.studio.canvas.open || !h.studio.canvas.dirty || h.studio.canvas.editor.graph.Selected != secondID || h.studio.canvas.editor.graph.Nodes[0].Text != "first shot" || h.studio.canvas.review != nil || h.outstanding != nil {
 		t.Fatal("draft must reopen after authorization without reviving execution")
 	}
 
+	l = h.studio.activeLive()
+	if l == nil || l.review != nil || !l.readFirst || !l.dirty || l.editor.graph.Nodes[0].Text != "offline" || !sameCanvas(l.original, live.Slot.Graph) {
+		t.Fatal("lost offline merge ancestor or restored authorization")
+	}
+	changed := nextLive(live, "two")
+	changed.Slot.Graph.Nodes[1].Text = "desktop"
+	l.accept(liveReply{data: changed})
+	if l.editor.graph.Nodes[0].Text != "offline" || l.editor.graph.Nodes[1].Text != "desktop" || len(l.conflicts) > 0 {
+		t.Fatal("reconnect merge")
+	}
+	h.studio.leaveLive()
 	h.goTo(task)
 	h.history, h.focusedTask, h.armed = "协作板", "item", link.Confirm
 	h.claim = &draftClaim{offer: link.DraftOffer{ID: "one", Member: "owner", Text: "desktop"}, local: "phone"}

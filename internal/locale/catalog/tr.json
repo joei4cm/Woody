@@ -1829,5 +1829,21 @@
   "查看更改": "Değişiklikleri gör",
   "使用主机版本": "Ana makine sürümü",
   "保留我的版本": "Sürümümü koru",
-  "长按节点连线": "Bağlamak için düğümü basılı tutun"
+  "长按节点连线": "Bağlamak için düğümü basılı tutun",
+  "实时协作": "Canlı düzenleme",
+  "加入协作": "Katıl",
+  "退出协作": "Ayrıl",
+  "正在同步": "Eşitleniyor",
+  "本机修改": "Yerel değişiklikler",
+  "自动同步修改和引用图片": "Değişiklikler ve bağlı görseller otomatik eşitlenir",
+  "同步冲突": "Eşitleme çakışması",
+  "共享画布": "Paylaşılan tuval",
+  "重新同步": "Tekrar eşitle",
+  "使用共享版本": "Paylaşılan sürümü kullan",
+  "最新编辑": "Son düzenleme",
+  "开始协作": "Paylaş",
+  "结束协作": "Paylaşımı bitir",
+  "邀请": "Davet et",
+  "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Seçilen cihazlar bu tuvali ve bağlı görselleri görebilir ve düzenleyebilir. Değişiklikler otomatik eşitlenir.",
+  "已删除": "Silindi"
 }
