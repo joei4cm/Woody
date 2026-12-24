@@ -15,17 +15,18 @@ import (
 // revision or undo history. Leaving the room parks unsent edits locally.
 type canvasLive struct {
 	canvasSession
-	current                      link.LiveCanvas
-	pending                      *liveReply
-	request                      *liveRequest
-	next, settle, latest         time.Time
-	conflicts                    []int
-	retries                      int
-	epoch                        uint64
-	rejected, offline, readFirst bool
+	current                             link.LiveCanvas
+	pending                             *liveReply
+	request                             *liveRequest
+	next, settle, latest, until, synced time.Time
+	conflicts                           []int
+	retries, tracked, focused           int
+	epoch                               uint64
+	rejected, offline, readFirst        bool
 }
 
 type liveRequest struct {
+	node   int
 	cancel context.CancelFunc
 	sent   *workflow.Canvas
 }
@@ -62,11 +63,26 @@ func (ms *mobileStudio) joinLive(v *link.LiveCanvas) {
 	if v == nil || v.ID == "" {
 		return
 	}
-	ms.authorizeLive(v)
+	ms.browser.close()
+	if old := ms.live; old != nil && old.current.ID != v.ID {
+		old.pause()
+		old.open = false
+		if ms.parked == nil {
+			ms.parked = map[string]*canvasLive{}
+		}
+		ms.parked[old.current.ID] = old
+		ms.live = nil
+		ms.boardStamp++
+	}
+	if ms.live == nil && ms.parked[v.ID] != nil {
+		ms.live = ms.parked[v.ID]
+		delete(ms.parked, v.ID)
+		ms.boardStamp++
+	}
 	ms.canvas.disarm()
 	ms.stopDownload()
 	if ms.live == nil {
-		ms.live = &canvasLive{current: link.LiveCanvas{ID: v.ID, Members: v.Members}}
+		ms.live = &canvasLive{current: link.LiveCanvas{ID: v.ID, Name: v.Name, Members: v.Members}}
 	}
 	ms.live.open = true
 	ms.live.pause()
@@ -81,6 +97,7 @@ func (ms *mobileStudio) leaveLive() {
 }
 
 func (ms *mobileStudio) pauseCanvas() {
+	ms.browser.close()
 	ms.canvas.disarm()
 	if l := ms.activeLive(); l != nil {
 		l.pause()
@@ -94,6 +111,9 @@ func (l *canvasLive) pause() {
 	l.epoch++
 	l.cancelRead()
 	l.pending = nil
+	l.focused = 0
+	l.current.Editors = nil
+	l.current.Presence = ""
 	l.disarm()
 	l.readFirst = true
 	l.next = time.Time{}
@@ -122,6 +142,8 @@ func validCheckpointGraph(g workflow.Canvas) bool {
 }
 
 type liveCheckpoint struct {
+	Center          ui.Point
+	Zoom            float32
 	ID, Base        string
 	Graph, Original workflow.Canvas
 }
@@ -137,6 +159,9 @@ func (ms *mobileStudio) recoverLive(v *link.LiveCanvas, d *liveCheckpoint, activ
 		return
 	}
 	l.load(&link.CanvasSlot{Version: d.Base, Graph: d.Original})
+	if d.Zoom >= .12 && d.Zoom <= 2 && d.Center.X >= -65536 && d.Center.X <= 65536 && d.Center.Y >= -65536 && d.Center.Y <= 65536 {
+		l.editor.plane = canvasPlane{manual: true, zoom: d.Zoom, center: d.Center}
+	}
 	l.last = d.Graph.Clone()
 	l.editor.graph = d.Graph.Clone()
 	l.dirty = !workflow.EqualContent(d.Graph, d.Original)
@@ -170,15 +195,36 @@ func (l *canvasLive) touching() bool {
 // Do not splice a graph under the user's finger, into an IME composition,
 // or while a stroke can still roll back. At most one response waits.
 func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
-	if m.suspended || m.selected != h || !fullAccess(h) || h.client.ActiveEndpoint() == "" || l.request != nil {
+	if m.suspended || m.selected != h || !fullAccess(h) || h.client.ActiveEndpoint() == "" {
 		return
 	}
 	now := time.Now()
-	if l.touching() {
+	track := h.view.Work.Studio != nil && h.view.Work.Studio.MultiCanvas && h.panel == "studio" && h.studio.canvas.open && h.studio.browser.page == ""
+	node := 0
+	if !track || l.review != nil || l.compare != nil {
+		l.focused = 0
+	}
+	if track {
+		node = l.trackNode(now)
+		if node != 0 {
+			c.After(l.until.Sub(now))
+		}
+	}
+	if l.request != nil && l.request.node != node {
+		l.cancelRead()
+	}
+	if l.request != nil {
 		return
 	}
-	if delay := l.settle.Sub(now); delay > 0 {
-		c.After(delay)
+	if delay := l.settle.Sub(now); l.touching() || delay > 0 {
+		if delay > 0 {
+			c.After(delay)
+		}
+		// Report the source while a drag is in progress, but retain graph changes
+		// until the user lifts their finger and the gesture can no longer roll back.
+		if !l.readFirst && !h.busy && (node != l.tracked || node != 0 && now.Sub(l.synced) >= 4*time.Second) {
+			m.requestCanvas(h, l, link.CanvasSync{ID: l.current.ID, Version: l.current.Version, Track: true, Node: node, Presence: l.current.Presence})
+		}
 		return
 	}
 	l.latest = time.Time{}
@@ -195,11 +241,16 @@ func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
 	if (!h.studio.canvas.open || h.panel != "studio") && !write && !(l.dirty && l.readFirst) {
 		return
 	}
-	if wait := l.next.Sub(now); wait > 0 && !write {
+	if wait := l.next.Sub(now); wait > 0 && !write && (l.readFirst || node == l.tracked) {
 		c.After(wait)
 		return
 	}
 	req := link.CanvasSync{ID: l.current.ID, Version: l.current.Version}
+	if h.view.Work.Studio != nil && h.view.Work.Studio.MultiCanvas {
+		req.Track = true
+		req.Node = node
+		req.Presence = l.current.Presence
+	}
 	if write {
 		g := l.editor.graph.Clone()
 		g.Selected = 0 // viewport and selection are always local
@@ -210,7 +261,7 @@ func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
 		}
 		req.Version, req.Graph = l.base, &g
 	} else if !l.readFirst && l.current.Version != "" {
-		req.Wait = true
+		req.Wait = l.tracked == node
 		req.Submitted = l.current.Submitted
 	}
 	m.requestCanvas(h, l, req)
@@ -218,7 +269,7 @@ func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
 
 func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-	flight := &liveRequest{cancel: cancel, sent: req.Graph}
+	flight := &liveRequest{cancel: cancel, sent: req.Graph, node: req.Node}
 	l.request = flight
 	epoch := l.epoch
 	client := h.client
@@ -240,12 +291,7 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 			return
 		}
 		if errors.Is(err, link.ErrAccess) {
-			h.studio.authorizeLive(nil)
-			if h.view.Work.Studio != nil {
-				h.view.Work.Studio.Live = nil
-			}
-			h.next = time.Time{}
-			h.notice = "任务或权限已变化，请刷新后重新核对"
+			h.dismissBoard(req.ID)
 			return
 		}
 		if err != nil {
@@ -255,6 +301,9 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 				l.next = time.Now().Add(time.Second)
 				return
 			}
+			l.current.Editors = nil
+			l.current.Presence = ""
+			h.studio.browser.armed = false
 			l.readFirst, l.offline = true, true
 			l.retries = min(7, l.retries+1)
 			l.next = time.Now().Add(retryDelay(l.retries))
@@ -265,12 +314,21 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 		}
 		l.readFirst, l.offline = false, false
 		l.retries = 0
+		l.tracked = req.Node
+		l.synced = time.Now()
 		l.next = time.Now().Add(120 * time.Millisecond)
 		if data.Version != l.current.Version || data.Submitted {
 			l.review = nil
 			if data.Version != l.current.Version {
 				l.compare = nil
 			}
+		}
+		// A presence refresh during a gesture must not replace a pending
+		// graph (especially one acknowledging an in-flight edit).
+		if l.pending != nil {
+			l.pending.data.Editors = data.Editors
+			l.pending.data.Presence = data.Presence
+			return
 		}
 		// Delay application until the current local edit has settled.
 		l.pending = &liveReply{data: data, sent: flight.sent}
@@ -286,6 +344,7 @@ func (l *canvasLive) accept(reply liveReply) {
 	}
 	if d.Slot == nil {
 		l.current.Author, l.current.Members, l.current.Submitted = d.Author, d.Members, d.Submitted
+		l.current.Presence, l.current.Editors, l.current.Name = d.Presence, d.Editors, d.Name
 		if l.current.Slot != nil {
 			l.current.Slot.Submitted = d.Submitted
 		}

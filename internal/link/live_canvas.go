@@ -11,14 +11,34 @@ import (
 // is conditional on an exact room and version. Stale writes return the current
 // document for a client-side three-way merge, including after a lost reply.
 type CanvasSync struct {
-	Wait, Submitted bool
-	ID, Version     string
-	Graph           *workflow.Canvas `json:",omitempty"`
+	Track, History    bool   `json:",omitempty"`
+	Node              int    `json:",omitempty"`
+	Presence, Preview string `json:",omitempty"`
+	Wait, Submitted   bool
+	ID, Version       string
+	Graph             *workflow.Canvas `json:",omitempty"`
+}
+
+// CanvasEditor contains no credential, raw cursor or draft text. Node is a
+// stable ID in this board, not the displayed ordinal.
+type CanvasEditor struct {
+	Name        string
+	Node, Color int
+}
+
+type CanvasRevision struct {
+	Version, Author, RestoredFrom string
+	Created                       time.Time
+	Nodes                         int
 }
 
 // Snapshots include metadata only. An active editor requests the graph on
 // first entry and on version changes. Submitted can change without edits.
 type LiveCanvas struct {
+	Name, Presence      string           `json:",omitempty"`
+	Editors             []CanvasEditor   `json:",omitempty"`
+	History             []CanvasRevision `json:",omitempty"`
+	Preview             *CanvasSlot      `json:",omitempty"`
 	ID, Version, Author string
 	Members             []string
 	Slot                *CanvasSlot `json:",omitempty"`
@@ -42,6 +62,9 @@ func (c Client) SyncCanvas(ctx context.Context, req CanvasSync) (LiveCanvas, err
 	} else if req.Graph != nil || state.Version != req.Version {
 		return LiveCanvas{}, ErrConflict
 	}
+	if preview := state.Preview; preview != nil && (req.Preview == "" || preview.Version != req.Preview || !preview.Graph.ValidDraft()) || preview == nil && req.Preview != "" {
+		return LiveCanvas{}, ErrConflict
+	}
 	return state, nil
 }
 
@@ -60,15 +83,24 @@ func (h *Host) waitCanvas(ctx context.Context, w canvasWait) {
 	case <-time.After(3 * time.Second):
 	}
 	h.lock.Lock()
-	w.device.waitingCanvas = false
+	w.device.waitingCanvas = ""
 	h.lock.Unlock()
 }
 
 // CanvasChanged is called under the host lock after durable publication,
 // membership changes, closing the room or invalidating a credential.
-func (h *Host) CanvasChanged() {
-	if h.canvasChanged != nil {
-		close(h.canvasChanged)
-		h.canvasChanged = nil
+func (h *Host) CanvasChanged(boards ...string) {
+	if len(boards) == 0 {
+		for id, signal := range h.canvasChanged {
+			close(signal)
+			delete(h.canvasChanged, id)
+		}
+		return
+	}
+	for _, id := range boards {
+		if signal := h.canvasChanged[id]; signal != nil {
+			close(signal)
+			delete(h.canvasChanged, id)
+		}
 	}
 }

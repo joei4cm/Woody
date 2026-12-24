@@ -1845,5 +1845,18 @@
   "结束协作": "Delen stoppen",
   "邀请": "Uitnodigen",
   "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Geselecteerde apparaten kunnen het canvas en de gekoppelde afbeeldingen bekijken en bewerken. Wijzigingen worden automatisch gesynchroniseerd.",
-  "已删除": "Verwijderd"
+  "已删除": "Verwijderd",
+  "新建画布": "Nieuw canvas",
+  "重命名": "Hernoemen",
+  "画布名称": "Canvasnaam",
+  "切换画布": "Wissel canvas",
+  "版本历史": "Versiegeschiedenis",
+  "当前版本": "Huidige versie",
+  "恢复此版本": "Deze versie herstellen",
+  "确认恢复": "Bevestigen",
+  "正在编辑": "Bewerkt",
+  "暂无历史版本": "Geen eerdere versies",
+  "恢复会生成新版本，保留当前记录。": "Herstellen maakt een nieuwe versie aan. De huidige blijft in de geschiedenis staan.",
+  "定位节点": "Knooppunt tonen",
+  "画布名称无效或已存在": "Ongeldige of bestaande canvasnaam"
 }

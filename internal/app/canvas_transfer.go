@@ -16,6 +16,8 @@ import (
 // The desktop has its own working copy. Exchanging a draft is explicit in
 // either direction. Keep the exact version visible when the choice was made.
 type canvasTransfer struct {
+	boards        *boardMenu
+	history       *boardTimeline
 	open, pulling bool
 	endVersion    string
 	device        *link.Device
@@ -230,6 +232,10 @@ func (m *Model) canvasTransfers(c *ui.Context, p paint) {
 		return
 	}
 	assets.Enter(c, ui.Column(c)).Gap(6).Radius(10).Background(p.subtle).Padding(8, 12).Children(func() {
+		if x.boards != nil {
+			m.boardPicker(c, p, x.boards)
+			return
+		}
 		m.liveControls(c, p)
 		if d.live != nil {
 			return

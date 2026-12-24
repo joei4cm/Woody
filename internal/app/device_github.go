@@ -36,6 +36,15 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	if device != nil {
+		key := planRecipient(device)
+		if key == "" && m.sharing.studios[device] != nil {
+			key = m.sharing.studios[device].peerID
+		}
+		if cursor, ok := m.sharing.live.cursors[key]; ok {
+			m.clearLiveFocus(key, cursor.room)
+		}
+	}
 	if m.director.transfer.device == device {
 		m.director.transfer = canvasTransfer{}
 	}

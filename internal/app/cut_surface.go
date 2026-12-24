@@ -95,7 +95,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 	current := -1
 	// With an empty editor the active graph occupies the same surface.
 	// Its connections are immutable, so dragging cannot change an approved job.
-	if i := d.index(d.active); i >= 0 && d.nodeCount() == 0 && d.Tasks[i].Wired {
+	if i := d.index(d.active); d.live == nil && i >= 0 && d.nodeCount() == 0 && d.Tasks[i].Wired {
 		run := d.Tasks[i]
 		current = run.Cursor() + 1
 		p, b := run.Draft()
@@ -154,6 +154,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 					d.live.hold = true
 				}
 				d.live.accent(c, p, card, d.canvasIDs[id])
+				d.live.boardMarker(c, p, card, d.canvasIDs[id], box, scale)
 			}
 			if dx, dy, held := card.Dragged(); current < 0 && held && d.linking == 0 && (dx != 0 || dy != 0) {
 				d.selectNode(id)
@@ -367,7 +368,11 @@ func (m *Model) canvasStart(c *ui.Context, p paint, height float32) {
 	d := &m.director
 	ui.Column(c).Grow(1).Center().Gap(15).Padding(16).Children(func() {
 		ui.Column(c).WidthPercent(100).MaxWidth(395).Gap(10).Children(func() {
-			ui.Text(c, tr("添加步骤，或让 Agent 根据草稿规划")).FontWeight(550).FontSize(15).TextAlign(ui.Center)
+			title := tr("添加步骤，或让 Agent 根据草稿规划")
+			if d.live != nil {
+				title = tr("新建画布")
+			}
+			ui.Text(c, title).FontWeight(550).FontSize(15).TextAlign(ui.Center)
 			for _, count := range []int{1, 2} {
 				title := tr("分镜") + "  →  " + tr("图生视频")
 				detail := "PNG   →   MP4"

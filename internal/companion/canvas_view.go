@@ -57,7 +57,7 @@ func canvasIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 }
 
 func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
-	h.studio.authorizeLive(v.Live)
+	h.studio.authorizeBoards(v)
 	l := h.studio.activeLive()
 	s := h.studio.activeCanvas()
 	tr := func(k string) string { return locale.T(c, k) }
@@ -74,6 +74,14 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		conflict = len(l.conflicts) > 0
 	}
 	busy := !fullAccess(h) || h.busy || h.outstanding != nil || h.view.Receipt == nil || v.Active != ""
+	if v.MultiCanvas && h.studio.browser.page != "" {
+		m.boardPage(c, h, h.view.Work.Studio, l, busy)
+		return
+	}
+	e.plane.editors = nil
+	if l != nil && fullAccess(h) && !l.offline {
+		e.plane.editors = l.current.Editors
+	}
 	offerID := ""
 	if v.Incoming != nil {
 		offerID = v.Incoming.ID
@@ -136,7 +144,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	if !h.studio.canvas.open {
 		return
 	}
-	if v.Live != nil && !s.share && s.compare == nil && s.review == nil {
+	if (v.Live != nil || v.MultiCanvas) && !s.share && s.compare == nil && s.review == nil {
 		if m.liveStrip(c, h, v, l) {
 			c.After(time.Millisecond)
 			return
@@ -210,7 +218,11 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		})
 		return
 	}
+	editing, page, source := e.editing, e.page, e.plane.source
 	e.body(c, h, v, m)
+	if l != nil && v.MultiCanvas {
+		l.markInteraction(time.Now(), editing, page, source)
+	}
 	s.observe(c.Now())
 	if l != nil {
 		s.dirty = !workflow.EqualContent(*g, s.original)

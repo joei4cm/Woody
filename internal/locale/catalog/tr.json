@@ -1845,5 +1845,18 @@
   "结束协作": "Paylaşımı bitir",
   "邀请": "Davet et",
   "选中设备可查看并编辑此画布和引用的图片，后续修改自动同步。": "Seçilen cihazlar bu tuvali ve bağlı görselleri görebilir ve düzenleyebilir. Değişiklikler otomatik eşitlenir.",
-  "已删除": "Silindi"
+  "已删除": "Silindi",
+  "新建画布": "Yeni tuval",
+  "重命名": "Yeniden adlandır",
+  "画布名称": "Tuval adı",
+  "切换画布": "Tuvali değiştir",
+  "版本历史": "Sürüm geçmişi",
+  "当前版本": "Geçerli sürüm",
+  "恢复此版本": "Bu sürümü geri yükle",
+  "确认恢复": "Onayla",
+  "正在编辑": "Düzenliyor",
+  "暂无历史版本": "Önceki sürüm yok",
+  "恢复会生成新版本，保留当前记录。": "Geri yükleme yeni bir sürüm oluşturur ve geçerli sürümü geçmişte tutar.",
+  "定位节点": "Düğümü bul",
+  "画布名称无效或已存在": "Tuval adı geçersiz veya kullanımda"
 }

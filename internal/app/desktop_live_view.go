@@ -58,7 +58,7 @@ func (m *Model) liveBadge(c *ui.Context, p paint) {
 		}
 	}
 	b := assets.Control(c).Label(tr("跨设备接续")).Tooltip(tr("跨设备接续")).Height(30).Gap(6).Padding(0, 9).AlignItems(ui.Center).Radius(8).Background(color.Alpha(.08))
-	if b.Hovered() || d.transfer.open {
+	if b.Hovered() || d.transfer.open && d.transfer.boards == nil {
 		b.Background(color.Alpha(.15))
 	}
 	b.Children(func() {
@@ -71,7 +71,7 @@ func (m *Model) liveBadge(c *ui.Context, p paint) {
 		}
 	})
 	if b.Clicked() {
-		d.transfer = canvasTransfer{open: !d.transfer.open}
+		d.transfer = canvasTransfer{open: !d.transfer.open || d.transfer.boards != nil}
 	}
 }
 
@@ -102,6 +102,10 @@ func (m *Model) liveControls(c *ui.Context, p paint) {
 			label := tr("开始协作")
 			if r != nil {
 				label = tr("加入协作")
+				ui.Text(c, r.Name).FontSize(13).FontWeight(550).MaxWidth(180).SingleLine().Shrink(1)
+				if d.nodeCount() > 0 {
+					m.actionButton(c, p, tr("开始协作"), iconPlus, false, blocked || d.transfer.device != nil || len(m.liveBoards()) >= maxLiveBoards, func() { fail(m.enterDesktopLive(true)) })
+				}
 			}
 			m.actionButton(c, p, label, iconForward, true, blocked || d.transfer.device != nil, func() { fail(m.enterDesktopLive(r == nil)) })
 			return
@@ -109,7 +113,8 @@ func (m *Model) liveControls(c *ui.Context, p paint) {
 		if r == nil {
 			return
 		}
-		if d.transfer.endVersion != "" && d.transfer.endVersion == r.Version {
+		canExit := !blocked && m.canLeaveBoard()
+		if canExit && d.transfer.endVersion != "" && d.transfer.endVersion == r.Version {
 			ui.Text(c, tr("结束协作")).FontSize(13).TextColor(p.amber)
 			m.actionButton(c, p, tr("取消"), iconClose, false, false, func() { d.transfer.endVersion = "" })
 			m.actionButton(c, p, tr("确认停止"), iconStop, true, false, func() {
@@ -122,8 +127,8 @@ func (m *Model) liveControls(c *ui.Context, p paint) {
 			return
 		}
 		d.transfer.endVersion = ""
-		m.actionButton(c, p, tr("退出协作"), iconBack, false, blocked || l.dirty || l.conflict != nil || r.Version != l.version, func() { m.detachDesktopLive() })
-		m.actionButton(c, p, tr("结束协作"), iconStop, false, false, func() { d.transfer.endVersion = r.Version })
+		m.actionButton(c, p, tr("退出协作"), iconBack, false, !canExit, func() { m.detachDesktopLive() })
+		m.actionButton(c, p, tr("结束协作"), iconStop, false, !canExit, func() { d.transfer.endVersion = r.Version })
 	})
 	if !d.transfer.open {
 		return
@@ -145,6 +150,11 @@ func (m *Model) liveControls(c *ui.Context, p paint) {
 			assets.Inline(c, iconDevices).TextColor(col)
 			ui.Text(c, deviceLabel(dev)).FontSize(13).Grow(1).Basis(0).SingleLine().Tooltip(deviceLabel(dev))
 			if member {
+				for _, a := range l.activity.peers {
+					if a.Name == deviceLabel(dev) {
+						d.boardEditorLink(c, p, a, true)
+					}
+				}
 				assets.Inline(c, iconCheck).TextColor(col)
 				m.actionButton(c, p, tr("撤销"), iconClose, false, false, func() { fail(m.setLiveMember(dev, false)) })
 			} else {

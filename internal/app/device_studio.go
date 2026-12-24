@@ -148,7 +148,13 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	slot.Graph = s.canvas.Graph.Clone()
 	slot.Submitted = slot.Submitted || slot.Version != "" && m.director.index(slot.Version) >= 0
 	v.Canvas = &slot
-	v.Live = m.liveView(d, false)
+	v.MultiCanvas = true
+	if grant := m.liveGrant(d); grant != "" {
+		v.Boards = m.boardsFor(grant)
+		if len(v.Boards) > 0 {
+			v.Live = &v.Boards[0]
+		}
+	}
 	m.canvasPeers(d, s, v)
 	v.LoRAs, v.Controls = slices.Clone(s.loras), slices.Clone(s.controls)
 	v.Plans = m.devicePlans(d)
@@ -164,9 +170,16 @@ func (m *Model) readOutput(d *link.Device, r link.OutputRead) ([]byte, error) {
 		return nil, changed
 	}
 	item := s.lookup(r.ID)
-	if item.Name == "" && m.liveMember(d) {
-		live := deviceStudio{items: m.liveRoom().Images}
-		item = live.lookup(r.ID)
+	if l := m.liveSpace(); item.Name == "" && l != nil {
+		grant := m.liveGrant(d)
+		for _, room := range l.rooms {
+			if room.allows(grant) {
+				live := deviceStudio{items: room.Images}
+				if item = live.lookup(r.ID); item.Name != "" {
+					break
+				}
+			}
+		}
 	}
 	if !item.Output.Valid() || item.Output.Digest != r.Digest {
 		return nil, changed
