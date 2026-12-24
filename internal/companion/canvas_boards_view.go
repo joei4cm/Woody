@@ -143,10 +143,10 @@ func (m *Model) boardPage(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 	s := &h.studio
 	b := &s.browser
 	tr := func(k string) string { return locale.T(c, k) }
-	label := map[string]string{"boards": "切换画布", "history": "版本历史", "new": "新建画布", "rename": "重命名"}[b.page]
+	label := map[string]string{"boards": "切换画布", "history": "版本历史", "new": "新建画布", "rename": "重命名", "fork": "新建分支", "mark": "命名版本", "comments": "节点评论"}[b.page]
 	w, _ := viewport(c)
 	wide := w-m.sideWidth(w) > 740
-	if b.page == "history" && l == nil {
+	if (b.page == "history" || b.page == "fork" || b.page == "mark" || b.page == "comments") && l == nil {
 		b.close()
 		c.After(time.Millisecond)
 		return
@@ -166,6 +166,10 @@ func (m *Model) boardPage(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 		if b.page == "boards" {
 			if glyph(c, add, tr("新建画布"), false, busy || len(v.Boards) >= 12) {
 				b.page = "new"
+			}
+		} else if b.page == "comments" && b.version != l.current.Version {
+			if glyph(c, reload, tr("刷新"), false, !l.readyForBoard()) {
+				h.studio.discuss(l)
 			}
 		} else if b.page == "history" {
 			if glyph(c, reload, tr("刷新"), false, busy || b.request != nil || l.readFirst || l.offline) {
@@ -188,7 +192,22 @@ func (m *Model) boardPage(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 		case "new", "rename":
 			m.boardForm(c, h, v, busy)
 		case "history":
+			// Refresh renamed or pinned versions in place. Never replace the
+			// source of an open form or leave a restore confirmation armed.
+			updated := b.version == l.current.Version && b.meta != l.current.Meta && b.requestedMeta != l.current.Meta
+			if b.reload || updated && b.request == nil && !b.failed {
+				b.reload = false
+				target := ""
+				if b.preview != nil {
+					target = b.preview.Version
+				}
+				m.queryHistory(h, l, target)
+			}
 			m.revisions(c, h, v, l, busy, wide)
+		case "mark", "fork":
+			m.revisionForm(c, h, v, l, busy)
+		case "comments":
+			m.discussNode(c, h, l, busy)
 		}
 	})
 }
@@ -230,6 +249,9 @@ func (m *Model) boardMenu(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 				tone, bg = t.Accent, t.Accent.Alpha(.07)
 			}
 			note := tr("最新编辑") + " · " + x.Author
+			if x.Origin != "" {
+				note = tr("来自") + " · " + x.Origin
+			}
 			cached := s.parked[x.ID]
 			if s.live != nil && s.live.current.ID == x.ID {
 				cached = s.live
@@ -241,6 +263,9 @@ func (m *Model) boardMenu(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 				button := assets.Control(c).Label(name).Basis(0).Grow(1).MinHeight(54).Gap(10).Padding(7, 10).AlignItems(ui.Center).Disabled(!fullAccess(h))
 				button.Children(func() {
 					icon := editorJoin
+					if x.Origin != "" {
+						icon = branch
+					}
 					if active {
 						icon = reviewKeep
 					}
@@ -305,13 +330,19 @@ func (m *Model) boardForm(c *ui.Context, h *host, v *link.StudioView, busy bool)
 func (m *Model) revisions(c *ui.Context, h *host, v *link.StudioView, l *canvasLive, busy, wide bool) {
 	b := &h.studio.browser
 	tr := func(k string) string { return locale.T(c, k) }
-	stale := l.current.Version != b.version || boardFor(v, b.room) == nil || boardFor(v, b.room).Version != b.version
+	stale := l.current.Version != b.version || boardFor(v, b.room) == nil || boardFor(v, b.room).Version != b.version || l.current.Enhanced && b.request == nil && b.meta != l.current.Meta
 	if stale || b.failed {
 		b.armed = false
 		muted(c, tr("主机状态已更新，请重新核对"))
 	}
 	list := func() {
 		section(c, "revisions/"+b.room, func() {
+			if l.current.Enhanced && b.request == nil {
+				m.revisionTools(c, h, v, l, true, busy || stale)
+				if b.page != "history" {
+					return
+				}
+			}
 			if b.request != nil {
 				muted(c, tr("正在同步"))
 			}
@@ -331,9 +362,18 @@ func (m *Model) revisions(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 					if p.RestoredFrom != "" {
 						icon = reviewUndo
 					}
+					if p.Pinned {
+						icon = boardPin
+						fg = c.Theme().Accent
+					}
 					assets.PressIcon(c, row, icon).TextColor(fg)
 					ui.Column(c).Basis(0).Grow(1).Gap(3).Children(func() {
-						ui.Text(c, when).FontSize(15).FontWeight(550).FontFeatures("tnum").SingleLine()
+						if p.Label != "" {
+							ui.Text(c, p.Label).FontSize(15).FontWeight(600).MaxLines(2)
+							ui.Text(c, when).FontSize(12).FontFeatures("tnum").SingleLine()
+						} else {
+							ui.Text(c, when).FontSize(15).FontWeight(550).FontFeatures("tnum").SingleLine()
+						}
 						ui.Text(c, fmt.Sprintf("%s · %d   %s", tr("步骤"), p.Nodes, p.Author)).FontSize(12).TextColor(c.Theme().TextMuted).MaxLines(2)
 					})
 					assets.Inline(c, nextIcon).TextColor(fg)
@@ -356,10 +396,14 @@ func (m *Model) revisions(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 		}
 		assets.Change(c, ui.Column(c).Grow(1).Basis(0), b.preview.Version).Children(func() {
 			section(c, "preview/"+b.preview.Version, func() {
-				for _, p := range b.history {
-					if p.Version == b.preview.Version {
-						title(c, p.Created.Local().Format("01-02 15:04:05")+" · "+p.Author)
-						break
+				if l.current.Enhanced {
+					m.revisionTools(c, h, v, l, false, busy || stale)
+				} else {
+					for _, p := range b.history {
+						if p.Version == b.preview.Version {
+							title(c, p.Created.Local().Format("01-02 15:04:05")+" · "+p.Author)
+							break
+						}
 					}
 				}
 				if l.current.Slot != nil {

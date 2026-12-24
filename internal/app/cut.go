@@ -27,7 +27,7 @@ type cuttingRoom struct {
 	lastX, lastY     int
 	pausedPrompt     [firstClip]string
 	selected         int
-	draft            bool
+	draft, partial   bool
 	offset           [cutNode + 1]ui.Point
 	pan, pointer     ui.Point
 	zoom             float32

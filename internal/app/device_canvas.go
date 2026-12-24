@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"woody/internal/link"
@@ -86,8 +87,14 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	if !dev.CanReceiveDraft() || !o.Confirmed || m.repoPath == "" || m.opening {
 		return changed
 	}
-	if o.Mode == "canvas-live-create" || o.Mode == "canvas-live-rename" || o.Mode == "canvas-live-restore" {
+	// Keep a distinct operation for partial runs. A host that does not
+	// understand the target must never interpret a branch as a full run.
+	partial := o.Mode == "canvas-live-partial"
+	if strings.HasPrefix(o.Mode, "canvas-live-") && o.Mode != "canvas-live-run" && !partial {
 		return m.manageBoard(dev, o)
+	}
+	if partial && o.CanvasNode <= 0 || !partial && o.CanvasNode != 0 {
+		return changed
 	}
 	if o.Mode == "canvas-share" || o.Mode == "canvas-accept" || o.Mode == "canvas-decline" {
 		return m.routeCanvas(dev, s, o)
@@ -99,17 +106,30 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 		return s.publishCanvas(o.Canvas.Version, o.Canvas.Graph)
 	}
 	slot := s.canvas
-	live := o.Mode == "canvas-live-run"
+	live := o.Mode == "canvas-live-run" || partial
 	source := s
 	store := s.storeCanvas
+	taskID := slot.Version
 	if live {
 		r := m.liveByID(o.Peer)
-		if !r.allows(m.liveGrant(dev)) {
+		if !r.allows(m.liveGrant(dev)) || o.Target != r.Version || o.Canvas != nil {
 			return changed
 		}
 		source = &deviceStudio{items: r.Images}
-		slot = link.CanvasSlot{Version: r.Version, Graph: r.Graph, Submitted: r.Submitted}
-		store = func(v link.CanvasSlot) error { return m.markLiveSubmitted(o.Peer, v.Version, v.Submitted) }
+		slot = link.CanvasSlot{Version: r.Version, Graph: r.Graph, Submitted: m.partialSubmitted(r.ID, r.Version, o.CanvasNode)}
+		taskID = r.Version
+		if partial {
+			// Rebuild from the authorized revision, never from mobile preview data.
+			branch, err := r.Graph.Subgraph(o.CanvasNode)
+			if err != nil {
+				return changed
+			}
+			slot.Graph = branch
+			taskID = partialTaskID(r.ID, r.Version, o.CanvasNode)
+		}
+		store = func(v link.CanvasSlot) error {
+			return m.markPartialSubmitted(o.Peer, v.Version, o.CanvasNode, v.Submitted)
+		}
 	}
 	if !live && o.Mode != "canvas-run" || o.Canvas != nil || o.Target == "" || o.Target != slot.Version || slot.Submitted || !source.acceptsCanvas(slot.Graph) {
 		return changed
@@ -135,10 +155,10 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	}
 	m.loadDirector()
 	d := &m.director
-	if d.blocked || len(d.Tasks) >= 24 || d.index(slot.Version) >= 0 || m.resident.shuttingDown {
+	if d.blocked || len(d.Tasks) >= 24 || d.index(taskID) >= 0 || m.resident.shuttingDown {
 		return changed
 	}
-	r.ID, r.Created, r.Trigger, r.State = slot.Version, time.Now(), "device", workflow.Waiting
+	r.ID, r.Created, r.Trigger, r.State = taskID, time.Now(), "device", workflow.Waiting
 	r.Due, r.Project, r.Recipient, r.Label = r.Created, m.repoPath, planRecipient(dev), deviceLabel(dev)
 	if r.Recipient == "" {
 		// Expiring grants can run only while their exact device is present.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/rand"
 	"errors"
 	"os"
 	"slices"
@@ -92,6 +93,9 @@ func (l *liveSpace) open() error {
 		if err != nil || f.Load(&r) != nil || !r.valid() || r.ID != id || rooms[id] != nil {
 			return workflow.ErrStore
 		}
+		if r.Meta == "" {
+			r.Meta = rand.Text()
+		}
 		rooms[id] = &r
 	}
 	l.rooms, l.order = rooms, old.Boards
@@ -102,7 +106,7 @@ func (l *liveSpace) open() error {
 }
 
 func (r *liveRoom) valid() bool {
-	return r.ID != "" && r.Version != "" && len(r.Older) <= maxLiveHistory && r.Graph.ValidDraft()
+	return r.ID != "" && r.Version != "" && len(r.Older) <= maxLiveHistory && r.Graph.ValidDraft() && len(r.Comments) <= maxLiveComments && r.pinCount() <= maxLivePins
 }
 
 func (m *Model) liveSpace() *liveSpace {
@@ -165,6 +169,7 @@ func (l *liveSpace) forget() error {
 	for _, r := range l.rooms {
 		l.dropBoard(r)
 		r.Older = nil
+		r.ArchivedAt = nil
 		r.temporary = nil
 	}
 	l.store, l.key, l.failed = nil, nil, false
@@ -198,6 +203,9 @@ func (m *Model) saveLive(next liveRoom) error {
 	if l == nil {
 		return workflow.ErrStore
 	}
+	// Distinct from the execution and merge version. A stale metadata
+	// action must not overwrite a collaborator's pin or comment.
+	next.Meta = rand.Text()
 	old := l.rooms[next.ID]
 	if old == nil && len(l.order) >= maxLiveBoards {
 		return changed
@@ -275,16 +283,34 @@ func (m *Model) commitLiveRevision(next liveRoom, restored string) error {
 		return err
 	}
 	next.Sequence = old.Sequence + 1
-	head := link.CanvasRevision{Version: old.Version, Author: old.Author, Created: old.Created, Nodes: len(old.Graph.Nodes), RestoredFrom: old.RestoredFrom}
-	next.Older = append([]link.CanvasRevision{head}, old.Older[:min(len(old.Older), maxLiveHistory-1)]...)
+	next.Runs, next.Label, next.Pinned = nil, "", false
+	next.keepNodeComments(old)
+	head := link.CanvasRevision{Version: old.Version, Author: old.Author, Created: old.Created, Nodes: len(old.Graph.Nodes), RestoredFrom: old.RestoredFrom, Label: old.Label, Pinned: old.Pinned}
+	next.Older = append([]link.CanvasRevision{head}, old.Older...)
+	// Keep a bounded history, evicting only unpinned versions. Positions
+	// cease to be contiguous once a pin outlives the rolling window.
+	next.ArchivedAt = map[string]uint64{old.Version: old.Sequence}
+	for i, rev := range old.Older {
+		next.ArchivedAt[rev.Version] = old.archiveSequence(i)
+	}
+	var expired string
+	if len(next.Older) > maxLiveHistory {
+		i := len(next.Older) - 1
+		for next.Older[i].Pinned {
+			i--
+		}
+		expired = next.Older[i].Version
+		next.Older = slices.Delete(next.Older, i, i+1)
+		delete(next.ArchivedAt, expired)
+	}
 	if err := m.saveLive(next); err != nil {
 		if l.store != nil {
 			l.drop(old.ID + "/" + old.Version)
 		}
 		return err
 	}
-	if len(old.Older) == maxLiveHistory {
-		last := old.Older[maxLiveHistory-1].Version
+	if expired != "" {
+		last := expired
 		if l.store != nil {
 			l.drop(old.ID + "/" + last)
 		}
@@ -301,7 +327,23 @@ func (r *liveRoom) history(grant string) []link.CanvasRevision {
 	if start >= r.Sequence {
 		return nil
 	}
-	return r.Older[:min(uint64(len(r.Older)), r.Sequence-start)]
+	for i := range r.Older {
+		if r.archiveSequence(i) < start {
+			return r.Older[:i]
+		}
+	}
+	return r.Older
+}
+
+func (r *liveRoom) archiveSequence(i int) uint64 {
+	if seq, ok := r.ArchivedAt[r.Older[i].Version]; ok {
+		return seq
+	}
+	// Older stores always had a contiguous newest-first history.
+	if r.Sequence <= uint64(i) {
+		return 0
+	}
+	return r.Sequence - 1 - uint64(i)
 }
 func (m *Model) liveHistory(id string) []link.CanvasRevision {
 	if r := m.liveByID(id); r != nil {

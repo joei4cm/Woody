@@ -129,6 +129,7 @@ func (m *Model) memoryView(c *ui.Context, p paint) {
 func (m *Model) scheduleView(c *ui.Context, p paint) {
 	d := &m.director
 	tr := func(k string) string { return locale.T(c, k) }
+	m.runScopePicker(c, p)
 	docs := 0
 	for _, n := range d.proposal.Steps {
 		if n.Tool == "md" {
@@ -136,7 +137,14 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		}
 	}
 	all := []string{"now", "once"}
-	if docs == d.nodeCount() {
+	count := d.nodeCount()
+	if d.partial {
+		docs, count = 0, 1
+		if d.selected < len(d.proposal.Steps) && d.proposal.Steps[d.selected].Tool == "md" {
+			docs = 1
+		}
+	}
+	if docs == count {
 		all = append(all, "daily")
 		if docs == 1 && m.repoPath != "" && !m.opening {
 			all = append(all, "review")
@@ -175,11 +183,14 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		ui.TextInput(c, &d.when).Label(tr("定时执行")).Placeholder("YYYY-MM-DD HH:MM").Height(32).Border(1, p.line).Radius(6)
 		ui.Text(c, "YYYY-MM-DD HH:MM  ·  "+time.Now().Format("MST")).FontSize(12).TextColor(p.ink2)
 	}
-	r, err := m.compileRoutine(time.Now())
+	var scope runScope
+	r, err := m.compileScoped(time.Now(), &scope)
 	if len(d.Tasks) >= 24 {
 		mutedCount(c, p, len(d.Tasks), 24)
 	}
-	if err != nil && d.nodeCount() > 0 {
+	if err != nil && d.partial {
+		ui.Text(c, tr("请检查工作流")+" · "+tr("包含上游节点")).TextColor(p.amber).FontSize(12)
+	} else if err != nil && d.nodeCount() > 0 {
 		id, problem := d.issue(m.creative.models, m.canvasModel())
 		if id >= 0 {
 			label := fmt.Sprintf("%02d · %s", d.nodes(m.canvasModel())[id].index, tr(problem))
@@ -196,15 +207,20 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 			ui.Text(c, tr(problem)).FontSize(12).TextColor(p.red)
 		}
 	}
-	m.actionButton(c, p, tr("预览"), iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning || !m.liveApprovalReady(), func() {
+	label := tr("预览")
+	if l := d.live; l != nil && m.partialSubmitted(l.room, l.version, scope.node) {
+		label = tr("已提交")
+	}
+	m.actionButton(c, p, label, iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning || !m.liveApprovalReady(), func() {
 		for i, n := range r.Steps {
 			if n.Tool == "shot" || n.Tool == "video" {
 				r.Steps[i].Sampling.Pin()
 				if d.live == nil {
-					d.sample[d.sampleIndex(i)].seed = fmt.Sprint(r.Steps[i].Sampling.Seed)
+					d.sample[scope.slots[i]].seed = fmt.Sprint(r.Steps[i].Sampling.Seed)
 				}
 			}
 		}
+		d.reviewScope = scope
 		d.approved = r
 		d.reviewing = true
 		d.problem = ""
@@ -228,6 +244,14 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	if r.Trigger == "review" {
 		summary += "  ·  " + filepath.Base(r.Project) + "  ·  " + tr("文件变更") + " + " + tr("测试")
 	}
+	if d.reviewScope.node != 0 {
+		assets.Enter(c, ui.Row(c)).Gap(7).Wrap().AlignItems(ui.Center).Padding(8, 10).Background(p.active).Radius(8).Children(func() {
+			assets.Inline(c, iconFlow).TextColor(p.brand)
+			ui.Text(c, tr("局部执行")).FontSize(13).FontWeight(600).TextColor(p.brand)
+			ui.Text(c, fmt.Sprintf("%s %02d · %s", tr("运行到此节点"), d.nodes(m.canvasModel())[d.selected].index, tr("包含上游节点"))).FontSize(13).TextColor(p.ink2)
+			mutedCount(c, p, len(r.Steps), d.nodeCount())
+		})
+	}
 	ui.Text(c, summary).FontWeight(600).FontSize(16)
 	ui.Text(c, tr("计划将以明文保存在本机")).FontSize(13).TextColor(p.ink2)
 	if r.Image != "" {
@@ -235,14 +259,14 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	}
 	for i, node := range r.Steps {
 		ui.Column(c).Gap(6).Padding(12).Radius(8).Background(p.subtle).Children(func() {
-			ui.Text(c, routineStepLabel(c, i, node)).FontSize(13).FontWeight(600)
+			ui.Text(c, d.previewLabel(c, i, node)).FontSize(13).FontWeight(600)
 			if node.Model != "" {
 				ui.Text(c, workflow.VideoProfile(node.Model).Label()+"  ·  "+node.Model).FontSize(13).TextColor(p.brand)
 			}
 			samplingLabel(c, p, node, r)
 			if node.Sampling.UsesFrame() {
 				ui.Text(c, tr("参考图将发送至本机 ComfyUI")+" · "+node.Reference.Name).FontSize(12).TextColor(p.ink2)
-				d.maskSheet(c, p, &d.sample[i], 190, false)
+				d.maskSheet(c, p, &d.sample[d.reviewScope.slots[i]], 190, false)
 			}
 			if node.Text != "" {
 				ui.Text(c, node.Text).FontSize(14).LineHeight(1.5).Selectable()

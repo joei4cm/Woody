@@ -206,10 +206,20 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				ui.Spacer(c)
 				if d.draft {
 					m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.draft = false })
+				} else if d.live != nil {
+					thread := &d.live.discussion
+					id := d.canvasIDs[d.selected]
+					if glyph(c, p, iconDM, tr("节点评论"), tr("节点评论"), thread.open, id == 0, true) {
+						thread.open = !thread.open
+					}
 				} else if d.live == nil {
 					m.actionButton(c, p, tr("草稿"), iconComposeNote, false, false, func() { d.draft = true })
 				}
 			})
+			if d.live != nil && d.live.discussion.open && d.canvasIDs[d.selected] != 0 {
+				m.nodeComments(c, p, split)
+				return
+			}
 			if d.draft && d.live == nil {
 				ui.Scroll(c).Grow(1).Children(func() { m.planSource(c, p) })
 				return

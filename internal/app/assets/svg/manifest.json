@@ -13,6 +13,18 @@
   },
   "icons": [
     {
+      "name": "pin",
+      "file": "svg/mono/pin.svg",
+      "mode": "mono",
+      "category": "workflow",
+      "keywords": [
+        "pin",
+        "canvas",
+        "version"
+      ],
+      "usage": "Keep a canvas revision in history"
+    },
+    {
       "name": "edit-redo",
       "file": "svg/mono/edit-redo.svg",
       "mode": "mono",
