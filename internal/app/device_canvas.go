@@ -86,6 +86,9 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	if !dev.CanReceiveDraft() || !o.Confirmed || m.repoPath == "" || m.opening {
 		return changed
 	}
+	if o.Mode == "canvas-live-create" || o.Mode == "canvas-live-rename" || o.Mode == "canvas-live-restore" {
+		return m.manageBoard(dev, o)
+	}
 	if o.Mode == "canvas-share" || o.Mode == "canvas-accept" || o.Mode == "canvas-decline" {
 		return m.routeCanvas(dev, s, o)
 	}
@@ -100,8 +103,8 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	source := s
 	store := s.storeCanvas
 	if live {
-		r := m.liveRoom()
-		if r == nil || r.ID != o.Peer || !m.liveMember(dev) {
+		r := m.liveByID(o.Peer)
+		if !r.allows(m.liveGrant(dev)) {
 			return changed
 		}
 		source = &deviceStudio{items: r.Images}

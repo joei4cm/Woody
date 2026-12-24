@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
 	"woody/internal/flowui"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/workflow"
 )
@@ -17,7 +18,9 @@ import (
 // Viewport and incomplete gestures belong to this device. Only world
 // coordinates and completed graph edits travel with a draft.
 type canvasPlane struct {
-	holding           bool
+	editors           []link.CanvasEditor
+	flight            *boardFocus
+	holding, moving   bool
 	changed           map[int]ui.Point
 	animationStart    time.Time
 	center            ui.Point
@@ -35,6 +38,7 @@ var planeOut = assets.Icon("collapse")
 var planeIn = assets.Icon("expand")
 
 func (p *canvasPlane) cancel() {
+	p.flight = nil
 	p.source, p.unlink, p.dragging, p.invalid = 0, 0, false, false
 }
 
@@ -44,6 +48,7 @@ func (p *canvasPlane) focus(id int) {
 }
 
 func (p *canvasPlane) magnify(factor, dx, dy float32) {
+	p.flight = nil
 	if p.zoom <= 0 || factor <= 0 || math.IsNaN(float64(factor)) {
 		return
 	}
@@ -198,6 +203,7 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 	plane := ui.Box(c).Key(p).Height(h).Shrink(0).Clip().Radius(12).Direction(ui.LeftToRight).Background(t.Surface).Border(1, t.Border)
 	w := plane.Bounds().W
 	p.frame(graph, w, h)
+	p.travel(c, w, h)
 	if dest := graph.Node(p.unlink); (p.source != 0 && graph.Node(p.source) == nil) || (p.unlink != 0 && (dest == nil || !slices.Contains(dest.Inputs, p.source))) {
 		p.cancel()
 	}
@@ -211,6 +217,7 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 	})
 	pan, dx, dy, held, _ := planeMotion(plane)
 	if held && !p.dragging && pan.moved {
+		p.flight = nil
 		p.center.X -= dx / p.zoom
 		p.center.Y -= dy / p.zoom
 		p.manual = true
@@ -218,7 +225,7 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 	if plane.Clicked() && !pan.moved {
 		p.cancel()
 	}
-	p.holding = held
+	p.holding, p.moving = held, false
 	rest := p.transition(c)
 	boxes := make(map[int]ui.Rect, len(graph.Nodes))
 	colors := make(map[int]ui.Color, len(graph.Nodes))
@@ -265,7 +272,9 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 			move, dx, dy, held, began := planeMotion(card)
 			p.holding = p.holding || held
 			if move.moved && p.source == 0 {
+				p.moving = p.moving || held
 				if began {
+					p.flight = nil
 					move.initial = ui.Point{X: n.X, Y: n.Y}
 					graph.Selected = n.ID
 					p.manual = true
@@ -320,6 +329,7 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 						ui.Text(c, format).FontSize(11).FontWeight(550).TextColor(tone)
 					}
 				})
+				p.presenceDots(c, n.ID, b)
 			})
 		}
 		if !sockets {
@@ -479,6 +489,7 @@ func (p *canvasPlane) toolbar(c *ui.Context, graph *workflow.Canvas) {
 			ui.Text(c, fmt.Sprintf("%.0f%%", 100*p.zoom)).FontFeatures("tnum").FontSize(13).TextColor(t.TextMuted)
 		})
 		if fit.Clicked() {
+			p.flight = nil
 			p.manual = false
 		}
 		if glyph(c, planeIn, tr("放大"), false, p.zoom >= 2) {
@@ -490,6 +501,7 @@ func (p *canvasPlane) toolbar(c *ui.Context, graph *workflow.Canvas) {
 		}
 		if glyph(c, editorJoin, tr("自动布局"), false, false) {
 			graph.Layout()
+			p.flight = nil
 			p.manual = false
 		}
 	})

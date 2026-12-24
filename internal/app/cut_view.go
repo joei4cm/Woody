@@ -14,6 +14,10 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 	d := &m.director
 	tr := func(k string) string { return locale.T(c, k) }
 	_, height := c.Size()
+	if panel := d.transfer.history; panel != nil {
+		m.boardHistory(c, p, w, panel)
+		return
+	}
 	split := w >= 750
 	room := min(795, max(350, height-218))
 	if !split {
@@ -24,6 +28,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		room -= 48
 	}
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Wrap().Children(func() {
+		if m.sharing.host != nil && m.repoPath != "" && !m.opening {
+			m.boardTrigger(c, p)
+		}
 		for _, tool := range []string{"md", "ics", "shot", "video", "join"} {
 			meta := planTools[tool]
 			label := tr(meta.name)
@@ -53,9 +60,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			m.liveBadge(c, p)
 		} else if m.sharing.host != nil && m.repoPath != "" && !m.opening && len(m.sharing.host.Devices()) > 0 {
 			if glyph(c, p, iconDevices, tr("跨设备接续"), tr("跨设备接续"), d.transfer.open, d.planning, true) {
-				d.transfer = canvasTransfer{open: !d.transfer.open}
+				d.transfer = canvasTransfer{open: !d.transfer.open || d.transfer.boards != nil}
 			}
-		} else {
+		} else if d.transfer.boards == nil {
 			d.transfer = canvasTransfer{}
 		}
 		if !queueVisible && d.media() {
@@ -107,7 +114,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 	}
 	if d.transfer.open {
 		m.canvasTransfers(c, p)
-		if split && d.live != nil {
+		if split && d.transfer.boards != nil {
+			room = max(330, room-78-float32(min(4, len(m.liveBoards())))*36)
+		} else if split && d.live != nil {
 			room = max(336, room-108-float32(min(5, len(m.sharing.host.Devices())))*38)
 		}
 	}
@@ -152,7 +161,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 					if glyph(c, p, iconClose, tr("取消"), tr("取消"), false, false, true) {
 						d.linking, d.dragging = 0, false
 					}
-				} else if w >= 1000 && d.nodeCount() > 0 {
+				} else if !d.boardEditors(c, p) && w >= 1000 && d.nodeCount() > 0 {
 					ui.Text(c, tr("拖动端口连线，拖动画布平移")).SingleLine().Shrink(1).TextColor(p.ink3).FontSize(12)
 				}
 			})

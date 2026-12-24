@@ -4,99 +4,31 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base32"
-	"errors"
-	"os"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"woody/internal/link"
-	"woody/internal/resume"
 	"woody/internal/workflow"
 )
 
-// One shared working copy per shared project. It never aliases a personal
-// device slot, a handoff invitation or an execution journal. All admission,
-// publication and membership changes run under the existing host lock.
+// A board owns its content, grants, and bounded revision history.
+// No operation uses the desktop selection as a remote target.
 type liveRoom struct {
-	ID, Version, Author string
-	Graph               workflow.Canvas
-	Submitted           bool
-	Grants              []string
-	Frames              map[string]workflow.Reference
-	Images              []studioEntry
-}
-type liveSpace struct {
-	project string
-	room    *liveRoom
-	store   *resume.Store
-	failed  bool
-}
-
-func (m *Model) liveRoom() *liveRoom {
-	p := &m.sharing
-	if p.host == nil || m.repoPath == "" || m.opening {
-		return nil
-	}
-	l := &p.live
-	if l.project != m.repoPath {
-		*l = liveSpace{project: m.repoPath}
-	}
-	if p.pool == nil || len(p.pool.config.ResumeKey) == 0 {
-		return l.room
-	}
-	if l.store != nil || l.failed {
-		return l.room
-	}
-	dir, err := m.outputRoot(true)
-	if err != nil {
-		l.failed = true
-		return nil
-	}
-	defer dir.Close()
-	l.store, err = resume.New(dir.Name(), "live-workflow/"+m.repoPath, p.pool.config.ResumeKey)
-	if err != nil {
-		l.failed = true
-		return nil
-	}
-	if l.room != nil {
-		return l.room
-	}
-	var saved liveRoom
-	if err = l.store.Load(&saved); err == nil {
-		if saved.ID == "" || saved.Version == "" || !saved.Graph.ValidDraft() {
-			l.failed = true
-			return nil
-		}
-		l.room = &saved
-	} else if !errors.Is(err, os.ErrNotExist) {
-		l.failed = true
-	}
-	return l.room
-}
-
-// Copy on write. A failed checkpoint must leave the acknowledged graph and
-// version intact. Temporary-only hosts intentionally keep no restart key.
-func (m *Model) saveLive(next liveRoom) error {
-	l := &m.sharing.live
-	if l.failed || l.project != m.repoPath || l.store != nil && l.store.Save(next) != nil {
-		return workflow.ErrStore
-	}
-	l.room = &next
-	m.sharing.host.CanvasChanged()
-	return nil
-}
-
-func (m *Model) endLive() error {
-	if m.liveRoom() == nil {
-		return changed
-	}
-	l := &m.sharing.live
-	if l.store != nil && l.store.Drop() != nil {
-		return workflow.ErrStore
-	}
-	l.room = nil
-	m.sharing.host.CanvasChanged()
-	return nil
+	ID, Name, Version, Author, RestoredFrom string
+	Created                                 time.Time
+	Graph                                   workflow.Canvas
+	Submitted                               bool
+	Grants                                  []string
+	Since                                   map[string]uint64
+	Sequence                                uint64
+	Older                                   []link.CanvasRevision
+	temporary                               map[string]liveSnapshot
+	Frames                                  map[string]workflow.Reference
+	Images                                  []studioEntry
 }
 
 func (m *Model) liveGrant(dev *link.Device) string {
@@ -113,13 +45,12 @@ func (m *Model) liveGrant(dev *link.Device) string {
 }
 
 func (m *Model) liveMember(dev *link.Device) bool {
-	r := m.liveRoom()
-	if r == nil {
-		return false
-	}
-	id := m.liveGrant(dev)
-	return id != "" && slices.Contains(r.Grants, id)
+	return m.liveRoom().allows(m.liveGrant(dev))
 }
+func (r *liveRoom) allows(key string) bool {
+	return r != nil && key != "" && slices.Contains(r.Grants, key)
+}
+
 func (m *Model) setLiveMember(dev *link.Device, on bool) error {
 	r := m.liveRoom()
 	id := m.liveGrant(dev)
@@ -129,38 +60,55 @@ func (m *Model) setLiveMember(dev *link.Device, on bool) error {
 	// Discard expired temporary identities on each membership change.
 	next := *r
 	next.Grants = nil
+	next.Since = map[string]uint64{}
 	for _, d := range m.sharing.host.Devices() {
 		key := m.liveGrant(d)
 		if key != "" && (dev == d && on || dev != d && slices.Contains(r.Grants, key)) {
 			next.Grants = append(next.Grants, key)
+			next.Since[key] = r.Since[key]
+			if !r.allows(key) {
+				next.Since[key] = r.Sequence
+			}
 		}
 	}
-	return m.saveLive(next)
+	if err := m.saveLive(next); err != nil {
+		return err
+	}
+	if !on {
+		m.clearLiveFocus(id, r.ID)
+	}
+	return nil
 }
 
-func (m *Model) liveView(dev *link.Device, full bool) *link.LiveCanvas {
-	if !m.liveMember(dev) {
-		return nil
-	}
-	r := m.liveRoom()
-	v := &link.LiveCanvas{ID: r.ID, Version: r.Version, Author: r.Author, Submitted: r.Submitted}
+func (m *Model) boardInfo(r *liveRoom) link.LiveCanvas {
+	v := link.LiveCanvas{ID: r.ID, Name: r.Name, Version: r.Version, Author: r.Author, Submitted: r.Submitted}
 	for _, d := range m.sharing.host.Devices() {
-		if m.liveMember(d) {
+		if r.allows(m.liveGrant(d)) {
 			v.Members = append(v.Members, scrub(deviceLabel(d)))
-		}
-	}
-	if full {
-		v.Slot = &link.CanvasSlot{Version: r.Version, Graph: r.Graph.Clone(), Submitted: r.Submitted}
-		for _, img := range r.Images {
-			v.Items = append(v.Items, img.Output)
 		}
 	}
 	return v
 }
 
+func (m *Model) liveBoards() []link.LiveCanvas { return m.boardsFor("") }
+func (m *Model) boardsFor(grant string) []link.LiveCanvas {
+	l := m.liveSpace()
+	if l == nil {
+		return nil
+	}
+	var boards []link.LiveCanvas
+	for _, id := range l.order {
+		r := l.rooms[id]
+		if grant == "" || r.allows(grant) {
+			boards = append(boards, m.boardInfo(r))
+		}
+	}
+	return boards
+}
+
 func (m *Model) markLiveSubmitted(id, version string, submitted bool) error {
-	r := m.liveRoom()
-	if r == nil || r.ID != id || r.Version != version || r.Submitted == submitted {
+	r := m.liveByID(id)
+	if r == nil || r.Version != version || r.Submitted == submitted {
 		return changed
 	}
 	next := *r
@@ -169,9 +117,13 @@ func (m *Model) markLiveSubmitted(id, version string, submitted bool) error {
 }
 
 func (m *Model) syncLive(dev *link.Device, q link.CanvasSync) (link.LiveCanvas, error) {
-	r := m.liveRoom()
-	if r == nil || r.ID != q.ID || !m.liveMember(dev) {
+	r := m.liveByID(q.ID)
+	grant := m.liveGrant(dev)
+	if !r.allows(grant) {
 		return link.LiveCanvas{}, link.ErrAccess
+	}
+	if q.Graph != nil && (q.History || q.Preview != "") {
+		return link.LiveCanvas{}, changed
 	}
 	applied := false
 	if q.Graph != nil && q.Version == r.Version {
@@ -184,23 +136,176 @@ func (m *Model) syncLive(dev *link.Device, q link.CanvasSync) (link.LiveCanvas, 
 		}
 		applied = true
 	}
-	v := m.liveView(dev, q.Graph != nil || q.Version != r.Version)
-	if v == nil {
-		return link.LiveCanvas{}, link.ErrAccess
+	r = m.liveByID(q.ID)
+	if q.Track {
+		m.trackLive(r, grant, q.Node, scrub(deviceLabel(dev)))
+	}
+	v := m.boardInfo(r)
+	v.Editors, v.Presence = m.focusView(r, grant)
+	if q.Graph != nil || q.Version != r.Version {
+		v.Slot = &link.CanvasSlot{Version: r.Version, Graph: r.Graph.Clone(), Submitted: r.Submitted}
+		for _, img := range r.Images {
+			v.Items = append(v.Items, img.Output)
+		}
+	}
+	if q.History {
+		v.History = slices.Clone(r.history(grant))
+		for i, entry := range v.History {
+			if entry.RestoredFrom != "" && !slices.ContainsFunc(v.History, func(x link.CanvasRevision) bool { return x.Version == entry.RestoredFrom }) {
+				v.History[i].RestoredFrom = ""
+			}
+		}
+	}
+	if q.Preview != "" {
+		snap, err := m.revision(r, grant, q.Preview)
+		if err != nil {
+			return link.LiveCanvas{}, changed
+		}
+		v.Preview = &link.CanvasSlot{Version: q.Preview, Graph: snap.Graph.Clone()}
 	}
 	v.Applied = applied
-	return *v, nil
+	return v, nil
 }
 
+func (m *Model) liveName(name, id string) (string, error) {
+	l := m.liveSpace()
+	if l == nil {
+		return "", changed
+	}
+	name = strings.TrimSpace(name)
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 40 || strings.IndexFunc(name, func(c rune) bool { return unicode.IsControl(c) || unicode.Is(unicode.Bidi_Control, c) }) >= 0 || scrub(name) != name {
+		return "", changed
+	}
+	// Names are unique within a project. Numbers avoid embedding a UI locale.
+	for i := 1; i <= maxLiveBoards+1; i++ {
+		candidate := name
+		if candidate == "" {
+			candidate = fmt.Sprintf("%02d", i)
+		}
+		if !slices.ContainsFunc(l.order, func(key string) bool { return key != id && strings.EqualFold(l.rooms[key].Name, candidate) }) {
+			return candidate, nil
+		}
+		if name != "" {
+			break
+		}
+	}
+	return "", changed
+}
+
+func (m *Model) createBlankLive(name string) error {
+	return m.startLive(name, workflow.Canvas{}, nil, nil)
+}
 func (m *Model) createLive(g workflow.Canvas, refs map[int]workflow.Reference) error {
-	if m.liveRoom() != nil || m.sharing.host == nil || m.opening || m.repoPath == "" {
+	return m.startLive("", g, refs, nil)
+}
+
+func (m *Model) startLive(name string, g workflow.Canvas, refs map[int]workflow.Reference, creator *link.Device) error {
+	name, err := m.liveName(name, "")
+	if err != nil {
+		return err
+	}
+	r := liveRoom{ID: rand.Text(), Name: name}
+	author := "Woody"
+	if creator != nil {
+		grant := m.liveGrant(creator)
+		if grant == "" {
+			return changed
+		}
+		r.Grants = []string{grant}
+		author = scrub(deviceLabel(creator))
+	}
+	if err = m.publishLive(r, g, refs, nil, author); err != nil {
+		return err
+	}
+	if creator == nil {
+		return m.selectLive(r.ID)
+	}
+	return nil
+}
+
+func (m *Model) renameLive(id, version, name string) error {
+	r := m.liveByID(id)
+	if r == nil || r.Version != version || strings.TrimSpace(name) == "" {
 		return changed
 	}
-	return m.publishLive(liveRoom{ID: rand.Text()}, g, refs, nil, "Woody")
+	name, err := m.liveName(name, id)
+	if err != nil || r.Name == name {
+		return err
+	}
+	next := *r
+	next.Name, next.Version = name, rand.Text()
+	// A metadata rename invalidates stale dialogs but cannot rearm execution.
+	return m.saveLive(next)
 }
+
+func (m *Model) restoreLive(id, current, target, author string) error {
+	return m.restoreBoardVersion(id, current, target, author, "")
+}
+
+func (m *Model) restoreBoardVersion(id, current, target, author, grant string) error {
+	r := m.liveByID(id)
+	if r == nil || r.Version != current || target == current {
+		return changed
+	}
+	snap, err := m.revision(r, grant, target)
+	if err != nil {
+		return changed
+	}
+	source := deviceStudio{items: snap.Images}
+	if !source.acceptsCanvas(snap.Graph) {
+		return changed
+	}
+	next := *r
+	next.Frames = map[string]workflow.Reference{}
+	if len(snap.Images) > 0 {
+		dir, err := m.outputRoot(false)
+		if err != nil {
+			return changed
+		}
+		defer dir.Close()
+		for _, row := range snap.Images {
+			ref, valid := source.canvasReference(row.Output.ID)
+			if !valid || row.Output.ID != liveFrameID(id, ref) {
+				return changed
+			}
+			if _, err := ref.Read(dir); err != nil {
+				return changed
+			}
+			next.Frames[row.Output.ID] = ref
+		}
+	}
+	next.Version, next.Author, next.Submitted = rand.Text(), author, false
+	next.Graph, next.Images = snap.Graph, snap.Images
+	return m.commitLiveRevision(next, target)
+}
+
+func (m *Model) manageBoard(dev *link.Device, o link.Operation) error {
+	if o.Canvas != nil {
+		return changed
+	}
+	if o.Mode == "canvas-live-create" {
+		if o.Peer != "" || o.Target != "" {
+			return changed
+		}
+		return m.startLive(o.Text, workflow.Canvas{}, nil, dev)
+	}
+	r := m.liveByID(o.Peer)
+	key := m.liveGrant(dev)
+	if !r.allows(key) || r.Version != o.Target {
+		return changed
+	}
+	switch o.Mode {
+	case "canvas-live-rename":
+		return m.renameLive(r.ID, r.Version, o.Text)
+	case "canvas-live-restore":
+		return m.restoreBoardVersion(r.ID, r.Version, o.Text, scrub(deviceLabel(dev)), key)
+	}
+	return changed
+}
+
 func (m *Model) writeLive(id, version string, g workflow.Canvas, refs map[int]workflow.Reference) error {
-	r := m.liveRoom()
-	if r == nil || r.ID != id || r.Version != version {
+	r := m.liveByID(id)
+	if r == nil || r.Version != version {
 		return changed
 	}
 	return m.publishLive(*r, g, refs, nil, "Woody")
@@ -293,5 +398,5 @@ func (m *Model) publishLive(next liveRoom, g workflow.Canvas, refs map[int]workf
 	}
 	next.Version, next.Author, next.Submitted = rand.Text(), author, false
 	next.Graph, next.Frames, next.Images = g, frames, images
-	return m.saveLive(next)
+	return m.commitLiveRevision(next, "")
 }

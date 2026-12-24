@@ -15,6 +15,9 @@ import (
 )
 
 type mobileStudio struct {
+	parked                         map[string]*canvasLive
+	boardStamp                     uint64
+	browser                        boardBrowser
 	live                           *canvasLive
 	canvas                         canvasSession
 	inline                         link.Output

@@ -16,8 +16,8 @@ import (
 func (h *host) offlineCanvas() bool {
 	return h != nil && h.problem == link.ErrNetwork.Error() && !h.rechecking && !h.expired &&
 		(h.client.Expires.IsZero() || time.Now().Before(h.client.Expires)) && h.view.Control &&
-		h.view.Work != nil && h.view.Work.Studio != nil && h.view.Work.Studio.Live != nil &&
-		h.panel == "studio" && h.studio.canvas.open && h.studio.activeLive() != nil && h.studio.live.initialized && h.studio.live.current.ID == h.view.Work.Studio.Live.ID
+		h.view.Work != nil && h.view.Work.Studio != nil &&
+		h.panel == "studio" && h.studio.canvas.open && h.studio.activeLive() != nil && h.studio.live.initialized && boardFor(h.view.Work.Studio, h.studio.live.current.ID) != nil
 }
 
 func (l *canvasLive) projection(v *link.StudioView) *link.StudioView {
@@ -51,6 +51,9 @@ func (l *canvasLive) label(h *host) string {
 }
 
 func (m *Model) liveStrip(c *ui.Context, h *host, v *link.StudioView, l *canvasLive) bool {
+	if v.MultiCanvas {
+		return m.boardStrip(c, h, v, l)
+	}
 	tr := func(s string) string { return locale.T(c, s) }
 	t := c.Theme()
 	active := l != nil
@@ -145,6 +148,7 @@ func (l *canvasLive) canResolve(mine bool) bool {
 
 func (l *canvasLive) afterBody(c *ui.Context, m *Model, h *host, stamp uint64) {
 	if h.studio.activeLive() != l || !h.studio.canvas.open {
+		m.blurBoard(h, l)
 		return
 	}
 	l.noteEdit(stamp, time.Now())

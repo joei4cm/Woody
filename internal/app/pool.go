@@ -362,9 +362,7 @@ func (m *Model) saveTrusted(records []link.TrustedDevice) error {
 			if len(c.ResumeKey) == 0 {
 				// No trusted editor remains. A later pairing gets a fresh key.
 				if l := &m.sharing.live; l.store != nil {
-					_ = l.store.Drop()
-					l.store = nil
-					l.failed = false
+					_ = l.forget()
 				}
 				m.closeContinuity(false)
 			} else if m.sharing.resume.store == nil {

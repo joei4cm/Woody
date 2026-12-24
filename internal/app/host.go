@@ -62,7 +62,7 @@ func (m *Model) endSharing(preserve bool) {
 	m.sharing.stopNetworking()
 	m.closeContinuity(preserve)
 	var problem string
-	if !preserve && m.sharing.live.store != nil && m.sharing.live.store.Drop() != nil {
+	if !preserve && m.sharing.live.store != nil && m.sharing.live.forget() != nil {
 		problem = "无法保存设置"
 	}
 	if p := m.sharing.pool; p != nil {

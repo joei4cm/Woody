@@ -26,6 +26,7 @@ type phoneRecovery struct {
 	comparing                          bool
 }
 type phoneMark struct {
+	BoardStamp              uint64
 	LiveID                  string
 	LiveStamp               uint64
 	LiveActive              bool
@@ -38,6 +39,7 @@ type phoneMark struct {
 }
 type phoneText struct{ Text, Mode string }
 type phoneCheckpoint struct {
+	Parked         []*liveCheckpoint `json:",omitempty"`
 	LiveActive     bool              `json:",omitempty"`
 	Live           *liveCheckpoint   `json:",omitempty"`
 	CanvasOpen     bool              `json:",omitempty"`
@@ -116,10 +118,20 @@ func (h *host) writePhone() bool {
 	}
 	if l := h.studio.live; l != nil && (l.open || l.dirty) {
 		s.LiveActive = l.open
-		s.Live = &liveCheckpoint{ID: l.current.ID}
-		if l.initialized && validCheckpointGraph(l.editor.graph) && validCheckpointGraph(l.original) {
-			s.Live.Base, s.Live.Graph, s.Live.Original = l.base, l.editor.graph, l.original
-		} else if l.dirty {
+		d, ok := l.checkpoint()
+		s.Live = d
+		if !ok {
+			r.partial = true
+		}
+	}
+	for _, l := range h.studio.parked {
+		if !l.dirty {
+			continue
+		}
+		d, ok := l.checkpoint()
+		if ok {
+			s.Parked = append(s.Parked, d)
+		} else {
 			r.partial = true
 		}
 	}
@@ -181,7 +193,7 @@ func (m *Model) recoverPhone(h *host) {
 	}
 	if w.Studio != nil {
 		h.studio.canvas.recover(s.Canvas, w.Studio.Canvas)
-		h.studio.recoverLive(w.Studio.Live, s.Live, s.LiveActive)
+		h.studio.recoverBoards(w.Studio, &s)
 	}
 	if w.Studio != nil && checkpointText(s.Studio) && h.studio.draft == "" {
 		h.studio.draft = s.Studio
@@ -249,7 +261,7 @@ func (m *Model) observePhone(h *host) {
 	}
 	r := &h.recovery
 	f := savedEditor(h.formFor())
-	mark := phoneMark{CanvasOpen: h.panel == "studio" && h.studio.canvas.open, Canvas: h.studio.canvas.stamp, Studio: h.studio.draft, Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
+	mark := phoneMark{BoardStamp: h.studio.boardStamp, CanvasOpen: h.panel == "studio" && h.studio.canvas.open, Canvas: h.studio.canvas.stamp, Studio: h.studio.draft, Scope: scope(h.view.Work), Text: f.text, Mode: f.mode, Plain: simpleEditor(f), Point: r.last.Point, Seen: h.seenPosition}
 	if l := h.studio.live; l != nil {
 		mark.LiveID = l.current.ID
 		mark.LiveStamp = l.stamp

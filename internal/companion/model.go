@@ -286,7 +286,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 			if snap.Work != nil && slices.Contains(m.hosts, h) {
 				m.recoverPhone(h)
 				if snap.Work.Studio != nil {
-					h.studio.authorizeLive(snap.Work.Studio.Live)
+					h.studio.authorizeBoards(snap.Work.Studio)
 					h.studio.canvas.sync(snap.Work.Studio.Canvas)
 				}
 				h.observeReceipt()

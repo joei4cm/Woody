@@ -18,7 +18,7 @@
 
 Follow-up suggestions learn from your choices on each device. With [Computer Use](docs/guides/computer-use.md), review each action or mark one-time click targets for a short guided run.
 
-Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs or make short films with local ComfyUI and FFmpeg. Paint a mask, tune LoRA and ControlNet, and follow live previews in the GPU queue. Invite paired phones and tablets to [edit the same canvas live](docs/guides/native-workflows.md#多端实时协作). Each device keeps its own view while Woody syncs changes and flags conflicts.
+Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs or make short films with local ComfyUI and FFmpeg. Paint a mask, tune LoRA and ControlNet, and follow live previews in the GPU queue. Share [multiple canvases](docs/guides/native-workflows.md#多端实时协作) with paired phones and tablets. See who’s editing each node, compare revisions and restore earlier work.
 
 ## Try it locally
 

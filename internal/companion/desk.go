@@ -270,6 +270,9 @@ func (h *host) completed(o link.Operation, f *compose) {
 	h.pending = nil
 	switch o.Kind {
 	case "workflow":
+		if h.view.Work != nil {
+			h.studio.didEditBoard(h.view.Work.Studio, o)
+		}
 		if o.Mode == "canvas-run" || o.Mode == "canvas-live-run" {
 			h.studio.pauseCanvas()
 			h.studio.canvas.open = false

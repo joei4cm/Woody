@@ -152,6 +152,10 @@ func (s *canvasSession) stepHistory(redo bool) {
 	s.stamp++
 }
 func (ms *mobileStudio) canvasBack() {
+	if ms.browser.page != "" {
+		ms.browser.back()
+		return
+	}
 	s := ms.activeCanvas()
 	ms.stopDownload()
 	switch {

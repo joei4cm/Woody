@@ -39,7 +39,7 @@ func (m *Model) directorView(c *ui.Context, p paint, w float32) {
 		return
 	}
 	m.nodeWorkbench(c, p, w)
-	if len(d.Tasks) > 0 {
+	if d.transfer.history == nil && len(d.Tasks) > 0 {
 		ui.Box(c).Height(1).Background(p.line)
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			assets.Symbol(c, iconHistory).TextColor(p.ink2)

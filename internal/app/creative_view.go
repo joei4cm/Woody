@@ -61,10 +61,20 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	busy := d.cancel != nil
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || !m.previews.viewer.open && len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
-			m.leaveLiveView(c.Now())
-			d.open = false
-			m.director.preview, m.director.previewName = nil, ""
-			d.clear = false
+			if d.mode == directorMode && m.director.transfer.history != nil {
+				if m.director.transfer.history.armed {
+					m.director.transfer.history.armed = false
+				} else {
+					m.director.transfer = canvasTransfer{}
+				}
+			} else if d.mode == directorMode && m.director.transfer.boards != nil {
+				m.director.transfer = canvasTransfer{}
+			} else {
+				m.leaveLiveView(c.Now())
+				d.open = false
+				m.director.preview, m.director.previewName = nil, ""
+				d.clear = false
+			}
 		}
 		brandMark(c, 24)
 		ui.Text(c, locale.T(c, "工作流")).FontWeight(600).FontSize(14)

@@ -18,7 +18,7 @@ import (
 )
 
 type Device struct {
-	waitingCanvas     bool
+	waitingCanvas     string
 	receipt           Receipt
 	displayID         string
 	subscription      Subscription
@@ -50,7 +50,7 @@ func (d *Device) CanReceiveDraft() bool {
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
-	canvasChanged          chan struct{}
+	canvasChanged          map[string]chan struct{}
 	Push                   PushStatus
 	Key                    ed25519.PrivateKey
 	Pool                   PoolHandler
@@ -111,8 +111,8 @@ func (h *Host) Invite(control bool) {
 }
 func (h *Host) InviteFull() { h.Invite(true); h.full = true }
 func (h *Host) release(d *Device) {
-	if d.waitingCanvas {
-		h.CanvasChanged()
+	if d.waitingCanvas != "" {
+		h.CanvasChanged(d.waitingCanvas)
 	}
 	d.cancelPush()
 	if !d.revoked && h.OnRevoke != nil {
@@ -220,7 +220,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		if r.Context().Err() != nil {
 			return
 		}
-		canvas.Wait = false
+		canvas.Wait, canvas.Track = false, false
 		status, data = h.handle(token, r.URL.Path, pair, cmd, gh, sub, read, canvas)
 	}
 	w.WriteHeader(status)
@@ -328,12 +328,16 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			if err != nil {
 				return 409, nil
 			}
-			if canvas.Wait && canvas.Graph == nil && canvas.Version == view.Version && canvas.Submitted == view.Submitted && !device.waitingCanvas {
+			if canvas.Wait && !canvas.History && canvas.Preview == "" && canvas.Graph == nil &&
+				canvas.Version == view.Version && canvas.Submitted == view.Submitted && (!(canvas.Track || canvas.Presence != "") || canvas.Presence == view.Presence) && device.waitingCanvas == "" {
 				if h.canvasChanged == nil {
-					h.canvasChanged = make(chan struct{})
+					h.canvasChanged = make(map[string]chan struct{})
 				}
-				device.waitingCanvas = true
-				return 200, canvasWait{h.canvasChanged, device}
+				if h.canvasChanged[view.ID] == nil {
+					h.canvasChanged[view.ID] = make(chan struct{})
+				}
+				device.waitingCanvas = view.ID
+				return 200, canvasWait{h.canvasChanged[view.ID], device}
 			}
 			if view.Applied {
 				h.notify()

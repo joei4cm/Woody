@@ -11,6 +11,8 @@ import (
 // Only this explicit editing session publishes the desktop board. The
 // personal composer, schedules and pending approvals stay local.
 type desktopLive struct {
+	cameras              map[string]boardCamera
+	activity             boardPresence
 	room, version, image string
 	base, last           workflow.Canvas
 	changed, since       time.Time
@@ -54,8 +56,9 @@ func (m *Model) canvasSeedText() string {
 	return m.creative.text
 }
 func (d *personalDirector) observeIME(e ui.Element) {
-	if d.live != nil && e.Composing() {
-		d.live.hold = true
+	if l := d.live; l != nil {
+		l.hold = l.hold || e.Composing()
+		l.activity.active = l.activity.active || e.Focused()
 	}
 }
 
@@ -99,6 +102,7 @@ func (m *Model) detachDesktopLive() {
 	if l == nil {
 		return
 	}
+	m.desktopFocus(l.room, 0)
 	if p := l.private; p != nil {
 		d.cuttingRoom, d.proposal = p.board, p.proposal
 		d.trigger, d.recipient, d.title = p.trigger, p.recipient, p.title
@@ -132,6 +136,8 @@ func (m *Model) leaveLiveView(now time.Time) {
 	if l == nil {
 		return
 	}
+	m.desktopFocus(l.room, 0)
+	l.activity = boardPresence{}
 	d.transfer = canvasTransfer{}
 	d.dragging, d.linking, d.painting = false, 0, false
 	d.reviewing, d.approved = false, workflow.Routine{}
@@ -146,6 +152,8 @@ func (m *Model) liveBeforeFrame() {
 		return
 	}
 	d.live.hold = false
+	d.live.activity.active = false
+	d.live.activity.peers = m.liveEditors(d.live.room)
 	if r := m.liveRoom(); r == nil || r.ID != d.live.room {
 		m.detachDesktopLive()
 		d.problem = "任务或权限已变化，请刷新后重新核对"
@@ -161,6 +169,9 @@ func (m *Model) liveBeforeFrame() {
 func (m *Model) liveAfterFrame(c *ui.Context) {
 	d := &m.director
 	l := d.live
+	if l != nil {
+		defer m.boardFocus(c, l)
+	}
 	if l == nil || d.reviewing || d.painting || d.dragging || l.hold || m.creative.cancel != nil {
 		return
 	}
