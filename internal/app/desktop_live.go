@@ -13,6 +13,7 @@ import (
 type desktopLive struct {
 	cameras              map[string]boardCamera
 	activity             boardPresence
+	discussion           nodeDiscussion
 	room, version, image string
 	base, last           workflow.Canvas
 	changed, since       time.Time
@@ -121,7 +122,14 @@ func (m *Model) liveApprovalReady() bool {
 		return true
 	}
 	r := m.liveRoom()
-	if r == nil || r.ID != l.room || r.Version != l.version || r.Submitted || l.dirty || l.hold || l.conflict != nil || l.problem != "" {
+	target := 0
+	if m.director.partial {
+		target = m.director.canvasIDs[m.director.selected]
+		if target == 0 {
+			return false
+		}
+	}
+	if r == nil || r.ID != l.room || r.Version != l.version || m.partialSubmitted(l.room, l.version, target) || l.dirty || l.hold || l.conflict != nil || l.problem != "" {
 		return false
 	}
 	g, refs, err := m.desktopCanvas()
@@ -154,10 +162,17 @@ func (m *Model) liveBeforeFrame() {
 	d.live.hold = false
 	d.live.activity.active = false
 	d.live.activity.peers = m.liveEditors(d.live.room)
-	if r := m.liveRoom(); r == nil || r.ID != d.live.room {
+	room := m.liveRoom()
+	if room == nil || room.ID != d.live.room {
 		m.detachDesktopLive()
 		d.problem = "任务或权限已变化，请刷新后重新核对"
 		return
+	}
+	d.live.discussion.comments = room.Comments
+	for node := range d.live.discussion.drafts {
+		if room.Graph.Node(node) == nil {
+			delete(d.live.discussion.drafts, node)
+		}
 	}
 	if d.reviewing && !m.liveApprovalReady() {
 		d.reviewing = false
@@ -351,6 +366,7 @@ func (m *Model) applyDesktopLive(g workflow.Canvas, frames map[string]workflow.R
 	}
 	d.problem = prev
 	d.manualView, d.pan, d.viewCenter, d.zoom = old.manualView, old.pan, old.viewCenter, old.zoom
+	d.partial = old.partial
 	if g.Selected != 0 && g.Selected == old.canvasIDs[old.selected] {
 		d.tuning, d.paintMask, d.brush, d.erase = old.tuning, old.paintMask, old.brush, old.erase
 	}

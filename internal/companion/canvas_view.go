@@ -39,6 +39,9 @@ func canvasIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 		}
 		return id, "请检查工作流"
 	}
+	return canvasAssetsIssue(g, v)
+}
+func canvasAssetsIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 	for _, n := range g.Nodes {
 		if n.Tool == "shot" && !slices.Contains(v.Models, g.Image) {
 			return n.ID, "请选择图片模型"
@@ -78,9 +81,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		m.boardPage(c, h, h.view.Work.Studio, l, busy)
 		return
 	}
-	e.plane.editors = nil
+	e.plane.editors, e.plane.comments = nil, nil
 	if l != nil && fullAccess(h) && !l.offline {
-		e.plane.editors = l.current.Editors
+		e.plane.editors, e.plane.comments = l.current.Editors, l.current.Comments
 	}
 	offerID := ""
 	if v.Incoming != nil {
@@ -90,7 +93,11 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		s.share, s.peer = false, ""
 		h.notice = "主机状态已更新，请重新核对"
 	}
-	if s.review != nil && (!fullAccess(h) || h.view.Work.Revision != s.workVersion || v.Active != "" || v.Canvas.Submitted) {
+	submitted := v.Canvas.Submitted
+	if l != nil && l.reviewNode != 0 {
+		submitted = ranBoardNode(l.current, l.reviewNode)
+	}
+	if s.review != nil && (!fullAccess(h) || h.view.Work.Revision != s.workVersion || v.Active != "" || submitted) {
 		s.review = nil
 		h.notice = "主机状态已更新，请重新核对"
 	}
@@ -169,9 +176,19 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				title(c, tr("草稿"))
 				canvasSummary(c, *g)
 			} else {
-				title(c, tr("预览"))
-				muted(c, hostIdentity(h)+" · "+h.view.Project)
-				canvasSummary(c, s.review.Graph)
+				context := hostIdentity(h)
+				if l != nil {
+					context += " · " + boardName(c, &l.current)
+				} else if h.view.Project != "" && h.view.Project != context {
+					context += " · " + h.view.Project
+				}
+				muted(c, context)
+				if l != nil && l.reviewNode > 0 {
+					partialSummary(c, l)
+				} else {
+					title(c, tr("预览"))
+					canvasSummary(c, s.review.Graph)
+				}
 			}
 		})
 		line(c)
@@ -206,12 +223,18 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 				ui.Spacer(c)
 				_, issue := canvasIssue(r.Graph, v)
-				if m.action(c, tr("确认执行"), play, true, busy || issue != "" || s.review == nil || l != nil && !l.canReview()) {
-					s.review = nil
-					op := link.Operation{Mode: "canvas-run", Target: r.Version, Revision: s.workVersion}
-					if l != nil {
+				op := link.Operation{Mode: "canvas-run", Target: r.Version, Revision: s.workVersion}
+				ready := true
+				if l != nil {
+					if l.reviewNode > 0 {
+						op, ready = l.reviewedPart(v)
+					} else {
 						op.Mode, op.Peer = "canvas-live-run", l.current.ID
+						ready = l.canReview()
 					}
+				}
+				if m.action(c, tr("确认执行"), play, true, busy || issue != "" || s.review == nil || !ready) {
+					s.review = nil
 					m.studioSend(h, op)
 				}
 			}
@@ -242,6 +265,10 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			}
 			return
 		}
+		nodeTools := l != nil && l.current.Enhanced && !l.offline && !l.rejected && g.Node(g.Selected) != nil
+		if nodeTools {
+			m.nodeActions(c, h, v, l, busy, issue != "")
+		}
 		if issue != "" {
 			label := tr(issue)
 			if id > 0 {
@@ -256,7 +283,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				e.inspect(id)
 			}
 		} else {
-			if len(g.Nodes) > 0 {
+			if len(g.Nodes) > 0 && !nodeTools {
 				label := fmt.Sprintf("%s · %d", tr("步骤"), len(g.Nodes))
 				if !e.editing && !e.split && !e.plane.manual && e.plane.zoom < .72 && e.plane.source == 0 && len(g.Nodes) > 1 && slices.ContainsFunc(g.Nodes, func(n workflow.CanvasNode) bool { return planeOutput(&n) }) {
 					label = tr("长按节点连线")
@@ -275,6 +302,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 					c.After(time.Millisecond)
 				}
 			} else if m.action(c, tr("预览"), previewIcon, true, busy || !l.canReview() || issue != "" || len(g.Nodes) == 0) {
+				l.reviewNode = 0
 				s.review = v.Canvas
 				s.workVersion = h.view.Work.Revision
 			}
@@ -293,6 +321,9 @@ func canvasSummary(c *ui.Context, g workflow.Canvas) {
 	canvasSummaryWhere(c, g, 0)
 }
 func canvasSummaryWhere(c *ui.Context, g workflow.Canvas, id int) {
+	canvasNodeSummary(c, g, id, id != 0)
+}
+func canvasNodeSummary(c *ui.Context, g workflow.Canvas, id int, coordinates bool) {
 	for i, n := range g.Nodes {
 		if id != 0 && n.ID != id {
 			continue
@@ -305,7 +336,7 @@ func canvasSummaryWhere(c *ui.Context, g workflow.Canvas, id int) {
 					label += fmt.Sprintf(" %02d", slices.IndexFunc(g.Nodes, func(x workflow.CanvasNode) bool { return x.ID == in })+1)
 				}
 			}
-			if id != 0 {
+			if coordinates {
 				label += fmt.Sprintf("   ·   X %.1f   Y %.1f", n.X, n.Y)
 			}
 			ui.Text(c, label).FontWeight(550).FontSize(14)

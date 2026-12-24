@@ -18,6 +18,7 @@ import (
 // Viewport and incomplete gestures belong to this device. Only world
 // coordinates and completed graph edits travel with a draft.
 type canvasPlane struct {
+	comments          []link.CanvasComment
 	editors           []link.CanvasEditor
 	flight            *boardFocus
 	holding, moving   bool
@@ -330,6 +331,7 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 					}
 				})
 				p.presenceDots(c, n.ID, b)
+				p.commentBadge(c, n.ID, b)
 			})
 		}
 		if !sockets {

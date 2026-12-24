@@ -14,13 +14,14 @@ import (
 	"woody/internal/workflow"
 )
 
-// Only the local camera and selection are cached. A reopened board must
+// Only local view state and unsent comments are cached. A reopened board must
 // always render from the authoritative room, including its current grants.
 type boardCamera struct {
-	selection   int
-	zoom        float32
-	center, pan ui.Point
-	manual      bool
+	selection       int
+	zoom            float32
+	center, pan     ui.Point
+	manual, partial bool
+	drafts          map[int]*commentDraft
 }
 
 type boardMenu struct {
@@ -64,7 +65,7 @@ func (m *Model) switchBoard(id, name string) error {
 		if previous.cameras == nil {
 			previous.cameras = map[string]boardCamera{}
 		}
-		previous.cameras[previous.room] = boardCamera{d.canvasIDs[d.selected], d.zoom, d.viewCenter, d.pan, d.manualView}
+		previous.cameras[previous.room] = boardCamera{d.canvasIDs[d.selected], d.zoom, d.viewCenter, d.pan, d.manualView, d.partial, previous.discussion.drafts}
 		m.desktopFocus(previous.room, 0)
 		d.live = nil
 	}
@@ -79,6 +80,8 @@ func (m *Model) switchBoard(id, name string) error {
 		d.live.private = previous.private
 		d.live.cameras = previous.cameras
 		if v, ok := previous.cameras[id]; ok {
+			d.live.discussion.drafts = v.drafts
+			d.partial = v.partial
 			if i := slices.Index(d.canvasIDs[:], v.selection); v.selection != 0 && i >= 0 {
 				d.selectNode(i)
 			}
@@ -227,6 +230,10 @@ func (m *Model) boardPicker(c *ui.Context, p paint, x *boardMenu) {
 					}
 					assets.PressIcon(c, row, icon).TextColor(tone)
 					ui.Text(c, b.Name).FontSize(13).FontWeight(550).SingleLine().Grow(1).Basis(0)
+					if b.Origin != "" {
+						assets.Inline(c, iconBranch).TextColor(p.ink3)
+						ui.Text(c, b.Origin).FontSize(12).TextColor(p.ink2).SingleLine().MaxWidth(130).Shrink(1).Tooltip(tr("来自") + " · " + b.Origin)
+					}
 					if b.Submitted {
 						assets.Inline(c, iconReady).TextColor(p.green).Tooltip(tr("主机已接收操作"))
 					}
@@ -392,7 +399,11 @@ func (l *desktopLive) boardMarker(c *ui.Context, p paint, card ui.Element, id in
 	if len(names) > 1 {
 		label += fmt.Sprintf(" +%d", len(names)-1)
 	}
-	e := ui.Row(c).Key(fmt.Sprintf("active-%d", id)).Absolute().Left(b.X+8).Top(b.Y-20).MaxWidth(b.W-16).Height(21).Padding(0, 7).Radius(6).Gap(5).AlignItems(ui.Center).Background(p.canvas.Mix(tone, .13)).Tooltip(hint)
+	labelWidth := b.W - 16
+	if _, total := l.discussion.counts(id); total > 0 {
+		labelWidth -= 42
+	}
+	e := ui.Row(c).Key(fmt.Sprintf("active-%d", id)).Absolute().Left(b.X+8).Top(b.Y-20).MaxWidth(labelWidth).Height(21).Padding(0, 7).Radius(6).Gap(5).AlignItems(ui.Center).Background(p.canvas.Mix(tone, .13)).Tooltip(hint)
 	assets.Change(c, assets.Enter(c, e), label).Children(func() {
 		statusDot(c, tone)
 		ui.Text(c, label).SingleLine().Shrink(1).FontSize(11).FontWeight(600).TextColor(tone)

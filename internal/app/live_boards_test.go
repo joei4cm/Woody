@@ -285,6 +285,14 @@ func TestLiveBoardsReferenceRecovery(t *testing.T) {
 	if err = phone.FetchOutput(t.Context(), original.Items[0], io.Discard, nil); err == nil {
 		t.Fatal("preview restored image access")
 	}
+	if err = collabAction(t, phone, drop, "branch", original.Version, 0, "Keyframe", false); err != nil {
+		t.Fatal(err)
+	}
+	all := fetchWork(t, phone).Work.Studio.Boards
+	copy := pullLive(t, phone, link.CanvasSync{ID: all[len(all)-1].ID})
+	if len(copy.Items) != 1 || copy.Items[0].ID == original.Items[0].ID || copy.Items[0].Digest != original.Items[0].Digest || copy.Slot.Graph.Nodes[0].Frame != copy.Items[0].ID || phone.FetchOutput(t.Context(), copy.Items[0], io.Discard, nil) != nil || pad.FetchOutput(t.Context(), copy.Items[0], io.Discard, nil) == nil {
+		t.Fatal("branch did not rebind image access")
+	}
 	if err = boardAction(t, phone, drop, "restore", original.Version); err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +303,9 @@ func TestLiveBoardsReferenceRecovery(t *testing.T) {
 	noImage := pullLive(t, phone, link.CanvasSync{ID: id, Version: back.Version, Graph: &g})
 	if err = dir.WriteFile(ref.Name, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
+	}
+	if err = collabAction(t, phone, noImage, "branch", back.Version, 0, "Tampered", false); err == nil || len(fetchWork(t, phone).Work.Studio.Boards) != len(all) {
+		t.Fatal("forked a tampered frame")
 	}
 	if err = boardAction(t, phone, noImage, "restore", back.Version); err == nil {
 		t.Fatal("restored a tampered PNG")

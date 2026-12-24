@@ -169,6 +169,9 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	CanvasNode                                             int         `json:",omitempty"`
+	CanvasVersion, Meta                                    string      `json:",omitempty"`
+	Pinned                                                 bool        `json:",omitempty"`
 	Canvas                                                 *CanvasSlot `json:",omitempty"`
 	Media                                                  string      `json:",omitempty"`
 	AcceptRisk                                             bool        `json:",omitempty"`

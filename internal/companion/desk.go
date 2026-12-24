@@ -273,7 +273,7 @@ func (h *host) completed(o link.Operation, f *compose) {
 		if h.view.Work != nil {
 			h.studio.didEditBoard(h.view.Work.Studio, o)
 		}
-		if o.Mode == "canvas-run" || o.Mode == "canvas-live-run" {
+		if o.Mode == "canvas-run" || o.Mode == "canvas-live-run" || o.Mode == "canvas-live-partial" {
 			h.studio.pauseCanvas()
 			h.studio.canvas.open = false
 		}

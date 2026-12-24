@@ -18,6 +18,7 @@ type boardTimeline struct {
 	id, base string
 	armed    bool
 	preview  *link.CanvasSlot
+	edit     *revisionEdit
 }
 
 func (m *Model) restoreBoard(t *boardTimeline, now time.Time) error {
@@ -50,7 +51,8 @@ func (m *Model) boardHistory(c *ui.Context, p paint, w float32, t *boardTimeline
 	}
 	tr := func(k string) string { return locale.T(c, k) }
 	rows := m.liveHistory(r.ID)
-	if r.Version != t.base {
+	if r.Version != t.base || t.edit != nil && t.edit.op.Meta != r.Meta {
+		t.edit = nil
 		t.armed = false
 		t.base = r.Version
 		d.problem = "主机状态已更新，请重新核对"
@@ -70,11 +72,26 @@ func (m *Model) boardHistory(c *ui.Context, p paint, w float32, t *boardTimeline
 		ui.Text(c, tr("版本历史")).FontSize(15).FontWeight(600)
 		ui.Text(c, r.Name).FontSize(13).SingleLine().Shrink(1).TextColor(p.ink2)
 		ui.Spacer(c)
-		assets.Inline(c, iconDevices).TextColor(p.ink3)
-		ui.Text(c, r.Author).FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
 	})
+	ui.Row(c).Gap(7).Wrap().AlignItems(ui.Center).Children(func() {
+		assets.Inline(c, iconCanvas).TextColor(p.brand)
+		ui.Text(c, tr("当前版本")).FontSize(13).FontWeight(600)
+		if r.Label != "" {
+			assets.Change(c, ui.Row(c).Shrink(1), r.Label).Children(func() { ui.Text(c, r.Label).FontSize(13).TextColor(p.brand).SingleLine().Shrink(1) })
+		}
+		ui.Spacer(c)
+		ui.Text(c, r.Author).FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
+		m.revisionActions(c, p, t, r, link.CanvasRevision{Version: r.Version, Label: r.Label, Pinned: r.Pinned})
+	})
+	m.revisionForm(c, p, t)
+	if d.transfer.history != t {
+		return
+	}
 	_, h := c.Size()
-	h = max(320, min(h-215, 850))
+	h = max(320, min(h-255, 850))
+	if t.edit != nil {
+		h = max(320, h-58)
+	}
 	if len(rows) == 0 {
 		assets.Enter(c, ui.Column(c)).Height(h).Radius(10).Background(p.subtle).Gap(10).Center().Children(func() {
 			assets.Symbol(c, iconHistory).TextColor(p.ink2)
@@ -111,20 +128,32 @@ func (m *Model) boardHistory(c *ui.Context, p paint, w float32, t *boardTimeline
 						row.Background(p.hover)
 					}
 					row.Children(func() {
-						statusDot(c, tone)
+						if rev.Pinned {
+							assets.Inline(c, iconCanvasPin).TextColor(p.brand).Tooltip(tr("固定版本"))
+						} else {
+							statusDot(c, tone)
+						}
 						ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
 							ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, rev.Created.Local().Format("01-02   15:04:05")).FontFeatures("tnum").FontSize(13).FontWeight(550).SingleLine().Shrink(1)
+								title := rev.Label
+								if title == "" {
+									title = rev.Created.Local().Format("01-02   15:04:05")
+								}
+								ui.Text(c, title).FontFeatures("tnum").FontSize(13).FontWeight(550).SingleLine().Shrink(1)
 								if rev.RestoredFrom != "" {
 									assets.Inline(c, iconRevert).TextColor(p.ink2).Tooltip(tr("已回退"))
 								}
 							})
-							ui.Text(c, rev.Author).FontSize(12).TextColor(p.ink2).SingleLine()
+							sub := rev.Author
+							if rev.Label != "" {
+								sub = label
+							}
+							ui.Text(c, sub).FontSize(12).TextColor(p.ink2).SingleLine()
 						})
 						assets.Inline(c, iconFlow).TextColor(tone)
 						ui.Text(c, fmt.Sprintf("%02d", rev.Nodes)).FontFeatures("tnum").FontSize(12).TextColor(tone)
 					})
-					if row.Clicked() {
+					if row.Clicked() && t.edit == nil {
 						t.armed = false
 						t.preview = m.livePreview(t.id, rev.Version)
 						if t.preview == nil {
@@ -154,11 +183,12 @@ func (m *Model) boardHistory(c *ui.Context, p paint, w float32, t *boardTimeline
 				return
 			}
 			rev := rows[at]
-			canRestore := m.canLeaveBoard() && !workflow.EqualContent(r.Graph, t.preview.Graph)
+			canRestore := t.edit == nil && m.canLeaveBoard() && !workflow.EqualContent(r.Graph, t.preview.Graph)
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Wrap().Children(func() {
 				assets.Inline(c, iconDiff).TextColor(p.brand)
 				ui.Text(c, revisionLabel(rev)).FontSize(13).FontWeight(600).SingleLine().Shrink(1)
 				ui.Spacer(c)
+				m.revisionActions(c, p, t, r, rev)
 				if !t.armed {
 					m.actionButton(c, p, tr("恢复此版本"), iconRevert, false, !canRestore, func() { t.armed = true })
 				} else {

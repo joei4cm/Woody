@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"woody/internal/link"
 	"woody/internal/workflow"
@@ -16,13 +14,16 @@ import (
 // Only one live editor runs on screen. Parked sessions retain their camera,
 // undo stack, unsent changes and merge ancestor but never poll in background.
 type boardBrowser struct {
-	page, room, version string
-	name, originalName  string
-	request             *revisionQuery
-	history             []link.CanvasRevision
-	preview             *link.CanvasSlot
-	armed, failed       bool
-	previous            []string
+	page, room, version           string
+	meta, source, requestedMeta   string
+	node                          int
+	pin, originalPin, all, reload bool
+	name, originalName            string
+	request                       *revisionQuery
+	history                       []link.CanvasRevision
+	preview                       *link.CanvasSlot
+	armed, failed                 bool
+	previous                      []string
 }
 
 type revisionQuery struct{ cancel context.CancelFunc }
@@ -100,6 +101,8 @@ func (b *boardBrowser) back() {
 	switch {
 	case b.armed:
 		b.armed = false
+	case b.page == "mark" || b.page == "fork":
+		b.page, b.source, b.name = "history", "", ""
 	case b.preview != nil:
 		b.preview = nil
 		b.failed = false
@@ -123,8 +126,8 @@ func (ms *mobileStudio) browseBoards() {
 func (ms *mobileStudio) didEditBoard(v *link.StudioView, o link.Operation) {
 	b := &ms.browser
 	switch o.Mode {
-	case "canvas-live-create":
-		if b.page != "new" || v == nil {
+	case "canvas-live-create", "canvas-live-branch":
+		if v == nil || o.Mode == "canvas-live-create" && b.page != "new" || o.Mode == "canvas-live-branch" && (b.page != "fork" || b.room != o.Peer || b.source != o.CanvasVersion) {
 			return
 		}
 		var created *link.LiveCanvas
@@ -145,6 +148,8 @@ func (ms *mobileStudio) didEditBoard(v *link.StudioView, o link.Operation) {
 		} else {
 			ms.browseBoards()
 		}
+	case "canvas-live-label", "canvas-live-comment", "canvas-live-resolve", "canvas-live-reopen":
+		ms.didUpdateMeta(o)
 	case "canvas-live-rename":
 		if b.page == "rename" && o.Peer == b.room {
 			b.back()
@@ -180,8 +185,8 @@ func (m *Model) queryHistory(h *host, l *canvasLive, preview string) {
 		return
 	}
 	b.stopRead()
-	b.armed, b.failed = false, false
-	req := link.CanvasSync{ID: b.room, Version: b.version, History: true, Preview: preview}
+	b.armed, b.failed, b.requestedMeta = false, false, l.current.Meta
+	req := link.CanvasSync{ID: b.room, Version: b.version, Meta: l.current.Meta, History: true, Preview: preview}
 	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
 	flight := &revisionQuery{cancel: cancel}
 	b.request = flight
@@ -211,7 +216,11 @@ func (m *Model) queryHistory(h *host, l *canvasLive, preview string) {
 			l.next = time.Time{}
 			return
 		}
-		b.history = data.History
+		b.history, b.meta = data.History, data.Meta
+		if data.Meta != l.current.Meta {
+			l.cancelRead()
+			l.next = time.Time{}
+		}
 		if preview != "" {
 			b.preview = data.Preview
 		}
@@ -234,11 +243,12 @@ func (b *boardBrowser) restore(v *link.StudioView, l *canvasLive) (link.Operatio
 }
 
 func (b *boardBrowser) validName(v *link.StudioView, name string) bool {
-	if v == nil || !v.MultiCanvas || utf8.RuneCountInString(name) > 40 || !checkpointText(name) ||
-		strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) >= 0 {
+	if v == nil || !v.MultiCanvas || !validBoardText(name, 40, false) {
 		return false
 	}
-	return !slices.ContainsFunc(v.Boards, func(x link.LiveCanvas) bool { return x.ID != b.room && strings.EqualFold(x.Name, name) })
+	return !slices.ContainsFunc(v.Boards, func(x link.LiveCanvas) bool {
+		return (b.page != "rename" || x.ID != b.room) && strings.EqualFold(x.Name, name)
+	})
 }
 func (b *boardBrowser) rename(v *link.StudioView) (link.Operation, bool) {
 	name := strings.TrimSpace(b.name)
@@ -246,10 +256,7 @@ func (b *boardBrowser) rename(v *link.StudioView) (link.Operation, bool) {
 		return link.Operation{}, false
 	}
 	if b.page == "new" {
-		b.previous = nil
-		for _, x := range v.Boards {
-			b.previous = append(b.previous, x.ID)
-		}
+		b.rememberBoards(v)
 		return link.Operation{Mode: "canvas-live-create", Text: name}, true
 	}
 	meta := boardFor(v, b.room)

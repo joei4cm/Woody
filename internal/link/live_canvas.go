@@ -11,6 +11,7 @@ import (
 // is conditional on an exact room and version. Stale writes return the current
 // document for a client-side three-way merge, including after a lost reply.
 type CanvasSync struct {
+	Meta              string `json:",omitempty"`
 	Track, History    bool   `json:",omitempty"`
 	Node              int    `json:",omitempty"`
 	Presence, Preview string `json:",omitempty"`
@@ -26,7 +27,16 @@ type CanvasEditor struct {
 	Node, Color int
 }
 
+type CanvasComment struct {
+	ID, Author, Text string
+	Node             int
+	Created          time.Time
+	Resolved         bool
+}
+
 type CanvasRevision struct {
+	Label                         string `json:",omitempty"`
+	Pinned                        bool   `json:",omitempty"`
 	Version, Author, RestoredFrom string
 	Created                       time.Time
 	Nodes                         int
@@ -35,6 +45,11 @@ type CanvasRevision struct {
 // Snapshots include metadata only. An active editor requests the graph on
 // first entry and on version changes. Submitted can change without edits.
 type LiveCanvas struct {
+	CommentsUnchanged   bool             `json:",omitempty"`
+	Enhanced, Pinned    bool             `json:",omitempty"`
+	Meta, Origin, Label string           `json:",omitempty"`
+	Runs                []int            `json:",omitempty"`
+	Comments            []CanvasComment  `json:",omitempty"`
 	Name, Presence      string           `json:",omitempty"`
 	Editors             []CanvasEditor   `json:",omitempty"`
 	History             []CanvasRevision `json:",omitempty"`

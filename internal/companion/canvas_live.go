@@ -14,6 +14,8 @@ import (
 // A private draft and the authorized live graph never share an editor,
 // revision or undo history. Leaving the room parks unsent edits locally.
 type canvasLive struct {
+	drafts     map[int]*string
+	reviewNode int
 	canvasSession
 	current                             link.LiveCanvas
 	pending                             *liveReply
@@ -113,6 +115,11 @@ func (l *canvasLive) pause() {
 	l.pending = nil
 	l.focused = 0
 	l.current.Editors = nil
+	// A fresh invitation to the same room may start after part of its
+	// discussion. Refetch the authorized thread before displaying it again.
+	l.current.Comments, l.current.Meta = nil, ""
+	l.editor.plane.comments = nil
+	l.editor.plane.editors = nil
 	l.current.Presence = ""
 	l.disarm()
 	l.readFirst = true
@@ -223,7 +230,7 @@ func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
 		// Report the source while a drag is in progress, but retain graph changes
 		// until the user lifts their finger and the gesture can no longer roll back.
 		if !l.readFirst && !h.busy && (node != l.tracked || node != 0 && now.Sub(l.synced) >= 4*time.Second) {
-			m.requestCanvas(h, l, link.CanvasSync{ID: l.current.ID, Version: l.current.Version, Track: true, Node: node, Presence: l.current.Presence})
+			m.requestCanvas(h, l, link.CanvasSync{ID: l.current.ID, Version: l.current.Version, Track: true, Node: node, Presence: l.current.Presence, Meta: l.current.Meta})
 		}
 		return
 	}
@@ -250,6 +257,7 @@ func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
 		req.Track = true
 		req.Node = node
 		req.Presence = l.current.Presence
+		req.Meta = l.current.Meta
 	}
 	if write {
 		g := l.editor.graph.Clone()
@@ -317,7 +325,7 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 		l.tracked = req.Node
 		l.synced = time.Now()
 		l.next = time.Now().Add(120 * time.Millisecond)
-		if data.Version != l.current.Version || data.Submitted {
+		if data.Version != l.current.Version || ranBoardNode(data, l.reviewNode) {
 			l.review = nil
 			if data.Version != l.current.Version {
 				l.compare = nil
@@ -326,6 +334,9 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 		// A presence refresh during a gesture must not replace a pending
 		// graph (especially one acknowledging an in-flight edit).
 		if l.pending != nil {
+			if l.pending.data.Version == data.Version {
+				mergeBoardMeta(&l.pending.data, data)
+			}
 			l.pending.data.Editors = data.Editors
 			l.pending.data.Presence = data.Presence
 			return
@@ -339,16 +350,31 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 // failed, only the last confirmed graph is a safe common ancestor.
 func (l *canvasLive) accept(reply liveReply) {
 	d := reply.data
-	if d.Submitted || d.Version != l.current.Version {
+	if ranBoardNode(d, l.reviewNode) || d.Version != l.current.Version {
 		l.review = nil
 	}
 	if d.Slot == nil {
+		mergeBoardMeta(&l.current, d)
 		l.current.Author, l.current.Members, l.current.Submitted = d.Author, d.Members, d.Submitted
 		l.current.Presence, l.current.Editors, l.current.Name = d.Presence, d.Editors, d.Name
 		if l.current.Slot != nil {
 			l.current.Slot.Submitted = d.Submitted
 		}
 		return
+	}
+	// A removed or repurposed node must never inherit an unsent draft.
+	for id := range l.drafts {
+		old, next := l.editor.graph.Node(id), d.Slot.Graph.Node(id)
+		if old == nil || next == nil || old.Tool != next.Tool {
+			delete(l.drafts, id)
+		}
+	}
+	if d.CommentsUnchanged {
+		if l.current.Meta == d.Meta {
+			d.Comments = l.current.Comments
+		} else {
+			d.Meta = ""
+		}
 	}
 	l.current = d
 	if !l.initialized {

@@ -13,7 +13,7 @@ import (
 	"woody/internal/workflow"
 )
 
-func (m *Model) readyGuides(r workflow.Routine) bool {
+func (m *Model) readyGuides(r workflow.Routine, scope *runScope) bool {
 	d := &m.creative
 	for i, n := range r.Steps {
 		if n.Tool != "shot" {
@@ -23,7 +23,7 @@ func (m *Model) readyGuides(r workflow.Routine) bool {
 		if s.LoRA != "" && !slices.Contains(d.loras, s.LoRA) || s.Control != "" && !slices.Contains(d.controls, s.Control) {
 			return false
 		}
-		if s.UsesFrame() && (!n.Reference.Valid() || !slices.Contains(d.files, n.Reference.Name) || m.director.sample[i].refPreview == nil) {
+		if s.UsesFrame() && (!n.Reference.Valid() || !slices.Contains(d.files, n.Reference.Name) || m.director.sample[scope.slots[i]].refPreview == nil) {
 			return false
 		}
 	}

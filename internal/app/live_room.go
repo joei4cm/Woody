@@ -18,6 +18,15 @@ import (
 // A board owns its content, grants, and bounded revision history.
 // No operation uses the desktop selection as a remote target.
 type liveRoom struct {
+	Meta, Label, OriginID string
+	Pinned                bool
+	Runs                  []int
+	Comments              []link.CanvasComment
+	// Keep visibility boundaries across re-invitations and pinned history gaps.
+	CommentEpoch                            uint64
+	CommentSince                            map[string]uint64
+	CommentAt                               map[string]uint64
+	ArchivedAt                              map[string]uint64
 	ID, Name, Version, Author, RestoredFrom string
 	Created                                 time.Time
 	Graph                                   workflow.Canvas
@@ -61,13 +70,16 @@ func (m *Model) setLiveMember(dev *link.Device, on bool) error {
 	next := *r
 	next.Grants = nil
 	next.Since = map[string]uint64{}
+	next.CommentSince = map[string]uint64{}
 	for _, d := range m.sharing.host.Devices() {
 		key := m.liveGrant(d)
 		if key != "" && (dev == d && on || dev != d && slices.Contains(r.Grants, key)) {
 			next.Grants = append(next.Grants, key)
 			next.Since[key] = r.Since[key]
+			next.CommentSince[key] = r.CommentSince[key]
 			if !r.allows(key) {
 				next.Since[key] = r.Sequence
+				next.CommentSince[key] = r.CommentEpoch
 			}
 		}
 	}
@@ -80,8 +92,12 @@ func (m *Model) setLiveMember(dev *link.Device, on bool) error {
 	return nil
 }
 
-func (m *Model) boardInfo(r *liveRoom) link.LiveCanvas {
-	v := link.LiveCanvas{ID: r.ID, Name: r.Name, Version: r.Version, Author: r.Author, Submitted: r.Submitted}
+func (m *Model) boardInfo(r *liveRoom, grant string) link.LiveCanvas {
+	v := link.LiveCanvas{ID: r.ID, Name: r.Name, Version: r.Version, Author: r.Author, Submitted: r.Submitted,
+		Enhanced: true, Label: r.Label, Pinned: r.Pinned, Meta: r.Meta, Runs: slices.Clone(r.Runs)}
+	if origin := m.sharing.live.rooms[r.OriginID]; origin != nil && (grant == "" || origin.allows(grant)) {
+		v.Origin = origin.Name
+	}
 	for _, d := range m.sharing.host.Devices() {
 		if r.allows(m.liveGrant(d)) {
 			v.Members = append(v.Members, scrub(deviceLabel(d)))
@@ -100,7 +116,7 @@ func (m *Model) boardsFor(grant string) []link.LiveCanvas {
 	for _, id := range l.order {
 		r := l.rooms[id]
 		if grant == "" || r.allows(grant) {
-			boards = append(boards, m.boardInfo(r))
+			boards = append(boards, m.boardInfo(r, grant))
 		}
 	}
 	return boards
@@ -140,7 +156,15 @@ func (m *Model) syncLive(dev *link.Device, q link.CanvasSync) (link.LiveCanvas, 
 	if q.Track {
 		m.trackLive(r, grant, q.Node, scrub(deviceLabel(dev)))
 	}
-	v := m.boardInfo(r)
+	v := m.boardInfo(r, grant)
+	v.CommentsUnchanged = q.Meta != "" && q.Meta == r.Meta
+	if !v.CommentsUnchanged {
+		for _, c := range r.Comments {
+			if r.CommentAt[c.ID] > r.CommentSince[grant] {
+				v.Comments = append(v.Comments, c)
+			}
+		}
+	}
 	v.Editors, v.Presence = m.focusView(r, grant)
 	if q.Graph != nil || q.Version != r.Version {
 		v.Slot = &link.CanvasSlot{Version: r.Version, Graph: r.Graph.Clone(), Submitted: r.Submitted}
@@ -280,7 +304,7 @@ func (m *Model) restoreBoardVersion(id, current, target, author, grant string) e
 }
 
 func (m *Model) manageBoard(dev *link.Device, o link.Operation) error {
-	if o.Canvas != nil {
+	if o.Canvas != nil || o.CanvasNode != 0 && o.Mode != "canvas-live-comment" && o.Mode != "canvas-live-resolve" && o.Mode != "canvas-live-reopen" {
 		return changed
 	}
 	if o.Mode == "canvas-live-create" {
@@ -300,7 +324,8 @@ func (m *Model) manageBoard(dev *link.Device, o link.Operation) error {
 	case "canvas-live-restore":
 		return m.restoreBoardVersion(r.ID, r.Version, o.Text, scrub(deviceLabel(dev)), key)
 	}
-	return changed
+	_, err := m.applyBoardEdit(o, key, scrub(deviceLabel(dev)))
+	return err
 }
 
 func (m *Model) writeLive(id, version string, g workflow.Canvas, refs map[int]workflow.Reference) error {

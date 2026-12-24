@@ -121,6 +121,11 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 		d.linking, d.dragging = 0, false
 		d.problem = ""
 	}
+	partial := d.partial && current < 0 && d.nodeCount() > 0 && !d.draft && d.linking == 0
+	var path [cutNode + 1]bool
+	if partial {
+		path = executionPath(&cards, d.selected)
+	}
 	phase := assets.WirePhase(c, plane, d.dragging || current > 0)
 	plane.Children(func() {
 		if d.nodeCount() == 0 {
@@ -148,6 +153,16 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 				card.Border(1, tone)
 			} else {
 				card.Border(1, p.lineStrong)
+			}
+			if partial {
+				if path[id] {
+					card.Background(p.elevated.Mix(p.brand, .055)).Border(2, p.brand)
+					if active {
+						card.Shadow(0, 0, 0, 4, p.brand.Alpha(.13))
+					}
+				} else if !card.Hovered() && !card.Focused() {
+					card.Background(p.elevated.Mix(p.subtle, .58)).Border(1, p.line)
+				}
 			}
 			if d.live != nil {
 				if card.Pressed() {
@@ -186,7 +201,18 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 							assets.Symbol(c, planTools[n.kind].icon).TextColor(tone)
 						}
 						ui.Text(c, tr(n.title)).FontSize(13).FontWeight(600).SingleLine().Grow(1).Basis(0)
-						p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", n.index))).FontSize(11).TextColor(p.ink3)
+						if partial && path[id] {
+							icon, tip := iconFlow, tr("包含上游节点")
+							if active {
+								icon, tip = iconPlay, tr("运行到此节点")
+							}
+							assets.Enter(c, ui.Row(c)).Gap(3).AlignItems(ui.Center).Padding(2, 5).Radius(5).Background(p.active).Tooltip(tip).Children(func() {
+								assets.Inline(c, icon).TextColor(p.brand)
+								p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", n.index))).FontSize(11).FontWeight(600).TextColor(p.brand)
+							})
+						} else {
+							p.fonts.Monospace(ui.Text(c, fmt.Sprintf("%02d", n.index))).FontSize(11).TextColor(p.ink3)
+						}
 					})
 					caption := strings.TrimSpace(n.caption)
 					if caption == "" {
@@ -205,6 +231,9 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 					ui.Text(c, n.meta).SingleLine().FontSize(11).TextColor(tone).Tooltip(n.meta)
 				})
 			})
+			if d.live != nil && card.InView() {
+				d.commentMarker(c, p, box, id, n.index)
+			}
 		}
 		if current > 0 {
 			return
@@ -218,6 +247,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			}
 		}
 	})
+	highContrast := c.Preferences().HighContrast
 	link, drag, ptr := d.linking, d.dragging, d.pointer
 	plane.Draw(func(g *ui.Painter, r ui.Rect) {
 		if d.nodeCount() == 0 {
@@ -239,7 +269,15 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			b := boxes[id]
 			for _, in := range n.inputs {
 				a := boxes[in]
-				flowui.Wire(g, r, a.H, a.X+a.W, a.Y+a.H/2, b.X, b.Y+b.H/2, cards[in].tone(p), current == n.index, phase)
+				wire := cards[in].tone(p)
+				if partial {
+					if path[id] {
+						wire = p.brand
+					} else if !highContrast {
+						wire = p.lineStrong
+					}
+				}
+				flowui.Wire(g, r, a.H, a.X+a.W, a.Y+a.H/2, b.X, b.Y+b.H/2, wire, current == n.index, phase)
 			}
 			if drag && link == id+1 {
 				flowui.Wire(g, r, b.H, b.X+b.W, b.Y+b.H/2, ptr.X, ptr.Y, n.tone(p), true, phase)

@@ -28,6 +28,7 @@ type personalDirector struct {
 	previewName                          string
 	preview                              ui.ImageSource
 	approved                             workflow.Routine
+	reviewScope                          runScope
 	member, recipient, title             string
 	owner                                *link.Device
 	showMemory                           bool
@@ -343,19 +344,23 @@ func (m *Model) reviewTrigger() {
 }
 
 func (m *Model) compileRoutine(now time.Time) (workflow.Routine, error) {
+	return m.compileScoped(now, &runScope{})
+}
+
+func (m *Model) compileScoped(now time.Time, scope *runScope) (workflow.Routine, error) {
 	d, c := &m.director, &m.creative
-	r, err := d.Board.Compile(d.proposal, m.canvasModel())
+	r, err := m.compileSteps(scope)
 	if err != nil {
 		return r, err
 	}
-	if !d.configure(&r) || !m.readyGuides(r) {
+	if !m.readyGuides(r, scope) {
 		return r, workflow.ErrPlan
 	}
 	if r.Image != "" && !slices.Contains(c.models, r.Image) {
 		return r, workflow.ErrPlan
 	}
-	for _, clip := range d.Clips {
-		if !slices.Contains(c.models, clip.Model) {
+	for _, step := range r.Steps {
+		if step.Tool == "video" && !slices.Contains(c.models, step.Model) {
 			return r, workflow.ErrPlan
 		}
 	}
@@ -404,7 +409,8 @@ func (m *Model) admitRoutine() {
 	if !d.reviewing || d.blocked || len(d.Tasks) >= 24 {
 		return
 	}
-	r, err := m.compileRoutine(time.Now())
+	var scope runScope
+	r, err := m.compileScoped(time.Now(), &scope)
 	if err != nil {
 		d.problem = "请检查工作流"
 		return
@@ -421,14 +427,14 @@ func (m *Model) admitRoutine() {
 			}
 		}
 	}
-	if !reflect.DeepEqual(r, d.approved) || !m.liveApprovalReady() {
+	if scope.node != d.reviewScope.node || scope.node != 0 && scope != d.reviewScope || !reflect.DeepEqual(r, d.approved) || !m.liveApprovalReady() {
 		d.problem = "任务或权限已变化，请刷新后重新核对"
 		d.reviewing = false
 		return
 	}
 	r.ID = rand.Text()
 	if l := d.live; l != nil {
-		if err := m.markLiveSubmitted(l.room, l.version, true); err != nil {
+		if err := m.markPartialSubmitted(l.room, l.version, scope.node, true); err != nil {
 			d.problem = "任务或权限已变化，请刷新后重新核对"
 			d.reviewing = false
 			return
@@ -438,14 +444,14 @@ func (m *Model) admitRoutine() {
 	if !m.saveDirector() {
 		d.Tasks = d.Tasks[1:]
 		if l := d.live; l != nil {
-			_ = m.markLiveSubmitted(l.room, l.version, false)
+			_ = m.markPartialSubmitted(l.room, l.version, scope.node, false)
 		}
 		return
 	}
 	d.title, d.recipient = "", ""
 	d.approved = workflow.Routine{}
 	d.focus, d.problem, d.reviewing = r.ID, "", false
-	if d.live == nil {
+	if d.live == nil && scope.node == 0 {
 		d.proposal = workflow.Proposal{}
 		d.cuttingRoom = cuttingRoom{}
 	}
