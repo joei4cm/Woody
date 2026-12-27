@@ -157,7 +157,7 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 }
 
 func Run(ctx context.Context, dir *os.Root, r *Routine, engine Media, save func(Routine) error) error {
-	return RunCached(ctx, dir, r, engine, nil, save)
+	return RunCached(ctx, dir, r, engine, Cache{}, save)
 }
 
 func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cache Cache, save func(Routine) error) error {
@@ -180,6 +180,14 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 			}
 			r.Steps[i].Output = name
 			r.Steps[i].Pending = nil
+			if r.CacheScope != "" {
+				s := &r.Steps[i]
+				s.CacheResult.Created = time.Now().UTC()
+				s.CacheResult.Name, s.CacheResult.Digest, s.CacheResult.Owner = s.Output, s.Digest, r.CacheOwner
+				if st, err := dir.Lstat(name); err == nil {
+					s.CacheResult.Bytes = st.Size()
+				}
+			}
 		}
 		if err := checkpoint(); err != nil {
 			return errors.Join(ErrStore, err)

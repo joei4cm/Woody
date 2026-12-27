@@ -133,7 +133,7 @@ func (m *Model) branchLive(r *liveRoom, version, name, grant, author string) (st
 			return "", changed
 		}
 	}
-	board := liveRoom{ID: rand.Text(), Name: name, OriginID: r.ID}
+	board := liveRoom{ID: rand.Text(), Name: name, OriginID: r.ID, CacheFamily: r.CacheFamily}
 	if grant != "" {
 		board.Grants = []string{grant}
 	}

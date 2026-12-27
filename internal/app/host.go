@@ -132,6 +132,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	m.sharing.incoming = make(map[transferKey]*upload)
 	h.WorkAction = m.workAction
 	h.ReadOutput = m.readOutput
+	h.PreviewNode = m.previewNodeOutput
 	h.CanvasSync = m.syncLive
 	m.sharing.pulls = map[*link.Device]*pullPanel{}
 	h.GitHub = m.deviceGitHub

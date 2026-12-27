@@ -59,6 +59,7 @@ func (d *personalDirector) commentMarker(c *ui.Context, p paint, b ui.Rect, id, 
 	})
 	if btn.Clicked() {
 		d.selectNode(id)
+		d.closeNodeResults()
 		d.live.discussion.open = true
 	}
 }

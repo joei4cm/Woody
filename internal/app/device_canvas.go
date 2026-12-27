@@ -158,6 +158,10 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 		scope = m.canvasScope(o.Peer, "")
 	}
 	bindDeviceCache(&r, slot.Graph, scope)
+	r.CacheOwner = r.CacheScope
+	if live {
+		r.CacheOwner = m.boardOwner(o.Peer)
+	}
 	m.loadDirector()
 	d := &m.director
 	if d.blocked || len(d.Tasks) >= 24 || d.index(taskID) >= 0 || m.resident.shuttingDown {

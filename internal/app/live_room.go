@@ -18,12 +18,13 @@ import (
 // A board owns its content, grants, and bounded revision history.
 // No operation uses the desktop selection as a remote target.
 type liveRoom struct {
-	ForkBase              string            `json:",omitempty"`
-	Integrated            map[string]string `json:",omitempty"`
-	Meta, Label, OriginID string
-	Pinned                bool
-	Runs                  []int
-	Comments              []link.CanvasComment
+	CacheFamily, CacheGrant string            `json:",omitempty"`
+	ForkBase                string            `json:",omitempty"`
+	Integrated              map[string]string `json:",omitempty"`
+	Meta, Label, OriginID   string
+	Pinned                  bool
+	Runs                    []int
+	Comments                []link.CanvasComment
 	// Keep visibility boundaries across re-invitations and pinned history gaps.
 	CommentEpoch                            uint64
 	CommentSince                            map[string]uint64
@@ -84,6 +85,9 @@ func (m *Model) setLiveMember(dev *link.Device, on bool) error {
 				next.CommentSince[key] = r.CommentEpoch
 			}
 		}
+	}
+	if !slices.Equal(next.Grants, r.Grants) {
+		next.CacheGrant = rand.Text()
 	}
 	if err := m.saveLive(next); err != nil {
 		return err
@@ -171,7 +175,8 @@ func (m *Model) syncLive(dev *link.Device, q link.CanvasSync) (link.LiveCanvas, 
 		m.trackLive(r, grant, q.Node, scrub(deviceLabel(dev)))
 	}
 	v := m.boardInfo(r, grant)
-	v.Cached = m.liveCacheNodes(r.ID)
+	nodes := m.deviceNodeCache(dev, r.ID)
+	v.Cached, v.NodeCache = nodes.hits, nodes.nodes
 	v.AutoSeeds = canvasAutoSeeds(r.Graph, m.canvasScope(r.ID, ""))
 	v.CommentsUnchanged = q.Meta != "" && q.Meta == r.Meta
 	if !v.CommentsUnchanged {

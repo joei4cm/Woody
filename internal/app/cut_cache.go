@@ -58,40 +58,30 @@ func cacheMark(c *ui.Context, p paint, estimated bool, count int) {
 }
 
 // The inspector already compiles a candidate for the preview button. Reuse
-// it for the graph, hashing steps only when an input, audience or completed
-// run changes. A card's estimate never serves as an execution receipt.
+// it for the graph, hashing steps only when the graph or cache index
+// changes. Completed tasks may already have left the journal.
 type canvasForecast struct {
 	scope                   runScope
 	audience, image, aspect string
 	steps                   []workflow.Step
-	runs                    [24]string
+	epoch                   uint64
 	hit                     [cutNode + 1]bool
 }
 
 func (m *Model) updateForecast(c *ui.Context, r workflow.Routine, scope runScope, err error) {
 	d := &m.director
-	var runs [24]string
-	found := false
-	if err == nil && r.CacheScope != "" {
-		for i, task := range d.Tasks[:min(len(d.Tasks), len(runs))] {
-			if task.State == workflow.Finished && task.CacheScope == r.CacheScope {
-				runs[i] = task.ID
-				found = true
-			}
-		}
-	}
 	old := d.forecast
-	if !found {
+	if err != nil || r.CacheScope == "" {
 		if old != nil {
 			d.forecast = nil
 			c.After(0)
 		}
 		return
 	}
-	if old != nil && old.scope == scope && old.audience == r.CacheScope && old.image == r.Image && old.aspect == r.Aspect && old.runs == runs && reflect.DeepEqual(old.steps, r.Steps) {
+	if old != nil && old.scope == scope && old.audience == r.CacheScope && old.image == r.Image && old.aspect == r.Aspect && old.epoch == d.cacheEpoch && reflect.DeepEqual(old.steps, r.Steps) {
 		return
 	}
-	next := &canvasForecast{scope: scope, audience: r.CacheScope, image: r.Image, aspect: r.Aspect, steps: r.Steps, runs: runs}
+	next := &canvasForecast{scope: scope, audience: r.CacheScope, image: r.Image, aspect: r.Aspect, steps: r.Steps, epoch: d.cacheEpoch}
 	for i, hit := range m.cacheEstimate(r) {
 		next.hit[scope.slots[i]] = hit
 	}

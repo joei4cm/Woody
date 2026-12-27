@@ -54,6 +54,7 @@ func (ms *mobileStudio) activeCanvas() *canvasSession {
 
 func (ms *mobileStudio) authorizeLive(v *link.LiveCanvas) {
 	if ms.live != nil && (v == nil || v.ID != ms.live.current.ID) {
+		ms.closeResults()
 		ms.live.pause()
 		if ms.live.open {
 			ms.stopDownload()
@@ -66,6 +67,7 @@ func (ms *mobileStudio) joinLive(v *link.LiveCanvas) {
 	if v == nil || v.ID == "" {
 		return
 	}
+	ms.closeResults()
 	ms.browser.close()
 	if old := ms.live; old != nil && old.current.ID != v.ID {
 		old.pause()
@@ -92,6 +94,7 @@ func (ms *mobileStudio) joinLive(v *link.LiveCanvas) {
 }
 
 func (ms *mobileStudio) leaveLive() {
+	ms.closeResults()
 	if l := ms.activeLive(); l != nil {
 		ms.stopDownload()
 		l.pause()
@@ -100,6 +103,7 @@ func (ms *mobileStudio) leaveLive() {
 }
 
 func (ms *mobileStudio) pauseCanvas() {
+	ms.closeResults()
 	ms.browser.close()
 	ms.canvas.disarm()
 	if l := ms.activeLive(); l != nil {
@@ -119,7 +123,7 @@ func (l *canvasLive) pause() {
 	// A fresh invitation to the same room may start after part of its
 	// discussion. Refetch the authorized thread before displaying it again.
 	l.current.Comments, l.current.Meta = nil, ""
-	l.current.Cached, l.current.AutoSeeds = nil, nil
+	l.current.Cached, l.current.AutoSeeds, l.current.NodeCache = nil, nil, nil
 	l.editor.plane.comments = nil
 	l.editor.plane.editors = nil
 	l.current.Presence = ""
@@ -208,7 +212,7 @@ func (l *canvasLive) schedule(c *ui.Context, h *host, m *Model) {
 		return
 	}
 	now := time.Now()
-	track := h.view.Work.Studio != nil && h.view.Work.Studio.MultiCanvas && h.panel == "studio" && h.studio.canvas.open && h.studio.browser.page == ""
+	track := h.view.Work.Studio != nil && h.view.Work.Studio.MultiCanvas && h.panel == "studio" && h.studio.canvas.open && h.studio.browser.page == "" && h.studio.results == nil
 	node := 0
 	if !track || l.review != nil || l.compare != nil {
 		l.focused = 0
@@ -315,6 +319,7 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 			l.current.Presence = ""
 			h.studio.browser.armed = false
 			l.readFirst, l.offline = true, true
+			h.studio.closeResults()
 			l.retries = min(7, l.retries+1)
 			l.next = time.Now().Add(retryDelay(l.retries))
 			if l.retries == 1 {
@@ -341,10 +346,12 @@ func (m *Model) requestCanvas(h *host, l *canvasLive, req link.CanvasSync) {
 			}
 			l.pending.data.Editors = data.Editors
 			l.pending.data.Presence = data.Presence
+			h.recheckResults()
 			return
 		}
 		// Delay application until the current local edit has settled.
 		l.pending = &liveReply{data: data, sent: flight.sent}
+		h.recheckResults()
 	}()
 }
 

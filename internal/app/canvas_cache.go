@@ -1,15 +1,25 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"slices"
 
 	"woody/internal/link"
 	"woody/internal/workflow"
 )
 
-// A host-private canvas, a paired device's private canvas and a shared board
-// are separate trust domains. Include the invitation boundary so a later
-// member cannot probe pre-invitation prompts by observing estimated hits.
+// A family shares semantic node IDs and automatic seeds, never an access
+// list. Preserve the previous root seed even if membership changes later.
+func (r *liveRoom) cacheFamily() string {
+	if r.CacheFamily != "" {
+		return r.CacheFamily
+	}
+	acl, _ := json.Marshal(r.Since)
+	return r.ID + "/" + string(acl)
+}
+
 func (m *Model) canvasScope(board, grant string) string {
 	switch {
 	case board != "":
@@ -17,13 +27,58 @@ func (m *Model) canvasScope(board, grant string) string {
 		if room == nil {
 			return ""
 		}
-		acl, _ := json.Marshal(room.Since)
-		return m.repoPath + "\x00live/" + board + "/" + string(acl)
+		return m.repoPath + "\x00live/" + room.cacheFamily()
 	case grant != "":
 		return m.repoPath + "\x00device/" + grant
 	default:
 		return m.repoPath + "\x00desktop"
 	}
+}
+
+// Rotate on every real grant change, even a revoke/reinvite at the same
+// version. Branches inherit neither the owner's identity nor its history.
+func (m *Model) boardOwner(id string) string {
+	r := m.sharing.live.rooms[id]
+	if r == nil {
+		return ""
+	}
+	acl, _ := json.Marshal(r.Since)
+	owner := m.repoPath + "\x00live/" + id + "/" + string(acl)
+	if r.CacheGrant != "" {
+		owner += "/" + r.CacheGrant
+	}
+	sum := sha256.Sum256([]byte("woody/canvas/v1/" + owner))
+	return hex.EncodeToString(sum[:])
+}
+
+// A result becomes visible to everyone on the destination board. Therefore
+// every one of them must also be authorized on its source. Rebuild this list
+// for each launch and inspection, never from a client's saved decisions.
+func (m *Model) canvasCache(r workflow.Routine) workflow.Cache {
+	d := &m.director
+	if r.CacheOwner == "" {
+		return workflow.Cache{}
+	}
+	owners := []string{r.CacheOwner}
+	l := &m.sharing.live
+	if l.project == m.repoPath && !l.failed {
+		for _, room := range l.rooms {
+			if m.boardOwner(room.ID) != r.CacheOwner {
+				continue
+			}
+			for _, id := range l.order {
+				other := l.rooms[id]
+				if other == nil || other == room || other.cacheFamily() != room.cacheFamily() {
+					continue
+				}
+				if !slices.ContainsFunc(room.Grants, func(grant string) bool { return !other.allows(grant) }) {
+					owners = append(owners, m.boardOwner(id))
+				}
+			}
+			break
+		}
+	}
+	return d.cache.Lookup(r.CacheScope, owners)
 }
 
 func (m *Model) bindDesktopCache(r *workflow.Routine, scope *runScope) {
@@ -41,6 +96,10 @@ func (m *Model) bindDesktopCache(r *workflow.Routine, scope *runScope) {
 		ids[i] = d.canvasIDs[slot]
 	}
 	r.BindCache(m.canvasScope(board, ""), ids)
+	r.CacheOwner = r.CacheScope
+	if board != "" && r.CacheScope != "" {
+		r.CacheOwner = m.boardOwner(board)
+	}
 }
 
 func bindDeviceCache(r *workflow.Routine, g workflow.Canvas, scope string) {
@@ -52,56 +111,58 @@ func bindDeviceCache(r *workflow.Routine, g workflow.Canvas, scope string) {
 }
 
 func (m *Model) cacheEstimate(r workflow.Routine) []bool {
-	return workflow.CacheFor(m.director.Tasks, r.CacheScope).Estimate(r)
+	return m.canvasCache(r).Estimate(r)
 }
 
-func (m *Model) liveCacheNodes(id string) []int {
-	if room := m.liveByID(id); room != nil {
-		source := deviceStudio{items: room.Images}
-		return m.canvasCacheNodes(room.Graph, &source, m.canvasScope(id, ""))
-	}
-	return nil
-}
-
-func (m *Model) privateCacheNodes(dev *link.Device) []int {
-	if s := m.studioFor(dev); s != nil {
-		return m.canvasCacheNodes(s.canvas.Graph, s, m.canvasScope("", m.liveGrant(dev)))
-	}
-	return nil
-}
-
-// Preview the stored draft without requiring unrelated branches to be
-// complete. This projection is never executable. Admission still compiles
-// and validates the reviewed subgraph and checks current model permissions.
-func (m *Model) canvasCacheNodes(g workflow.Canvas, source *deviceStudio, scope string) []int {
-	if len(m.director.Tasks) == 0 || len(g.Nodes) == 0 {
-		return nil
-	}
+// Draft projections accept unfinished siblings. They never authorize a run.
+func (m *Model) cacheDraft(g workflow.Canvas, board, grant string, ref func(int) workflow.Reference) workflow.Routine {
 	r := workflow.Routine{Wired: true, Image: g.Image, Aspect: g.Aspect}
 	index := map[int]int{}
 	for i, n := range g.Nodes {
 		step := workflow.Step{Idea: workflow.Idea{Tool: n.Tool, Text: n.Text}, Model: n.Model, Sampling: n.Sampling}
 		if n.Sampling.UsesFrame() {
-			step.Reference, _ = source.canvasReference(n.Frame)
+			step.Reference = ref(i)
 		}
 		for _, input := range n.Inputs {
 			j, ok := index[input]
 			if !ok {
-				return nil
+				return workflow.Routine{}
 			}
 			step.Inputs = append(step.Inputs, j)
 		}
 		r.Steps = append(r.Steps, step)
 		index[n.ID] = i
 	}
-	bindDeviceCache(&r, g, scope)
-	var ids []int
-	for i, hit := range m.cacheEstimate(r) {
-		if hit {
-			ids = append(ids, g.Nodes[i].ID)
-		}
+	bindDeviceCache(&r, g, m.canvasScope(board, grant))
+	r.CacheOwner = r.CacheScope
+	if board != "" {
+		r.CacheOwner = m.boardOwner(board)
 	}
-	return ids
+	return r
+}
+
+func (m *Model) desktopNodeCache(id int) (link.NodeCache, []workflow.Step) {
+	g, frames, err := m.desktopCanvas()
+	if err != nil {
+		return link.NodeCache{Reason: "参数已变化"}, nil
+	}
+	var board string
+	if live := m.director.live; live != nil {
+		board = live.room
+	}
+	r := m.cacheDraft(g, board, "", func(i int) workflow.Reference { return frames[i] })
+	for i, entry := range m.canvasCache(r).Preview(r) {
+		if r.Steps[i].CacheNode != id {
+			continue
+		}
+		view, items := nodeView(r.CacheOwner, r.CacheOwner, entry)
+		var steps []workflow.Step
+		for _, item := range items {
+			steps = append(steps, workflow.Step{Idea: workflow.Idea{Tool: r.Steps[i].Tool}, Output: item.Name, Digest: item.Output.Digest})
+		}
+		return view, steps
+	}
+	return link.NodeCache{Reason: "暂无结果"}, nil
 }
 
 // Exports may use the exact sampling seed without writing it into the

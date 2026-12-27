@@ -12,6 +12,13 @@ import (
 
 func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 	d := &m.director
+	if results := d.transfer.results; results != nil {
+		defer func() {
+			if results != d.transfer.results {
+				results.clearPreview()
+			}
+		}()
+	}
 	tr := func(k string) string { return locale.T(c, k) }
 	_, height := c.Size()
 	if panel := d.transfer.comparison; panel != nil {
@@ -66,7 +73,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			if glyph(c, p, iconDevices, tr("跨设备接续"), tr("跨设备接续"), d.transfer.open, d.planning, true) {
 				d.transfer = canvasTransfer{open: !d.transfer.open || d.transfer.boards != nil}
 			}
-		} else if d.transfer.boards == nil {
+		} else if d.transfer.boards == nil && d.transfer.results == nil {
 			d.transfer = canvasTransfer{}
 		}
 		if !queueVisible && d.media() {
@@ -110,6 +117,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		}
 	})
 
+	if d.nodeCount() == 0 {
+		d.closeNodeResults()
+	}
 	if d.live != nil {
 		m.liveNotices(c, p)
 		if split && d.live.conflict != nil {
@@ -208,18 +218,31 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 					d.revealNode(d.stepID(ordinal))
 				}
 				ui.Spacer(c)
+				if !d.draft {
+					m.resultsButton(c, p)
+				}
 				if d.draft {
 					m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.draft = false })
 				} else if d.live != nil {
 					thread := &d.live.discussion
 					id := d.canvasIDs[d.selected]
 					if glyph(c, p, iconDM, tr("节点评论"), tr("节点评论"), thread.open, id == 0, true) {
+						d.closeNodeResults()
 						thread.open = !thread.open
 					}
 				} else if d.live == nil {
-					m.actionButton(c, p, tr("草稿"), iconComposeNote, false, false, func() { d.draft = true })
+					m.actionButton(c, p, tr("草稿"), iconComposeNote, false, false, func() { d.closeNodeResults(); d.draft = true })
 				}
 			})
+			if results := d.transfer.results; results != nil {
+				m.nodeResultInspector(c, p, results, split)
+				ui.Box(c).Height(1).Background(p.line)
+				m.scheduleView(c, p)
+				if d.reviewing {
+					d.closeNodeResults()
+				}
+				return
+			}
 			if d.live != nil && d.live.discussion.open && d.canvasIDs[d.selected] != 0 {
 				m.nodeComments(c, p, split)
 				return

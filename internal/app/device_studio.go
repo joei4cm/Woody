@@ -42,6 +42,7 @@ func describeStudio(data []byte) studioContent {
 }
 
 type deviceStudio struct {
+	nodeOutputs        map[string]nodeHandles
 	incoming           *canvasInvitation
 	peerID             string
 	canvas             link.CanvasSlot
@@ -159,7 +160,8 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	v.LoRAs, v.Controls = slices.Clone(s.loras), slices.Clone(s.controls)
 	v.Plans = m.devicePlans(d)
 	v.Incremental = true
-	v.Cached = m.privateCacheNodes(d)
+	nodes := m.deviceNodeCache(d, "")
+	v.Cached, v.NodeCache = nodes.hits, nodes.nodes
 	v.AutoSeeds = canvasAutoSeeds(slot.Graph, m.canvasScope("", m.liveGrant(d)))
 	v.RecentRuns = m.recentCanvasRuns(d)
 	for _, item := range s.items {
@@ -174,6 +176,9 @@ func (m *Model) readOutput(d *link.Device, r link.OutputRead) ([]byte, error) {
 		return nil, changed
 	}
 	item := s.lookup(r.ID)
+	if item.Name == "" {
+		item = m.nodeOutput(d, s, r.ID)
+	}
 	if l := m.liveSpace(); item.Name == "" && l != nil {
 		grant := m.liveGrant(d)
 		for _, room := range l.rooms {
@@ -198,12 +203,23 @@ func (m *Model) readOutput(d *link.Device, r link.OutputRead) ([]byte, error) {
 	}
 	data, err := workflow.Block(dir, item.Name, item.Output.Size, r.Offset, link.OutputBlock)
 	if err != nil || sha256.Sum256(data) != item.Blocks[r.Offset/link.OutputBlock] {
+		reason := "changed"
+		if _, statErr := dir.Lstat(item.Name); errors.Is(statErr, os.ErrNotExist) {
+			reason = "missing"
+		}
+		if m.director.cache.Invalidate(item.Name, reason) {
+			m.saveNodeCache()
+		}
 		return nil, changed
 	}
 	return data, nil
 }
 
 func (m *Model) forgetOutput(name string) {
+	m.loadNodeCache()
+	if m.director.cache.Remove(name) {
+		m.saveNodeCache()
+	}
 	for _, s := range m.sharing.studios {
 		next := slices.DeleteFunc(slices.Clone(s.items), func(i studioEntry) bool { return i.Name == name })
 		if len(next) != len(s.items) {

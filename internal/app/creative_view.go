@@ -61,7 +61,13 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	busy := d.cancel != nil
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || !m.previews.viewer.open && len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
-			if d.mode == directorMode && m.director.transfer.comparison != nil {
+			if x := m.director.transfer.results; d.mode == directorMode && x != nil {
+				if x.expanded {
+					x.expanded = false
+				} else {
+					m.director.closeNodeResults()
+				}
+			} else if d.mode == directorMode && m.director.transfer.comparison != nil {
 				m.backFromBranch()
 			} else if d.mode == directorMode && m.director.transfer.history != nil {
 				if m.director.transfer.history.edit != nil {
@@ -104,6 +110,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 			for i, item := range creativeModes {
 				if p.fonts.SectionTab(c, item.icon, locale.T(c, item.title), d.mode == i, w < 840, 0, chooseHeight(w < 640)) {
 					if d.mode == directorMode && i != d.mode {
+						m.director.closeNodeResults()
 						m.leaveLiveView(c.Now())
 					}
 					d.mode = i

@@ -50,6 +50,8 @@ func (d *Device) CanReceiveDraft() bool {
 // checks, action admission and disconnect are serialized with local input.
 // Request and response I/O always happen outside that lock.
 type Host struct {
+	PreviewNode            func(*Device, OutputRead) (NodePreview, error)
+	previewActive          bool
 	canvasChanged          map[string]chan struct{}
 	Push                   PushStatus
 	Key                    ed25519.PrivateKey
@@ -174,7 +176,7 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 	case "POST " + path + "canvas":
 		input = &canvas
 		limit = 256 << 10
-	case "POST " + path + "output":
+	case "POST " + path + "output", "POST " + path + "node-preview":
 		input = &read
 	case "POST " + path + "pool":
 		h.pool(w, r, token)
@@ -215,6 +217,9 @@ func (h *Host) serveHTTP(w http.ResponseWriter, r *http.Request, pin string) {
 		return
 	}
 	status, data := h.handle(token, r.URL.Path, pair, cmd, gh, sub, read, canvas)
+	if work, ok := data.(previewRequest); ok {
+		status, data = h.renderNodePreview(r.Context(), work)
+	}
 	if wait, ok := data.(canvasWait); ok {
 		h.waitCanvas(r.Context(), wait)
 		if r.Context().Err() != nil {
@@ -344,6 +349,19 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 				h.notify()
 			}
 			return 200, view
+		case path + "node-preview":
+			if !device.CanReceiveDraft() || h.PreviewNode == nil {
+				return 403, nil
+			}
+			if h.previewActive || read.Offset != 0 {
+				return 409, nil
+			}
+			work, err := h.PreviewNode(device, read)
+			if err != nil || work.Render == nil || work.Current == nil {
+				return 409, nil
+			}
+			h.previewActive = true
+			return 200, previewRequest{work, device}
 		case path + "output":
 			if !device.CanReceiveDraft() || h.ReadOutput == nil {
 				return 403, nil
