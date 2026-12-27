@@ -136,21 +136,25 @@ func (d *personalDirector) maskSheet(c *ui.Context, p paint, f *nodeSettings, he
 	}
 	if f.Mask != "" {
 		box.DrawOver(func(g *ui.Painter, b ui.Rect) {
-			col := p.brand.Alpha(.5)
-			for y := 0; y < grid; y++ {
-				for x := 0; x < grid; {
-					if !mask.At(x, y) {
-						x++
-						continue
-					}
-					from := x
-					for mask.At(x, y) {
-						x++
-					}
-					g.Fill(ui.Rect{X: b.X + ox + float32(from)*width/grid, Y: b.Y + oy + float32(y)*h/grid, W: float32(x-from) * width / grid, H: h/grid + .2}, col, 0)
-				}
-			}
+			drawCanvasMask(g, ui.Rect{X: b.X + ox, Y: b.Y + oy, W: width, H: h}, mask, p.brand.Alpha(.5))
 		})
+	}
+}
+
+func drawCanvasMask(g *ui.Painter, b ui.Rect, mask workflow.Mask, col ui.Color) {
+	const grid = workflow.Grid
+	for y := 0; y < grid; y++ {
+		for x := 0; x < grid; {
+			if !mask.At(x, y) {
+				x++
+				continue
+			}
+			from := x
+			for mask.At(x, y) {
+				x++
+			}
+			g.Fill(ui.Rect{X: b.X + float32(from)*b.W/grid, Y: b.Y + float32(y)*b.H/grid, W: float32(x-from) * b.W / grid, H: b.H/grid + .2}, col, 0)
+		}
 	}
 }
 

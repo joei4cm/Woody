@@ -90,7 +90,13 @@ func (m *Model) studioPage(c *ui.Context, h *host, v *link.StudioView) {
 			})
 		})
 	} else if s.files {
-		section(c, "studio-files", func() { m.studioOutputs(c, h, v, busy) })
+		section(c, "studio-files", func() {
+			if v.Incremental {
+				m.studioShelf(c, h, v, busy)
+			} else {
+				m.studioOutputs(c, h, v, busy)
+			}
+		})
 	} else {
 		sectionBody(c, ui.Scroll(c).Key("studio").Grow(1), 4, func() { m.studioEditor(c, h, v, busy); line(c); m.studioShelf(c, h, v, busy) })
 	}
@@ -280,6 +286,9 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				ui.Text(c, fmt.Sprintf("%d / %d", plan.Done, plan.Steps)).FontFeatures("tnum").FontSize(13).FontWeight(550).TextColor(t.Accent)
 			})
 			assets.StepTrack(c, plan.Done, plan.Steps, plan.State == workflow.Running)
+			if plan.CacheHits > 0 && plan.CacheHits <= plan.Done {
+				ui.Text(c, fmt.Sprintf("%s · %d / %d", tr("已复用"), plan.CacheHits, plan.Steps)).FontSize(13).TextColor(t.Accent)
+			}
 			if s.launch == plan {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if m.button(c, tr("取消"), false, false) {
@@ -310,6 +319,7 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 			})
 		})
 	}
+	recentCanvasRuns(c, v.RecentRuns)
 	m.studioOutputs(c, h, v, busy)
 }
 

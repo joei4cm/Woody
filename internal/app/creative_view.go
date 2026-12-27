@@ -61,7 +61,9 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	busy := d.cancel != nil
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || !m.previews.viewer.open && len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
-			if d.mode == directorMode && m.director.transfer.history != nil {
+			if d.mode == directorMode && m.director.transfer.comparison != nil {
+				m.backFromBranch()
+			} else if d.mode == directorMode && m.director.transfer.history != nil {
 				if m.director.transfer.history.edit != nil {
 					m.director.transfer.history.edit = nil
 				} else if m.director.transfer.history.armed {

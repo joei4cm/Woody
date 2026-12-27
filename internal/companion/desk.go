@@ -276,6 +276,9 @@ func (h *host) completed(o link.Operation, f *compose) {
 		if o.Mode == "canvas-run" || o.Mode == "canvas-live-run" || o.Mode == "canvas-live-partial" {
 			h.studio.pauseCanvas()
 			h.studio.canvas.open = false
+			if h.view.Work != nil && h.view.Work.Studio != nil && h.view.Work.Studio.Incremental {
+				h.studio.files = true
+			}
 		}
 		h.studio.note = ""
 	case "allowOnce":

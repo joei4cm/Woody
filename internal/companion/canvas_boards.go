@@ -14,6 +14,7 @@ import (
 // Only one live editor runs on screen. Parked sessions retain their camera,
 // undo stack, unsent changes and merge ancestor but never poll in background.
 type boardBrowser struct {
+	merge                         *branchReview
 	page, room, version           string
 	meta, source, requestedMeta   string
 	node                          int
@@ -65,6 +66,16 @@ func (ms *mobileStudio) authorizeBoards(v *link.StudioView) {
 		b.close()
 		return
 	}
+	if s := b.merge; s != nil {
+		if child := boardFor(v, b.room); child == nil || child.OriginID != s.origin || boardFor(v, s.origin) == nil || ms.activeLive() == nil || ms.live.current.OriginID != s.origin {
+			b.close()
+			return
+		}
+		if !s.current(v, ms.live) {
+			b.armed = false
+		}
+		return
+	}
 	if meta := boardFor(v, b.room); meta != nil && b.armed && meta.Version != b.version {
 		b.armed = false
 	}
@@ -101,6 +112,16 @@ func (b *boardBrowser) back() {
 	switch {
 	case b.armed:
 		b.armed = false
+	case b.merge != nil:
+		if b.merge.preview {
+			b.merge.preview = false
+			return
+		}
+		if b.merge.from == "history" {
+			b.page, b.failed, b.merge = "history", false, nil
+		} else {
+			*b = boardBrowser{page: "boards"}
+		}
 	case b.page == "mark" || b.page == "fork":
 		b.page, b.source, b.name = "history", "", ""
 	case b.preview != nil:
@@ -126,6 +147,15 @@ func (ms *mobileStudio) browseBoards() {
 func (ms *mobileStudio) didEditBoard(v *link.StudioView, o link.Operation) {
 	b := &ms.browser
 	switch o.Mode {
+	case "canvas-live-merge":
+		if b.page == "merge" && b.merge != nil && b.room == o.Peer && b.merge.origin == o.OriginID {
+			if parent := boardFor(v, o.OriginID); parent != nil {
+				ms.joinLive(parent)
+				ms.live.mergedUntil = time.Now().Add(3 * time.Second)
+			} else {
+				b.close()
+			}
+		}
 	case "canvas-live-create", "canvas-live-branch":
 		if v == nil || o.Mode == "canvas-live-create" && b.page != "new" || o.Mode == "canvas-live-branch" && (b.page != "fork" || b.room != o.Peer || b.source != o.CanvasVersion) {
 			return

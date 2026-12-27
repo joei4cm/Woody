@@ -63,6 +63,8 @@ func (m *Model) applyBoardEdit(o link.Operation, grant, author string) (string, 
 	next := *r
 	text := strings.TrimSpace(o.Text)
 	switch o.Mode {
+	case "canvas-live-merge":
+		return m.mergeBranch(r, o, grant, author)
 	case "canvas-live-branch":
 		return m.branchLive(r, o.CanvasVersion, text, grant, author)
 	case "canvas-live-label":
@@ -117,7 +119,7 @@ func (m *Model) applyBoardEdit(o link.Operation, grant, author string) (string, 
 	return r.ID, m.saveLive(next)
 }
 
-// A branch is a one-way fork, never a live link to its parent's permissions,
+// A branch retains an immutable merge base but never inherits its parent's permissions,
 // image handles, threads, run receipts or private revision history.
 func (m *Model) branchLive(r *liveRoom, version, name, grant, author string) (string, error) {
 	name, err := m.liveName(name, "")
@@ -149,7 +151,12 @@ func (m *Model) branchLive(r *liveRoom, version, name, grant, author string) (st
 		}
 		refs[i] = ref
 	}
+	board.ForkBase, err = m.sharing.live.saveBase(source.Graph)
+	if err != nil {
+		return "", err
+	}
 	if err = m.publishLive(board, source.Graph, refs, nil, author); err != nil {
+		m.sharing.live.dropBase(board.ForkBase)
 		return "", err
 	}
 	return board.ID, nil

@@ -16,6 +16,7 @@ const (
 )
 
 type cuttingRoom struct {
+	forecast  *canvasForecast
 	canvasIDs [cutNode + 1]int
 	workflow.Board
 	sample           [cutNode]nodeSettings

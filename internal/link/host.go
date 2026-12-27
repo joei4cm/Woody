@@ -328,7 +328,7 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			if err != nil {
 				return 409, nil
 			}
-			if canvas.Wait && !canvas.History && canvas.Preview == "" && canvas.Graph == nil &&
+			if canvas.Wait && !canvas.Compare && !canvas.History && canvas.Preview == "" && canvas.Graph == nil &&
 				canvas.Version == view.Version && (canvas.Meta == "" || canvas.Meta == view.Meta) &&
 				canvas.Submitted == view.Submitted && (!(canvas.Track || canvas.Presence != "") || canvas.Presence == view.Presence) && device.waitingCanvas == "" {
 				if h.canvasChanged == nil {

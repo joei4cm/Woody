@@ -5,9 +5,12 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
 	"woody/internal/locale"
 	"woody/internal/workflow"
 )
+
+var iconCanvasDice = assets.Icon("dice")
 
 type nodeSettings struct {
 	workflow.Sampling
@@ -151,8 +154,8 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 		choose(c, d.aspect, []option{{"", "16:9"}, {"9:16", "9:16"}, {"1:1", "1:1"}}, func(v string) { d.aspect = v })
 	})
 	row("Seed", func() {
-		d.observeIME(ui.TextInput(c.Key("node-seed"), &f.seed).Label("Seed").Placeholder(tr("随机")).Height(31).Grow(1).Basis(0).Border(1, p.line).Radius(6))
-		if glyph(c, p, iconRetry, tr("随机"), tr("随机"), false, false, true) {
+		d.observeIME(ui.TextInput(c.Key("node-seed"), &f.seed).Label("Seed").Placeholder(tr("自动")).Tooltip(tr("自动固定，点骰子重采样")).Height(31).Grow(1).Basis(0).Border(1, p.line).Radius(6))
+		if glyph(c, p, iconCanvasDice, tr("随机"), tr("自动固定，点骰子重采样"), false, false, true) {
 			s := workflow.Sampling{}
 			s.Pin()
 			f.seed = fmt.Sprint(s.Seed)
@@ -168,6 +171,19 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 		d.observeIME(ui.TextAreaBase(c.Key("node-negative"), &f.Negative).Label(tr("负面提示词")).Placeholder(tr("负面提示词")).Height(64).FontSize(13).Padding(8).Background(p.canvas).Border(1, p.line).Radius(7))
 	}
 	s, ok := f.values(model, d.aspect)
+	if ok && s.Seed == 0 {
+		// Use the exact seed that admission will derive even if unrelated
+		// nodes are incomplete. Inspecting or copying a node is never an edit.
+		tool := "shot"
+		if id >= firstClip {
+			tool = "video"
+		}
+		one := workflow.Routine{Wired: true, Steps: []workflow.Step{{Idea: workflow.Idea{Tool: tool}}}}
+		var scope runScope
+		scope.slots[0] = id
+		m.bindDesktopCache(&one, &scope)
+		s.Seed = one.Steps[0].Sampling.Seed
+	}
 	if !ok {
 		ui.Text(c, tr("请检查采样参数")).FontSize(12).TextColor(p.red)
 	} else {
@@ -178,13 +194,11 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 	}
 	ui.Row(c).Wrap().Gap(6).Children(func() {
 		m.actionButton(c, p, tr("复制")+" API JSON", iconClipFile, false, !ok || scrub(prompt) != prompt, func() {
-			s.Pin()
 			data, err := s.API(model, prompt, d.aspect)
 			if err != nil {
 				d.problem = "请检查工作流"
 				return
 			}
-			f.seed = fmt.Sprint(s.Seed)
 			c.WriteClipboard(string(data))
 			d.problem = ""
 			m.creative.status = "已复制"

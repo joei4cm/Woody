@@ -23,6 +23,7 @@ func (h *host) offlineCanvas() bool {
 func (l *canvasLive) projection(v *link.StudioView) *link.StudioView {
 	copy := *v
 	copy.Canvas = l.current.Slot
+	copy.Cached, copy.AutoSeeds = l.current.Cached, l.current.AutoSeeds
 	if copy.Canvas == nil {
 		copy.Canvas = &link.CanvasSlot{}
 	}

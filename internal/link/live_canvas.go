@@ -11,6 +11,7 @@ import (
 // is conditional on an exact room and version. Stale writes return the current
 // document for a client-side three-way merge, including after a lost reply.
 type CanvasSync struct {
+	Compare           bool   `json:",omitempty"`
 	Meta              string `json:",omitempty"`
 	Track, History    bool   `json:",omitempty"`
 	Node              int    `json:",omitempty"`
@@ -45,15 +46,19 @@ type CanvasRevision struct {
 // Snapshots include metadata only. An active editor requests the graph on
 // first entry and on version changes. Submitted can change without edits.
 type LiveCanvas struct {
-	CommentsUnchanged   bool             `json:",omitempty"`
-	Enhanced, Pinned    bool             `json:",omitempty"`
-	Meta, Origin, Label string           `json:",omitempty"`
-	Runs                []int            `json:",omitempty"`
-	Comments            []CanvasComment  `json:",omitempty"`
-	Name, Presence      string           `json:",omitempty"`
-	Editors             []CanvasEditor   `json:",omitempty"`
-	History             []CanvasRevision `json:",omitempty"`
-	Preview             *CanvasSlot      `json:",omitempty"`
+	OriginID            string            `json:",omitempty"`
+	Comparison          *CanvasComparison `json:",omitempty"`
+	AutoSeeds           map[int]int64     `json:",omitempty"`
+	Cached              []int             `json:",omitempty"`
+	CommentsUnchanged   bool              `json:",omitempty"`
+	Enhanced, Pinned    bool              `json:",omitempty"`
+	Meta, Origin, Label string            `json:",omitempty"`
+	Runs                []int             `json:",omitempty"`
+	Comments            []CanvasComment   `json:",omitempty"`
+	Name, Presence      string            `json:",omitempty"`
+	Editors             []CanvasEditor    `json:",omitempty"`
+	History             []CanvasRevision  `json:",omitempty"`
+	Preview             *CanvasSlot       `json:",omitempty"`
 	ID, Version, Author string
 	Members             []string
 	Slot                *CanvasSlot `json:",omitempty"`
@@ -78,6 +83,14 @@ func (c Client) SyncCanvas(ctx context.Context, req CanvasSync) (LiveCanvas, err
 		return LiveCanvas{}, ErrConflict
 	}
 	if preview := state.Preview; preview != nil && (req.Preview == "" || preview.Version != req.Preview || !preview.Graph.ValidDraft()) || preview == nil && req.Preview != "" {
+		return LiveCanvas{}, ErrConflict
+	}
+	if req.Compare {
+		v := state.Comparison
+		if v == nil || v.BranchID != req.ID || v.BranchVersion != req.Version || v.BranchVersion != state.Version || v.BranchMeta != state.Meta || v.OriginID == "" || v.OriginID != state.OriginID || v.OriginID == v.BranchID || v.OriginVersion == "" || !v.Origin.ValidDraft() || !v.Branch.ValidDraft() || !v.Keep.ValidDraft() || !v.Take.ValidDraft() {
+			return LiveCanvas{}, ErrConflict
+		}
+	} else if state.Comparison != nil {
 		return LiveCanvas{}, ErrConflict
 	}
 	return state, nil

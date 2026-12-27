@@ -67,8 +67,11 @@ func (p Proposal) Valid() bool {
 }
 
 type Step struct {
-	Reference Reference
-	Sampling  Sampling
+	CacheNode               int    `json:",omitempty"`
+	CacheKey, CacheRevision string `json:",omitempty"`
+	Cached                  bool   `json:",omitempty"`
+	Reference               Reference
+	Sampling                Sampling
 	Idea
 	Model          string
 	Inputs         []int
@@ -76,6 +79,7 @@ type Step struct {
 	Pending        *Job
 }
 type Routine struct {
+	CacheScope              string `json:",omitempty"`
 	Aspect                  string
 	Wired                   bool
 	ID                      string

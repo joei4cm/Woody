@@ -216,11 +216,12 @@ func (m *Model) startRoutine(index int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Hour)
 	owner := m.deviceFor(r)
 	d.active, d.cancel, d.owner = r.ID, cancel, owner
+	cache := workflow.CacheFor(d.Tasks, r.CacheScope)
 	go func() {
 		defer cancel()
 		defer dir.Close()
 		engine := workflow.Local().Live(func(p workflow.Progress) { m.updateGPU(r.ID, p) })
-		err := workflow.Run(ctx, dir, &r, engine, func(progress workflow.Routine) error {
+		err := workflow.RunCached(ctx, dir, &r, engine, cache, func(progress workflow.Routine) error {
 			m.mu.Lock()
 			i := d.index(r.ID)
 			if i < 0 {
@@ -402,6 +403,7 @@ func (m *Model) compileScoped(now time.Time, scope *runScope) (workflow.Routine,
 			return r, workflow.ErrPlan
 		}
 	}
+	m.bindDesktopCache(&r, scope)
 	return r, nil
 }
 func (m *Model) admitRoutine() {
@@ -418,14 +420,6 @@ func (m *Model) admitRoutine() {
 	r.Created = d.approved.Created
 	if r.Trigger == "now" {
 		r.Due = d.approved.Due
-	}
-	if d.live != nil {
-		// A seed pinned only for this preview must not mutate the shared graph.
-		for i := range r.Steps {
-			if i < len(d.approved.Steps) && r.Steps[i].Sampling.Seed == 0 {
-				r.Steps[i].Sampling.Seed = d.approved.Steps[i].Sampling.Seed
-			}
-		}
 	}
 	if scope.node != d.reviewScope.node || scope.node != 0 && scope != d.reviewScope || !reflect.DeepEqual(r, d.approved) || !m.liveApprovalReady() {
 		d.problem = "任务或权限已变化，请刷新后重新核对"

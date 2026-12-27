@@ -121,6 +121,9 @@ func LoadJournal(dir *os.Root) (Journal, error) {
 	if err != nil || len(b) > maxJournal || json.Unmarshal(b, &j) != nil || !j.valid() {
 		return Journal{}, ErrStore
 	}
+	for i := range j.Tasks {
+		j.Tasks[i].checkCache()
+	}
 	return j, nil
 }
 

@@ -153,6 +153,11 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 			r.Steps[i].Reference = ref
 		}
 	}
+	scope := m.canvasScope("", m.liveGrant(dev))
+	if live {
+		scope = m.canvasScope(o.Peer, "")
+	}
+	bindDeviceCache(&r, slot.Graph, scope)
 	m.loadDirector()
 	d := &m.director
 	if d.blocked || len(d.Tasks) >= 24 || d.index(taskID) >= 0 || m.resident.shuttingDown {

@@ -286,12 +286,15 @@ func (m *Model) nodeActions(c *ui.Context, h *host, v *link.StudioView, l *canva
 	}
 }
 
-func partialSummary(c *ui.Context, l *canvasLive) {
+func partialSummary(c *ui.Context, l *canvasLive, v *link.StudioView) {
 	tr := func(k string) string { return locale.T(c, k) }
 	title(c, tr("局部执行")+" · "+boardNodeName(c, l, l.reviewNode))
 	muted(c, fmt.Sprintf("%s  ·  %s %d / %d", tr("包含上游节点"), tr("步骤"), len(l.review.Graph.Nodes), len(l.editor.graph.Nodes)))
+	if v.Incremental {
+		cacheEstimate(c, l.review.Graph, v.Cached)
+	}
 	// Preserve the canvas numbering in both labels and incoming edges.
 	for _, n := range l.review.Graph.Nodes {
-		canvasNodeSummary(c, l.current.Slot.Graph, n.ID, false)
+		canvasNodeSummary(c, l.current.Slot.Graph, n.ID, false, v.Cached)
 	}
 }

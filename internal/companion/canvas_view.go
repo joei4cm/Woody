@@ -119,6 +119,10 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			switch {
 			case l != nil:
 				status = tr(l.label(h))
+				if remain := time.Until(l.mergedUntil); remain > 0 && !l.offline && !l.dirty {
+					status = tr("合并完成")
+					c.After(remain)
+				}
 			case conflict:
 				status = tr("主机状态已更新，请重新核对")
 			case v.Incoming != nil:
@@ -184,10 +188,13 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 				muted(c, context)
 				if l != nil && l.reviewNode > 0 {
-					partialSummary(c, l)
+					partialSummary(c, l, v)
 				} else {
 					title(c, tr("预览"))
-					canvasSummary(c, s.review.Graph)
+					if v.Incremental {
+						cacheEstimate(c, s.review.Graph, v.Cached)
+					}
+					canvasNodeSummary(c, s.review.Graph, 0, false, v.Cached)
 				}
 			}
 		})
@@ -321,9 +328,9 @@ func canvasSummary(c *ui.Context, g workflow.Canvas) {
 	canvasSummaryWhere(c, g, 0)
 }
 func canvasSummaryWhere(c *ui.Context, g workflow.Canvas, id int) {
-	canvasNodeSummary(c, g, id, id != 0)
+	canvasNodeSummary(c, g, id, id != 0, nil)
 }
-func canvasNodeSummary(c *ui.Context, g workflow.Canvas, id int, coordinates bool) {
+func canvasNodeSummary(c *ui.Context, g workflow.Canvas, id int, coordinates bool, cached []int) {
 	for i, n := range g.Nodes {
 		if id != 0 && n.ID != id {
 			continue
@@ -339,7 +346,14 @@ func canvasNodeSummary(c *ui.Context, g workflow.Canvas, id int, coordinates boo
 			if coordinates {
 				label += fmt.Sprintf("   ·   X %.1f   Y %.1f", n.X, n.Y)
 			}
-			ui.Text(c, label).FontWeight(550).FontSize(14)
+			if slices.Contains(cached, n.ID) {
+				ui.Row(c).AlignItems(ui.Center).Gap(7).Wrap().Children(func() {
+					ui.Text(c, label).FontWeight(550).FontSize(14)
+					tag(c, locale.T(c, "预计复用"), c.Theme().Accent)
+				})
+			} else {
+				ui.Text(c, label).FontWeight(550).FontSize(14)
+			}
 			if n.Text != "" {
 				ui.Text(c, n.Text).FontSize(14).Selectable()
 			}

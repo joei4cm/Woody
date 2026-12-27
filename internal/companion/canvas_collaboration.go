@@ -18,6 +18,7 @@ func mergeBoardMeta(dst *link.LiveCanvas, src link.LiveCanvas) {
 		return
 	}
 	dst.Meta, dst.Origin, dst.Label = src.Meta, src.Origin, src.Label
+	dst.OriginID, dst.Cached, dst.AutoSeeds = src.OriginID, src.Cached, src.AutoSeeds
 	dst.Pinned, dst.Enhanced, dst.Runs = src.Pinned, src.Enhanced, src.Runs
 	if !src.CommentsUnchanged {
 		dst.Comments = src.Comments

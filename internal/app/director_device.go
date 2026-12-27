@@ -30,6 +30,22 @@ func (m *Model) deviceFor(r workflow.Routine) *link.Device {
 	return nil
 }
 
+// Finished runs never become launch actions. Report only the requesting
+// device's own cache counts, even when other devices edited the same graph.
+func (m *Model) recentCanvasRuns(dev *link.Device) []link.Launch {
+	var out []link.Launch
+	for _, r := range m.director.Tasks {
+		if r.State != workflow.Finished || r.CacheScope == "" || m.deviceFor(r) != dev {
+			continue
+		}
+		out = append(out, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), State: r.State, CacheHits: r.CacheHits()})
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
+}
+
 func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 	var plans []link.Launch
 	for _, r := range m.director.Tasks {
@@ -40,7 +56,7 @@ func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 		if state == workflow.Waiting && !r.Due.IsZero() {
 			state = "queued"
 		}
-		plans = append(plans, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), State: state, Image: r.Image != "", Video: r.Video != ""})
+		plans = append(plans, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
 	}
 	return plans
 }
@@ -88,8 +104,20 @@ func (m *Model) deliverRoutine(dev *link.Device, r workflow.Routine, results []s
 	// Build the complete inbox off to the side, then publish it atomically.
 	draft := deviceStudio{items: s.items}
 	for i, node := range r.Steps {
+		// A cache hit may already be in this grant's inbox. Keep its
+		// opaque ID so existing canvas references remain usable.
+		var previous string
+		for _, item := range draft.items {
+			if item.Name == node.Output && item.Output.Digest == node.Digest {
+				previous = item.Output.ID
+				break
+			}
+		}
 		if err := draft.add(node.Output, results[i], ""); err != nil {
 			return err
+		}
+		if previous != "" {
+			draft.items[0].Output.ID = previous
 		}
 	}
 	for i, node := range r.Steps {
