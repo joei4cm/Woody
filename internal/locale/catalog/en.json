@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Cannot verify model version",
   "此节点不使用缓存": "Caching disabled for this node",
   "缓存保存失败，重启后可能需要重新计算。": "Cache could not be saved. A restart may require recomputing.",
-  "分镜预览": "Storyboard preview"
+  "分镜预览": "Storyboard preview",
+  "云端生成": "Cloud generation",
+  "最多 %d 次云端生成": "Up to %d cloud requests",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Cache misses send prompts and may incur charges. Stopping here does not cancel cloud jobs.",
+  "首帧将上传到 Higgsfield": "The first frame will be uploaded to Higgsfield",
+  "确认云端生成": "Confirm cloud run",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "Woody keeps the API key in host memory. Full-access devices can approve paid runs.",
+  "未发现兼容的生成工具": "No compatible generation tools found",
+  "请检查云端授权": "Check cloud authorization",
+  "请检查云端额度或限流": "Check credits and rate limits",
+  "请在服务商处核对生成结果": "Check results with the provider",
+  "下次运行时重新生成": "Regenerate on next run",
+  "切换会重置同类节点的本地采样参数": "Switching resets local sampling settings for affected nodes"
 }

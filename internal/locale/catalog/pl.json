@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Nie można sprawdzić wersji modelu",
   "此节点不使用缓存": "Ten węzeł nie używa pamięci podręcznej",
   "缓存保存失败，重启后可能需要重新计算。": "Nie zapisano pamięci podręcznej. Po restarcie może być konieczne ponowne przeliczenie.",
-  "分镜预览": "Podgląd scenorysu"
+  "分镜预览": "Podgląd scenorysu",
+  "云端生成": "Generowanie w chmurze",
+  "最多 %d 次云端生成": "Do %d żądań w chmurze",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Brak wyniku w pamięci podręcznej oznacza wysłanie polecenia i możliwe opłaty. Zakończenie oczekiwania nie anuluje zadań w chmurze.",
+  "首帧将上传到 Higgsfield": "Pierwsza klatka trafi do Higgsfield",
+  "确认云端生成": "Potwierdź generowanie",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "Klucz API pozostaje w pamięci hosta. Urządzenia z pełnym dostępem mogą zatwierdzać płatne zadania.",
+  "未发现兼容的生成工具": "Brak zgodnych narzędzi do generowania",
+  "请检查云端授权": "Sprawdź autoryzację w chmurze",
+  "请检查云端额度或限流": "Sprawdź saldo i limity",
+  "请在服务商处核对生成结果": "Sprawdź wynik u dostawcy",
+  "下次运行时重新生成": "Wygeneruj ponownie przy kolejnym uruchomieniu",
+  "切换会重置同类节点的本地采样参数": "Zmiana resetuje lokalne parametry próbkowania powiązanych węzłów"
 }

@@ -80,6 +80,7 @@ type Step struct {
 	Pending        *Job
 }
 type Routine struct {
+	CloudApproved           bool   `json:",omitempty"`
 	CacheOwner              string `json:",omitempty"`
 	CacheScope              string `json:",omitempty"`
 	Aspect                  string

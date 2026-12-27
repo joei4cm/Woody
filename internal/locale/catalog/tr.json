@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Model sürümü doğrulanamıyor",
   "此节点不使用缓存": "Bu düğüm önbellek kullanmaz",
   "缓存保存失败，重启后可能需要重新计算。": "Önbellek kaydedilemedi. Yeniden başlatıldığında tekrar hesaplama gerekebilir.",
-  "分镜预览": "Film şeridi önizlemesi"
+  "分镜预览": "Film şeridi önizlemesi",
+  "云端生成": "Bulutta üretim",
+  "最多 %d 次云端生成": "En çok %d bulut isteği",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Önbellek boşsa istemler gönderilir ve ücret alınabilir. Beklemeyi durdurmak bulut görevlerini iptal etmez.",
+  "首帧将上传到 Higgsfield": "İlk kare Higgsfield’a yüklenecek",
+  "确认云端生成": "Bulut işlemini onayla",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "API anahtarı ana makine belleğinde kalır. Tam erişimli cihazlar ücretli işlemleri onaylayabilir.",
+  "未发现兼容的生成工具": "Uyumlu üretim aracı yok",
+  "请检查云端授权": "Bulut yetkisini kontrol edin",
+  "请检查云端额度或限流": "Bakiyeyi ve sınırları kontrol edin",
+  "请在服务商处核对生成结果": "Sonucu sağlayıcıda kontrol edin",
+  "下次运行时重新生成": "Sonraki çalıştırmada yeniden üret",
+  "切换会重置同类节点的本地采样参数": "Geçiş, etkilenen düğümlerin yerel örnekleme ayarlarını sıfırlar"
 }

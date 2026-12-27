@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Version du modèle invérifiable",
   "此节点不使用缓存": "Ce nœud n’utilise pas le cache",
   "缓存保存失败，重启后可能需要重新计算。": "Échec de l’enregistrement du cache. Un recalcul peut être nécessaire au redémarrage.",
-  "分镜预览": "Aperçu du storyboard"
+  "分镜预览": "Aperçu du storyboard",
+  "云端生成": "Génération cloud",
+  "最多 %d 次云端生成": "Jusqu’à %d requêtes cloud",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Sans résultat en cache, les prompts sont envoyés et des frais sont possibles. Arrêter l’attente n’annule pas les tâches cloud.",
+  "首帧将上传到 Higgsfield": "La première image sera envoyée à Higgsfield",
+  "确认云端生成": "Confirmer la génération",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "La clé API reste en mémoire sur l’hôte. Les appareils avec accès complet peuvent autoriser les tâches payantes.",
+  "未发现兼容的生成工具": "Aucun outil de génération compatible",
+  "请检查云端授权": "Vérifier l’autorisation cloud",
+  "请检查云端额度或限流": "Vérifier le solde et les limites",
+  "请在服务商处核对生成结果": "Vérifier le résultat chez le fournisseur",
+  "下次运行时重新生成": "Régénérer à la prochaine exécution",
+  "切换会重置同类节点的本地采样参数": "Le changement réinitialise les paramètres locaux d’échantillonnage des nœuds concernés"
 }

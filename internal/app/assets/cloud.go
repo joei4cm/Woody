@@ -1,0 +1,37 @@
+package assets
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"woody/internal/locale"
+	"woody/internal/workflow"
+)
+
+var CloudIcon = Icon("cloud")
+
+// Quote the upper bound. Files and host model revisions are checked again
+// at execution time, so a predicted hit cannot promise a free run.
+func CloudReview(c *ui.Context, r workflow.Routine) {
+	providers, count, upload := r.CloudNodes()
+	CloudNotice(c, strings.Join(providers, " + "), count, upload)
+}
+func CloudNotice(c *ui.Context, providers string, count int, upload bool) {
+	if count == 0 {
+		return
+	}
+	tr := func(k string) string { return locale.T(c, k) }
+	theme := c.Theme()
+	Enter(c, ui.Column(c)).Gap(5).Padding(10, 12).Radius(9).Background(theme.Warning.Alpha(.09)).Children(func() {
+		ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+			Symbol(c, CloudIcon).TextColor(theme.Warning)
+			ui.Text(c, providers).FontSize(14).FontWeight(600)
+			ui.Text(c, fmt.Sprintf(tr("最多 %d 次云端生成"), count)).FontSize(13).TextColor(theme.TextMuted)
+		})
+		ui.Text(c, tr("未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。")).FontSize(13).LineHeight(1.45)
+		if upload {
+			ui.Text(c, tr("首帧将上传到 Higgsfield")).FontSize(13).FontWeight(550)
+		}
+	})
+}

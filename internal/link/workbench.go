@@ -169,6 +169,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	CloudApproved                                          bool         `json:",omitempty"`
 	OriginID, OriginVersion, OriginMeta                    string       `json:",omitempty"`
 	MergeChoices                                           map[int]bool `json:",omitempty"`
 	CanvasNode                                             int          `json:",omitempty"`

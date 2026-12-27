@@ -66,7 +66,9 @@ func (d *personalDirector) nodes(image string) [cutNode + 1]cutCard {
 		if profile.TextOnly {
 			n.title = "文生视频"
 		}
-		if profile.Name != "" {
+		if workflow.IsCloud(clip.Model) {
+			n.meta = d.sample[firstClip+i].Sampling.Summary(clip.Model, d.aspect)
+		} else if profile.Name != "" {
 			n.meta = fmt.Sprintf("MP4  ·  %d f  ·  %d fps", profile.Frames, profile.FPS)
 		}
 		if clip.Source >= 0 {

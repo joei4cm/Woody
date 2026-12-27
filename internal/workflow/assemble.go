@@ -35,6 +35,10 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 	var filter, inputs strings.Builder
 	fps := 6
 	for _, step := range files {
+		if IsCloud(step.Model) {
+			fps = 24
+			break
+		}
 		if VideoProfile(step.Model).Wan {
 			fps = 16
 		}
@@ -54,14 +58,14 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 		}
 		args = append(args, "-protocol_whitelist", "file", "-f", "mov", "-i", src)
 		fmt.Fprintf(&filter, "[%d:v:0]setpts=PTS-STARTPTS", i)
-		if fps == 16 {
+		if fps >= 16 {
 			w, h := dimensions(aspect, false)
 			fmt.Fprintf(&filter, ",scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", w, h, w, h)
 		}
 		if i == 0 {
 			filter.WriteString(",fade=in:0:3")
 		}
-		if i == len(files)-1 {
+		if i == len(files)-1 && !IsCloud(file.Model) {
 			fmt.Fprintf(&filter, ",fade=out:%d:3", max(14, VideoProfile(file.Model).Frames)-3)
 		}
 		fmt.Fprintf(&filter, ",fps=%d[v%d];", fps, i)

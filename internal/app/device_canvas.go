@@ -138,11 +138,17 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	if err != nil || len(r.Steps) > studioLimit {
 		return changed
 	}
-	if r.Image != "" && !slices.Contains(s.models, r.Image) {
+	_, cloudCount, _ := r.CloudNodes()
+	if o.CloudApproved != (cloudCount > 0) || !m.cloud.client.Ready(r) {
+		return changed
+	}
+	r.CloudApproved = o.CloudApproved
+	models := m.canvasModels(s.models)
+	if r.Image != "" && !slices.Contains(models, r.Image) {
 		return changed
 	}
 	for i, n := range r.Steps {
-		if n.Tool == "video" && !slices.Contains(s.models, n.Model) || n.Sampling.LoRA != "" && !slices.Contains(s.loras, n.Sampling.LoRA) || n.Sampling.Control != "" && !slices.Contains(s.controls, n.Sampling.Control) {
+		if n.Tool == "video" && !slices.Contains(models, n.Model) || n.Sampling.LoRA != "" && !slices.Contains(s.loras, n.Sampling.LoRA) || n.Sampling.Control != "" && !slices.Contains(s.controls, n.Sampling.Control) {
 			return changed
 		}
 		if n.Sampling.UsesFrame() {

@@ -76,6 +76,10 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		} else if d.transfer.boards == nil && d.transfer.results == nil {
 			d.transfer = canvasTransfer{}
 		}
+		if glyph(c, p, assets.CloudIcon, tr("云端生成"), tr("云端生成")+" · Higgsfield / TapNow", m.cloud.open, false, true) {
+			m.cloud.open = !m.cloud.open
+			m.cloud.key = ""
+		}
 		if !queueVisible && d.media() {
 			m.actionButton(c, p, tr("GPU 队列"), iconPanels, false, false, func() { d.gpu.opened = true; m.refreshGPU() })
 		}
@@ -187,6 +191,10 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			shell.Height(room)
 		}
 		shell.Children(func() {
+			if m.cloud.open {
+				m.cloudSettings(c, p, split)
+				return
+			}
 			if d.nodeCount() == 0 {
 				ui.Scroll(c).Grow(1).Children(func() {
 					if i := d.index(d.active); i >= 0 && d.Tasks[i].Wired {
@@ -264,7 +272,13 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			} else {
 				inner()
 			}
-			if d.media() {
+			if provider := m.selectedCloud(); provider != "" {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					assets.Inline(c, assets.CloudIcon).TextColor(p.brand)
+					ui.Text(c, provider).FontSize(12).TextColor(p.ink2).Grow(1).Basis(0).SingleLine()
+					m.actionButton(c, p, tr("云端生成"), iconSettings, false, false, func() { m.cloud.open = true })
+				})
+			} else if d.media() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					col := p.ink3
 					if m.creative.scanned {
@@ -325,14 +339,20 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		return
 	}
 	selectModel := func(video bool, model string, set func(string)) {
-		label := tr("图片模型") + "  ·  SDXL"
+		label := tr("图片模型")
 		if video {
 			label = tr("视频模型")
 		}
-		ui.Text(c, label).FontSize(12).TextColor(p.ink2)
+		ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
+			ui.Text(c, label).FontSize(12).TextColor(p.ink2)
+			ui.Spacer(c)
+			if glyph(c, p, assets.CloudIcon, tr("云端生成"), "Higgsfield · TapNow", workflow.IsCloud(model), false, true) {
+				m.cloud.open = true
+			}
+		})
 		opts := []option{{"", tr("选择模型")}}
 		current := ""
-		for _, file := range s.models {
+		for _, file := range m.canvasModels(s.models) {
 			prof := workflow.VideoProfile(file)
 			if video && prof.Name == "" || !video && !workflow.IsImage(file) {
 				continue
@@ -341,12 +361,54 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 				current = model
 			}
 			name := file
-			if video {
+			if video && !workflow.IsCloud(file) {
 				name = prof.Name + "  ·  " + file
 			}
 			opts = append(opts, option{file, name})
 		}
-		ui.Row(c).Height(32).Children(func() { choose(c, current, opts, set) })
+		dests := []int{id}
+		if !video {
+			dests = nil
+			for i, n := range d.proposal.Steps {
+				if n.Tool == "shot" {
+					dests = append(dests, i)
+				}
+			}
+		}
+		apply := func(v string) {
+			for _, idx := range dests {
+				f := &d.sample[idx]
+				f.Sampling = f.Sampling.ForModel(v)
+			}
+			set(v)
+			m.cloud.switchModel = ""
+		}
+		q := &m.cloud
+		if q.switchID != id {
+			q.switchModel = ""
+		}
+		ui.Row(c).Height(32).Children(func() {
+			choose(c, current, opts, func(v string) {
+				for _, idx := range dests {
+					f := d.sample[idx].Sampling
+					if workflow.IsCloud(v) && f != f.ForModel(v) {
+						q.switchID, q.switchModel = id, v
+						return
+					}
+				}
+				apply(v)
+			})
+		})
+		if v := q.switchModel; v != "" && slices.Contains(m.cloud.client.Models(), v) && workflow.IsImage(v) != video {
+			ui.Text(c, v+" · "+tr("切换会重置同类节点的本地采样参数")).FontSize(12).TextColor(p.amber)
+			ui.Row(c).Gap(4).Wrap().Children(func() {
+				m.actionButton(c, p, tr("取消"), iconClose, false, false, func() { q.switchModel = "" })
+				m.actionButton(c, p, tr("重置"), iconCheck, false, false, func() { apply(v) })
+			})
+		}
+		if workflow.IsCloud(model) && current == "" {
+			ui.Text(c, model).FontSize(12).TextColor(p.amber)
+		}
 		if s.scanned && len(opts) == 1 {
 			ui.Text(c, tr("未找到兼容模型")).FontSize(12).TextColor(p.red)
 		}
@@ -372,7 +434,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			d.setClipModel(id-firstClip, v)
 		})
 		prof := workflow.VideoProfile(clip.Model)
-		if prof.Name != "" {
+		if prof.Name != "" && !workflow.IsCloud(clip.Model) {
 			ui.Text(c, prof.Label()).TextColor(p.brand).FontSize(12).Tooltip(clip.Model)
 		}
 		if !prof.TextOnly {
@@ -385,7 +447,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			ui.Text(c, tr("首帧")).FontSize(12).TextColor(p.ink2)
 			ui.Row(c).Height(32).Children(func() { choose(c, fmt.Sprint(clip.Source), opts, func(v string) { fmt.Sscan(v, &clip.Source) }) })
 		}
-		if prof.Wan {
+		if prof.AcceptsPrompt() {
 			editor(&clip.Prompt)
 		}
 	case id == cutNode:
@@ -413,7 +475,49 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		})
 	}
-	if n.kind == "shot" || n.kind == "video" {
+	model := m.canvasModel()
+	if n.kind == "video" {
+		model = d.Clips[id-firstClip].Model
+	}
+	if (n.kind == "shot" || n.kind == "video") && workflow.IsCloud(model) {
+		assets.Change(c, ui.Column(c).Gap(6).Padding(8).Radius(7).Background(p.active), model).Children(func() {
+			if workflow.IsSeedance(model) {
+				f := &d.sample[id]
+				sec, res := f.ClipSettings()
+				choices := []option{}
+				for k := 4; k <= 15; k++ {
+					choices = append(choices, option{fmt.Sprint(k), fmt.Sprintf("%d s", k)})
+				}
+				ui.Row(c).Height(30).Gap(6).Children(func() {
+					ui.Box(c).Grow(1).Basis(0).Children(func() {
+						choose(c, fmt.Sprint(sec), choices, func(v string) {
+							fmt.Sscan(v, &f.Seconds)
+							if f.Seconds == 5 {
+								f.Seconds = 0
+							}
+						})
+					})
+					ui.Box(c).Grow(1).Basis(0).Children(func() {
+						choose(c, res, []option{{"480p", "480p"}, {"720p", "720p"}, {"1080p", "1080p"}}, func(v string) {
+							f.Resolution = v
+							if v == "720p" {
+								f.Resolution = ""
+							}
+						})
+					})
+				})
+			}
+			if model == workflow.SeedanceFrame {
+				ui.Text(c, tr("首帧将上传到 Higgsfield")).FontSize(12).TextColor(p.amber)
+			} else {
+				ui.Row(c).Height(30).AlignItems(ui.Center).Gap(6).Children(func() {
+					ui.Text(c, tr("全局画幅")).FontSize(12)
+					choose(c, d.aspect, []option{{"", "16:9"}, {"9:16", "9:16"}, {"1:1", "1:1"}}, func(v string) { d.aspect = v })
+				})
+			}
+			m.actionButton(c, p, tr("下次运行时重新生成"), iconCanvasDice, false, false, func() { s := workflow.Sampling{}; s.Pin(); d.sample[id].seed = fmt.Sprint(s.Seed) })
+		})
+	} else if n.kind == "shot" || n.kind == "video" {
 		ui.Row(c).Gap(5).AlignItems(ui.Center).Wrap().Children(func() {
 			m.actionButton(c, p, tr("采样参数"), iconSettings, false, false, func() { d.tuning = true })
 			if n.kind == "shot" {

@@ -12,6 +12,8 @@ import (
 
 // Zero values keep the native checkpoint profile and pre-studio journals.
 type Sampling struct {
+	Seconds                            int    `json:",omitempty"`
+	Resolution                         string `json:",omitempty"`
 	LoRA, Control, Mask                string
 	Edges                              bool
 	LoRAWeight, ControlWeight, Denoise float64
@@ -23,8 +25,12 @@ type Sampling struct {
 }
 
 func (s Sampling) Valid(model, aspect string) bool {
+	if IsCloud(model) {
+		seconds, res := s.ClipSettings()
+		return seconds >= 4 && seconds <= 15 && (res == "480p" || res == "720p" || res == "1080p") && s == s.ForModel(model) && s.Seed >= 0 && s.Seed < 1<<52 && (aspect == "" || aspect == "9:16" || aspect == "1:1")
+	}
 	p := VideoProfile(model)
-	if !s.guideValid(model) || !IsImage(model) && p.Name == "" || s.Seed < 0 || s.Seed >= 1<<52 || s.Steps < 0 || s.Steps > 80 ||
+	if s.Seconds != 0 || s.Resolution != "" || !s.guideValid(model) || !IsImage(model) && p.Name == "" || s.Seed < 0 || s.Seed >= 1<<52 || s.Steps < 0 || s.Steps > 80 ||
 		math.IsNaN(s.CFG) || s.CFG < 0 || s.CFG > 20 || len(s.Negative) > 2048 || !utf8.ValidString(s.Negative) || strings.IndexByte(s.Negative, 0) >= 0 {
 		return false
 	}
@@ -108,6 +114,22 @@ func (s Sampling) graph(model, text, name, aspect string) object {
 }
 
 func (s Sampling) Summary(model, aspect string) string {
+	if IsCloud(model) {
+		if aspect == "" {
+			aspect = "16:9"
+		}
+		switch model {
+		case SeedanceText, SeedanceFrame:
+			if model == SeedanceFrame {
+				aspect = "I2V"
+			}
+			seconds, res := s.ClipSettings()
+			return fmt.Sprintf("%s · %d s · %s", res, seconds, aspect)
+		case Soul:
+			return aspect
+		}
+		return "MCP · " + aspect
+	}
 	if !s.Valid(model, aspect) {
 		return ""
 	}
@@ -144,7 +166,7 @@ func mapMotion(v int) int {
 
 func (s Sampling) API(model, text, aspect string) ([]byte, error) {
 	p := VideoProfile(model)
-	if !s.Valid(model, aspect) || len(text) > 8192 || ((p.Name == "" || p.TextOnly) && strings.TrimSpace(text) == "") || p.Name != "" && !p.Wan && text != "" {
+	if IsCloud(model) || !s.Valid(model, aspect) || len(text) > 8192 || ((p.Name == "" || p.TextOnly) && strings.TrimSpace(text) == "") || p.Name != "" && !p.Wan && text != "" {
 		return nil, ErrPlan
 	}
 	s.Pin()

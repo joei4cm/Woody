@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Versi model tak dapat diverifikasi",
   "此节点不使用缓存": "Simpul ini tidak memakai cache",
   "缓存保存失败，重启后可能需要重新计算。": "Cache gagal disimpan. Penghitungan ulang mungkin diperlukan setelah mulai ulang.",
-  "分镜预览": "Pratinjau papan cerita"
+  "分镜预览": "Pratinjau papan cerita",
+  "云端生成": "Pembuatan di cloud",
+  "最多 %d 次云端生成": "Maksimal %d permintaan cloud",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Jika cache kosong, prompt akan dikirim dan biaya mungkin dikenakan. Berhenti menunggu tidak membatalkan tugas cloud.",
+  "首帧将上传到 Higgsfield": "Bingkai pertama diunggah ke Higgsfield",
+  "确认云端生成": "Konfirmasi pembuatan",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "Kunci API tetap di memori host. Perangkat dengan akses penuh dapat menyetujui tugas berbayar.",
+  "未发现兼容的生成工具": "Tidak ada alat pembuatan yang kompatibel",
+  "请检查云端授权": "Periksa izin cloud",
+  "请检查云端额度或限流": "Periksa saldo dan batas permintaan",
+  "请在服务商处核对生成结果": "Periksa hasil di penyedia",
+  "下次运行时重新生成": "Buat ulang saat dijalankan lagi",
+  "切换会重置同类节点的本地采样参数": "Beralih akan menyetel ulang parameter sampling lokal simpul terkait"
 }

@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Không thể xác minh phiên bản mô hình",
   "此节点不使用缓存": "Nút này không dùng bộ nhớ đệm",
   "缓存保存失败，重启后可能需要重新计算。": "Không thể lưu bộ nhớ đệm. Có thể cần tính lại khi khởi động lại.",
-  "分镜预览": "Xem trước phân cảnh"
+  "分镜预览": "Xem trước phân cảnh",
+  "云端生成": "Tạo trên đám mây",
+  "最多 %d 次云端生成": "Tối đa %d yêu cầu đám mây",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Khi thiếu bộ nhớ đệm, lời nhắc sẽ được gửi và có thể phát sinh phí. Dừng chờ không hủy tác vụ đám mây.",
+  "首帧将上传到 Higgsfield": "Khung đầu sẽ được tải lên Higgsfield",
+  "确认云端生成": "Xác nhận tạo",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "Khóa API chỉ được giữ trong bộ nhớ máy chủ. Thiết bị có toàn quyền có thể xác nhận tác vụ trả phí.",
+  "未发现兼容的生成工具": "Không có công cụ tạo tương thích",
+  "请检查云端授权": "Kiểm tra quyền truy cập đám mây",
+  "请检查云端额度或限流": "Kiểm tra số dư và giới hạn",
+  "请在服务商处核对生成结果": "Kiểm tra kết quả tại nhà cung cấp",
+  "下次运行时重新生成": "Tạo lại ở lần chạy tiếp theo",
+  "切换会重置同类节点的本地采样参数": "Chuyển đổi sẽ đặt lại tham số lấy mẫu cục bộ của các nút liên quan"
 }

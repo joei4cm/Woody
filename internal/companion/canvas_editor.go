@@ -18,6 +18,8 @@ import (
 // The viewport, inspector and brush are transient. Only the authored graph
 // belongs to the shared draft. Switching form factors keeps the same editor.
 type canvasEditor struct {
+	switchModel              string
+	switchID                 int
 	composing                bool
 	graph                    workflow.Canvas
 	plane                    canvasPlane
@@ -323,7 +325,11 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 			profile := workflow.VideoProfile(file)
 			if video && profile.Name != "" {
 				ids = append(ids, file)
-				names = append(names, profile.Name+" · "+file)
+				name := file
+				if !workflow.IsCloud(file) {
+					name = profile.Name + " · " + file
+				}
+				names = append(names, name)
 			}
 			if !video && workflow.IsImage(file) {
 				ids = append(ids, file)
@@ -340,15 +346,42 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 				m.studioSend(h, link.Operation{Mode: "scan"})
 			}
 		}
+		if e.switchID != n.ID {
+			e.switchModel = ""
+		}
 		if current != model {
-			if video && workflow.VideoProfile(model).Wan && n.Text != "" {
+			e.switchModel = ""
+			if workflow.IsCloud(current) {
+				for _, dst := range g.Nodes {
+					if (dst.ID == n.ID || shot && dst.Tool == "shot") && dst.Sampling != dst.Sampling.ForModel(current) {
+						e.switchID, e.switchModel = n.ID, current
+						current = model
+						break
+					}
+				}
+			}
+		}
+		if next := e.switchModel; next != "" && slices.Contains(ids, next) {
+			muted(c, next+" · "+tr("切换会重置同类节点的本地采样参数"))
+			ui.Row(c).Gap(6).Wrap().Children(func() {
+				if m.button(c, tr("取消"), false, false) {
+					e.switchModel = ""
+				}
+				if m.button(c, tr("重置"), true, false) {
+					current = next
+					e.switchModel = ""
+				}
+			})
+		}
+		if current != model {
+			if video && workflow.VideoProfile(model).AcceptsPrompt() && n.Text != "" {
 				if e.motion == nil {
 					e.motion = map[int]string{}
 				}
 				e.motion[n.ID] = n.Text
 			}
 			g.SetModel(n.ID, current)
-			if video && workflow.VideoProfile(current).Wan && n.Text == "" {
+			if video && workflow.VideoProfile(current).AcceptsPrompt() && n.Text == "" {
 				n.Text = e.motion[n.ID]
 			}
 		}
@@ -358,7 +391,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 	}
 	prof := workflow.VideoProfile(n.Model)
 	if video {
-		if prof.Name != "" {
+		if prof.Name != "" && !workflow.IsCloud(n.Model) {
 			muted(c, prof.Label())
 		}
 		if !prof.TextOnly {
@@ -389,7 +422,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 	if n.Tool == "join" {
 		e.joinInputs(c, n, m)
 	}
-	if n.Tool != "join" && (!video || prof.Wan) {
+	if n.Tool != "join" && (!video || prof.AcceptsPrompt()) {
 		hint := tr("提示词")
 		if n.Tool == "md" {
 			hint = tr("写下想法，或粘贴材料…")
@@ -404,7 +437,60 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 			}
 		}
 	}
-	if shot || video {
+	currentModel := n.Model
+	if shot {
+		currentModel = g.Image
+	}
+	if (shot || video) && workflow.IsCloud(currentModel) {
+		assets.Change(c, ui.Column(c).Gap(6).Padding(10).Radius(9).Background(c.Theme().Accent.Alpha(.07)), currentModel).Children(func() {
+			if workflow.IsSeedance(currentModel) {
+				sec, res := n.Sampling.ClipSettings()
+				seconds := fmt.Sprintf("%d s", sec)
+				choices := []string{}
+				for k := 4; k <= 15; k++ {
+					choices = append(choices, fmt.Sprintf("%d s", k))
+				}
+				sizes := []string{"480p", "720p", "1080p"}
+				ui.Row(c).Gap(6).Children(func() {
+					ui.Column(c).Basis(0).Grow(1).Children(func() { pick(c, &seconds, choices, choices, seconds) })
+					ui.Column(c).Basis(0).Grow(1).Children(func() { pick(c, &res, sizes, sizes, res) })
+				})
+				if seconds != fmt.Sprintf("%d s", sec) {
+					fmt.Sscan(seconds, &n.Sampling.Seconds)
+					if n.Sampling.Seconds == 5 {
+						n.Sampling.Seconds = 0
+					}
+				}
+				_, prev := n.Sampling.ClipSettings()
+				if res != prev {
+					n.Sampling.Resolution = res
+					if res == "720p" {
+						n.Sampling.Resolution = ""
+					}
+				}
+			}
+			if currentModel == workflow.SeedanceFrame {
+				muted(c, tr("首帧将上传到 Higgsfield"))
+			} else {
+				muted(c, tr("全局画幅"))
+				ui.Row(c).Gap(4).Wrap().Children(func() {
+					for _, k := range []string{"16:9", "9:16", "1:1"} {
+						aspect := k
+						if k == "16:9" {
+							aspect = ""
+						}
+						if choice(c, k, g.Aspect == aspect) {
+							g.Aspect = aspect
+						}
+					}
+				})
+			}
+			if m.action(c, tr("下次运行时重新生成"), resampleIcon, false, false) {
+				n.Sampling.Seed = 0
+				n.Sampling.Pin()
+			}
+		})
+	} else if shot || video {
 		editorPageLink(c, tune, tr("采样参数"), func() { e.page = "sample" })
 		if shot {
 			editorPageLink(c, palette, "LoRA · ControlNet · "+tr("局部重绘"), func() { e.page = "guide" })

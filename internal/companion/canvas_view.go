@@ -191,6 +191,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 					context += " · " + h.view.Project
 				}
 				muted(c, context)
+				if r, _, err := s.review.Graph.Compile(); err == nil {
+					assets.CloudReview(c, r)
+				}
 				if l != nil && l.reviewNode > 0 {
 					partialSummary(c, l, v)
 				} else {
@@ -244,7 +247,16 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 						ready = l.canReview()
 					}
 				}
-				if m.action(c, tr("确认执行"), play, true, busy || issue != "" || s.review == nil || !ready) {
+				label := tr("确认执行")
+				if plan, _, err := r.Graph.Compile(); err == nil {
+					if _, count, _ := plan.CloudNodes(); count > 0 {
+						label = tr("确认云端生成")
+						op.CloudApproved = true
+					}
+				} else {
+					ready = false
+				}
+				if m.action(c, label, play, true, busy || issue != "" || s.review == nil || !ready) {
 					s.review = nil
 					m.studioSend(h, op)
 				}
