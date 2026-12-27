@@ -94,7 +94,11 @@ func (g *Canvas) Connect(from, to int) bool {
 	}
 	dst := g.Node(to)
 	if dst.Tool == "video" {
-		dst.Inputs = []int{from}
+		if len(dst.Inputs) > 0 {
+			dst.Inputs[0] = from
+		} else {
+			dst.Inputs = []int{from}
+		}
 	} else {
 		dst.Inputs = append(dst.Inputs, from)
 	}
@@ -111,7 +115,11 @@ func (g *Canvas) Disconnect(from, to int) bool {
 	if i < 0 {
 		return false
 	}
-	dst.Inputs = slices.Delete(dst.Inputs, i, i+1)
+	if dst.Tool == "video" && i == 0 {
+		dst.Inputs = nil
+	} else {
+		dst.Inputs = slices.Delete(dst.Inputs, i, i+1)
+	}
 	if len(dst.Inputs) == 0 {
 		dst.Inputs = nil
 	}
@@ -197,7 +205,11 @@ func (g *Canvas) Remove(id int) {
 	g.Nodes = slices.Delete(g.Nodes, i, i+1)
 	for j := range g.Nodes {
 		n := &g.Nodes[j]
-		n.Inputs = slices.DeleteFunc(n.Inputs, func(v int) bool { return v == id })
+		if n.Tool == "video" && len(n.Inputs) > 0 && n.Inputs[0] == id {
+			n.Inputs = nil
+		} else {
+			n.Inputs = slices.DeleteFunc(n.Inputs, func(v int) bool { return v == id })
+		}
 		if len(n.Inputs) == 0 {
 			n.Inputs = nil
 		}
@@ -247,6 +259,9 @@ func (g *Canvas) SetModel(id int, model string) {
 		return
 	}
 	n.Model = model
+	if model != SeedanceFrame && len(n.Inputs) > 1 {
+		n.Inputs = n.Inputs[:1]
+	}
 	n.Sampling = n.Sampling.ForModel(model)
 	if profile.TextOnly {
 		n.Inputs = nil
@@ -353,7 +368,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 			}
 		case "video":
 			profile := VideoProfile(n.Model)
-			if len(n.Text) > 8192 || len(n.Inputs) > 1 || len(n.Inputs) == 1 && (seen[n.Inputs[0]] != "shot" || profile.TextOnly) {
+			if len(n.Text) > 8192 || len(n.Inputs) > 2 || len(n.Inputs) == 2 && (n.Model != SeedanceFrame || n.Inputs[1] == n.Inputs[0] || seen[n.Inputs[1]] != "shot") || len(n.Inputs) > 0 && (seen[n.Inputs[0]] != "shot" || profile.TextOnly) {
 				return n.ID, false
 			}
 			if n.Model == "" {
@@ -401,6 +416,9 @@ func CanvasFromDraft(p Proposal, b Board) Canvas {
 		n := CanvasNode{ID: len(g.Nodes) + 1, Tool: "video", Model: clip.Model, Text: clip.Prompt}
 		if clip.Source != -1 {
 			n.Inputs = []int{clip.Source + 1}
+			if clip.End != 0 {
+				n.Inputs = append(n.Inputs, clip.End)
+			}
 		}
 		g.Nodes = append(g.Nodes, n)
 	}
@@ -439,7 +457,11 @@ func (g Canvas) draft() (Proposal, Board) {
 				source = index[n.Inputs[0]]
 			}
 			index[n.ID] = len(b.Clips)
-			b.Clips = append(b.Clips, Clip{Source: source, Model: n.Model, Prompt: n.Text})
+			clip := Clip{Source: source, Model: n.Model, Prompt: n.Text}
+			if len(n.Inputs) == 2 {
+				clip.End = index[n.Inputs[1]] + 1
+			}
+			b.Clips = append(b.Clips, clip)
 		case "join":
 			b.Cut = make([]int, 0, len(n.Inputs))
 			for _, in := range n.Inputs {

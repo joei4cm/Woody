@@ -290,7 +290,7 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				ui.Text(c, fmt.Sprintf("%s · %d / %d", tr("已复用"), plan.CacheHits, plan.Steps)).FontSize(13).TextColor(t.Accent)
 			}
 			if s.launch == plan {
-				assets.CloudNotice(c, plan.Providers, plan.CloudNodes, plan.UploadFrame)
+				assets.CloudNotice(c, plan.Providers, plan.CloudNodes, plan.UploadFrame, plan.UploadEnd)
 				label := tr("确认执行")
 				if plan.CloudNodes > 0 {
 					label = tr("确认云端生成")

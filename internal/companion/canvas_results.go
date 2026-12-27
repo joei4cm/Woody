@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/workflow"
 )
@@ -16,7 +17,22 @@ type resultScope struct {
 	node                      int
 }
 
+type resultPin struct {
+	scope  resultScope
+	output link.Output
+	take   assets.Take
+}
+
+func (p resultPin) valid(h *host) bool {
+	if p.take.Image == nil {
+		return false
+	}
+	k, entry, ok := h.resultEntry(p.scope.node)
+	return ok && k == p.scope && slices.Contains(entry.Results, p.output)
+}
+
 type nodeInspector struct {
+	pin               resultPin
 	scope             resultScope
 	selected          link.Output
 	picture           ui.ImageSource
@@ -101,6 +117,9 @@ func (h *host) recheckResults() {
 	if r == nil || r.expired {
 		return
 	}
+	if !r.pin.valid(h) {
+		r.pin = resultPin{}
+	}
 	key, entry, ok := h.resultEntry(r.scope.node)
 	if !ok || key != r.scope || r.selected.ID != "" && !slices.Contains(entry.Results, r.selected) {
 		r.expire(&h.studio)
@@ -114,6 +133,9 @@ func previewableResult(item link.Output) bool {
 func (m *Model) chooseResult(h *host, r *nodeInspector, item link.Output, preview bool) {
 	if m.selected != h || m.suspended || r != h.studio.results || !item.Valid() || preview && !previewableResult(item) {
 		return
+	}
+	if !r.pin.valid(h) {
+		r.pin = resultPin{}
 	}
 	key, entry, ok := h.resultEntry(r.scope.node)
 	if !ok || key != r.scope || !slices.Contains(entry.Results, item) {
@@ -134,6 +156,10 @@ func (m *Model) inspectResult(h *host, id int) {
 		return
 	}
 	s := &h.studio
+	var pin resultPin
+	if old := s.results; old != nil && old.pin.valid(h) {
+		pin = old.pin
+	}
 	s.closeResults()
 	s.stopDownload()
 	if l := s.activeLive(); l != nil {
@@ -141,7 +167,7 @@ func (m *Model) inspectResult(h *host, id int) {
 		l.cancelRead()
 		l.next = time.Time{}
 	}
-	r := &nodeInspector{scope: key}
+	r := &nodeInspector{scope: key, pin: pin}
 	s.results = r
 	// Load only the matching result on an explicit open. No automatic fetch
 	// of history, binary exports or neighboring nodes while the editor idles.

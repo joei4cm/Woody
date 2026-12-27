@@ -65,6 +65,9 @@ func resultStatus(c *ui.Context, e link.NodeCache) {
 func (m *Model) nodeResultsPage(c *ui.Context, h *host) {
 	s := &h.studio
 	r := s.results
+	if !r.pin.valid(h) {
+		r.pin = resultPin{}
+	}
 	key, entry, ok := h.resultEntry(r.scope.node)
 	if !ok || key != r.scope || r.selected.ID != "" && !slices.Contains(entry.Results, r.selected) {
 		r.expire(s)
@@ -88,6 +91,9 @@ func (m *Model) nodeResultsPage(c *ui.Context, h *host) {
 			}
 		})
 		if r.expanded {
+			if r.pin.take.Image != nil && m.action(c, tr("取消对照"), xmark, false, false) {
+				r.pin = resultPin{}
+			}
 			m.resultSave(c, h, r, r.selected)
 			return
 		}
@@ -137,6 +143,11 @@ func (m *Model) nodeResultsPage(c *ui.Context, h *host) {
 		list := func() {
 			section(c, fmt.Sprintf("node-outputs/%s/%d", key.room, key.node), func() {
 				resultStatus(c, entry)
+				if r.pin.take.Image != nil && !r.expanded {
+					if m.action(c, fmt.Sprintf("A · %02d   %s", r.pin.take.Node, tr("取消对照")), xmark, false, false) {
+						r.pin = resultPin{}
+					}
+				}
 				history := false
 				for i, item := range entry.Results {
 					if !item.Valid() {
@@ -263,6 +274,21 @@ func (m *Model) resultStage(c *ui.Context, h *host, r *nodeInspector, full bool,
 		muted(c, tr(r.note))
 	}
 	if r.picture != nil {
+		idx := h.studio.activeCanvas().editor.index(r.scope.node) + 1
+		if r.pin.take.Image == nil {
+			if m.action(c, tr("设为对照"), nodes, false, false) {
+				r.pin = resultPin{scope: r.scope, output: item, take: assets.Take{Image: r.picture, Node: idx, Created: item.Created}}
+			}
+		} else {
+			if r.pin.output != item {
+				w, _ := viewport(c)
+				assets.CompareTakes(c, r.pin.take, assets.Take{Image: r.picture, Node: idx, Created: item.Created}, full && (w-m.sideWidth(w) >= 1000 || r.expanded && w-m.sideWidth(w) >= 680), max(300, min(650, height-210)))
+				if !r.expanded && m.button(c, tr("展开"), false, false) {
+					r.expanded = true
+				}
+				return
+			}
+		}
 		size := max(float32(144), height-214)
 		if !full {
 			size = min(258, height*.29)

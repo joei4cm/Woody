@@ -135,6 +135,11 @@ func (d *personalDirector) removeNode(id int) {
 	default:
 		d.proposal.Steps = slices.Delete(d.proposal.Steps, id, id+1)
 		for i, c := range d.Clips {
+			if c.End == id+1 || c.Source == id {
+				d.Clips[i].End = 0
+			} else if c.End > id+1 {
+				d.Clips[i].End--
+			}
 			if c.Source == id {
 				d.Clips[i].Source = -1
 			} else if c.Source > id {
@@ -161,6 +166,12 @@ func (d *personalDirector) moveSource(i, j int) {
 	d.sample[i], d.sample[j] = d.sample[j], d.sample[i]
 	steps[i], steps[j] = steps[j], steps[i]
 	for k, clip := range d.Clips {
+		switch clip.End {
+		case i + 1:
+			d.Clips[k].End = j + 1
+		case j + 1:
+			d.Clips[k].End = i + 1
+		}
 		switch clip.Source {
 		case i:
 			d.Clips[k].Source = j
@@ -173,7 +184,7 @@ func (d *personalDirector) moveSource(i, j int) {
 
 func (d *personalDirector) canConnect(from, to int) bool {
 	if from >= 0 && from < len(d.proposal.Steps) && d.proposal.Steps[from].Tool == "shot" && to >= firstClip && to < firstClip+len(d.Clips) {
-		return !workflow.VideoProfile(d.Clips[to-firstClip].Model).TextOnly
+		return !workflow.VideoProfile(d.Clips[to-firstClip].Model).TextOnly && d.Clips[to-firstClip].End != from+1
 	}
 	return from >= firstClip && from < firstClip+len(d.Clips) && to == cutNode && d.Cut != nil
 }
@@ -200,6 +211,9 @@ func (d *personalDirector) connect(from, to int) {
 func (d *personalDirector) setClipModel(idx int, model string) {
 	c := &d.Clips[idx]
 	p := workflow.VideoProfile(model)
+	if model != workflow.SeedanceFrame {
+		c.End = 0
+	}
 	if p.TextOnly {
 		c.Source = -1
 	}

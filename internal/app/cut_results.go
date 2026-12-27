@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,6 +22,9 @@ import (
 // Results stay local to the inspector. Opening an earlier result never
 // modifies the graph or makes it the next run's input.
 type nodeResults struct {
+	baseline      assets.Take
+	pinned        link.Output
+	pinNode       int
 	node          int
 	epoch         uint64
 	project, room string
@@ -89,6 +93,12 @@ func (m *Model) refreshResults(x *nodeResults, force bool) {
 	same := x.node == id && x.project == m.repoPath && x.room == room
 	if same && !force && x.epoch == d.cacheEpoch && workflow.EqualContent(x.graph, graph) && maps.Equal(x.refs, refs) {
 		return
+	}
+	if x.baseline.Image != nil {
+		a, _ := m.desktopNodeCache(x.pinNode)
+		if x.project != m.repoPath || x.room != room || !slices.Contains(a.Results, x.pinned) || !workflow.EqualContent(x.graph, graph) {
+			x.baseline = assets.Take{}
+		}
 	}
 	if !same || force {
 		x.notice = ""
@@ -251,6 +261,9 @@ func (m *Model) nodeResultInspector(c *ui.Context, p paint, x *nodeResults, spli
 				ui.Text(c, tr("执行时会再次核验缓存。")).FontSize(12).TextColor(p.ink2)
 			}
 		})
+		if x.baseline.Image != nil {
+			m.actionButton(c, p, fmt.Sprintf("A · %02d   %s", x.baseline.Node, tr("取消对照")), iconClose, false, false, func() { x.baseline = assets.Take{} })
+		}
 		if x.preview == nil {
 			return
 		}
@@ -266,6 +279,12 @@ func (m *Model) nodeResultInspector(c *ui.Context, p paint, x *nodeResults, spli
 			}
 		})
 		if !failed {
+			if x.preview.image != nil && x.baseline.Image == nil {
+				m.actionButton(c, p, tr("设为对照"), iconPanels, false, false, func() {
+					x.pinned, x.pinNode = out, x.node
+					x.baseline = assets.Take{Image: x.preview.image, Node: n.index, Created: out.Created}
+				})
+			}
 			x.resultBody(c, p, false)
 		}
 		for i, item := range entry.Results {
@@ -310,6 +329,16 @@ func (m *Model) nodeResultInspector(c *ui.Context, p paint, x *nodeResults, spli
 
 func (x *nodeResults) resultBody(c *ui.Context, p paint, full bool) {
 	a := x.preview
+	if x.baseline.Image != nil && a.image != nil && x.pinned != x.entry.Results[x.selected] {
+		w, h := c.Size()
+		num := slices.IndexFunc(x.graph.Nodes, func(n workflow.CanvasNode) bool { return n.ID == x.node }) + 1
+		size := float32(334)
+		if full {
+			size = min(700, max(180, h-124))
+		}
+		assets.CompareTakes(c, x.baseline, assets.Take{Node: num, Image: a.image, Created: x.entry.Results[x.selected].Created}, full && w >= 720, size)
+		return
+	}
 	panel := ui.Column(c).Radius(9).Background(p.subtle).Clip()
 	if full {
 		panel.Grow(1).Basis(0)

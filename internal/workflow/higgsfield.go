@@ -69,7 +69,7 @@ func waitCloud(ctx context.Context, delay time.Duration) error {
 		return nil
 	}
 }
-func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, frame []byte, aspect string, save func(string) error) ([]byte, error) {
+func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, frame, end []byte, aspect string, save func(string) error) ([]byte, error) {
 	if s.Pending == nil {
 		path := "higgsfield-ai/soul/v2/standard"
 		input := map[string]any{"prompt": prompt, "aspect_ratio": aspect}
@@ -88,6 +88,13 @@ func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, fr
 					return nil, err
 				}
 				input["image_url"] = u
+				if end != nil {
+					last, err := c.upload(ctx, end)
+					if err != nil {
+						return nil, err
+					}
+					input["end_image_url"] = last
+				}
 			}
 		}
 		var job struct {

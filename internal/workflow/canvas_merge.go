@@ -104,7 +104,12 @@ func MergeCandidate(base, local, remote Canvas) (Canvas, []int, bool) {
 			n.Inputs = l.Inputs
 		}
 		n.Inputs = slices.Clone(n.Inputs)
-		n.Inputs = slices.DeleteFunc(n.Inputs, func(id int) bool { return keepWires[id] && out.Node(id) == nil })
+		lost := func(id int) bool { return keepWires[id] && out.Node(id) == nil }
+		if n.Tool == "video" && len(n.Inputs) > 0 && lost(n.Inputs[0]) {
+			n.Inputs = nil // Never promote the end frame to the first slot.
+		} else {
+			n.Inputs = slices.DeleteFunc(n.Inputs, lost)
+		}
 	}
 	ordered := make([]CanvasNode, 0, len(out.Nodes))
 	for col := 0; col < 3; col++ {

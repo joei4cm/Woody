@@ -73,6 +73,9 @@ func (d *personalDirector) nodes(image string) [cutNode + 1]cutCard {
 		}
 		if clip.Source >= 0 {
 			n.inputs = []int{clip.Source}
+			if clip.End != 0 {
+				n.inputs = append(n.inputs, clip.End-1)
+			}
 		}
 		cards[firstClip+i] = n
 	}
@@ -95,11 +98,16 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 	d := &m.director
 	image := m.canvasModel()
 	current := -1
+	var done, running [cutNode + 2]bool
 	// With an empty editor the active graph occupies the same surface.
 	// Its connections are immutable, so dragging cannot change an approved job.
 	if i := d.index(d.active); d.live == nil && i >= 0 && d.nodeCount() == 0 && d.Tasks[i].Wired {
 		run := d.Tasks[i]
 		current = run.Cursor() + 1
+		for j, s := range run.Steps {
+			done[j+1] = s.Output != ""
+			running[j+1] = !done[j+1] && (current == j+1 || s.Submitting || s.Pending != nil)
+		}
 		p, b := run.Draft()
 		d = &personalDirector{proposal: p, cuttingRoom: cuttingRoom{Board: b, zoom: d.zoom, pan: d.pan, manualView: d.manualView, viewCenter: d.viewCenter}}
 		image = run.Image
@@ -142,8 +150,8 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			tone := n.tone(p)
 			active := d.selected == id && !d.draft
 			if current > 0 {
-				active = current == n.index
-				if n.index < current {
+				active = running[n.index]
+				if done[n.index] {
 					tone = p.green
 				}
 			}
@@ -197,7 +205,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 				}
 				ui.Column(c).Size(cardW-4, cardH-4).Gap(6).Padding(9, 13).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-						if current > n.index {
+						if done[n.index] {
 							assets.Symbol(c, iconCheck).TextColor(tone)
 						} else {
 							assets.Symbol(c, planTools[n.kind].icon).TextColor(tone)
@@ -226,7 +234,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 						}
 					}
 					ui.Text(c, caption).FontSize(13).MaxLines(2).LineHeight(1.3).Height(35).Clip().TextColor(p.ink2).Tooltip(limited(caption, 250))
-					if current == n.index {
+					if running[n.index] {
 						assets.Activity(c, tone)
 						return
 					}
@@ -288,7 +296,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 						wire = p.lineStrong
 					}
 				}
-				flowui.Wire(g, r, a.H, a.X+a.W, a.Y+a.H/2, b.X, b.Y+b.H/2, wire, current == n.index, phase)
+				flowui.Wire(g, r, a.H, a.X+a.W, a.Y+a.H/2, b.X, b.Y+b.H/2, wire, running[n.index], phase)
 			}
 			if drag && link == id+1 {
 				flowui.Wire(g, r, b.H, b.X+b.W, b.Y+b.H/2, ptr.X, ptr.Y, n.tone(p), true, phase)

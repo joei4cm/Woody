@@ -1932,5 +1932,12 @@
   "请检查云端额度或限流": "Guthaben und Limits prüfen",
   "请在服务商处核对生成结果": "Ergebnis beim Anbieter prüfen",
   "下次运行时重新生成": "Beim nächsten Lauf neu erzeugen",
-  "切换会重置同类节点的本地采样参数": "Der Wechsel setzt lokale Sampling-Parameter der betroffenen Knoten zurück"
+  "切换会重置同类节点的本地采样参数": "Der Wechsel setzt lokale Sampling-Parameter der betroffenen Knoten zurück",
+  "并行试片": "Parallele Varianten",
+  "尾帧（可选）": "Endbild (optional)",
+  "首尾帧将上传到 Higgsfield": "Start- und Endbild werden an Higgsfield gesendet",
+  "复制子工作流": "Teilablauf kopieren",
+  "插入子工作流": "Teilablauf einfügen",
+  "设为对照": "Als A festlegen",
+  "取消对照": "Vergleich beenden"
 }

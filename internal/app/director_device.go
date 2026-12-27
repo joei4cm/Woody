@@ -39,7 +39,7 @@ func (m *Model) recentCanvasRuns(dev *link.Device) []link.Launch {
 		if r.State != workflow.Finished || r.CacheScope == "" || m.deviceFor(r) != dev {
 			continue
 		}
-		out = append(out, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), State: r.State, CacheHits: r.CacheHits()})
+		out = append(out, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), State: r.State, CacheHits: r.CacheHits()})
 		if len(out) == 3 {
 			break
 		}
@@ -58,7 +58,7 @@ func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 			state = "queued"
 		}
 		providers, count, upload := r.CloudNodes()
-		plans = append(plans, link.Launch{Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
+		plans = append(plans, link.Launch{Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
 	}
 	return plans
 }

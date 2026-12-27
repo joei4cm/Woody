@@ -1932,5 +1932,12 @@
   "请检查云端额度或限流": "Check credits and rate limits",
   "请在服务商处核对生成结果": "Check results with the provider",
   "下次运行时重新生成": "Regenerate on next run",
-  "切换会重置同类节点的本地采样参数": "Switching resets local sampling settings for affected nodes"
+  "切换会重置同类节点的本地采样参数": "Switching resets local sampling settings for affected nodes",
+  "并行试片": "Parallel takes",
+  "尾帧（可选）": "Last frame (optional)",
+  "首尾帧将上传到 Higgsfield": "First and last frames will be uploaded to Higgsfield",
+  "复制子工作流": "Copy subflow",
+  "插入子工作流": "Insert subflow",
+  "设为对照": "Set as A",
+  "取消对照": "Clear comparison"
 }

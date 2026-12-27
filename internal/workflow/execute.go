@@ -43,7 +43,7 @@ func (s *Step) publish(dir *os.Root, ext string, b []byte) (string, error) {
 func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media, checkpoint func() error) (string, error) {
 	s := &r.Steps[i]
 	var model, prompt, ext string
-	var frame []byte
+	var frame, end []byte
 	for _, id := range s.Inputs {
 		if id < 0 || id >= i || r.Steps[id].Output == "" {
 			return "", ErrPlan
@@ -75,18 +75,29 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		if VideoProfile(model).TextOnly && len(s.Inputs) == 0 {
 			break
 		}
-		if len(s.Inputs) != 1 || r.Steps[s.Inputs[0]].Tool != "shot" {
+		if len(s.Inputs) != 1 && (len(s.Inputs) != 2 || model != SeedanceFrame || s.Inputs[0] == s.Inputs[1]) {
 			return "", ErrPlan
 		}
-		if s.Pending == nil {
-			b, err := Read(dir, r.Steps[s.Inputs[0]].Output)
+		for k, id := range s.Inputs {
+			src := r.Steps[id]
+			if src.Tool != "shot" {
+				return "", ErrPlan
+			}
+			if s.Pending != nil {
+				continue
+			}
+			b, err := Read(dir, src.Output)
 			if err != nil {
 				return "", err
 			}
-			if digest(b) != r.Steps[s.Inputs[0]].Digest {
+			if digest(b) != src.Digest {
 				return "", ErrOutput
 			}
-			frame = b
+			if k == 0 {
+				frame = b
+			} else {
+				end = b
+			}
 		}
 	case "join":
 		var files []Step
@@ -105,7 +116,7 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		if !ok || !r.CloudApproved || !r.Wired {
 			return "", ErrPlan
 		}
-		data, err := e.cloud.generate(ctx, s, model, prompt, frame, r.Aspect, checkpoint)
+		data, err := e.cloud.generate(ctx, s, model, prompt, frame, end, r.Aspect, checkpoint)
 		if err != nil {
 			return "", err
 		}
@@ -133,6 +144,7 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 			return "", err
 		}
 		s.Pending = &job
+		s.Submitting = false
 		if err := checkpoint(); err != nil {
 			return "", ErrStore
 		}
@@ -178,8 +190,18 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 	models := modelVersions{engine: engine}
 	checkpoint := func() error { return save(*r) }
 	for i := r.Cursor(); i < len(r.Steps); i++ {
+		if r.Steps[i].Output != "" {
+			continue
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if r.TrialPair(i) {
+			if err := runPair(ctx, dir, r, i, engine, cache, &models, save); err != nil {
+				return err
+			}
+			i++
+			continue
 		}
 		if !cache.reuse(ctx, dir, r, i, &models) {
 			if ctx.Err() != nil {
@@ -189,16 +211,7 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 			if err != nil {
 				return err
 			}
-			r.Steps[i].Output = name
-			r.Steps[i].Pending = nil
-			if r.CacheScope != "" {
-				s := &r.Steps[i]
-				s.CacheResult.Created = time.Now().UTC()
-				s.CacheResult.Name, s.CacheResult.Digest, s.CacheResult.Owner = s.Output, s.Digest, r.CacheOwner
-				if st, err := dir.Lstat(name); err == nil {
-					s.CacheResult.Bytes = st.Size()
-				}
-			}
+			finishNode(dir, r, i, name)
 		}
 		if err := checkpoint(); err != nil {
 			return errors.Join(ErrStore, err)

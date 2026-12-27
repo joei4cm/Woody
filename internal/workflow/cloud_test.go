@@ -215,10 +215,10 @@ func TestCloudTapNowDiscoveryAndResume(t *testing.T) {
 	s := Step{Idea: Idea{Tool: "shot"}}
 	sub, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if _, err := c.generate(sub, &s, name, "ocean", nil, "1:1", func() error { cancel(); return nil }); !errors.Is(err, context.Canceled) || s.Pending == nil {
+	if _, err := c.generate(sub, &s, name, "ocean", nil, nil, "1:1", func() error { cancel(); return nil }); !errors.Is(err, context.Canceled) || s.Pending == nil {
 		t.Fatal(err)
 	}
-	b, err := c.generate(ctx, &s, name, "ocean", nil, "1:1", func() error { t.Fatal("resubmitted"); return nil })
+	b, err := c.generate(ctx, &s, name, "ocean", nil, nil, "1:1", func() error { t.Fatal("resubmitted"); return nil })
 	if err != nil || string(b) != pic || steps != 2 {
 		t.Fatal(err, steps)
 	}
@@ -293,7 +293,7 @@ func TestCloudSchemaLimitsAndDownloadErrors(t *testing.T) {
 		resp.Header.Set("Location", "https://other.example.org")
 		return resp, nil
 	})
-	if _, err := c.generate(t.Context(), &s, model, s.Text, nil, "", func() error { return nil }); !errors.Is(err, ErrCloud) || calls != 1 {
+	if _, err := c.generate(t.Context(), &s, model, s.Text, nil, nil, "", func() error { return nil }); !errors.Is(err, ErrCloud) || calls != 1 {
 		t.Fatal(err, calls)
 	}
 	for code, want := range map[int]error{401: ErrCloudAuth, 402: ErrCloudQuota, 429: ErrCloudQuota, 503: ErrCloud, 200: ErrOutput} {

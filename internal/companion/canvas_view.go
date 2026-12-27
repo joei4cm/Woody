@@ -192,7 +192,12 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 				muted(c, context)
 				if r, _, err := s.review.Graph.Compile(); err == nil {
-					assets.CloudReview(c, r)
+					assets.CloudReview(c, r, func(i int) int {
+						if l != nil && l.reviewNode > 0 {
+							return l.editor.index(s.review.Graph.Nodes[i].ID)
+						}
+						return i
+					})
 				}
 				if l != nil && l.reviewNode > 0 {
 					partialSummary(c, l, v)

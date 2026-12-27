@@ -1932,5 +1932,12 @@
   "请检查云端额度或限流": "Kiểm tra số dư và giới hạn",
   "请在服务商处核对生成结果": "Kiểm tra kết quả tại nhà cung cấp",
   "下次运行时重新生成": "Tạo lại ở lần chạy tiếp theo",
-  "切换会重置同类节点的本地采样参数": "Chuyển đổi sẽ đặt lại tham số lấy mẫu cục bộ của các nút liên quan"
+  "切换会重置同类节点的本地采样参数": "Chuyển đổi sẽ đặt lại tham số lấy mẫu cục bộ của các nút liên quan",
+  "并行试片": "Thử song song",
+  "尾帧（可选）": "Khung cuối (tùy chọn)",
+  "首尾帧将上传到 Higgsfield": "Khung đầu và cuối sẽ được tải lên Higgsfield",
+  "复制子工作流": "Sao chép luồng con",
+  "插入子工作流": "Chèn luồng con",
+  "设为对照": "Đặt làm A",
+  "取消对照": "Đóng so sánh"
 }

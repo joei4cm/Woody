@@ -9,6 +9,7 @@ import (
 // text-to-video model. The graph is authored locally, never by an agent.
 type Clip struct {
 	Source        int
+	End           int `json:",omitempty"` // Optional final shot, one-based so older templates omit it.
 	Model, Prompt string
 }
 
@@ -43,6 +44,9 @@ func (b Board) Compile(p Proposal, image string) (Routine, error) {
 			return Routine{}, ErrPlan
 		}
 		step := Step{Idea: Idea{Tool: "video", Text: clip.Prompt}, Model: clip.Model}
+		if clip.End != 0 && (clip.Model != SeedanceFrame || clip.End < 1 || clip.End > len(p.Steps) || p.Steps[clip.End-1].Tool != "shot" || clip.End-1 == clip.Source) {
+			return Routine{}, ErrPlan
+		}
 		if profile.TextOnly {
 			if clip.Source != -1 || strings.TrimSpace(clip.Prompt) == "" {
 				return Routine{}, ErrPlan
@@ -52,6 +56,9 @@ func (b Board) Compile(p Proposal, image string) (Routine, error) {
 				return Routine{}, ErrPlan
 			}
 			step.Inputs = []int{clip.Source}
+			if clip.End > 0 {
+				step.Inputs = append(step.Inputs, clip.End-1)
+			}
 		}
 		if r.Video == "" {
 			r.Video = clip.Model
@@ -90,7 +97,11 @@ func (r Routine) Draft() (Proposal, Board) {
 			if len(s.Inputs) > 0 {
 				source = s.Inputs[0]
 			}
-			b.Clips = append(b.Clips, Clip{source, s.Model, s.Text})
+			clip := Clip{Source: source, Model: s.Model, Prompt: s.Text}
+			if len(s.Inputs) == 2 {
+				clip.End = s.Inputs[1] + 1
+			}
+			b.Clips = append(b.Clips, clip)
 		case "join":
 			b.Cut = []int{}
 			for _, in := range s.Inputs {

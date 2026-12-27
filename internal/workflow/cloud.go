@@ -90,7 +90,7 @@ func (c Cloud) Models() []string {
 }
 func (e Engine) WithCloud(c Cloud) Engine { e.cloud = c; return e }
 
-func (c Cloud) generate(ctx context.Context, s *Step, model, prompt string, frame []byte, aspect string, checkpoint func() error) ([]byte, error) {
+func (c Cloud) generate(ctx context.Context, s *Step, model, prompt string, frame, end []byte, aspect string, checkpoint func() error) ([]byte, error) {
 	if !slices.Contains(c.Models(), model) {
 		return nil, ErrCloudAuth
 	}
@@ -108,13 +108,14 @@ func (c Cloud) generate(ctx context.Context, s *Step, model, prompt string, fram
 			return ErrCloud
 		}
 		s.Pending = &Job{ID: id, Video: s.Tool == "video"}
+		s.Submitting = false
 		if checkpoint() != nil {
 			return ErrStore
 		}
 		return nil
 	}
 	if CloudProvider(model) == "Higgsfield" {
-		return c.higgsfield(ctx, s, model, prompt, frame, aspect, save)
+		return c.higgsfield(ctx, s, model, prompt, frame, end, aspect, save)
 	}
 	return c.tapNow(ctx, s, model, prompt, aspect, save)
 }

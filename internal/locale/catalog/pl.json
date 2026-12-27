@@ -1932,5 +1932,12 @@
   "请检查云端额度或限流": "Sprawdź saldo i limity",
   "请在服务商处核对生成结果": "Sprawdź wynik u dostawcy",
   "下次运行时重新生成": "Wygeneruj ponownie przy kolejnym uruchomieniu",
-  "切换会重置同类节点的本地采样参数": "Zmiana resetuje lokalne parametry próbkowania powiązanych węzłów"
+  "切换会重置同类节点的本地采样参数": "Zmiana resetuje lokalne parametry próbkowania powiązanych węzłów",
+  "并行试片": "Równoległe ujęcia",
+  "尾帧（可选）": "Ostatnia klatka (opcjonalnie)",
+  "首尾帧将上传到 Higgsfield": "Pierwsza i ostatnia klatka trafią do Higgsfield",
+  "复制子工作流": "Kopiuj podproces",
+  "插入子工作流": "Wstaw podproces",
+  "设为对照": "Ustaw jako A",
+  "取消对照": "Zakończ porównanie"
 }

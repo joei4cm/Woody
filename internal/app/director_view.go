@@ -248,7 +248,7 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	}
 	ui.Text(c, summary).FontWeight(600).FontSize(16)
 	ui.Text(c, tr("计划将以明文保存在本机")).FontSize(13).TextColor(p.ink2)
-	assets.CloudReview(c, r)
+	assets.CloudReview(c, r, d.previewOrdinal)
 	if r.Image != "" {
 		name := r.Image
 		if !workflow.IsCloud(name) {
@@ -329,7 +329,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 				cacheMark(c, p, false, hits)
 			}
 			ui.Text(c, tr(routineNames[r.State])).TextColor(color).FontSize(12).SingleLine().Shrink(1)
-			mutedCount(c, p, r.Cursor(), len(r.Steps))
+			mutedCount(c, p, r.Completed(), len(r.Steps))
 			assets.Inline(c, iconDown).TextColor(p.ink2)
 		})
 		if b.Clicked() {

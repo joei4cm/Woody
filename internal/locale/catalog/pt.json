@@ -1932,5 +1932,12 @@
   "请检查云端额度或限流": "Verifique o saldo e os limites",
   "请在服务商处核对生成结果": "Verifique o resultado no provedor",
   "下次运行时重新生成": "Gerar novamente na próxima execução",
-  "切换会重置同类节点的本地采样参数": "A troca redefine a amostragem local dos nós afetados"
+  "切换会重置同类节点的本地采样参数": "A troca redefine a amostragem local dos nós afetados",
+  "并行试片": "Tomadas em paralelo",
+  "尾帧（可选）": "Último quadro (opcional)",
+  "首尾帧将上传到 Higgsfield": "O primeiro e o último quadro serão enviados ao Higgsfield",
+  "复制子工作流": "Copiar subfluxo",
+  "插入子工作流": "Inserir subfluxo",
+  "设为对照": "Usar como A",
+  "取消对照": "Encerrar comparação"
 }
