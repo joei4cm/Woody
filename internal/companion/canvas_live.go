@@ -14,8 +14,9 @@ import (
 // A private draft and the authorized live graph never share an editor,
 // revision or undo history. Leaving the room parks unsent edits locally.
 type canvasLive struct {
-	drafts     map[int]*string
-	reviewNode int
+	mergedUntil time.Time
+	drafts      map[int]*string
+	reviewNode  int
 	canvasSession
 	current                             link.LiveCanvas
 	pending                             *liveReply
@@ -118,6 +119,7 @@ func (l *canvasLive) pause() {
 	// A fresh invitation to the same room may start after part of its
 	// discussion. Refetch the authorized thread before displaying it again.
 	l.current.Comments, l.current.Meta = nil, ""
+	l.current.Cached, l.current.AutoSeeds = nil, nil
 	l.editor.plane.comments = nil
 	l.editor.plane.editors = nil
 	l.current.Presence = ""

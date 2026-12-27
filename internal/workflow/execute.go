@@ -157,21 +157,31 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 }
 
 func Run(ctx context.Context, dir *os.Root, r *Routine, engine Media, save func(Routine) error) error {
+	return RunCached(ctx, dir, r, engine, nil, save)
+}
+
+func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cache Cache, save func(Routine) error) error {
 	if r.State != Running || len(r.Steps) == 0 || len(r.Steps) > MaxIdeas*2+1 {
 		return ErrPlan
 	}
+	models := modelVersions{engine: engine}
 	checkpoint := func() error { return save(*r) }
 	for i := r.Cursor(); i < len(r.Steps); i++ {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		name, err := execute(ctx, dir, r, i, engine, checkpoint)
-		if err != nil {
-			return err
+		if !cache.reuse(ctx, dir, r, i, &models) {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			name, err := execute(ctx, dir, r, i, engine, checkpoint)
+			if err != nil {
+				return err
+			}
+			r.Steps[i].Output = name
+			r.Steps[i].Pending = nil
 		}
-		r.Steps[i].Output = name
-		r.Steps[i].Pending = nil
-		if err = checkpoint(); err != nil {
+		if err := checkpoint(); err != nil {
 			return errors.Join(ErrStore, err)
 		}
 	}

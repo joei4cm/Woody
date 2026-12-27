@@ -11,6 +11,7 @@ import (
 )
 
 type Launch struct {
+	CacheHits    int `json:",omitempty"`
 	ID, Title    string
 	Created      time.Time
 	Steps, Done  int
@@ -34,13 +35,17 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
-	MultiCanvas     bool         `json:",omitempty"`
-	Boards          []LiveCanvas `json:",omitempty"`
-	Live            *LiveCanvas  `json:",omitempty"`
-	CanvasPeers     []CanvasPeer `json:",omitempty"`
-	Incoming        *CanvasOffer `json:",omitempty"`
-	Canvas          *CanvasSlot  `json:",omitempty"`
-	LoRAs, Controls []string     `json:",omitempty"`
+	RecentRuns      []Launch      `json:",omitempty"`
+	Incremental     bool          `json:",omitempty"`
+	AutoSeeds       map[int]int64 `json:",omitempty"`
+	Cached          []int         `json:",omitempty"`
+	MultiCanvas     bool          `json:",omitempty"`
+	Boards          []LiveCanvas  `json:",omitempty"`
+	Live            *LiveCanvas   `json:",omitempty"`
+	CanvasPeers     []CanvasPeer  `json:",omitempty"`
+	Incoming        *CanvasOffer  `json:",omitempty"`
+	Canvas          *CanvasSlot   `json:",omitempty"`
+	LoRAs, Controls []string      `json:",omitempty"`
 	Items           []Output
 	Plans           []Launch
 	Models          []string

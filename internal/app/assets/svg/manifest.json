@@ -13,6 +13,18 @@
   },
   "icons": [
     {
+      "name": "dice",
+      "file": "svg/mono/dice.svg",
+      "mode": "mono",
+      "category": "workflow",
+      "keywords": [
+        "dice",
+        "sample",
+        "seed"
+      ],
+      "usage": "Pick a new sampling seed"
+    },
+    {
       "name": "pin",
       "file": "svg/mono/pin.svg",
       "mode": "mono",

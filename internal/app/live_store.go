@@ -21,6 +21,7 @@ const (
 // head and each immutable revision separately sealed, so a single keystroke
 // never rewrites all other boards or the entire undo history.
 type liveSpace struct {
+	temporaryBases         map[string]workflow.Canvas
 	project, selected, dir string
 	order                  []string
 	rooms                  map[string]*liveRoom
@@ -62,7 +63,16 @@ func (l *liveSpace) open() error {
 				return err
 			}
 		}
-		return index.Save(liveIndex{Boards: l.order})
+		for key, g := range l.temporaryBases {
+			if err = l.write("base/"+key, g); err != nil {
+				return err
+			}
+		}
+		if err = index.Save(liveIndex{Boards: l.order}); err != nil {
+			return err
+		}
+		l.temporaryBases = nil
+		return nil
 	} else if err != nil {
 		return err
 	}
@@ -150,6 +160,14 @@ func (l *liveSpace) drop(id string) {
 	}
 }
 func (l *liveSpace) dropBoard(r *liveRoom) {
+	l.dropBase(r.ForkBase)
+	for _, key := range r.Integrated {
+		l.dropBase(key)
+	}
+	if parent := l.rooms[r.OriginID]; parent != nil {
+		l.dropBase(parent.Integrated[r.ID])
+		delete(parent.Integrated, r.ID)
+	}
 	if l.store == nil {
 		return
 	}
@@ -168,6 +186,7 @@ func (l *liveSpace) forget() error {
 	err := l.store.Drop()
 	for _, r := range l.rooms {
 		l.dropBoard(r)
+		r.ForkBase, r.Integrated = "", nil
 		r.Older = nil
 		r.ArchivedAt = nil
 		r.temporary = nil

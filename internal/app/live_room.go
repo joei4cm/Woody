@@ -18,6 +18,8 @@ import (
 // A board owns its content, grants, and bounded revision history.
 // No operation uses the desktop selection as a remote target.
 type liveRoom struct {
+	ForkBase              string            `json:",omitempty"`
+	Integrated            map[string]string `json:",omitempty"`
 	Meta, Label, OriginID string
 	Pinned                bool
 	Runs                  []int
@@ -96,7 +98,7 @@ func (m *Model) boardInfo(r *liveRoom, grant string) link.LiveCanvas {
 	v := link.LiveCanvas{ID: r.ID, Name: r.Name, Version: r.Version, Author: r.Author, Submitted: r.Submitted,
 		Enhanced: true, Label: r.Label, Pinned: r.Pinned, Meta: r.Meta, Runs: slices.Clone(r.Runs)}
 	if origin := m.sharing.live.rooms[r.OriginID]; origin != nil && (grant == "" || origin.allows(grant)) {
-		v.Origin = origin.Name
+		v.Origin, v.OriginID = origin.Name, origin.ID
 	}
 	for _, d := range m.sharing.host.Devices() {
 		if r.allows(m.liveGrant(d)) {
@@ -138,6 +140,18 @@ func (m *Model) syncLive(dev *link.Device, q link.CanvasSync) (link.LiveCanvas, 
 	if !r.allows(grant) {
 		return link.LiveCanvas{}, link.ErrAccess
 	}
+	if q.Compare {
+		if q.Wait || q.Graph != nil || q.History || q.Preview != "" || q.Track || q.Version != r.Version {
+			return link.LiveCanvas{}, changed
+		}
+		v := m.boardInfo(r, grant)
+		if v.OriginID == "" {
+			return link.LiveCanvas{}, changed
+		}
+		var err error
+		v.Comparison, err = m.compareLive(r.ID)
+		return v, err
+	}
 	if q.Graph != nil && (q.History || q.Preview != "") {
 		return link.LiveCanvas{}, changed
 	}
@@ -157,6 +171,8 @@ func (m *Model) syncLive(dev *link.Device, q link.CanvasSync) (link.LiveCanvas, 
 		m.trackLive(r, grant, q.Node, scrub(deviceLabel(dev)))
 	}
 	v := m.boardInfo(r, grant)
+	v.Cached = m.liveCacheNodes(r.ID)
+	v.AutoSeeds = canvasAutoSeeds(r.Graph, m.canvasScope(r.ID, ""))
 	v.CommentsUnchanged = q.Meta != "" && q.Meta == r.Meta
 	if !v.CommentsUnchanged {
 		for _, c := range r.Comments {

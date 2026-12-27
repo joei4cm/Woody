@@ -39,7 +39,7 @@ func (m *Model) directorView(c *ui.Context, p paint, w float32) {
 		return
 	}
 	m.nodeWorkbench(c, p, w)
-	if d.transfer.history == nil && len(d.Tasks) > 0 {
+	if d.transfer.history == nil && d.transfer.comparison == nil && len(d.Tasks) > 0 {
 		ui.Box(c).Height(1).Background(p.line)
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			assets.Symbol(c, iconHistory).TextColor(p.ink2)
@@ -185,6 +185,7 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 	}
 	var scope runScope
 	r, err := m.compileScoped(time.Now(), &scope)
+	m.updateForecast(c, r, scope, err)
 	if len(d.Tasks) >= 24 {
 		mutedCount(c, p, len(d.Tasks), 24)
 	}
@@ -212,14 +213,7 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		label = tr("已提交")
 	}
 	m.actionButton(c, p, label, iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning || !m.liveApprovalReady(), func() {
-		for i, n := range r.Steps {
-			if n.Tool == "shot" || n.Tool == "video" {
-				r.Steps[i].Sampling.Pin()
-				if d.live == nil {
-					d.sample[scope.slots[i]].seed = fmt.Sprint(r.Steps[i].Sampling.Seed)
-				}
-			}
-		}
+		d.transfer.estimate = m.cacheEstimate(r)
 		d.reviewScope = scope
 		d.approved = r
 		d.reviewing = true
@@ -257,9 +251,15 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	if r.Image != "" {
 		ui.Text(c, "ComfyUI  ·  "+r.Image).FontSize(13).TextColor(p.brand)
 	}
+	cachePreview(c, p, d.transfer.estimate)
 	for i, node := range r.Steps {
 		ui.Column(c).Gap(6).Padding(12).Radius(8).Background(p.subtle).Children(func() {
-			ui.Text(c, d.previewLabel(c, i, node)).FontSize(13).FontWeight(600)
+			ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+				ui.Text(c, d.previewLabel(c, i, node)).FontSize(13).FontWeight(600)
+				if i < len(d.transfer.estimate) && d.transfer.estimate[i] {
+					cacheMark(c, p, true, 0)
+				}
+			})
 			if node.Model != "" {
 				ui.Text(c, workflow.VideoProfile(node.Model).Label()+"  ·  "+node.Model).FontSize(13).TextColor(p.brand)
 			}
@@ -312,6 +312,9 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 		b.Children(func() {
 			assets.Symbol(c, planTools[r.Steps[0].Tool].icon).TextColor(color)
 			ui.Text(c, r.Steps[0].Text).FontSize(13).SingleLine().Grow(1).Basis(0).Tooltip(limited(r.Steps[0].Text, 200))
+			if hits := r.CacheHits(); hits > 0 {
+				cacheMark(c, p, false, hits)
+			}
 			ui.Text(c, tr(routineNames[r.State])).TextColor(color).FontSize(12).SingleLine().Shrink(1)
 			mutedCount(c, p, r.Cursor(), len(r.Steps))
 			assets.Inline(c, iconDown).TextColor(p.ink2)
@@ -349,6 +352,9 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Height(30).Children(func() {
 				ui.Text(c, routineStepLabel(c, i, node)).FontSize(12).TextColor(p.ink2)
 				ui.Text(c, strings.TrimSpace(workflow.VideoProfile(node.Model).Name+" "+node.Text)).FontSize(12).SingleLine().Grow(1).Basis(0).Tooltip(limited(node.Text, 500))
+				if node.Cached {
+					cacheMark(c, p, false, 0)
+				}
 				if node.Output != "" {
 					if node.Tool == "shot" || node.Tool == "video" || node.Tool == "join" {
 						if glyph(c, p, iconScan, tr("预览"), tr("预览"), d.previewName == node.Output, m.creative.cancel != nil, true) {

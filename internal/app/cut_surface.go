@@ -228,7 +228,16 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 						assets.Activity(c, tone)
 						return
 					}
-					ui.Text(c, n.meta).SingleLine().FontSize(11).TextColor(tone).Tooltip(n.meta)
+					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, n.meta).SingleLine().Grow(1).Basis(0).FontSize(11).TextColor(tone).Tooltip(n.meta)
+						if f := d.forecast; f != nil && f.hit[id] && (!partial || path[id]) {
+							label := tr("预计复用")
+							assets.Enter(c, ui.Row(c)).Gap(4).AlignItems(ui.Center).Tooltip(label).Children(func() {
+								assets.Inline(c, iconHistory).TextColor(p.brand)
+								ui.Text(c, label).SingleLine().MaxWidth(78).FontSize(11).FontWeight(550).TextColor(p.brand)
+							})
+						}
+					})
 				})
 			})
 			if d.live != nil && card.InView() {

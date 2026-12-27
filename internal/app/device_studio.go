@@ -158,6 +158,10 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	m.canvasPeers(d, s, v)
 	v.LoRAs, v.Controls = slices.Clone(s.loras), slices.Clone(s.controls)
 	v.Plans = m.devicePlans(d)
+	v.Incremental = true
+	v.Cached = m.privateCacheNodes(d)
+	v.AutoSeeds = canvasAutoSeeds(slot.Graph, m.canvasScope("", m.liveGrant(d)))
+	v.RecentRuns = m.recentCanvasRuns(d)
 	for _, item := range s.items {
 		v.Items = append(v.Items, item.Output)
 	}

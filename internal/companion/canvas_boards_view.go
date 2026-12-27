@@ -143,10 +143,10 @@ func (m *Model) boardPage(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 	s := &h.studio
 	b := &s.browser
 	tr := func(k string) string { return locale.T(c, k) }
-	label := map[string]string{"boards": "切换画布", "history": "版本历史", "new": "新建画布", "rename": "重命名", "fork": "新建分支", "mark": "命名版本", "comments": "节点评论"}[b.page]
+	label := map[string]string{"merge": "与源画布比较", "boards": "切换画布", "history": "版本历史", "new": "新建画布", "rename": "重命名", "fork": "新建分支", "mark": "命名版本", "comments": "节点评论"}[b.page]
 	w, _ := viewport(c)
 	wide := w-m.sideWidth(w) > 740
-	if (b.page == "history" || b.page == "fork" || b.page == "mark" || b.page == "comments") && l == nil {
+	if (b.page == "merge" || b.page == "history" || b.page == "fork" || b.page == "mark" || b.page == "comments") && l == nil {
 		b.close()
 		c.After(time.Millisecond)
 		return
@@ -159,13 +159,23 @@ func (m *Model) boardPage(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 		}
 		ui.Column(c).Basis(0).Grow(1).Children(func() {
 			ui.Text(c, tr(label)).FontSize(16).FontWeight(600).SingleLine()
-			if b.room != "" {
+			if b.merge != nil {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, boardName(c, boardFor(v, b.room))).FontSize(12).TextColor(c.Theme().TextMuted).Shrink(1).SingleLine()
+					assets.Inline(c, nextIcon).TextColor(c.Theme().TextMuted)
+					ui.Text(c, boardName(c, boardFor(v, b.merge.origin))).FontSize(12).TextColor(c.Theme().Accent).Shrink(1).SingleLine()
+				})
+			} else if b.room != "" {
 				ui.Text(c, boardName(c, boardFor(v, b.room))).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 			}
 		})
 		if b.page == "boards" {
 			if glyph(c, add, tr("新建画布"), false, busy || len(v.Boards) >= 12) {
 				b.page = "new"
+			}
+		} else if b.page == "merge" {
+			if glyph(c, reload, tr("刷新"), false, busy || b.request != nil || !l.readyForBoard()) {
+				m.compareBranch(h, l)
 			}
 		} else if b.page == "comments" && b.version != l.current.Version {
 			if glyph(c, reload, tr("刷新"), false, !l.readyForBoard()) {
@@ -187,6 +197,8 @@ func (m *Model) boardPage(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 	root := ui.Column(c).Grow(1).Basis(0)
 	assets.Change(c, root, b.page).Children(func() {
 		switch b.page {
+		case "merge":
+			m.comparePage(c, h, v, l, busy, wide)
 		case "boards":
 			m.boardMenu(c, h, v, l, busy)
 		case "new", "rename":
@@ -217,6 +229,9 @@ func (m *Model) boardMenu(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 	t := c.Theme()
 	tr := func(k string) string { return locale.T(c, k) }
 	section(c, "board-menu", func() {
+		if m.compareEntry(c, h, v, l) {
+			return
+		}
 		if l != nil && len(l.current.Editors) > 0 {
 			title(c, tr("正在编辑"))
 			for i, a := range l.current.Editors {
@@ -339,6 +354,9 @@ func (m *Model) revisions(c *ui.Context, h *host, v *link.StudioView, l *canvasL
 		section(c, "revisions/"+b.room, func() {
 			if l.current.Enhanced && b.request == nil {
 				m.revisionTools(c, h, v, l, true, busy || stale)
+				if b.page == "history" && m.compareEntry(c, h, v, l) {
+					return
+				}
 				if b.page != "history" {
 					return
 				}

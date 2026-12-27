@@ -14,6 +14,10 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 	d := &m.director
 	tr := func(k string) string { return locale.T(c, k) }
 	_, height := c.Size()
+	if panel := d.transfer.comparison; panel != nil {
+		m.compareBoardView(c, p, w, panel)
+		return
+	}
 	if panel := d.transfer.history; panel != nil {
 		m.boardHistory(c, p, w, panel)
 		return

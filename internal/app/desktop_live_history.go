@@ -236,6 +236,17 @@ func (m *Model) boardHistory(c *ui.Context, p paint, w float32, t *boardTimeline
 }
 
 func boardDiff(c *ui.Context, p paint, a, b workflow.Canvas) {
+	ids := boardDiffIDs(a, b, false)
+	if len(ids) == 0 {
+		ids = []int{0}
+	}
+	for _, id := range ids {
+		boardDiffRow(c, p, a, b, id)
+	}
+}
+
+// Stable IDs keep corresponding nodes aligned across inserts and moves.
+func boardDiffIDs(a, b workflow.Canvas, changesOnly bool) []int {
 	ids := make([]int, 0, len(a.Nodes)+len(b.Nodes)+1)
 	if a.Aspect != b.Aspect || a.Image != b.Image {
 		ids = append(ids, 0)
@@ -248,74 +259,101 @@ func boardDiff(c *ui.Context, p paint, a, b workflow.Canvas) {
 			ids = append(ids, n.ID)
 		}
 	}
-	if len(ids) == 0 {
-		ids = append(ids, 0)
+	if changesOnly {
+		ids = slices.DeleteFunc(ids, func(id int) bool { return sameBoardNode(a, b, id) })
 	}
-	for _, id := range ids {
-		na, nb := a.Node(id), b.Node(id)
-		same := na != nil && nb != nil && workflow.EqualContent(workflow.Canvas{Nodes: []workflow.CanvasNode{*na}}, workflow.Canvas{Nodes: []workflow.CanvasNode{*nb}})
-		if same {
-			same = slices.IndexFunc(a.Nodes, func(n workflow.CanvasNode) bool { return n.ID == id }) == slices.IndexFunc(b.Nodes, func(n workflow.CanvasNode) bool { return n.ID == id })
-		}
-		ui.Row(c).Key(id).Gap(8).AlignItems(ui.Stretch).Margin(0, 0, 8, 0).Children(func() {
-			for side, g := range []workflow.Canvas{a, b} {
-				color, bg := p.ink2, p.subtle
-				if !same {
-					color, bg = p.red, p.redBg
-					if side == 1 {
-						color, bg = p.green, p.greenBg
+	return ids
+}
+
+func sameBoardNode(a, b workflow.Canvas, id int) bool {
+	if id == 0 {
+		return a.Aspect == b.Aspect && a.Image == b.Image
+	}
+	na, nb := a.Node(id), b.Node(id)
+	if na == nil || nb == nil {
+		return false
+	}
+	if slices.IndexFunc(a.Nodes, func(n workflow.CanvasNode) bool { return n.ID == id }) != slices.IndexFunc(b.Nodes, func(n workflow.CanvasNode) bool { return n.ID == id }) {
+		return false
+	}
+	return workflow.EqualContent(workflow.Canvas{Nodes: []workflow.CanvasNode{*na}}, workflow.Canvas{Nodes: []workflow.CanvasNode{*nb}})
+}
+
+func boardDiffRow(c *ui.Context, p paint, a, b workflow.Canvas, id int) {
+	na, nb := a.Node(id), b.Node(id)
+	same := sameBoardNode(a, b, id)
+	ui.Row(c).Key(id).Gap(8).AlignItems(ui.Stretch).Margin(0, 0, 8, 0).Children(func() {
+		for side, g := range []workflow.Canvas{a, b} {
+			color, bg := p.ink2, p.subtle
+			if !same {
+				color, bg = p.red, p.redBg
+				if side == 1 {
+					color, bg = p.green, p.greenBg
+				}
+			}
+			ui.Column(c).Grow(1).Basis(0).Radius(8).Gap(5).Padding(10).Background(bg).Children(func() {
+				n := g.Node(id)
+				if id == 0 {
+					aspect := g.Aspect
+					if aspect == "" {
+						aspect = "16:9"
+					}
+					ui.Text(c, aspect+" · "+g.Image).FontSize(13).TextColor(color)
+					return
+				}
+				if n == nil {
+					ui.Text(c, "—").FontSize(14).TextColor(p.ink3)
+					return
+				}
+				i := slices.IndexFunc(g.Nodes, func(n workflow.CanvasNode) bool { return n.ID == id })
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					assets.Inline(c, planTools[n.Tool].icon).TextColor(color)
+					ui.Text(c, fmt.Sprintf("%02d  %s", i+1, locale.T(c, planTools[n.Tool].name))).SingleLine().Shrink(1).FontWeight(600).FontSize(13).TextColor(color)
+				})
+				if n.Text != "" {
+					ui.Text(c, n.Text).Selectable().FontSize(13).LineHeight(1.4)
+				}
+				if len(n.Inputs) > 0 {
+					inputs := "←"
+					for _, input := range n.Inputs {
+						inputs += fmt.Sprintf("  %02d", slices.IndexFunc(g.Nodes, func(x workflow.CanvasNode) bool { return x.ID == input })+1)
+					}
+					ui.Text(c, inputs).TextColor(color).FontSize(12)
+				}
+				model := n.Model
+				if n.Tool == "shot" {
+					model = g.Image
+				}
+				if model != "" {
+					ui.Text(c, model).FontSize(12).TextColor(p.ink2)
+					if n.Sampling.Valid(model, g.Aspect) {
+						ui.Text(c, n.Sampling.Summary(model, g.Aspect)).TextColor(p.ink2).FontSize(12)
+					}
+					if n.Sampling.Negative != "" {
+						ui.Text(c, "− "+n.Sampling.Negative).TextColor(p.ink2).FontSize(12)
 					}
 				}
-				ui.Column(c).Grow(1).Basis(0).Radius(8).Gap(5).Padding(10).Background(bg).Children(func() {
-					n := g.Node(id)
-					if id == 0 {
-						aspect := g.Aspect
-						if aspect == "" {
-							aspect = "16:9"
+				if n.Sampling.Mask != "" && (na == nil || nb == nil || na.Sampling.Mask != nb.Sampling.Mask) {
+					width, height := float32(112), float32(63)
+					switch g.Aspect {
+					case "1:1":
+						width = height
+					case "9:16":
+						width, height = height, width
+					}
+					ui.Box(c).Size(width, height).Radius(6).Clip().Background(p.canvas).Tooltip(locale.T(c, "局部重绘")).Draw(func(g *ui.Painter, b ui.Rect) {
+						if mask, ok := workflow.DecodeMask(n.Sampling.Mask); ok {
+							drawCanvasMask(g, b, mask, color)
 						}
-						ui.Text(c, aspect+" · "+g.Image).FontSize(13).TextColor(color)
-						return
-					}
-					if n == nil {
-						ui.Text(c, "—").FontSize(14).TextColor(p.ink3)
-						return
-					}
-					i := slices.IndexFunc(g.Nodes, func(n workflow.CanvasNode) bool { return n.ID == id })
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						assets.Inline(c, planTools[n.Tool].icon).TextColor(color)
-						ui.Text(c, fmt.Sprintf("%02d  %s", i+1, locale.T(c, planTools[n.Tool].name))).SingleLine().Shrink(1).FontWeight(600).FontSize(13).TextColor(color)
 					})
-					if n.Text != "" {
-						ui.Text(c, n.Text).Selectable().FontSize(13).LineHeight(1.4)
-					}
-					if len(n.Inputs) > 0 {
-						inputs := "←"
-						for _, input := range n.Inputs {
-							inputs += fmt.Sprintf("  %02d", slices.IndexFunc(g.Nodes, func(x workflow.CanvasNode) bool { return x.ID == input })+1)
-						}
-						ui.Text(c, inputs).TextColor(color).FontSize(12)
-					}
-					model := n.Model
-					if n.Tool == "shot" {
-						model = g.Image
-					}
-					if model != "" {
-						ui.Text(c, model).FontSize(12).TextColor(p.ink2)
-						if n.Sampling.Valid(model, g.Aspect) {
-							ui.Text(c, n.Sampling.Summary(model, g.Aspect)).TextColor(p.ink2).FontSize(12)
-						}
-						if n.Sampling.Negative != "" {
-							ui.Text(c, "− "+n.Sampling.Negative).TextColor(p.ink2).FontSize(12)
-						}
-					}
-					if n.Frame != "" {
-						ui.Text(c, "PNG · "+limited(n.Frame, 6)).TextColor(p.ink2).FontSize(12)
-					}
-					if na != nil && nb != nil && (na.X != nb.X || na.Y != nb.Y) {
-						ui.Text(c, fmt.Sprintf("X %.1f  Y %.1f", n.X, n.Y)).TextColor(p.ink2).FontSize(12)
-					}
-				})
-			}
-		})
-	}
+				}
+				if n.Frame != "" {
+					ui.Text(c, "PNG · "+limited(n.Frame, 6)).TextColor(p.ink2).FontSize(12)
+				}
+				if na != nil && nb != nil && (na.X != nb.X || na.Y != nb.Y) {
+					ui.Text(c, fmt.Sprintf("X %.1f  Y %.1f", n.X, n.Y)).TextColor(p.ink2).FontSize(12)
+				}
+			})
+		}
+	})
 }

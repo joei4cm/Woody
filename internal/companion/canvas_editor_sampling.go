@@ -15,7 +15,9 @@ import (
 	"woody/internal/workflow"
 )
 
-func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode) {
+var resampleIcon = assets.Icon("dice")
+
+func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode, v *link.StudioView) {
 	tr := func(k string) string { return locale.T(c, k) }
 	s := &n.Sampling
 	model := n.Model
@@ -47,9 +49,20 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode)
 		return strconv.FormatInt(v, 10)
 	}
 	seed := value(s.Seed)
+	placeholder := tr("随机")
+	auto := v.AutoSeeds[n.ID]
+	if !v.Incremental || auto < 1 || auto >= 1<<52 {
+		auto = 0
+	}
+	if v.Incremental {
+		placeholder = tr("自动")
+	}
+	if auto != 0 {
+		placeholder = value(auto)
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		muted(c, "Seed")
-		seedInput := assets.Field(c, &seed, 48).Grow(1).Basis(0).Label("Seed").Placeholder(tr("随机")).Autocorrect(false)
+		seedInput := assets.Field(c, &seed, 48).Grow(1).Basis(0).Label("Seed").Placeholder(placeholder).Autocorrect(false)
 		e.composing = seedInput.Composing()
 		if seedInput.Changed() {
 			if seed == "" {
@@ -58,11 +71,14 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode)
 				s.Seed = x
 			}
 		}
-		if glyph(c, historyIcon, tr("随机"), false, false) {
+		if glyph(c, resampleIcon, tr("随机"), false, false) {
 			s.Seed = 0
 			s.Pin()
 		}
 	})
+	if v.Incremental && s.Seed == 0 {
+		muted(c, tr("自动固定，点骰子重采样"))
+	}
 	selectOne := func(label, v string, options []string, set func(string)) {
 		if v == "0" {
 			v = ""
@@ -95,13 +111,19 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode)
 	} else {
 		ui.Text(c, tr("请检查采样参数")).FontSize(13).TextColor(c.Theme().Danger)
 	}
+	if s.Seed == 0 && auto == 0 {
+		muted(c, tr("复制 JSON 使用临时种子，不会修改画布。"))
+	}
 	if m.action(c, tr("复制")+" API JSON", copyIcon, false, !s.Valid(model, e.graph.Aspect)) {
+		// Exporting is never an edit. Use the host's derived seed when known;
+		// an unpublished node gets a temporary seed in the copied JSON only.
 		fixed := *s
+		if fixed.Seed == 0 {
+			fixed.Seed = auto
+		}
 		fixed.Pin()
 		data, err := fixed.API(model, n.Text, e.graph.Aspect)
-		if e.export(c, string(data), err) {
-			s.Seed = fixed.Seed
-		}
+		e.export(c, string(data), err)
 	}
 	e.showNotice(c)
 	if m.button(c, tr("重置"), false, false) {

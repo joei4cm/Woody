@@ -18,6 +18,8 @@ import (
 type canvasTransfer struct {
 	boards        *boardMenu
 	history       *boardTimeline
+	comparison    *branchReview
+	estimate      []bool
 	open, pulling bool
 	endVersion    string
 	device        *link.Device

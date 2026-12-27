@@ -25,11 +25,18 @@ func equalNode(a, b CanvasNode) bool {
 // proposal for manual review, never an instruction to overwrite the remote.
 // Prefer local conflicting fields while retaining compatible edits elsewhere.
 func MergeCanvas(base, local, remote Canvas) (Canvas, []int) {
+	g, conflicts, _ := MergeCandidate(base, local, remote)
+	return g, conflicts
+}
+
+// MergeCandidate also reports whether all independent edits could be
+// preserved. A fallback to an entire input graph is unsafe for publication.
+func MergeCandidate(base, local, remote Canvas) (Canvas, []int, bool) {
 	if !local.ValidDraft() {
-		return Canvas{}, []int{0}
+		return Canvas{}, []int{0}, false
 	}
 	if !base.ValidDraft() || !remote.ValidDraft() {
-		return local.Clone(), []int{0}
+		return local.Clone(), []int{0}, false
 	}
 	var conflicts []int
 	conflict := func(id int) {
@@ -83,7 +90,7 @@ func MergeCanvas(base, local, remote Canvas) (Canvas, []int) {
 				// A replay of an acknowledged insert is harmless. In the exceptional
 				// case of an ID collision, never redirect the new node's dependents.
 				if !equalNode(*existing, n) {
-					return local.Clone(), []int{n.ID}
+					return local.Clone(), []int{n.ID}, false
 				}
 				continue
 			}
@@ -104,7 +111,7 @@ func MergeCanvas(base, local, remote Canvas) (Canvas, []int) {
 		ids, ok := mergeOrder(columnIDs(base, col), columnIDs(local, col), columnIDs(remote, col), columnIDs(out, col))
 		if !ok {
 			conflict(0)
-			return local.Clone(), conflicts
+			return local.Clone(), conflicts, false
 		}
 		for _, id := range ids {
 			ordered = append(ordered, *out.Node(id))
@@ -123,9 +130,9 @@ func MergeCanvas(base, local, remote Canvas) (Canvas, []int) {
 	if id, ok := out.validate(false); !ok {
 		conflict(id)
 		conflict(0)
-		return local.Clone(), conflicts
+		return local.Clone(), conflicts, false
 	}
-	return out, conflicts
+	return out, conflicts, true
 }
 
 func referencesAny(inputs []int, ids map[int]bool) bool {
@@ -373,4 +380,62 @@ func separateInserts(out *Canvas, base, local, remote Canvas) {
 			break
 		}
 	}
+}
+
+// CombineStructuralChoices permits independent delete/edit decisions in the
+// same review. A wire must agree with its chosen endpoint. If two decisions
+// require incompatible versions of a wire, leave the graph for manual edits.
+func CombineStructuralChoices(keep, take Canvas, choices map[int]bool) (Canvas, bool) {
+	out := Canvas{Image: keep.Image, Aspect: keep.Aspect}
+	if choices[0] {
+		out.Image, out.Aspect = take.Image, take.Aspect
+	}
+	for col := 0; col < 3; col++ {
+		var ids []int
+		for _, proposal := range []Canvas{keep, take} {
+			for _, id := range columnIDs(proposal, col) {
+				source := &keep
+				if choices[id] {
+					source = &take
+				}
+				if source.Node(id) != nil && !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
+			}
+		}
+		ordered, ok := mergeOrder(nil, columnIDs(keep, col), columnIDs(take, col), ids)
+		if !ok {
+			return keep.Clone(), false
+		}
+		for _, id := range ordered {
+			side, explicit := choices[id]
+			a, b := keep.Node(id), take.Node(id)
+			if a != nil && b != nil && !slices.Equal(a.Inputs, b.Inputs) {
+				for _, inputs := range [][]int{a.Inputs, b.Inputs} {
+					for _, input := range inputs {
+						if keep.Node(input) != nil && take.Node(input) != nil {
+							continue
+						}
+						if explicit && side != choices[input] {
+							return keep.Clone(), false
+						}
+						side, explicit = choices[input], true
+					}
+				}
+			}
+			if side {
+				a = b
+			}
+			if a == nil {
+				return keep.Clone(), false
+			}
+			n := *a
+			n.Inputs = slices.Clone(a.Inputs)
+			out.Nodes = append(out.Nodes, n)
+		}
+	}
+	if len(out.Nodes) > 0 {
+		out.Selected = out.Nodes[0].ID
+	}
+	return out, out.ValidDraft()
 }

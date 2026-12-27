@@ -124,6 +124,9 @@ func (m *Model) boardTrigger(c *ui.Context, p paint) {
 			d.linking, d.armed = 0, ""
 		}
 	}
+	if d.live != nil {
+		m.compareBoardTrigger(c, p)
+	}
 	ui.Box(c).Width(1).Height(18).Margin(0, 4).Background(p.line)
 }
 
@@ -280,7 +283,7 @@ func (m *Model) boardFocus(c *ui.Context, l *desktopLive) {
 	now := c.Now()
 	a := &l.activity
 	node := 0
-	if c.WindowActive() && d.transfer.history == nil && !d.reviewing && !d.draft {
+	if c.WindowActive() && d.transfer.history == nil && d.transfer.comparison == nil && !d.reviewing && !d.draft {
 		if a.active || l.hold || d.dragging || d.painting || d.linking != 0 || now.Equal(l.changed) {
 			a.until = now.Add(6 * time.Second)
 		}

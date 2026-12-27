@@ -299,7 +299,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 	g := &e.graph
 	switch e.page {
 	case "sample":
-		e.sampling(c, m, n)
+		e.sampling(c, m, n, v)
 		return
 	case "guide":
 		e.guidance(c, h, v, m, n)
