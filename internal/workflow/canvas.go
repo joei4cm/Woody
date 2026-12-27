@@ -233,6 +233,11 @@ func (g *Canvas) SetModel(id int, model string) {
 	}
 	if n.Tool == "shot" && (model == "" || IsImage(model)) {
 		g.Image = model
+		for i := range g.Nodes {
+			if g.Nodes[i].Tool == "shot" {
+				g.Nodes[i].Sampling = g.Nodes[i].Sampling.ForModel(model)
+			}
+		}
 	}
 	if n.Tool != "video" {
 		return
@@ -242,10 +247,11 @@ func (g *Canvas) SetModel(id int, model string) {
 		return
 	}
 	n.Model = model
+	n.Sampling = n.Sampling.ForModel(model)
 	if profile.TextOnly {
 		n.Inputs = nil
 	}
-	if profile.Wan {
+	if profile.AcceptsPrompt() {
 		n.Sampling.Motion = 0
 	} else if model != "" {
 		n.Text, n.Sampling.Negative = "", ""
@@ -301,7 +307,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 	if len(g.Nodes) > 2*MaxIdeas+1 || g.Selected != 0 && g.Node(g.Selected) == nil {
 		return 0, false
 	}
-	if g.Aspect != "" && g.Aspect != "1:1" && g.Aspect != "9:16" || g.Image != "" && (!canvasModelName(g.Image) || !IsImage(g.Image)) {
+	if g.Aspect != "" && g.Aspect != "1:1" && g.Aspect != "9:16" || g.Image != "" && (!IsCloud(g.Image) && !canvasModelName(g.Image) || !IsImage(g.Image)) {
 		return 0, false
 	}
 	last, total := 0, 0
@@ -323,7 +329,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 		if counts[col] > MaxIdeas || len(n.Inputs) > MaxIdeas || total > 48000 || !utf8.ValidString(n.Text) || strings.ContainsRune(n.Text, 0) {
 			return n.ID, false
 		}
-		if !canvasModelName(n.Model) || !canvasModelName(n.Sampling.LoRA) || !canvasModelName(n.Sampling.Control) {
+		if !IsCloud(n.Model) && !canvasModelName(n.Model) || !canvasModelName(n.Sampling.LoRA) || !canvasModelName(n.Sampling.Control) {
 			return n.ID, false
 		}
 		if n.Tool != "video" && n.Model != "" || n.Tool != "shot" && n.Frame != "" {
@@ -356,7 +362,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 				}
 				continue
 			}
-			if profile.Name == "" || !profile.Wan && n.Text != "" || !n.Sampling.Valid(n.Model, g.Aspect) {
+			if profile.Name == "" || !profile.AcceptsPrompt() && n.Text != "" || !n.Sampling.Valid(n.Model, g.Aspect) {
 				return n.ID, false
 			}
 			if complete && (profile.TextOnly && strings.TrimSpace(n.Text) == "" || !profile.TextOnly && len(n.Inputs) == 0) {

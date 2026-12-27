@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "No se puede verificar la versión del modelo",
   "此节点不使用缓存": "Este nodo no usa caché",
   "缓存保存失败，重启后可能需要重新计算。": "No se guardó la caché. Quizá se deba recalcular al reiniciar.",
-  "分镜预览": "Vista previa del guion gráfico"
+  "分镜预览": "Vista previa del guion gráfico",
+  "云端生成": "Generación en la nube",
+  "最多 %d 次云端生成": "Hasta %d solicitudes en la nube",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Si no hay caché, se enviarán las instrucciones y puede haber cargos. Dejar de esperar no cancela las tareas en la nube.",
+  "首帧将上传到 Higgsfield": "Se enviará el primer fotograma a Higgsfield",
+  "确认云端生成": "Confirmar generación",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "La clave API permanece en la memoria del host. Los dispositivos con acceso total pueden autorizar tareas de pago.",
+  "未发现兼容的生成工具": "No hay herramientas de generación compatibles",
+  "请检查云端授权": "Revisa la autorización en la nube",
+  "请检查云端额度或限流": "Revisa el saldo y los límites",
+  "请在服务商处核对生成结果": "Consulta el resultado en el proveedor",
+  "下次运行时重新生成": "Regenerar en la próxima ejecución",
+  "切换会重置同类节点的本地采样参数": "El cambio restablece el muestreo local de los nodos afectados"
 }

@@ -23,7 +23,7 @@ type gpuQueue struct {
 func (q *gpuQueue) clearProgress() { q.picture, q.current, q.total = nil, 0, 0 }
 func gpuRoutine(r workflow.Routine) bool {
 	for _, n := range r.Steps {
-		if n.Tool == "shot" || n.Tool == "video" {
+		if n.Tool == "shot" && !workflow.IsCloud(r.Image) || n.Tool == "video" && !workflow.IsCloud(n.Model) {
 			return true
 		}
 	}

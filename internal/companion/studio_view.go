@@ -290,13 +290,18 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				ui.Text(c, fmt.Sprintf("%s · %d / %d", tr("已复用"), plan.CacheHits, plan.Steps)).FontSize(13).TextColor(t.Accent)
 			}
 			if s.launch == plan {
+				assets.CloudNotice(c, plan.Providers, plan.CloudNodes, plan.UploadFrame)
+				label := tr("确认执行")
+				if plan.CloudNodes > 0 {
+					label = tr("确认云端生成")
+				}
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if m.button(c, tr("取消"), false, false) {
 						s.launch = link.Launch{}
 					}
 					ui.Spacer(c)
-					if m.action(c, tr("确认执行"), studioIcons[3], true, busy) {
-						m.studioSend(h, link.Operation{Mode: "launch", Target: plan.ID})
+					if m.action(c, label, studioIcons[3], true, busy) {
+						m.studioSend(h, link.Operation{Mode: "launch", Target: plan.ID, CloudApproved: plan.CloudNodes > 0})
 					}
 				})
 				return

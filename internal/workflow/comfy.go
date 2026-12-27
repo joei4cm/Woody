@@ -22,6 +22,7 @@ import (
 // A local ComfyUI instance with built-in nodes. No proxy, redirect, CLI,
 // arbitrary graph, remote URL, or node name supplied by a model.
 type Engine struct {
+	cloud    Cloud
 	update   func(Progress)
 	clientID string
 	base     string
@@ -119,7 +120,7 @@ func (e Engine) Submit(ctx context.Context, model, prompt string, frame []byte) 
 	return e.SubmitSample(ctx, model, prompt, frame, Sampling{}, "")
 }
 func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []byte, s Sampling, aspect string) (Job, error) {
-	if !s.Valid(model, aspect) {
+	if IsCloud(model) || !s.Valid(model, aspect) {
 		return Job{}, ErrJob
 	}
 	p := VideoProfile(model)

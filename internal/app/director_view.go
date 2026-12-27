@@ -192,7 +192,7 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 	if err != nil && d.partial {
 		ui.Text(c, tr("请检查工作流")+" · "+tr("包含上游节点")).TextColor(p.amber).FontSize(12)
 	} else if err != nil && d.nodeCount() > 0 {
-		id, problem := d.issue(m.creative.models, m.canvasModel())
+		id, problem := d.issue(m.canvasModels(m.creative.models), m.canvasModel())
 		if id >= 0 {
 			label := fmt.Sprintf("%02d · %s", d.nodes(m.canvasModel())[id].index, tr(problem))
 			hint := assets.Control(c).Height(26).Padding(0, 6).Gap(6).Radius(6).AlignItems(ui.Center).Label(label).Tooltip(label).Background(p.amberBg)
@@ -248,8 +248,13 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	}
 	ui.Text(c, summary).FontWeight(600).FontSize(16)
 	ui.Text(c, tr("计划将以明文保存在本机")).FontSize(13).TextColor(p.ink2)
+	assets.CloudReview(c, r)
 	if r.Image != "" {
-		ui.Text(c, "ComfyUI  ·  "+r.Image).FontSize(13).TextColor(p.brand)
+		name := r.Image
+		if !workflow.IsCloud(name) {
+			name = "ComfyUI  ·  " + name
+		}
+		ui.Text(c, name).FontSize(13).TextColor(p.brand)
 	}
 	cachePreview(c, p, d.transfer.estimate)
 	for i, node := range r.Steps {
@@ -261,7 +266,11 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 				}
 			})
 			if node.Model != "" {
-				ui.Text(c, workflow.VideoProfile(node.Model).Label()+"  ·  "+node.Model).FontSize(13).TextColor(p.brand)
+				name := node.Model
+				if !workflow.IsCloud(name) {
+					name = workflow.VideoProfile(name).Label() + "  ·  " + name
+				}
+				ui.Text(c, name).FontSize(13).TextColor(p.brand)
 			}
 			samplingLabel(c, p, node, r)
 			if node.Sampling.UsesFrame() {
@@ -275,7 +284,11 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	}
 	ui.Row(c).Gap(8).Wrap().Children(func() {
 		m.actionButton(c, p, tr("返回"), iconBack, false, false, func() { d.reviewing = false })
-		m.actionButton(c, p, tr("确认执行"), iconPlay, true, false, m.admitRoutine)
+		label := tr("确认执行")
+		if _, count, _ := r.CloudNodes(); count > 0 {
+			label = tr("确认云端生成")
+		}
+		m.actionButton(c, p, label, iconPlay, true, false, m.admitRoutine)
 	})
 }
 
@@ -365,7 +378,15 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 						m.exportOutput(node.Output)
 					}
 				} else if node.Pending != nil {
-					ui.Text(c, "ComfyUI").FontSize(12).TextColor(p.brand)
+					model := node.Model
+					if node.Tool == "shot" {
+						model = r.Image
+					}
+					provider := workflow.CloudProvider(model)
+					if provider == "" {
+						provider = "ComfyUI"
+					}
+					ui.Text(c, provider).FontSize(12).TextColor(p.brand).Tooltip(node.Pending.ID)
 				}
 			})
 			if node.Output != "" && node.Output == d.previewName && d.preview != nil {
@@ -440,6 +461,12 @@ func (m *Model) changeRoutine(id, op string) {
 	case "pause":
 		d.Tasks[i].State = workflow.Paused
 	case "resume":
+		if d.Tasks[i].CloudApproved && !m.cloud.client.Ready(d.Tasks[i]) {
+			d.NextGPU = priority
+			d.problem = "请检查云端授权"
+			m.cloud.open = true
+			return
+		}
 		d.Tasks[i].State = workflow.Waiting
 	default:
 		return

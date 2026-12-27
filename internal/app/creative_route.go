@@ -38,6 +38,9 @@ func (d *creativeSpace) installMediaLibrary(lib workflow.Library, err error) {
 		return
 	}
 	for i, manual := range d.model {
+		if workflow.IsCloud(manual) {
+			continue
+		}
 		models := workflow.ModelsFor(lib.Models, i == 1)
 		r := &d.routes[i]
 		switch {

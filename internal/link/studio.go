@@ -11,7 +11,10 @@ import (
 )
 
 type Launch struct {
-	CacheHits    int `json:",omitempty"`
+	Providers    string `json:",omitempty"`
+	CloudNodes   int    `json:",omitempty"`
+	UploadFrame  bool   `json:",omitempty"`
+	CacheHits    int    `json:",omitempty"`
 	ID, Title    string
 	Created      time.Time
 	Steps, Done  int

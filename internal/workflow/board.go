@@ -39,7 +39,7 @@ func (b Board) Compile(p Proposal, image string) (Routine, error) {
 	for _, clip := range b.Clips {
 		profile := VideoProfile(clip.Model)
 		size += len(clip.Prompt)
-		if profile.Name == "" || len(clip.Prompt) > 8192 || size > 48000 || strings.ContainsRune(clip.Prompt, 0) || !utf8.ValidString(clip.Prompt) || !profile.Wan && clip.Prompt != "" {
+		if profile.Name == "" || len(clip.Prompt) > 8192 || size > 48000 || strings.ContainsRune(clip.Prompt, 0) || !utf8.ValidString(clip.Prompt) || !profile.AcceptsPrompt() && clip.Prompt != "" {
 			return Routine{}, ErrPlan
 		}
 		step := Step{Idea: Idea{Tool: "video", Text: clip.Prompt}, Model: clip.Model}

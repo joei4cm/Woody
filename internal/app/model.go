@@ -108,6 +108,7 @@ type Model struct {
 	research          researchSpace
 	computer          computerSession
 	creative          creativeSpace
+	cloud             cloudPanel
 	previews          mediaPreviews
 	library           libraryState
 	director          personalDirector

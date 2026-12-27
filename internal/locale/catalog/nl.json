@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Modelversie niet te verifiëren",
   "此节点不使用缓存": "Dit knooppunt gebruikt geen cache",
   "缓存保存失败，重启后可能需要重新计算。": "Cache niet opgeslagen. Na herstart moet u mogelijk opnieuw berekenen.",
-  "分镜预览": "Storyboardvoorbeeld"
+  "分镜预览": "Storyboardvoorbeeld",
+  "云端生成": "Cloudgeneratie",
+  "最多 %d 次云端生成": "Maximaal %d cloudverzoeken",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Zonder cachetreffer worden prompts verstuurd en kunnen kosten ontstaan. Stoppen met wachten annuleert geen cloudtaken.",
+  "首帧将上传到 Higgsfield": "Het eerste beeld wordt naar Higgsfield gestuurd",
+  "确认云端生成": "Cloudtaak bevestigen",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "De API-sleutel blijft in het hostgeheugen. Apparaten met volledige toegang kunnen betaalde taken goedkeuren.",
+  "未发现兼容的生成工具": "Geen geschikte generatietools gevonden",
+  "请检查云端授权": "Controleer de cloudtoegang",
+  "请检查云端额度或限流": "Controleer tegoed en limieten",
+  "请在服务商处核对生成结果": "Controleer het resultaat bij de aanbieder",
+  "下次运行时重新生成": "Volgende keer opnieuw genereren",
+  "切换会重置同类节点的本地采样参数": "Wisselen herstelt de lokale samplinginstellingen van de betrokken knooppunten"
 }

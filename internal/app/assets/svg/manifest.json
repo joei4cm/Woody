@@ -13,6 +13,18 @@
   },
   "icons": [
     {
+      "name": "cloud",
+      "file": "svg/mono/cloud.svg",
+      "mode": "mono",
+      "category": "workflow",
+      "keywords": [
+        "cloud",
+        "generation",
+        "providers"
+      ],
+      "usage": "Configure cloud generation and review paid requests"
+    },
+    {
       "name": "dice",
       "file": "svg/mono/dice.svg",
       "mode": "mono",

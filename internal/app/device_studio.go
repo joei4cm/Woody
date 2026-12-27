@@ -144,7 +144,7 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	if s == nil {
 		return nil
 	}
-	v := &link.StudioView{Active: s.active, Problem: s.problem, Models: slices.Clone(s.models)}
+	v := &link.StudioView{Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
 	slot := s.canvas
 	slot.Graph = s.canvas.Graph.Clone()
 	slot.Submitted = slot.Submitted || slot.Version != "" && m.director.index(slot.Version) >= 0
@@ -241,7 +241,7 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 		return m.canvasAction(d, s, o)
 	}
 	if o.Mode == "launch" {
-		return m.launchFromDevice(d, o.Target)
+		return m.launchFromDevice(d, o.Target, o.CloudApproved)
 	}
 	chosen := s.lookup(o.Target)
 	var data []byte

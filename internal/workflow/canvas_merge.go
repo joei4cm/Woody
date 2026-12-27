@@ -200,6 +200,8 @@ func mergeNode(b, l, r CanvasNode, keepWires map[int]bool) (CanvasNode, bool) {
 	s.Sampler = resolveValue(x.Sampler, y.Sampler, z.Sampler, &bad)
 	s.Scheduler = resolveValue(x.Scheduler, y.Scheduler, z.Scheduler, &bad)
 	s.Negative = resolveValue(x.Negative, y.Negative, z.Negative, &bad)
+	s.Seconds = resolveValue(x.Seconds, y.Seconds, z.Seconds, &bad)
+	s.Resolution = resolveValue(x.Resolution, y.Resolution, z.Resolution, &bad)
 	s.Motion = resolveValue(x.Motion, y.Motion, z.Motion, &bad)
 	// Weights and preprocessing are specific to the selected resource.
 	type adapter struct {

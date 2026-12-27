@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"woody/internal/link"
@@ -56,20 +57,21 @@ func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 		if state == workflow.Waiting && !r.Due.IsZero() {
 			state = "queued"
 		}
-		plans = append(plans, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
+		providers, count, upload := r.CloudNodes()
+		plans = append(plans, link.Launch{Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Cursor(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
 	}
 	return plans
 }
 
 // The single-use transition is durable before acknowledging the phone.
 // No fields from the caller can alter the reviewed graph or its models.
-func (m *Model) launchFromDevice(dev *link.Device, id string) error {
+func (m *Model) launchFromDevice(dev *link.Device, id string, cloudApproved bool) error {
 	i := m.director.index(id)
 	if i < 0 {
 		return changed
 	}
 	r := &m.director.Tasks[i]
-	if dev == nil || m.deviceFor(*r) != dev || r.State != workflow.Waiting || !r.Due.IsZero() {
+	if dev == nil || m.deviceFor(*r) != dev || r.State != workflow.Waiting || !r.Due.IsZero() || cloudApproved != r.CloudApproved || !m.cloud.client.Ready(*r) {
 		return changed
 	}
 	r.Due = time.Now()

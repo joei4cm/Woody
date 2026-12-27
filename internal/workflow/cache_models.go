@@ -97,6 +97,10 @@ func (v *modelVersions) revision(ctx context.Context, r Routine, i int) string {
 	s := r.Steps[i]
 	parts := []string{"woody-render-v1"}
 	add := func(folder, name string) {
+		if IsCloud(name) {
+			parts = append(parts, "woody-cloud-v1", name)
+			return
+		}
 		parts = append(parts, v.lookup(ctx, folder, name))
 	}
 	switch s.Tool {

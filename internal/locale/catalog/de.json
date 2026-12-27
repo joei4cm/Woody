@@ -1920,5 +1920,17 @@
   "无法核验模型版本": "Modellversion nicht prüfbar",
   "此节点不使用缓存": "Dieser Knoten nutzt keinen Cache",
   "缓存保存失败，重启后可能需要重新计算。": "Cache konnte nicht gespeichert werden. Nach einem Neustart kann eine Neuberechnung nötig sein.",
-  "分镜预览": "Storyboard-Vorschau"
+  "分镜预览": "Storyboard-Vorschau",
+  "云端生成": "Cloud-Generierung",
+  "最多 %d 次云端生成": "Bis zu %d Cloud-Anfragen",
+  "未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。": "Ohne Cache-Treffer werden Prompts gesendet und Kosten können entstehen. Das Beenden der Wartezeit stoppt keine Cloud-Aufträge.",
+  "首帧将上传到 Higgsfield": "Das erste Bild wird an Higgsfield gesendet",
+  "确认云端生成": "Cloud-Lauf bestätigen",
+  "密钥仅留在主机内存。完整权限设备可确认付费生成。": "Der API-Schlüssel bleibt im Arbeitsspeicher des Hosts. Geräte mit Vollzugriff können kostenpflichtige Aufträge freigeben.",
+  "未发现兼容的生成工具": "Keine passenden Generierungswerkzeuge",
+  "请检查云端授权": "Cloud-Anmeldung prüfen",
+  "请检查云端额度或限流": "Guthaben und Limits prüfen",
+  "请在服务商处核对生成结果": "Ergebnis beim Anbieter prüfen",
+  "下次运行时重新生成": "Beim nächsten Lauf neu erzeugen",
+  "切换会重置同类节点的本地采样参数": "Der Wechsel setzt lokale Sampling-Parameter der betroffenen Knoten zurück"
 }

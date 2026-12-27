@@ -115,6 +115,10 @@ func (d *personalDirector) index(id string) int {
 }
 
 func (m *Model) stopDirector() {
+	if m.cloud.cancel != nil {
+		m.cloud.cancel()
+	}
+	m.cloud.key = ""
 	m.leaveLiveView(time.Now())
 	d := &m.director
 	if d.timer != nil {
@@ -199,6 +203,14 @@ func cloneRoutine(r workflow.Routine) workflow.Routine { r.Steps = slices.Clone(
 func (m *Model) startRoutine(index int) {
 	d := &m.director
 	current := &d.Tasks[index]
+	if current.CloudApproved && !m.cloud.client.Ready(*current) {
+		current.State = workflow.Paused
+		d.problem = "请检查云端授权"
+		m.saveDirector()
+		m.wakeDirector()
+		m.poke()
+		return
+	}
 	before := cloneRoutine(*current)
 	priority := d.NextGPU
 	if priority == current.ID {
@@ -222,10 +234,11 @@ func (m *Model) startRoutine(index int) {
 	owner := m.deviceFor(r)
 	d.active, d.cancel, d.owner = r.ID, cancel, owner
 	cache := m.canvasCache(r)
+	cloud := m.cloud.client
 	go func() {
 		defer cancel()
 		defer dir.Close()
-		engine := workflow.Local().Live(func(p workflow.Progress) { m.updateGPU(r.ID, p) })
+		engine := workflow.Local().WithCloud(cloud).Live(func(p workflow.Progress) { m.updateGPU(r.ID, p) })
 		err := workflow.RunCached(ctx, dir, &r, engine, cache, func(progress workflow.Routine) error {
 			m.mu.Lock()
 			i := d.index(r.ID)
@@ -282,6 +295,18 @@ func (m *Model) startRoutine(index int) {
 		} else {
 			state = "personal-failed"
 			r.State = workflow.Failed
+			if r.CloudApproved {
+				switch {
+				case errors.Is(err, workflow.ErrCloudAuth):
+					d.problem = "请检查云端授权"
+				case errors.Is(err, workflow.ErrCloudQuota):
+					d.problem = "请检查云端额度或限流"
+				case errors.Is(err, workflow.ErrCloudTools):
+					d.problem = "请在服务商处核对生成结果"
+				case errors.Is(err, workflow.ErrCloud), errors.Is(err, workflow.ErrOutput):
+					d.problem = "请在服务商处核对生成结果"
+				}
+			}
 			if errors.Is(err, workflow.ErrEditor) {
 				d.problem = "请检查 FFmpeg"
 			}
@@ -369,19 +394,19 @@ func (m *Model) compileRoutine(now time.Time) (workflow.Routine, error) {
 }
 
 func (m *Model) compileScoped(now time.Time, scope *runScope) (workflow.Routine, error) {
-	d, c := &m.director, &m.creative
+	d, models := &m.director, m.canvasModels(m.creative.models)
 	r, err := m.compileSteps(scope)
 	if err != nil {
 		return r, err
 	}
-	if !m.readyGuides(r, scope) {
+	if !m.readyGuides(r, scope) || !m.cloud.client.Ready(r) {
 		return r, workflow.ErrPlan
 	}
-	if r.Image != "" && !slices.Contains(c.models, r.Image) {
+	if r.Image != "" && !slices.Contains(models, r.Image) {
 		return r, workflow.ErrPlan
 	}
 	for _, step := range r.Steps {
-		if step.Tool == "video" && !slices.Contains(c.models, step.Model) {
+		if step.Tool == "video" && !slices.Contains(models, step.Model) {
 			return r, workflow.ErrPlan
 		}
 	}
@@ -454,6 +479,8 @@ func (m *Model) admitRoutine() {
 			return
 		}
 	}
+	_, cloudCount, _ := r.CloudNodes()
+	r.CloudApproved = cloudCount > 0
 	d.Tasks = append([]workflow.Routine{r}, d.Tasks...)
 	if !m.saveDirector() {
 		d.Tasks = d.Tasks[1:]

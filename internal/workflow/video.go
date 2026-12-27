@@ -18,6 +18,9 @@ type Profile struct {
 }
 
 func (p Profile) Label() string {
+	if IsCloud(p.Name) {
+		return p.Name
+	}
 	if p.Name == "" {
 		return ""
 	}
@@ -41,6 +44,12 @@ func stem(model string) string {
 }
 
 func VideoProfile(model string) Profile {
+	if IsCloud(model) {
+		if IsImage(model) {
+			return Profile{}
+		}
+		return Profile{Name: model, TextOnly: model != SeedanceFrame}
+	}
 	if !validModel(model) {
 		return Profile{}
 	}
@@ -61,6 +70,9 @@ func VideoProfile(model string) Profile {
 }
 
 func IsImage(model string) bool {
+	if IsCloud(model) {
+		return model == Soul || strings.HasPrefix(model, CloudProvider(model)+" · Image")
+	}
 	if !validModel(model) {
 		return false
 	}
@@ -78,6 +90,9 @@ func IsImage(model string) bool {
 func ModelsFor(all []string, video bool) []string {
 	var out []string
 	for _, model := range all {
+		if IsCloud(model) {
+			continue
+		}
 		if !video && IsImage(model) {
 			out = append(out, model)
 		}

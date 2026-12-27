@@ -100,6 +100,17 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 	default:
 		return "", ErrPlan
 	}
+	if IsCloud(model) {
+		e, ok := engine.(Engine)
+		if !ok || !r.CloudApproved || !r.Wired {
+			return "", ErrPlan
+		}
+		data, err := e.cloud.generate(ctx, s, model, prompt, frame, r.Aspect, checkpoint)
+		if err != nil {
+			return "", err
+		}
+		return s.publish(dir, ext, data)
+	}
 	if s.Pending == nil {
 		e, live := engine.(Engine)
 		ws := e.openStream(ctx)

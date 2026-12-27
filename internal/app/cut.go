@@ -203,10 +203,10 @@ func (d *personalDirector) setClipModel(idx int, model string) {
 	if p.TextOnly {
 		c.Source = -1
 	}
-	if !p.Wan && c.Prompt != "" {
+	if !p.AcceptsPrompt() && c.Prompt != "" {
 		d.pausedPrompt[idx], c.Prompt = c.Prompt, ""
 	}
-	if p.Wan && c.Prompt == "" {
+	if p.AcceptsPrompt() && c.Prompt == "" {
 		c.Prompt, d.pausedPrompt[idx] = d.pausedPrompt[idx], ""
 	}
 	c.Model = model

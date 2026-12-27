@@ -70,10 +70,14 @@ type exchange func([]byte, int) (json.RawMessage, error)
 // A fresh session for each explicit operation. No background service,
 // server-initiated sampling, automatic retries or credential inheritance.
 func (s Server) session(ctx context.Context, repo string, run func(exchange) error) error {
+	return s.sessionWith(ctx, repo, run, nil, 25*time.Second)
+}
+
+func (s Server) sessionWith(ctx context.Context, repo string, run func(exchange) error, env []string, timeout time.Duration) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var send exchange
 	protocol := version
@@ -121,6 +125,7 @@ func (s Server) session(ctx context.Context, repo string, run func(exchange) err
 		cmd := exec.CommandContext(ctx, s.Command, s.Args...)
 		cmd.Dir = repo
 		cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+		cmd.Env = append(cmd.Env, env...)
 		cmd.WaitDelay = time.Second
 		in, e := cmd.StdinPipe()
 		if e != nil {
@@ -207,8 +212,11 @@ func response(data []byte, id int) (json.RawMessage, error) {
 	return reply.Result, nil
 }
 func (s Server) Tools(ctx context.Context, repo string) ([]Tool, error) {
+	return s.listTools(ctx, repo, nil, 25*time.Second)
+}
+func (s Server) listTools(ctx context.Context, repo string, env []string, timeout time.Duration) ([]Tool, error) {
 	var tools []Tool
-	e := s.session(ctx, repo, func(send exchange) error {
+	e := s.sessionWith(ctx, repo, func(send exchange) error {
 		params := map[string]string{}
 		for page := 2; page <= 9; page++ {
 			payload, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "tools/list", "params": params, "id": page})
@@ -235,7 +243,7 @@ func (s Server) Tools(ctx context.Context, repo string) ([]Tool, error) {
 			params["cursor"] = result.NextCursor
 		}
 		return errors.New("工具列表超过 8 页")
-	})
+	}, env, timeout)
 	if e != nil {
 		return nil, e
 	}
