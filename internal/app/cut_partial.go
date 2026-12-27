@@ -81,20 +81,22 @@ func executionPath(cards *[cutNode + 1]cutCard, target int) [cutNode + 1]bool {
 
 // Use the same visible ordinals in the preview as on the canvas. The
 // journal keeps its compact zero-based input references untouched.
-func (d *personalDirector) previewLabel(c *ui.Context, i int, n workflow.Step) string {
+func (d *personalDirector) previewOrdinal(j int) int {
 	if d.reviewScope.node == 0 {
-		return routineStepLabel(c, i, n)
+		return j
 	}
-	ordinal := func(j int) int {
-		id := d.reviewScope.slots[j]
-		if id == cutNode {
-			return d.nodeCount() - 1
-		}
-		if id >= firstClip {
-			return len(d.proposal.Steps) + id - firstClip
-		}
-		return id
+	id := d.reviewScope.slots[j]
+	if id == cutNode {
+		return d.nodeCount() - 1
 	}
+	if id >= firstClip {
+		return len(d.proposal.Steps) + id - firstClip
+	}
+	return id
+}
+
+func (d *personalDirector) previewLabel(c *ui.Context, i int, n workflow.Step) string {
+	ordinal := d.previewOrdinal
 	n.Inputs = slices.Clone(n.Inputs)
 	for k, id := range n.Inputs {
 		n.Inputs[k] = ordinal(id)

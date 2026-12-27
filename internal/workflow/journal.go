@@ -88,11 +88,16 @@ func (j Journal) valid() bool {
 			if node.Model != expected.Model || node.Idea != expected.Idea || !slices.Equal(expected.Inputs, node.Inputs) {
 				return false
 			}
-			if node.Pending != nil && (i != cursor || !idPattern.MatchString(node.Pending.ID) || node.Tool != "shot" && node.Tool != "video" || node.Pending.Video != (node.Tool == "video")) {
+			// Only the sibling in a reviewed pair may run ahead of the cursor.
+			sibling := i == cursor+1 && r.TrialPair(cursor)
+			if node.Submitting && (!r.TrialPair(i) && !r.TrialPair(i-1) || node.Pending != nil || node.Output != "" || i != cursor && !sibling) {
+				return false
+			}
+			if node.Pending != nil && (node.Output != "" || i != cursor && !sibling || !idPattern.MatchString(node.Pending.ID) || node.Tool != "shot" && node.Tool != "video" || node.Pending.Video != (node.Tool == "video")) {
 				return false
 			}
 			ext := map[string]string{"md": ".md", "ics": ".ics", "shot": ".png", "video": ".mp4", "join": ".mp4"}[node.Tool]
-			if node.Output != "" && (len(node.Digest) != 64 || i > cursor || !namePattern.MatchString(node.Output) || !strings.HasSuffix(node.Output, ext)) {
+			if node.Output != "" && (len(node.Digest) != 64 || i > cursor && !sibling || !namePattern.MatchString(node.Output) || !strings.HasSuffix(node.Output, ext)) {
 				return false
 			}
 		}

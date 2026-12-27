@@ -83,6 +83,8 @@ func (m *Model) loadDirector() {
 			r.State = workflow.Waiting
 		case next == len(r.Steps):
 			r.Finish(time.Now())
+		case r.HasUnconfirmed():
+			r.State = workflow.Uncertain
 		case r.Steps[next].Pending != nil:
 			r.State = workflow.Waiting
 			r.Due = time.Now()
@@ -246,7 +248,7 @@ func (m *Model) startRoutine(index int) {
 				m.mu.Unlock()
 				return workflow.ErrStore
 			}
-			if progress.Cursor() != d.Tasks[i].Cursor() {
+			if d.gpu.job != "" && !slices.ContainsFunc(progress.Steps, func(s workflow.Step) bool { return s.Pending != nil && s.Pending.ID == d.gpu.job }) {
 				d.gpu.clearProgress()
 			}
 			d.Tasks[i] = cloneRoutine(progress)
@@ -313,7 +315,7 @@ func (m *Model) startRoutine(index int) {
 			if ctx.Err() != nil {
 				r.State = workflow.Paused
 			}
-			if j := r.Cursor(); j < len(r.Steps) && r.Steps[j].Pending == nil && (r.Steps[j].Tool == "shot" || r.Steps[j].Tool == "video") {
+			if j := r.Cursor(); r.HasUnconfirmed() || j < len(r.Steps) && r.Steps[j].Pending == nil && (r.Steps[j].Tool == "shot" || r.Steps[j].Tool == "video") {
 				r.State = workflow.Uncertain
 			}
 		}

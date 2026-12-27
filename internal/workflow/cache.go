@@ -168,7 +168,7 @@ func (c Cache) reuse(ctx context.Context, dir *os.Root, r *Routine, i int, model
 			return false
 		}
 	}
-	s.Output, s.Digest, s.Cached = hit.Name, hit.Digest, true
+	s.Output, s.Digest, s.Cached, s.Submitting = hit.Name, hit.Digest, true, false
 	s.CacheResult = hit.result()
 	s.CacheResult.Bytes = size
 	s.CacheResult.Blocks = nil

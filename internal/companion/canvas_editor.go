@@ -401,7 +401,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 				old = strconv.Itoa(n.Inputs[0])
 			}
 			for i, src := range g.Nodes {
-				if src.Tool == "shot" {
+				if src.Tool == "shot" && (len(n.Inputs) < 2 || src.ID != n.Inputs[1]) {
 					ids = append(ids, strconv.Itoa(src.ID))
 					names = append(names, fmt.Sprintf("%02d  %.24s", i+1, strings.Join(strings.Fields(src.Text), " ")))
 				}
@@ -417,6 +417,26 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 					g.Connect(id, n.ID)
 				}
 			}
+		}
+	}
+	if video && n.Model == workflow.SeedanceFrame && len(n.Inputs) > 0 {
+		ids, names := []string{""}, []string{"—"}
+		end := ""
+		if len(n.Inputs) > 1 {
+			end = strconv.Itoa(n.Inputs[1])
+		}
+		for j, src := range g.Nodes {
+			if src.Tool == "shot" && src.ID != n.Inputs[0] {
+				ids = append(ids, strconv.Itoa(src.ID))
+				names = append(names, fmt.Sprintf("%02d  %.24s", j+1, strings.Join(strings.Fields(src.Text), " ")))
+			}
+		}
+		muted(c, tr("尾帧（可选）"))
+		pick(c, &end, ids, names, "—")
+		if end == "" {
+			n.Inputs = n.Inputs[:1]
+		} else if id, err := strconv.Atoi(end); err == nil && (len(n.Inputs) == 1 || n.Inputs[1] != id) {
+			n.Inputs = []int{n.Inputs[0], id}
 		}
 	}
 	if n.Tool == "join" {
@@ -470,7 +490,11 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 				}
 			}
 			if currentModel == workflow.SeedanceFrame {
-				muted(c, tr("首帧将上传到 Higgsfield"))
+				if len(n.Inputs) == 2 {
+					muted(c, tr("首尾帧将上传到 Higgsfield"))
+				} else {
+					muted(c, tr("首帧将上传到 Higgsfield"))
+				}
 			} else {
 				muted(c, tr("全局画幅"))
 				ui.Row(c).Gap(4).Wrap().Children(func() {
@@ -544,6 +568,35 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 		ui.Spacer(c)
 		if glyph(c, editorTrash, tr("移除步骤"), false, false) {
 			e.removing = true
+		}
+	})
+	if video {
+		models := workflow.TakeModels(n.Model, v.Models)
+		if len(models) > 0 {
+			take := ""
+			pick(c, &take, models, models, "+  "+tr("并行试片"))
+			if take != "" {
+				if g.AddTake(n.ID, take) != nil {
+					e.report(c, "请检查工作流")
+				} else {
+					e.inspect(g.Selected)
+				}
+				return
+			}
+		}
+	}
+	ui.Row(c).Gap(4).Wrap().Children(func() {
+		if m.action(c, tr("复制子工作流"), copyIcon, false, false) {
+			text, err := g.Fragment(n.ID)
+			e.export(c, text, err)
+		}
+		if m.action(c, tr("插入子工作流"), attach, false, false) {
+			raw := c.ReadClipboard()
+			if len(raw) > 512<<10 || redact.Environment().String(raw) != raw || g.InsertFragment(raw) != nil {
+				e.report(c, "请检查工作流")
+			} else {
+				e.inspect(g.Selected)
+			}
 		}
 	})
 	if m.action(c, tr("复制模板"), nodes, false, false) {

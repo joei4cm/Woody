@@ -1932,5 +1932,12 @@
   "请检查云端额度或限流": "Periksa saldo dan batas permintaan",
   "请在服务商处核对生成结果": "Periksa hasil di penyedia",
   "下次运行时重新生成": "Buat ulang saat dijalankan lagi",
-  "切换会重置同类节点的本地采样参数": "Beralih akan menyetel ulang parameter sampling lokal simpul terkait"
+  "切换会重置同类节点的本地采样参数": "Beralih akan menyetel ulang parameter sampling lokal simpul terkait",
+  "并行试片": "Uji paralel",
+  "尾帧（可选）": "Bingkai akhir (opsional)",
+  "首尾帧将上传到 Higgsfield": "Bingkai awal dan akhir akan diunggah ke Higgsfield",
+  "复制子工作流": "Salin subalur",
+  "插入子工作流": "Sisipkan subalur",
+  "设为对照": "Jadikan A",
+  "取消对照": "Tutup perbandingan"
 }

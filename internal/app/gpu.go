@@ -14,13 +14,14 @@ import (
 
 type gpuQueue struct {
 	picture                           ui.ImageSource
+	job                               string
 	enlarged                          bool
 	current, total                    int
 	stats                             workflow.GPUStats
 	opened, checking, loaded, offline bool
 }
 
-func (q *gpuQueue) clearProgress() { q.picture, q.current, q.total = nil, 0, 0 }
+func (q *gpuQueue) clearProgress() { q.picture, q.current, q.total, q.job = nil, 0, 0, "" }
 func gpuRoutine(r workflow.Routine) bool {
 	for _, n := range r.Steps {
 		if n.Tool == "shot" && !workflow.IsCloud(r.Image) || n.Tool == "video" && !workflow.IsCloud(n.Model) {
@@ -42,11 +43,16 @@ func (m *Model) updateGPU(id string, p workflow.Progress) {
 		return
 	}
 	r := d.Tasks[i]
-	k := r.Cursor()
-	if k >= len(r.Steps) || r.Steps[k].Pending == nil || r.Steps[k].Pending.ID != p.ID {
+	if !slices.ContainsFunc(r.Steps, func(s workflow.Step) bool {
+		return s.Pending != nil && s.Pending.ID == p.ID && !workflow.IsCloud(s.Model) && (s.Tool != "shot" || !workflow.IsCloud(r.Image))
+	}) {
 		return
 	}
 	q := &d.gpu
+	if q.job != p.ID {
+		q.clearProgress()
+		q.job = p.ID
+	}
 	if img != nil {
 		q.picture = img
 	}

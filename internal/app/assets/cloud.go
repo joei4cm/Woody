@@ -13,11 +13,17 @@ var CloudIcon = Icon("cloud")
 
 // Quote the upper bound. Files and host model revisions are checked again
 // at execution time, so a predicted hit cannot promise a free run.
-func CloudReview(c *ui.Context, r workflow.Routine) {
+func CloudReview(c *ui.Context, r workflow.Routine, ordinal func(int) int) {
 	providers, count, upload := r.CloudNodes()
-	CloudNotice(c, strings.Join(providers, " + "), count, upload)
+	for i := 0; i < len(r.Steps); i++ {
+		if r.TrialPair(i) {
+			ui.Text(c, fmt.Sprintf("%s  ·  %02d + %02d", locale.T(c, "并行试片"), ordinal(i)+1, ordinal(i+1)+1)).FontSize(13).FontWeight(550).TextColor(c.Theme().Accent)
+			i++
+		}
+	}
+	CloudNotice(c, strings.Join(providers, " + "), count, upload, r.UploadEnd())
 }
-func CloudNotice(c *ui.Context, providers string, count int, upload bool) {
+func CloudNotice(c *ui.Context, providers string, count int, upload, end bool) {
 	if count == 0 {
 		return
 	}
@@ -30,7 +36,9 @@ func CloudNotice(c *ui.Context, providers string, count int, upload bool) {
 			ui.Text(c, fmt.Sprintf(tr("最多 %d 次云端生成"), count)).FontSize(13).TextColor(theme.TextMuted)
 		})
 		ui.Text(c, tr("未命中缓存时会发送提示词并可能扣费。停止等待不会取消云端任务。")).FontSize(13).LineHeight(1.45)
-		if upload {
+		if end {
+			ui.Text(c, tr("首尾帧将上传到 Higgsfield")).FontSize(13).FontWeight(550)
+		} else if upload {
 			ui.Text(c, tr("首帧将上传到 Higgsfield")).FontSize(13).FontWeight(550)
 		}
 	})

@@ -11,6 +11,7 @@ import (
 )
 
 type Launch struct {
+	UploadEnd    bool   `json:",omitempty"`
 	Providers    string `json:",omitempty"`
 	CloudNodes   int    `json:",omitempty"`
 	UploadFrame  bool   `json:",omitempty"`

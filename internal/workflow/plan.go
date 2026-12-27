@@ -67,6 +67,7 @@ func (p Proposal) Valid() bool {
 }
 
 type Step struct {
+	Submitting              bool        `json:",omitempty"`
 	CacheResult             CacheResult `json:",omitzero"`
 	CacheNode               int         `json:",omitempty"`
 	CacheKey, CacheRevision string      `json:",omitempty"`

@@ -134,7 +134,7 @@ func (e *boardMedia) Result(_ context.Context, j Job) ([]byte, error) {
 
 func TestBoardRouting(t *testing.T) {
 	p := Proposal{[]Idea{{"shot", "forest"}, {"shot", "lake"}}}
-	b := Board{Clips: []Clip{{1, xtModel, ""}, {-1, wanT2V, "wind"}, {0, wanI2V, "pan"}}}
+	b := Board{Clips: []Clip{{Source: 1, Model: xtModel, Prompt: ""}, {Source: -1, Model: wanT2V, Prompt: "wind"}, {Source: 0, Model: wanI2V, Prompt: "pan"}}}
 	r, err := b.Compile(p, stillModel)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestBoardRouting(t *testing.T) {
 		t.Fatal("cycle accepted")
 	}
 	for _, bad := range []Board{
-		{Clips: []Clip{{0, stillModel, ""}}}, {Clips: []Clip{{-1, xtModel, ""}}}, {Clips: []Clip{{0, wanT2V, "x"}}}, {Clips: []Clip{{-1, wanT2V, ""}}},
+		{Clips: []Clip{{Source: 0, Model: stillModel, Prompt: ""}}}, {Clips: []Clip{{Source: -1, Model: xtModel, Prompt: ""}}}, {Clips: []Clip{{Source: 0, Model: wanT2V, Prompt: "x"}}}, {Clips: []Clip{{Source: -1, Model: wanT2V, Prompt: ""}}},
 		{Clips: b.Clips, Cut: []int{0, 0}}, {Clips: b.Clips, Cut: []int{0, 3}},
 	} {
 		if _, err := bad.Compile(p, stillModel); err == nil {

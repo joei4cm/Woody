@@ -440,12 +440,22 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		if !prof.TextOnly {
 			opts := []option{{"-1", tr("请连接分镜")}}
 			for i, n := range d.proposal.Steps {
-				if n.Tool == "shot" {
+				if n.Tool == "shot" && clip.End != i+1 {
 					opts = append(opts, option{fmt.Sprint(i), fmt.Sprintf("%02d  %s", i+1, limited(n.Text, 28))})
 				}
 			}
 			ui.Text(c, tr("首帧")).FontSize(12).TextColor(p.ink2)
-			ui.Row(c).Height(32).Children(func() { choose(c, fmt.Sprint(clip.Source), opts, func(v string) { fmt.Sscan(v, &clip.Source) }) })
+			ui.Row(c).Height(32).Children(func() {
+				choose(c, fmt.Sprint(clip.Source), opts, func(v string) {
+					fmt.Sscan(v, &clip.Source)
+					if clip.Source < 0 || clip.End == clip.Source+1 {
+						clip.End = 0
+					}
+				})
+			})
+		}
+		if clip.Model == workflow.SeedanceFrame && clip.Source >= 0 {
+			endShotPicker(c, p, clip, d.proposal.Steps)
 		}
 		if prof.AcceptsPrompt() {
 			editor(&clip.Prompt)
@@ -508,7 +518,11 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 				})
 			}
 			if model == workflow.SeedanceFrame {
-				ui.Text(c, tr("首帧将上传到 Higgsfield")).FontSize(12).TextColor(p.amber)
+				label := tr("首帧将上传到 Higgsfield")
+				if d.Clips[id-firstClip].End > 0 {
+					label = tr("首尾帧将上传到 Higgsfield")
+				}
+				ui.Text(c, label).FontSize(12).TextColor(p.amber)
 			} else {
 				ui.Row(c).Height(30).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Text(c, tr("全局画幅")).FontSize(12)
@@ -540,6 +554,9 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			d.removeNode(id)
 		}
 	})
+	if d.selected == id && (id < firstClip || id >= cutNode || id-firstClip < len(d.Clips)) {
+		m.takeControls(c, p, id)
+	}
 }
 
 func (d *personalDirector) scaleView(delta float32) {
