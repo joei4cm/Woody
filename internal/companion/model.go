@@ -288,6 +288,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 				if snap.Work.Studio != nil {
 					h.studio.authorizeBoards(snap.Work.Studio)
 					h.studio.canvas.sync(snap.Work.Studio.Canvas)
+					h.recheckResults()
 				}
 				h.observeReceipt()
 				m.refreshPush(h)

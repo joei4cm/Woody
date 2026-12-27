@@ -152,6 +152,14 @@ func (s *canvasSession) stepHistory(redo bool) {
 	s.stamp++
 }
 func (ms *mobileStudio) canvasBack() {
+	if r := ms.results; r != nil {
+		if r.expanded {
+			r.expanded = false
+		} else {
+			ms.closeResults()
+		}
+		return
+	}
 	if ms.browser.page != "" {
 		ms.browser.back()
 		return

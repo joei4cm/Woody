@@ -6,9 +6,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 )
 
@@ -46,33 +46,6 @@ func (r Routine) CacheHits() int {
 	return count
 }
 
-type cacheItem struct{ name, digest, revision string }
-
-// Cache is an immutable, per-admission snapshot of committed outputs. The
-// director already serializes execution and bounds its journal to 24 tasks.
-type Cache map[string]cacheItem
-
-func CacheFor(tasks []Routine, scope string) Cache {
-	var index Cache
-	for _, r := range tasks {
-		if scope == "" || r.CacheScope != scope || r.State != Finished {
-			continue
-		}
-		for _, s := range r.Steps {
-			if s.CacheKey == "" || s.CacheRevision == "" || s.Output == "" || s.Pending != nil {
-				continue
-			}
-			if index == nil {
-				index = Cache{}
-			}
-			if _, ok := index[s.CacheKey]; !ok {
-				index[s.CacheKey] = cacheItem{s.Output, s.Digest, s.CacheRevision}
-			}
-		}
-	}
-	return index
-}
-
 // Keep the graph fingerprint separate from runtime model revisions, so
 // preview estimates never read files or contact an engine on the UI thread.
 func (r Routine) stepKey(i int) string {
@@ -104,55 +77,54 @@ func (r Routine) stepKey(i int) string {
 	return digest(data)
 }
 
-func (c Cache) Estimate(r Routine) []bool {
-	hits := make([]bool, len(r.Steps))
-	if len(c) == 0 {
-		return hits
-	}
-	r.Steps = slices.Clone(r.Steps)
-	for i := range r.Steps {
-		s := &r.Steps[i]
-		s.CacheKey = r.stepKey(i)
-		found, ok := c[s.CacheKey]
-		hits[i] = ok && s.Pending == nil
-		s.Digest = found.digest
-	}
-	return hits
-}
-
-func verifiedOutput(dir *os.Root, name, checksum string) bool {
-	// A join may touch many 96 MiB clips. Stream their digests, and check
-	// identity after opening so a replaced link cannot redirect the read.
+// Stream both whole-file and transport block digests from one opened
+// descriptor. Never follow a substituted link or read an unbounded file.
+func inspectOutput(dir *os.Root, name, checksum string, manifest bool) (int64, [][32]byte, string) {
 	if !namePattern.MatchString(name) || !shaPattern.MatchString(checksum) {
-		return false
-	}
-	limit := int64(MaxText)
-	switch filepath.Ext(name) {
-	case ".png":
-		limit = MaxPNG
-	case ".mp4":
-		limit = MaxMP4
+		return 0, nil, "changed"
 	}
 	info, err := dir.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > limit {
-		return false
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil, "missing"
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > outputLimit(name) {
+		return 0, nil, "changed"
 	}
 	f, err := dir.Open(name)
 	if err != nil {
-		return false
+		return 0, nil, "missing"
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return false
+		return 0, nil, "changed"
 	}
 	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(f, info.Size()+1))
-	return err == nil && n == info.Size() && hex.EncodeToString(h.Sum(nil)) == checksum
+	var blocks [][32]byte
+	if manifest {
+		buf := make([]byte, min(info.Size(), cacheBlock))
+		for left := info.Size(); left > 0; {
+			chunk := buf[:min(cacheBlock, left)]
+			if _, err := io.ReadFull(f, chunk); err != nil {
+				return 0, nil, "changed"
+			}
+			h.Write(chunk)
+			blocks = append(blocks, sha256.Sum256(chunk))
+			left -= int64(len(chunk))
+		}
+		if n, err := f.Read(buf[:1]); n != 0 || err != io.EOF {
+			return 0, nil, "changed"
+		}
+	} else if n, err := io.Copy(h, io.LimitReader(f, info.Size()+1)); err != nil || n != info.Size() {
+		return 0, nil, "changed"
+	}
+	if hex.EncodeToString(h.Sum(nil)) != checksum {
+		return 0, nil, "changed"
+	}
+	return info.Size(), blocks, ""
 }
 
-// Reusing an output never bypasses validation of the inputs supplied by
-// this approval. A job with an existing receipt must always be polled.
+// A job with an existing receipt must always be polled.
 func (c Cache) reuse(ctx context.Context, dir *os.Root, r *Routine, i int, models *modelVersions) bool {
 	s := &r.Steps[i]
 	if s.Pending != nil || r.CacheScope == "" {
@@ -160,30 +132,46 @@ func (c Cache) reuse(ctx context.Context, dir *os.Root, r *Routine, i int, model
 	}
 	s.Cached = false
 	s.CacheKey, s.CacheRevision = r.stepKey(i), ""
+	hit, reason := c.resolve(*r, i)
+	s.CacheResult = CacheResult{Reason: reason}
 	if s.CacheKey == "" {
 		return false
 	}
 	s.CacheRevision = models.revision(ctx, *r, i)
-	hit, ok := c[s.CacheKey]
-	if !ok || s.CacheRevision == "" || hit.revision != s.CacheRevision {
+	if s.CacheRevision == "" {
+		s.CacheResult.Reason = "unverified"
 		return false
 	}
-	ext := map[string]string{"md": ".md", "shot": ".png", "video": ".mp4", "join": ".mp4"}[s.Tool]
-	if ext == "" || filepath.Ext(hit.name) != ext || !verifiedOutput(dir, hit.name, hit.digest) {
+	if reason != "hit" {
+		return false
+	}
+	if hit.Revision != s.CacheRevision {
+		s.CacheResult.Reason = "model"
+		return false
+	}
+	size, _, problem := inspectOutput(dir, hit.Name, hit.Digest, false)
+	if problem != "" {
+		s.CacheResult.Reason = problem
+		s.CacheResult.Invalidated = hit.Name
 		return false
 	}
 	if s.Sampling.UsesFrame() {
 		if _, err := s.Reference.Read(dir); err != nil {
+			s.CacheResult.Reason = "reference"
 			return false
 		}
 	}
 	for _, j := range s.Inputs {
 		parent := r.Steps[j]
-		if !verifiedOutput(dir, parent.Output, parent.Digest) {
+		if _, _, problem := inspectOutput(dir, parent.Output, parent.Digest, false); problem != "" {
+			s.CacheResult.Reason = "upstream"
 			return false
 		}
 	}
-	s.Output, s.Digest, s.Cached = hit.name, hit.digest, true
+	s.Output, s.Digest, s.Cached = hit.Name, hit.Digest, true
+	s.CacheResult = hit.result()
+	s.CacheResult.Bytes = size
+	s.CacheResult.Blocks = nil
 	return true
 }
 
@@ -205,10 +193,11 @@ func (r *Routine) checkCache() {
 		seen[s.CacheNode] = true
 	}
 	if !valid {
-		r.CacheScope = ""
+		r.CacheScope, r.CacheOwner = "", ""
 		for i := range r.Steps {
 			s := &r.Steps[i]
 			s.CacheNode, s.CacheKey, s.CacheRevision, s.Cached = 0, "", "", false
+			s.CacheResult = CacheResult{}
 		}
 	}
 }

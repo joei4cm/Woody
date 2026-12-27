@@ -21,8 +21,11 @@ import (
 )
 
 type personalDirector struct {
-	transfer canvasTransfer
-	live     *desktopLive
+	cache                 workflow.CacheIndex
+	cacheEpoch            uint64
+	cacheLoaded, indexing bool
+	transfer              canvasTransfer
+	live                  *desktopLive
 	workflow.Journal
 	gpu                                  gpuQueue
 	previewName                          string
@@ -54,6 +57,7 @@ func (m *Model) loadDirector() {
 		return
 	}
 	d.loaded = true
+	m.loadNodeCache()
 	d.trigger = "now"
 	d.when = time.Now().Add(time.Hour).Format("2006-01-02 15:04")
 	root, err := m.directorRoot()
@@ -86,6 +90,7 @@ func (m *Model) loadDirector() {
 			r.State = workflow.Uncertain
 		}
 	}
+	m.indexLegacyRuns()
 	m.wakeDirector()
 }
 
@@ -132,7 +137,7 @@ func (m *Model) wakeDirector() {
 		d.timer.Stop()
 		d.timer = nil
 	}
-	if !d.loaded || d.blocked || m.resident.shuttingDown || d.active != "" {
+	if !d.loaded || d.blocked || d.indexing || m.resident.shuttingDown || d.active != "" {
 		return
 	}
 	index := -1
@@ -216,7 +221,7 @@ func (m *Model) startRoutine(index int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Hour)
 	owner := m.deviceFor(r)
 	d.active, d.cancel, d.owner = r.ID, cancel, owner
-	cache := workflow.CacheFor(d.Tasks, r.CacheScope)
+	cache := m.canvasCache(r)
 	go func() {
 		defer cancel()
 		defer dir.Close()
@@ -240,6 +245,15 @@ func (m *Model) startRoutine(index int) {
 			}
 			return nil
 		})
+		// Verify outputs on the worker. Neither rendering nor media hashing
+		// should run under the UI lock. Publish only after durable completion.
+		var delta workflow.CacheIndex
+		indexed := false
+		if err == nil && r.CacheOwner != "" {
+			completed := r
+			completed.State = workflow.Finished
+			indexed = delta.Record(dir, completed)
+		}
 		var results []studioContent
 		if err == nil && owner != nil {
 			results, err = collectDelivery(dir, r)
@@ -279,9 +293,15 @@ func (m *Model) startRoutine(index int) {
 			}
 		}
 		d.Tasks[i] = r
+		cacheChanged := d.cache.RetireInvalid(r)
 		if !m.saveDirector() {
 			state = "personal-failed"
 			d.Tasks[i].State = workflow.Paused
+		} else if indexed && r.State == workflow.Finished {
+			cacheChanged = d.cache.Merge(delta) || cacheChanged
+		}
+		if cacheChanged {
+			m.saveNodeCache()
 		}
 		m.loadOutputs()
 		m.creative.unread = !m.creative.open

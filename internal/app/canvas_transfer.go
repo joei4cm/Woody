@@ -16,6 +16,7 @@ import (
 // The desktop has its own working copy. Exchanging a draft is explicit in
 // either direction. Keep the exact version visible when the choice was made.
 type canvasTransfer struct {
+	results       *nodeResults
 	boards        *boardMenu
 	history       *boardTimeline
 	comparison    *branchReview

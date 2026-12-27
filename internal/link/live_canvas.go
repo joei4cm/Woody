@@ -48,6 +48,7 @@ type CanvasRevision struct {
 type LiveCanvas struct {
 	OriginID            string            `json:",omitempty"`
 	Comparison          *CanvasComparison `json:",omitempty"`
+	NodeCache           map[int]NodeCache `json:",omitempty"`
 	AutoSeeds           map[int]int64     `json:",omitempty"`
 	Cached              []int             `json:",omitempty"`
 	CommentsUnchanged   bool              `json:",omitempty"`

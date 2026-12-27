@@ -79,7 +79,7 @@ func TestIncrementalRendering(t *testing.T) {
 	engine := Local()
 	engine.base = server.URL
 	dir := versionRoot(t, t.TempDir())
-	var tasks []Routine
+	var index CacheIndex
 	compile := func(scope string, clip bool) Routine {
 		t.Helper()
 		g := Canvas{Image: stillModel}
@@ -97,39 +97,56 @@ func TestIncrementalRendering(t *testing.T) {
 		}
 		r.ID, r.Created, r.Due, r.State, r.Trigger = rand.Text(), time.Now(), time.Now(), Running, "now"
 		r.BindCache(scope, ids)
+		r.CacheOwner = r.CacheScope
 		return r
 	}
 	render := func(r Routine, wantPosts, wantHits int) Routine {
 		t.Helper()
 		before := posts.Load()
-		if err := RunCached(t.Context(), dir, &r, engine, CacheFor(tasks, r.CacheScope), func(Routine) error { return nil }); err != nil {
+		if err := RunCached(t.Context(), dir, &r, engine, index.Lookup(r.CacheScope, []string{r.CacheOwner}), func(Routine) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 		if got := int(posts.Load() - before); got != wantPosts || r.CacheHits() != wantHits {
 			t.Fatalf("got %d submissions and %d hits, want %d and %d", got, r.CacheHits(), wantPosts, wantHits)
 		}
 		r.Finish(time.Now())
-		tasks = append([]Routine{r}, tasks...)
+		index.Record(dir, r)
 		return r
 	}
 	still := render(compile("board", false), 1, 0)
 	full := compile("board", true)
-	if still.Steps[0].Sampling.Seed <= 0 || still.Steps[0].Sampling.Seed != full.Steps[0].Sampling.Seed || !slices.Equal(CacheFor(tasks, full.CacheScope).Estimate(full), []bool{true, false}) {
+	if still.Steps[0].Sampling.Seed <= 0 || still.Steps[0].Sampling.Seed != full.Steps[0].Sampling.Seed || !slices.Equal(index.Lookup(full.CacheScope, []string{full.CacheOwner}).Estimate(full), []bool{true, false}) {
 		t.Fatal("unstable seed or branch estimate")
 	}
 	clip := render(full, 1, 1)
 	if clip.Steps[0].Output != still.Steps[0].Output || uploads.Load() != 1 {
 		t.Fatal("did not use the committed image")
 	}
-	if err := (Journal{Tasks: tasks[:1]}).Save(dir); err != nil {
+	if err := index.Save(dir); err != nil {
 		t.Fatal(err)
 	}
-	j, err := LoadJournal(dir)
+	index, err := LoadCacheIndex(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks = j.Tasks // Recover using only the newer task's retained references.
+
+	// A fork has its own result history but retains the root's upstream
+	// seed and semantic node identities, even with no task journal.
+	fork := compile("board", true)
+	fork.CacheOwner = digest([]byte("authorized fork"))
+	forkRender := func(r Routine, want int) {
+		t.Helper()
+		before := posts.Load()
+		snapshot := index.Lookup(r.CacheScope, []string{r.CacheOwner, full.CacheOwner})
+		if err := RunCached(t.Context(), dir, &r, engine, snapshot, func(Routine) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if int(posts.Load()-before) != want || r.CacheHits() != 2-want || r.Steps[0].Output != still.Steps[0].Output {
+			t.Fatal("fork reran an unchanged upstream", r.CacheHits(), posts.Load()-before)
+		}
+	}
 	fallback.Store(true)
+	forkRender(fork, 0)
 	render(compile("board", true), 0, 2)
 	if uploads.Load() != 1 || polls.Load() != 2 {
 		t.Fatal("cached task touched GPU")
@@ -140,6 +157,10 @@ func TestIncrementalRendering(t *testing.T) {
 	if polls.Load() != 3 {
 		t.Fatal("receipt bypassed by a cached output")
 	}
+	fork = compile("board", true)
+	fork.CacheOwner = digest([]byte("authorized fork"))
+	fork.Steps[1].Sampling.Motion = 73
+	forkRender(fork, 1)
 	render(compile("other-board", true), 2, 0)
 	edited := compile("board", true)
 	edited.Steps[1].Sampling.Motion = 34
@@ -151,15 +172,36 @@ func TestIncrementalRendering(t *testing.T) {
 	if err := dir.Remove(restored.Steps[1].Output); err != nil {
 		t.Fatal(err)
 	}
-	render(compile("board", true), 1, 1)
+	if missing := render(compile("board", true), 1, 1); missing.Steps[1].CacheResult.Reason != "missing" {
+		t.Fatal("did not diagnose deleted output")
+	}
+	for _, item := range index.Lookup(restored.CacheScope, []string{restored.CacheOwner}).Preview(restored)[1].History {
+		if item.Name == restored.Steps[1].Output {
+			t.Fatal("missing output still counted after regeneration")
+		}
+	}
 	revision.Add(1) // A same-name LoRA changed, but the mock returns identical pixels.
 	updated := render(compile("board", true), 2, 0)
+	if updated.Steps[0].CacheResult.Reason != "model" {
+		t.Fatal("did not diagnose model replacement")
+	}
 	if err := dir.WriteFile(updated.Steps[0].Output, []byte("bad"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	render(compile("board", false), 1, 0)
+	if bad := render(compile("board", false), 1, 0); bad.Steps[0].CacheResult.Reason != "changed" {
+		t.Fatal("did not diagnose output substitution")
+	}
 	unavailable.Store(true)
-	render(compile("board", true), 2, 0)
+	last := render(compile("board", true), 2, 0)
+	p := index.Lookup(last.CacheScope, []string{last.CacheOwner}).Preview(last)
+	if p[0].Hit || p[0].Reason != "unverified" || len(p[0].History) == 0 || p[0].History[0].Name != last.Steps[0].Output {
+		t.Fatal("unverifiable media must be available to its owner without being reusable")
+	}
+	guest := last
+	guest.CacheOwner = digest([]byte("fork"))
+	if x := index.Lookup(guest.CacheScope, []string{guest.CacheOwner, last.CacheOwner}).Preview(guest)[0]; x.Hit || len(x.History) > 0 {
+		t.Fatal("unverified output crossed owners")
+	}
 }
 
 func TestModelCacheLocalFallback(t *testing.T) {
@@ -192,12 +234,12 @@ func TestIncrementalWiringAndReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.BindCache("board", []int{1, 2, 3, 4, 5})
-	cache := Cache{}
+	cache := Cache{exact: map[string]cacheEntry{}}
 	for i := range r.Steps {
 		s := &r.Steps[i]
 		s.CacheKey = r.stepKey(i)
 		s.Digest = digest([]byte("identical output"))
-		cache[s.CacheKey] = cacheItem{digest: s.Digest}
+		cache.exact[s.CacheKey] = cacheEntry{Digest: s.Digest, Node: s.CacheNode, Tool: s.Tool}
 	}
 	check := func(want ...bool) {
 		t.Helper()
@@ -243,7 +285,7 @@ func TestCacheVerifiesGuidanceAndJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cache := Cache{r.stepKey(0): {out.Name, out.Digest, models.revision(t.Context(), r, 0)}}
+	cache := Cache{exact: map[string]cacheEntry{r.stepKey(0): {Name: out.Name, Digest: out.Digest, Revision: models.revision(t.Context(), r, 0), Tool: s.Tool, Node: s.CacheNode}}}
 	if !cache.reuse(t.Context(), dir, &r, 0, &models) {
 		t.Fatal("valid guidance rejected")
 	}

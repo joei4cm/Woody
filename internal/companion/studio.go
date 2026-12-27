@@ -3,10 +3,12 @@ package companion
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -15,6 +17,7 @@ import (
 )
 
 type mobileStudio struct {
+	results                        *nodeInspector
 	parked                         map[string]*canvasLive
 	boardStamp                     uint64
 	browser                        boardBrowser
@@ -33,9 +36,10 @@ type mobileStudio struct {
 }
 
 type outputTransfer struct {
-	cancel  context.CancelFunc
-	id      string
-	percent int
+	cancel     context.CancelFunc
+	id         string
+	percent    int
+	storyboard bool
 }
 
 func (s *mobileStudio) stopDownload() {
@@ -99,11 +103,21 @@ func (h *host) hasOutput(item link.Output) bool {
 }
 
 func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
-	if !item.Valid() || !h.hasOutput(item) || m.selected != h || h.studio.transfer != nil || m.suspended {
+	if h == nil {
+		return
+	}
+	viewer := h.studio.results
+	allowed := func() bool {
+		if viewer != nil {
+			return viewer.authorized(h, item)
+		}
+		return h.studio.results == nil && h.hasOutput(item)
+	}
+	if !item.Valid() || !allowed() || m.selected != h || h.studio.transfer != nil || m.suspended {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	tr := &outputTransfer{cancel: cancel, id: item.ID}
+	tr := &outputTransfer{cancel: cancel, id: item.ID, storyboard: viewer != nil && preview && item.Format == "mp4"}
 	h.studio.transfer, h.studio.note = tr, ""
 	client := h.client
 	inline := h.panel == "" && h.tab == chat
@@ -120,21 +134,32 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 		}
 		valid := func() bool {
 			onScreen := !inline && h.panel == "studio" || inline && h.panel == "" && h.tab == chat && h.studio.inline == item
-			return !m.suspended && m.selected == h && onScreen && h.studio.transfer == tr && h.hasOutput(item) && ctx.Err() == nil
+			return !m.suspended && m.selected == h && onScreen && h.studio.transfer == tr && allowed() && ctx.Err() == nil
 		}
 		var picture ui.ImageSource
 		var markdown string
 		var note string
 		err := func() error {
+			if tr.storyboard {
+				data, err := client.FetchNodePreview(ctx, item)
+				if err != nil {
+					return err
+				}
+				picture, err = ui.DecodeBitmap(data)
+				return err
+			}
 			if preview {
-				if item.Format != "png" && item.Format != "md" {
+				if item.Format != "png" && item.Format != "md" && !(viewer != nil && item.Format == "ics") {
 					return link.ErrConflict
 				}
 				var buf bytes.Buffer
 				if err := client.FetchOutput(ctx, item, &buf, progress); err != nil {
 					return err
 				}
-				if item.Format == "md" {
+				if item.Format == "md" || item.Format == "ics" {
+					if !utf8.Valid(buf.Bytes()) || bytes.IndexByte(buf.Bytes(), 0) >= 0 {
+						return link.ErrConflict
+					}
 					markdown = buf.String()
 					return nil
 				}
@@ -169,7 +194,30 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 			return err
 		}()
 		m.mu.Lock()
-		if h.studio.transfer == tr {
+		if h.studio.transfer == tr && viewer != nil {
+			switch {
+			case !valid() || errors.Is(err, link.ErrAccess):
+				viewer.expire(&h.studio)
+			case err != nil && tr.storyboard:
+				// The host decoder can be busy or unavailable while the original
+				// is still valid. A separate download gets its own authorization.
+				viewer.note = "下载或校验失败，请重试"
+				if err.Error() == "请检查 FFmpeg 和 FFprobe" {
+					viewer.note = "请检查 FFmpeg 和 FFprobe"
+				} else if errors.Is(err, link.ErrConflict) {
+					h.next = time.Time{}
+				}
+			case errors.Is(err, link.ErrConflict):
+				viewer.expire(&h.studio)
+			case err != nil:
+				viewer.note = "下载或校验失败，请重试"
+			case preview:
+				viewer.picture, viewer.text = picture, markdown
+			default:
+				viewer.note = note
+			}
+			h.studio.transfer = nil
+		} else if h.studio.transfer == tr {
 			if err != nil {
 				note = "下载或校验失败，请重试"
 			} else if markdown != "" && valid() {

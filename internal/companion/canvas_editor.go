@@ -102,7 +102,7 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 	shell.Children(func() {
 		if !show || split {
 			ui.Column(c).Basis(0).Grow(1).Children(func() {
-				e.tools(c, h, height < 260)
+				e.tools(c, h, height < 260, m, v)
 				if len(e.graph.Nodes) == 0 {
 					e.starters(c, h, m)
 					return
@@ -120,7 +120,7 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 					}
 				})
 				if !split && height >= 260 && e.graph.Node(e.graph.Selected) != nil {
-					e.navigation(c, false)
+					e.navigation(c, h, m, v, false)
 				}
 			})
 		}
@@ -135,7 +135,7 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 				col.Grow(1).Basis(0)
 			}
 			col.Children(func() {
-				e.navigation(c, true)
+				e.navigation(c, h, m, v, true)
 				if n := e.graph.Node(e.graph.Selected); n != nil {
 					key := fmt.Sprintf("node/%d/%s", n.ID, e.page)
 					assets.Change(c, ui.Column(c).Grow(1).Basis(0), key).Children(func() {
@@ -147,7 +147,7 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 	})
 }
 
-func (e *canvasEditor) tools(c *ui.Context, h *host, short bool) {
+func (e *canvasEditor) tools(c *ui.Context, h *host, short bool, m *Model, v *link.StudioView) {
 	tr := func(s string) string { return locale.T(c, s) }
 	g := &e.graph
 	var ideas, clips int
@@ -164,6 +164,9 @@ func (e *canvasEditor) tools(c *ui.Context, h *host, short bool) {
 	}
 	bar := ui.Row(c).Height(48)
 	bar.Children(func() {
+		if short && !e.split && v.NodeCache != nil && g.Node(g.Selected) != nil {
+			m.resultButton(c, h, g.Selected)
+		}
 		for _, v := range editorTools {
 			disabled := ideas >= workflow.MaxIdeas
 			if v.key == "video" {
@@ -254,7 +257,7 @@ func (e *canvasEditor) starters(c *ui.Context, h *host, m *Model) {
 	})
 }
 
-func (e *canvasEditor) navigation(c *ui.Context, editing bool) {
+func (e *canvasEditor) navigation(c *ui.Context, h *host, m *Model, v *link.StudioView, editing bool) {
 	g := &e.graph
 	n := g.Node(g.Selected)
 	if n == nil {
@@ -279,6 +282,9 @@ func (e *canvasEditor) navigation(c *ui.Context, editing bool) {
 		if !editing && b.Clicked() {
 			e.plane.cancel()
 			e.editing, e.page, e.removing = true, "", false
+		}
+		if v.NodeCache != nil {
+			m.resultButton(c, h, n.ID)
 		}
 		for _, delta := range []int{-1, 1} {
 			ic, label := back, tr("上一步")

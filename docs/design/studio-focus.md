@@ -33,8 +33,10 @@
 
 ### 增量执行与分支合并
 
-- **预估与执行**　预览只查询主机保留的完成记录。缓存按项目、画布、授权起点和节点标识隔离。节点签名包含实际参数、参考图摘要、按顺序排列的上游签名和输出摘要。执行时额外校验模型文件元数据、上游模型版本及输出摘要。等待远端回执的任务继续轮询。只复用已完成的产物，每次仍独立审批和交付。
-- **种子**　空种子由主机根据授权范围和稳定节点标识确定。复制 API JSON 时使用对应值，避免把生成参数写回协作草稿。主动重新采样会提交一次参数修改。
+- **预估与执行**　预览查询独立于任务历史的节点索引。计算所用的节点标识和自动种子在同源分支间保持一致。节点签名包含实际参数、参考图摘要、按顺序排列的上游签名和输出摘要。执行时额外校验模型文件元数据、上游模型版本及输出摘要。等待远端回执的任务继续轮询。只复用已完成的产物，每次仍独立审批和交付。
+- **种子**　空种子由主机根据项目、分支来源和稳定节点标识确定。复制 API JSON 时使用对应值，避免把生成参数写回协作草稿。主动重新采样会提交一次参数修改。
+- **节点结果**　主机在工作线程校验完成的产物，交付和任务落盘成功后再发布独立索引。索引以原子替换方式保存，最多 512 条、1 GiB 逻辑引用，不额外复制媒体。升级时在后台索引旧版仍保留的可识别结果。损坏的索引不会阻止任务恢复。删除任务不删素材，删除素材会移除所有关联引用并保留失效原因。
+- **跨分支复用**　主机分开校验计算内容和使用权限。仅本授权范围可见历史和详细差异。其他同源画布必须覆盖目标画布的所有成员，才能提供匹配结果。成员变化后轮换授权标识。节点输出按设备和版本分配只读标识，传输每个块时重新检查权限并校验 384 KiB 分块摘要。视频分镜由用户主动请求，主机一次只启动一个解码任务，返回前再次检查权限及输出标识。
 - **分支对比**　主机单独保存分叉时的共同版本。完成合并后，以本次已处理的分支版本为下一次共同版本。设备只接收两份当前内容和合并候选结果，不能通过对比获取共同版本中已删除的提示词。
 - **确认保护**　用户只能提交冲突选择。主机校验两张图的权限、内容版本和元数据标识，重新生成合并结果并校验图片，写入源图的新版本。缺少共同版本时仅可对比，候选结构不合法时禁止合并。
 
@@ -52,7 +54,7 @@
 
 ```sh
 WOODY_TEST_SCREENSHOTS="$PWD/ux" go test ./internal/app ./internal/companion \
-  -run '^Test(ConversationOutlineUX|MobileReadingUX|StudioCanvasUX|AgentDetailsUX|MobileAgentUX|MobileStudioUX|TouchPlane|MobileCanvasEditor|Canvas.*|DesktopLive.*|LiveCanvas.*|LiveBoards.*|LiveStudio.*|LivePartial.*|LiveMerge.*|DurablePhone)$' -count=1
+  -run '^Test(ConversationOutlineUX|MobileReadingUX|StudioCanvasUX|AgentDetailsUX|MobileAgentUX|MobileStudioUX|TouchPlane|MobileCanvasEditor|Canvas.*|DesktopLive.*|LiveCanvas.*|LiveBoards.*|LiveStudio.*|LivePartial.*|LiveMerge.*|NodeLibrary.*|NodeResults.*|DurablePhone)$' -count=1
 ```
 
 Linux 构建上传 `composer-ux`，包含 320、390、1100 宽度的移动布局，以及两种桌面画布宽度。原生测试器可验证控件边界、输入、确认与返回路径。真机软键盘遮挡、长按返回手势、触感和 GPU 吞吐量需在目标设备上单独验证。

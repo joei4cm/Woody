@@ -108,6 +108,17 @@ func (l *liveSpace) open() error {
 		}
 		rooms[id] = &r
 	}
+	// Resolve old forks only inside the authenticated project index.
+	for _, room := range rooms {
+		if room.CacheFamily != "" {
+			continue
+		}
+		root := room
+		for i := 0; i < len(rooms) && root.CacheFamily == "" && rooms[root.OriginID] != nil; i++ {
+			root = rooms[root.OriginID]
+		}
+		room.CacheFamily = root.cacheFamily()
+	}
 	l.rooms, l.order = rooms, old.Boards
 	if len(l.order) > 0 {
 		l.selected = l.order[0]
@@ -225,6 +236,7 @@ func (m *Model) saveLive(next liveRoom) error {
 	// Distinct from the execution and merge version. A stale metadata
 	// action must not overwrite a collaborator's pin or comment.
 	next.Meta = rand.Text()
+	next.CacheFamily = next.cacheFamily()
 	old := l.rooms[next.ID]
 	if old == nil && len(l.order) >= maxLiveBoards {
 		return changed
@@ -246,6 +258,9 @@ func (m *Model) saveLive(next liveRoom) error {
 		}
 	}
 	l.rooms[next.ID] = &next
+	if old == nil || old.CacheGrant != next.CacheGrant {
+		m.bumpCache()
+	}
 	m.sharing.host.CanvasChanged(next.ID)
 	return nil
 }
@@ -262,6 +277,7 @@ func (m *Model) endLive() error {
 	}
 	l.dropBoard(r)
 	delete(l.rooms, r.ID)
+	m.bumpCache()
 	l.order, l.selected = order, ""
 	if len(order) > 0 {
 		l.selected = order[0]

@@ -77,6 +77,10 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 		conflict = len(l.conflicts) > 0
 	}
 	busy := !fullAccess(h) || h.busy || h.outstanding != nil || h.view.Receipt == nil || v.Active != ""
+	if h.studio.results != nil {
+		m.nodeResultsPage(c, h)
+		return
+	}
 	if v.MultiCanvas && h.studio.browser.page != "" {
 		m.boardPage(c, h, h.view.Work.Studio, l, busy)
 		return
