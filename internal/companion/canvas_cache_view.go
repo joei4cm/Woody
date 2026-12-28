@@ -81,5 +81,6 @@ func recentCanvasRuns(c *ui.Context, runs []link.Launch) {
 				})
 			})
 		})
+		assets.QualityPanel(c, r.Trial, r.Quality)
 	}
 }

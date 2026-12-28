@@ -15,7 +15,7 @@ func (m *Model) cutPreview(h *host, g *workflow.Canvas) *assets.TimelinePreview 
 	if l := h.studio.activeLive(); l != nil {
 		room = l.current.ID
 	}
-	return &assets.TimelinePreview{Scope: fmt.Sprintf("%p/%s/%d", h, room, g.Selected), Aspect: g.Aspect, Source: func(id int) assets.CutSource {
+	return &assets.TimelinePreview{Scope: fmt.Sprintf("%p/%s/%d", h, room, g.Selected), Aspect: g.Aspect, Session: &h.studio.sound, Sound: func(id int, v string) assets.SoundSource { return m.soundSource(h, id, v) }, Source: func(id int) assets.CutSource {
 		var out assets.CutSource
 		if m.suspended || m.selected != h || h.studio.results != nil || h.studio.transfer != nil {
 			return out
@@ -55,5 +55,41 @@ func (m *Model) cutPreview(h *host, g *workflow.Canvas) *assets.TimelinePreview 
 			}
 		}
 		return out
+	}}
+}
+
+func (m *Model) soundSource(h *host, id int, voice string) assets.SoundSource {
+	lookup := func() link.Output {
+		if m.selected != h || m.suspended || !fullAccess(h) || h.view.Work.Studio == nil || !h.view.Work.Studio.AudioPreview || h.panel != "studio" || !h.studio.canvas.open || h.studio.results != nil || h.studio.transfer != nil {
+			return link.Output{}
+		}
+		if voice != "" {
+			// A shared WAV has its own grant and can accompany a placeholder.
+			if l := h.studio.activeLive(); l != nil && (l.offline || l.readFirst) {
+				return link.Output{}
+			}
+			for _, o := range h.view.Work.Studio.Materials {
+				if o.ID == voice && o.Format == "wav" {
+					return o
+				}
+			}
+		} else if _, o := h.posterItem(id); o.Format == "mp4" {
+			return o
+		}
+		return link.Output{}
+	}
+	item := lookup()
+	if !item.Valid() || h.client.ActiveEndpoint() == "" {
+		return assets.SoundSource{}
+	}
+	client := h.client
+	return assets.SoundSource{Key: item.ID + "/" + item.Digest, Load: func(ctx context.Context, w workflow.AudioWindow) ([]byte, error) {
+		m.mu.Lock()
+		valid := lookup() == item
+		m.mu.Unlock()
+		if !valid || ctx.Err() != nil {
+			return nil, link.ErrAccess
+		}
+		return client.FetchAudio(ctx, item, w)
 	}}
 }

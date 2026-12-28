@@ -220,6 +220,7 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 		d.transfer.estimate = m.cacheEstimate(r)
 		d.reviewScope = scope
 		d.cloudLimit = nil
+		d.trial = workflow.TrialChoice{}
 		d.approved = r
 		d.reviewing = true
 		d.problem = ""
@@ -255,6 +256,13 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	ui.Text(c, tr("计划将以明文保存在本机")).FontSize(13).TextColor(p.ink2)
 	assets.CloudReview(c, r, d.previewOrdinal)
 	assets.BudgetPicker(c, r, &d.cloudLimit, false)
+	if r.TrialTarget() != 0 {
+		judge := ""
+		if r.Trigger == "now" && d.member != "fake" {
+			judge = d.member
+		}
+		assets.TrialPicker(c, r, &d.trial, false, judge, m.agentDisplayName(judge), d.previewOrdinal)
+	}
 	if r.Image != "" {
 		name := r.Image
 		if !workflow.IsCloud(name) {
@@ -390,9 +398,22 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			label += fmt.Sprintf("  ·  ×%d", r.Runs)
 		}
 		ui.Text(c, label).FontSize(12).TextColor(p.ink2)
+		if r.State == workflow.Finished {
+			assets.QualityPanel(c, r.Trial, r.Quality)
+		}
 		for i, node := range r.Steps {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Height(30).Children(func() {
-				ui.Text(c, routineStepLabel(c, i, node)).FontSize(12).TextColor(p.ink2)
+				stepLabel := routineStepLabel(c, i, node)
+				if i+1 == r.Trial.A {
+					stepLabel = "A   " + stepLabel
+				}
+				if i+1 == r.Trial.B {
+					stepLabel = "B   " + stepLabel
+				}
+				if r.Trial.Pick == i+1 {
+					stepLabel += "   ✓"
+				}
+				ui.Text(c, stepLabel).FontSize(12).TextColor(p.ink2)
 				ui.Text(c, strings.TrimSpace(workflow.VideoProfile(node.Model).Name+" "+node.Text)).FontSize(12).SingleLine().Grow(1).Basis(0).Tooltip(limited(node.Text, 500))
 				if node.Cached {
 					cacheMark(c, p, false, 0)

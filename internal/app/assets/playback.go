@@ -15,6 +15,8 @@ import (
 // must disappear even if a previous decoder has already returned its pixels.
 // Load may only read an existing artifact. It runs outside the render thread.
 type TimelinePreview struct {
+	Sound         func(int, string) SoundSource
+	Session       *SoundSession
 	Scope, Aspect string
 	Source        func(int) CutSource
 }
@@ -25,10 +27,12 @@ type CutSource struct {
 }
 
 type cutLayer struct {
+	opacity           float32
 	id, number, frame int
 	width, left, top  float64
 }
 type cutFrame struct {
+	current   int
 	layers    []cutLayer
 	seconds   float64
 	estimated bool
@@ -62,22 +66,44 @@ func cutAt(clips []TimelineClip, pos float64) cutFrame {
 		return out
 	}
 	now := min(math.Nextafter(out.seconds, 0), max(0, pos*out.seconds))
+	var prior TimelineClip
 	appendLayer := func(clip TimelineClip, start float64) {
 		duration := span(clip)
 		visible := min(duration, out.seconds-start)
 		dt := now - start
-		if dt < 0 || now >= start+visible || visible <= 0 {
+		tr := clip.Trim.Track
+		progress := 0.
+		if tr.Motion.CustomCurve() && !equalSlots && clip.span() > 0 {
+			// Match FFmpeg's whole-frame placement and final visible key even
+			// when this inset is shortened by the end of the main track.
+			fps := float64(timelineRate(clips))
+			total := max(1, int(math.Round(out.seconds*fps)))
+			first := total * tr.Start / 100
+			count := min(total-first, max(1, int(math.Round(duration*fps))))
+			frame := min(total-1, int(math.Floor(max(0., pos)*float64(total)+1e-7))) - first
+			if frame < 0 || frame >= count {
+				return
+			}
+			dt = float64(frame) / fps
+			progress = float64(frame) / float64(max(1, count-1))
+		} else if dt < 0 || now >= start+visible || visible <= 0 {
 			return
+		} else {
+			progress = dt / visible
 		}
 		count, _ := clip.scale()
 		first, end := clip.Trim.Bounds(count)
 		sample := float64(first) + float64(end-first)*dt/duration
-		layer := cutLayer{id: clip.ID, number: clip.Number, width: 1, frame: min(29, max(0, int(sample*30/float64(count))))}
-		tr := clip.Trim.Track
+		layer := cutLayer{opacity: 1, id: clip.ID, number: clip.Number, width: 1, frame: min(29, max(0, int(sample*30/float64(count))))}
 		if tr.Width > 0 {
 			layer.width = float64(tr.Width) / 100
-			x, y := tr.Position(dt / visible)
+			x, y := tr.Position(progress)
 			layer.left, layer.top = (1-layer.width)*x, (1-layer.width)*y
+		} else {
+			out.current = clip.Number
+			if tr.Transition.Style != "" {
+				out.transition(prior, &layer, tr.Transition, dt, duration, timelineRate(clips))
+			}
 		}
 		out.layers = append(out.layers, layer)
 	}
@@ -85,6 +111,7 @@ func cutAt(clips []TimelineClip, pos float64) cutFrame {
 	for _, clip := range clips {
 		if clip.Trim.Track.Width == 0 {
 			appendLayer(clip, start)
+			prior = clip
 			start += span(clip)
 		}
 	}
@@ -105,6 +132,8 @@ type cutRequest struct {
 	result chan Reel
 }
 type cutPlayer struct {
+	audio         soundMix
+	audible       bool
 	scope         string
 	open, playing bool
 	pos           float64
@@ -113,7 +142,7 @@ type cutPlayer struct {
 	request       *cutRequest
 }
 
-func (p *cutPlayer) stop() { p.playing = false; p.last = time.Time{} }
+func (p *cutPlayer) stop() { p.audio.pause(); p.playing = false; p.last = time.Time{} }
 func (p *cutPlayer) cancel() {
 	if p.request != nil {
 		p.request.cancel()
@@ -121,6 +150,7 @@ func (p *cutPlayer) cancel() {
 	}
 }
 func (p *cutPlayer) close() {
+	p.audio.reset()
 	p.cancel()
 	*p = cutPlayer{}
 }
@@ -186,6 +216,9 @@ func (p *cutPlayer) update(sources []CutSource, visible bool) {
 }
 func (p *cutPlayer) toggle(c *ui.Context, touch bool) {
 	title := locale.T(c, "静音预演")
+	if p.audible {
+		title = locale.T(c, "音画预演")
+	}
 	h := float32(28)
 	if touch {
 		h = 44
@@ -240,14 +273,25 @@ func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, previe
 	}
 	sources := load()
 	p.update(sources, visible)
+	if p.audio.ctx != nil && p.audio.ctx.Err() != nil {
+		p.stop()
+	}
+	syncSound := p.audio.prepare(preview, clips, frame, p.pos, visible, p.playing, p.request == nil)
 	if p.playing {
 		// Freeze while a new clip is decoding. No intervals accumulate while
 		// the app is in the background or a timeline is scrolled away.
 		if p.request == nil && !p.last.IsZero() {
-			p.pos = min(1, p.pos+min(.25, now.Sub(p.last).Seconds())/frame.seconds)
+			if syncSound {
+				p.pos = p.audio.position(p.pos)
+			} else {
+				p.pos = min(1, p.pos+min(.25, now.Sub(p.last).Seconds())/frame.seconds)
+			}
 			frame = cutAt(clips, p.pos)
 			sources = load()
 			p.update(sources, visible)
+			if p.request != nil {
+				p.audio.pause()
+			}
 		}
 		p.last = now
 		if p.pos >= 1 {
@@ -266,7 +310,7 @@ func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, previe
 		h := min(float32(158), w/ratio)
 		width := h * ratio
 		ui.Box(c).Height(h).Clip().Radius(9).Background(ui.Hex("#101617")).Center().Children(func() {
-			ui.Box(c).Size(width, h).Clip().Children(func() {
+			ui.Box(c).Size(width, h).Clip().Background(ui.Hex("#000000")).Children(func() {
 				for j, k := range frame.layers {
 					src := sources[j]
 					img := src.Still
@@ -281,6 +325,7 @@ func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, previe
 						state = "抽帧中"
 					}
 					layer := ui.Box(c).Absolute().Left(width*float32(k.left)).Top(h*float32(k.top)).Size(width*float32(k.width), h*float32(k.width)).Clip().Background(ui.Hex("#253031")).Center()
+					layer.Opacity(k.opacity)
 					layer.Children(func() {
 						if img != nil {
 							ui.Image(c, img).Fill().Fit(ui.Cover)
@@ -333,23 +378,29 @@ func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, previe
 					p.last = now
 				}
 			}
+			if p.audible {
+				p.audio.control(c, h)
+			}
 			ui.Column(c).Height(h).Justify(ui.Center).Grow(1).Basis(0).Children(func() {
 				if ui.Slider(c, &p.pos, 0, 1).Step(.001).Height(20).Label(locale.T(c, "播放头")).Changed() {
 					p.stop()
 					c.After(time.Millisecond)
 				}
 			})
-			label := fmt.Sprintf("%02d   ≈ %.2f s", frame.layers[0].number, p.pos*frame.seconds)
+			label := fmt.Sprintf("%02d   ≈ %.2f s", frame.current, p.pos*frame.seconds)
 			if frame.estimated {
-				label = fmt.Sprintf("%02d   %.1f%%", frame.layers[0].number, p.pos*100)
+				label = fmt.Sprintf("%02d   %.1f%%", frame.current, p.pos*100)
 			}
 			ui.Text(c, label).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).SingleLine()
 		})
+		if p.audible {
+			p.audio.waveform(c, p.pos)
+		}
 		if frame.estimated {
 			ui.Text(c, locale.T(c, "时长未知，按等长片段示意")).FontSize(11).TextColor(t.TextMuted)
 		}
 	})
-	if p.playing || p.request != nil {
+	if p.playing || p.request != nil || p.audio.pending != nil || !p.audio.settle.IsZero() {
 		c.After(time.Second / 10)
 	}
 }

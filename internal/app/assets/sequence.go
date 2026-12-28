@@ -14,10 +14,11 @@ import (
 // TimelineClip references only authored values. Selection and drag state stay
 // local, and can't contend with a paired editor's selection.
 type TimelineClip struct {
-	ID, Number int
-	Model      string
-	Sample     workflow.Sampling
-	Trim       *workflow.Trim
+	Curves, Transitions bool
+	ID, Number          int
+	Model               string
+	Sample              workflow.Sampling
+	Trim                *workflow.Trim
 }
 
 type timelineDrag int
@@ -104,6 +105,16 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int, player *cutPlaye
 				color = t.Accent
 			}
 			p.Fill(ui.Rect{X: x, Y: r.Y + 11, W: max(1, w-1), H: 8}, color, 2)
+			if tr := clip.Trim.Track.Transition; tr.Style != "" && w > 5 {
+				duration := clip.span()
+				if total <= 0 {
+					duration = 3
+				}
+				span := min(w-1, max(4, w*float32(tr.Tenths)/10/duration))
+				p.Fill(ui.Rect{X: x, Y: r.Y + 11, W: span, H: 8}, t.Surface.Alpha(.45), 2)
+				p.StrokePolyline([][2]float32{{x + 1, r.Y + 18}, {x + span - 1, r.Y + 12}}, 1, t.TextMuted)
+				p.StrokePolyline([][2]float32{{x + 1, r.Y + 12}, {x + span - 1, r.Y + 18}}, 1, t.TextMuted)
+			}
 			x += w
 		}
 		if total > 0 && r.W > 1 {
@@ -183,14 +194,15 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 			}
 			main = append(main, src)
 		}
+		var player *cutPlayer
 		if len(main) > 0 {
-			var player *cutPlayer
 			if preview != nil {
 				player = ui.Local(root, "playback", func() cutPlayer { return cutPlayer{} })
 				if player.scope != preview.Scope {
 					player.close()
 					player.scope = preview.Scope
 				}
+				player.audible = hasAudio(clips)
 				root.OnUnmount(player.close)
 			}
 			timelineRuler(c, main, primary, player, touch)
@@ -198,6 +210,9 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 				player.view(c, touch, clips, preview)
 			}
 		} else {
+			if preview != nil {
+				ui.Local(root, "playback", func() cutPlayer { return cutPlayer{} }).close()
+			}
 			ui.Text(c, tr("至少保留一个主轨片段")).FontSize(12).TextColor(t.Warning)
 		}
 		if enabled {
@@ -271,7 +286,7 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 				remove(at)
 			}
 		})
-		if enabled && trackPanel(c, root, h, clips, at, materials, keyframes) {
+		if enabled && trackPanel(c, root, h, clips, at, materials, keyframes, player) {
 			return
 		}
 		count, rate := clip.scale()

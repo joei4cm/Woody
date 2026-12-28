@@ -17,6 +17,7 @@ type canvasCheckpoint struct {
 }
 
 type canvasSession struct {
+	trial                       workflow.TrialChoice
 	cloudLimit                  *int
 	share                       bool
 	peer, shareVersion, offerID string

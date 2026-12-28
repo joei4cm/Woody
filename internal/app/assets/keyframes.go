@@ -11,7 +11,7 @@ import (
 
 // Selection stays local. Only the authored path, never the currently
 // selected marker or a running playhead, participates in canvas sync.
-func keyframePanel(c *ui.Context, h float32, id int, track *workflow.Track, tab func(string, bool, bool) bool, slider func(string, *int, int, int)) {
+func keyframePanel(c *ui.Context, h float32, id int, curves bool, track *workflow.Track, tab func(string, bool, bool) bool, slider func(string, *int, int, int)) {
 	t := c.Theme()
 	tr := func(s string) string { return locale.T(c, s) }
 	m := &track.Motion
@@ -20,7 +20,12 @@ func keyframePanel(c *ui.Context, h float32, id int, track *workflow.Track, tab 
 	if *at == 1 && m.At == 0 {
 		*at = 2
 	}
+	editor := ui.Local(panel, "curve", func() curveEditor { return curveEditor{} })
 	panel.Children(func() {
+		if curves && editor.Open {
+			editor.edit(c, h, m, tab, slider)
+			return
+		}
 		ui.Row(c).Gap(3).Children(func() {
 			if tab("首帧", *at == 0, false) {
 				*at = 0
@@ -28,6 +33,7 @@ func keyframePanel(c *ui.Context, h float32, id int, track *workflow.Track, tab 
 			if m.At == 0 {
 				if tab("添加中间帧", false, false) {
 					m.At = 50
+					m.Tail = m.Curve
 					m.Via = workflow.InsetPoint{X: (m.From.X + m.To.X) / 2, Y: (m.From.Y + m.To.Y) / 2}
 					*at = 1
 				}
@@ -112,7 +118,13 @@ func keyframePanel(c *ui.Context, h float32, id int, track *workflow.Track, tab 
 		})
 		precise := ui.Local(panel, "fine", func() bool { return false })
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tr("移动关键帧")).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1)
+			if curves {
+				if curveButton(c, h, m.CustomCurve()) {
+					*editor = curveEditor{Open: true, Mark: .5, Tail: m.At != 0 && *at == 2}
+				}
+			} else {
+				ui.Text(c, tr("移动关键帧")).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1)
+			}
 			ui.Spacer(c)
 			name := tr("精确定位")
 			b := Control(c).Height(h).Label(name).Tooltip(name).Center().Radius(7).Padding(0, 8)
@@ -145,7 +157,7 @@ func keyframePanel(c *ui.Context, h float32, id int, track *workflow.Track, tab 
 				b := Control(c).Label(name).Tooltip(name).Size(h, h).Radius(7).Center()
 				b.Children(func() { PressIcon(c, b, shelfDrop).TextColor(t.TextMuted) })
 				if b.Clicked() {
-					m.At, m.Via = 0, workflow.InsetPoint{}
+					m.At, m.Via, m.Tail = 0, workflow.InsetPoint{}, workflow.Easing{}
 					*at = 2
 				}
 			})

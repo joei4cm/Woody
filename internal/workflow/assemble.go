@@ -40,13 +40,7 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 	mixed := slices.ContainsFunc(files, func(s Step) bool { return s.Trim.Track != (Track{}) })
 	fps := 6
 	for _, step := range files {
-		if IsCloud(step.Model) {
-			fps = 24
-			break
-		}
-		if VideoProfile(step.Model).Wan {
-			fps = 16
-		}
+		fps = max(fps, CutRate(step.Model))
 	}
 	for i, file := range files {
 		name := file.Output
@@ -104,6 +98,9 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 		fmt.Fprintf(&filter, "%sconcat=n=%d:v=1:a=0[out]", inputs.String(), len(files))
 		args = append(args, "-filter_complex", filter.String(), "-map", "[out]", "-an")
 	}
+	// concat emits a microsecond timebase without the final frame duration.
+	// Explicit output rate keeps the MP4 video and audio boundaries aligned.
+	args = append(args, "-r", strconv.Itoa(fps))
 	args = append(args, "-map_metadata", "-1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-fs", fmt.Sprint(MaxMP4+1), "final.mp4")
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = tmp

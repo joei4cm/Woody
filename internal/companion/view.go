@@ -66,6 +66,7 @@ func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.selected != nil && !c.WindowActive() {
+		m.selected.studio.sound.Stop()
 		m.selected.studio.posters.Pause()
 	}
 	if m.suspended {

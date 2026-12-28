@@ -49,7 +49,7 @@ func canvasAssetsIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 		}
 		for _, idx := range node.Inputs {
 			if clip := g.Node(idx); clip != nil && clip.Trim.Track != (workflow.Track{}) {
-				if !v.TrackSupport || clip.Trim.Track.Motion.Enabled && !v.KeyframeSupport {
+				if !v.TrackSupport || clip.Trim.Track.Transition.Style != "" && !v.TransitionSupport || clip.Trim.Track.Motion.Enabled && !v.KeyframeSupport || clip.Trim.Track.Motion.CustomCurve() && !v.CurveSupport {
 					return node.ID, "请检查工作流"
 				}
 				if id := clip.Trim.Track.Voice.ID; id != "" && !slices.ContainsFunc(v.Materials, func(o link.Output) bool { return o.ID == id && o.Format == "wav" }) {
@@ -214,12 +214,16 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 				muted(c, context)
 				if r, _, err := s.review.Graph.Compile(); err == nil {
-					assets.CloudReview(c, r, func(i int) int {
+					ord := func(i int) int {
 						if l != nil && l.reviewNode > 0 {
 							return l.editor.index(s.review.Graph.Nodes[i].ID)
 						}
 						return i
-					})
+					}
+					assets.CloudReview(c, r, ord)
+					if v.TrialSupport {
+						assets.TrialPicker(c, r, &s.trial, true, v.Planner, v.PlannerName, ord)
+					}
 					if v.BudgetSupport {
 						assets.BudgetPicker(c, r, &s.cloudLimit, true)
 					}
@@ -279,6 +283,11 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 				label := tr("确认执行")
 				if plan, _, err := r.Graph.Compile(); err == nil {
+					if s.trial.Node > 0 {
+						ready = ready && v.TrialSupport && s.trial.Node == plan.TrialTarget() && (s.trial.Judge == "" || s.trial.Judge == v.Planner)
+						op.Mode = "canvas-trial-" + strings.TrimPrefix(op.Mode, "canvas-")
+						op.Audition = s.trial
+					}
 					if _, count, _ := plan.CloudNodes(); count > 0 {
 						label = tr("确认云端生成")
 						op.CloudApproved = true
@@ -362,6 +371,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			} else if m.action(c, tr("预览"), previewIcon, true, busy || !l.canReview() || issue != "" || len(g.Nodes) == 0) {
 				l.reviewNode = 0
 				s.cloudLimit = nil
+				s.trial = workflow.TrialChoice{}
 				s.review = v.Canvas
 				s.workVersion = h.view.Work.Revision
 			}
@@ -371,6 +381,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			}
 		} else if m.action(c, tr("预览"), previewIcon, true, busy || issue != "" || s.base == "" || len(g.Nodes) == 0) {
 			s.cloudLimit = nil
+			s.trial = workflow.TrialChoice{}
 			s.review = v.Canvas
 			s.workVersion = h.view.Work.Revision
 		}

@@ -11,10 +11,11 @@ import (
 // the original silent cut. The primary track defines the render duration.
 // A nonzero inset width places this clip on an independent picture layer.
 type Track struct {
-	Motion               Motion `json:",omitzero"`
-	Width, Corner, Start int    `json:",omitempty"` // percent of frame, corner 0..3, percent of cut
-	Gain                 int    `json:",omitempty"` // level of the clip's own audio, 0..100
-	Voice                Voice  `json:",omitzero"`
+	Transition           Transition `json:",omitzero"`
+	Motion               Motion     `json:",omitzero"`
+	Width, Corner, Start int        `json:",omitempty"` // percent of frame, corner 0..3, percent of cut
+	Gain                 int        `json:",omitempty"` // level of the clip's own audio, 0..100
+	Voice                Voice      `json:",omitzero"`
 }
 
 // Voice is one independently placed WAV lane per clip. Only an opaque,
@@ -26,13 +27,16 @@ type Voice struct {
 
 func (t Track) Valid() bool {
 	v := t.Voice
-	return t.Motion.valid(t.Width) && t.Gain >= 0 && t.Gain <= 100 && (t.Width == 0 && t.Corner == 0 && t.Start == 0 ||
+	return t.Transition.valid(t.Width) && t.Motion.valid(t.Width) && t.Gain >= 0 && t.Gain <= 100 && (t.Width == 0 && t.Corner == 0 && t.Start == 0 ||
 		t.Width >= 15 && t.Width <= 100 && t.Corner >= 0 && t.Corner <= 3 && t.Start >= 0 && t.Start < 100) &&
 		(v == (Voice{}) || canvasFrameID.MatchString(v.ID) && v.Gain >= 0 && v.Gain <= 100 && v.Start >= 0 && v.Start < 100 && v.In >= 0 && v.In < 100 && v.Out >= 0 && v.Out < 100-v.In)
 }
 
 func (t Track) Summary() string {
 	var s string
+	if tr := t.Transition; tr.Style != "" {
+		s = fmt.Sprintf(" · %s %.1f s", tr.Style, float64(tr.Tenths)/10)
+	}
 	if t.Width > 0 {
 		s = fmt.Sprintf(" · PIP %d%% %s @ %d%%", t.Width, []string{"↖", "↗", "↙", "↘"}[min(3, max(0, t.Corner))], t.Start)
 	}
@@ -102,7 +106,12 @@ func mergeTrim(b, l, r Trim, bad *bool) Trim {
 	gain := resolveValue(tb.Gain, tl.Gain, tr.Gain, bad)
 	tb.Voice, tl.Voice, tr.Voice = Voice{}, Voice{}, Voice{}
 	tb.Gain, tl.Gain, tr.Gain = 0, 0, 0
-	if tb.Width > 0 && tl.Width > 0 && tr.Width > 0 {
+	if tb.Transition.Style != "" && tl.Transition.Style != "" && tr.Transition.Style != "" {
+		// Adjusting duration on one device need not conflict with picking a
+		// different effect on another. A concurrent reset remains atomic.
+		out.Track.Transition.Style = resolveValue(tb.Transition.Style, tl.Transition.Style, tr.Transition.Style, bad)
+		out.Track.Transition.Tenths = resolveValue(tb.Transition.Tenths, tl.Transition.Tenths, tr.Transition.Tenths, bad)
+	} else if tb.Width > 0 && tl.Width > 0 && tr.Width > 0 {
 		motion := mergeMotion(tb.Motion, tl.Motion, tr.Motion, bad)
 		tb.Motion, tl.Motion, tr.Motion = Motion{}, Motion{}, Motion{}
 		out.Track = resolveValue(tb, tl, tr, bad)

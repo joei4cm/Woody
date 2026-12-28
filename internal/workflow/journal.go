@@ -30,6 +30,9 @@ func (j Journal) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, r := range j.Tasks {
+		if !r.validTrial() {
+			return false
+		}
 		if r.Incident != (Incident{}) && !r.Incident.Valid(len(r.Steps)) {
 			return false
 		}

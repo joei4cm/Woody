@@ -193,7 +193,7 @@ func Run(ctx context.Context, dir *os.Root, r *Routine, engine Media, save func(
 }
 
 func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cache Cache, save func(Routine) error) (failure error) {
-	if r.State != Running || len(r.Steps) == 0 || len(r.Steps) > MaxIdeas*2+1 {
+	if !r.validTrial() || r.State != Running || len(r.Steps) == 0 || len(r.Steps) > MaxIdeas*2+1 {
 		return ErrPlan
 	}
 	if _, count, _ := r.CloudNodes(); !r.Budget.Valid(count) {
@@ -221,6 +221,11 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 			i++
 			continue
 		}
+		if r.Steps[i].Tool == "join" {
+			if err := r.chooseTake(ctx, dir, checkpoint); err != nil {
+				return err
+			}
+		}
 		if r.Steps[i].Tool == "join" && !r.checkAudio(ctx, dir) {
 			return ErrAudioTrack
 		}
@@ -247,5 +252,5 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 			return errors.Join(ErrStore, err)
 		}
 	}
-	return nil
+	return r.chooseTake(ctx, dir, checkpoint)
 }

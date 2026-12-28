@@ -547,7 +547,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		var clips []assets.TimelineClip
 		for _, src := range d.Cut {
 			clip := &d.Clips[src]
-			clips = append(clips, assets.TimelineClip{ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
+			clips = append(clips, assets.TimelineClip{Curves: true, Transitions: true, ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
 		}
 		assets.CutTracks(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) }, m.materialLibrary().outputs(), true, true, m.cutPreview())
 		ui.Row(c).Gap(5).Wrap().Children(func() {

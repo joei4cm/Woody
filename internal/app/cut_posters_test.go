@@ -151,12 +151,33 @@ func TestDesktopPosters(t *testing.T) {
 		tt.Advance(225 * time.Millisecond)
 		tt.Frame()
 		testui.Capture(t, tt, "playback-desktop")
-		clickSave(t, tt, "暂停预览", "静音预演")
+		clickSave(t, tt, "暂停预览")
+		desktopSound(t, m, tt, phone, dir)
+		clickSave(t, tt, "静音预演")
 		m.mu.Lock()
 		m.director.Clips[1].Trim = workflow.Trim{}
 		m.mu.Unlock()
 		tt.Frame()
 		tt.Frame()
+		tt.SetSize(1350, 1120)
+		tt.Frame()
+		tt.Frame()
+		clickSave(t, tt, "时间轴 · 04", "左推", "定位到转场")
+		waitFor(t, func() bool {
+			tt.Frame()
+			return !strings.Contains(strings.Join(tt.Texts(), " "), "抽帧中")
+		})
+		if strings.Contains(strings.Join(tt.Texts(), " "), "缺少片段") {
+			t.Fatal("outdated clip", tt.Texts())
+		}
+		testui.Capture(t, tt, "transition-desktop")
+		clickSave(t, tt, "静音预演", "硬切")
+		m.mu.Lock()
+		clear := m.director.Clips[1].Trim.Track.Transition == (workflow.Transition{})
+		m.mu.Unlock()
+		if !clear {
+			t.Fatal("transition not cleared")
+		}
 	}
 	clickSave(t, tt, "节点结果 · 01")
 	x := nodeResultsReady(t, m, tt)

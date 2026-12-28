@@ -82,6 +82,8 @@ type Step struct {
 	Pending        *Job
 }
 type Routine struct {
+	Trial                   Trial       `json:",omitzero"`
+	Quality                 Quality     `json:",omitzero"`
 	Incident                Incident    `json:",omitzero"`
 	Budget                  CloudBudget `json:",omitzero"`
 	CloudApproved           bool        `json:",omitempty"`

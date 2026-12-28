@@ -39,7 +39,27 @@ func (m *Model) recentCanvasRuns(dev *link.Device) []link.Launch {
 		if r.State != workflow.Finished || r.CacheScope == "" || m.deviceFor(r) != dev {
 			continue
 		}
-		out = append(out, link.Launch{ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), State: r.State, CacheHits: r.CacheHits()})
+		var handles [3]string
+		if r.Trial.Pick != 0 {
+			if studio := m.sharing.studios[dev]; studio != nil {
+				for index, n := range []int{r.Trial.A, r.Trial.B, len(r.Steps)} {
+					if n < 1 || n > len(r.Steps) {
+						continue
+					}
+					s := r.Steps[n-1]
+					if index == 2 && s.Tool != "join" {
+						continue
+					}
+					for _, item := range studio.items {
+						if item.Name == s.Output && item.Output.Digest == s.Digest && item.Output.Format == "mp4" {
+							handles[index] = item.Output.ID
+							break
+						}
+					}
+				}
+			}
+		}
+		out = append(out, link.Launch{Takes: handles, Quality: r.Quality, Trial: r.Trial, ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), State: r.State, CacheHits: r.CacheHits()})
 		if len(out) == 3 {
 			break
 		}

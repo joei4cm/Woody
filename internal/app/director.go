@@ -21,6 +21,9 @@ import (
 )
 
 type personalDirector struct {
+	trial                 workflow.TrialChoice
+	judges                map[string]judgeGrant
+	sound                 assets.SoundSession
 	repair                creativeReview
 	posters               desktopPosters
 	resumeTokens          map[string]string
@@ -129,6 +132,7 @@ func (d *personalDirector) index(id string) int {
 }
 
 func (m *Model) stopDirector() {
+	m.director.sound.Stop()
 	m.director.posters.reset()
 	if m.cloud.cancel != nil {
 		m.cloud.cancel()
@@ -254,6 +258,7 @@ func (m *Model) startRoutine(index int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Hour)
 	owner := m.deviceFor(r)
 	ctx = m.trackContext(ctx, owner)
+	ctx = m.trialContext(ctx, r.ID)
 	d.gpu.meters = nodeMeters{}
 	if owner != nil {
 		d.stopWait = rand.Text()
@@ -284,6 +289,9 @@ func (m *Model) startRoutine(index int) {
 			}
 			return nil
 		})
+		if err == nil {
+			r.InspectFinal(ctx, dir)
+		}
 		// Verify outputs on the worker. Neither rendering nor media hashing
 		// should run under the UI lock. Publish only after durable completion.
 		var delta workflow.CacheIndex
@@ -511,6 +519,12 @@ func (m *Model) admitRoutine() {
 		return
 	}
 	r.ID = rand.Text()
+	grant, problem := m.prepareTrial(&r, d.trial, d.member)
+	if problem != nil {
+		d.problem = "任务或权限已变化，请刷新后重新核对"
+		d.reviewing = false
+		return
+	}
 	if l := d.live; l != nil {
 		if err := m.markPartialSubmitted(l.room, l.version, scope.node, true); err != nil {
 			d.problem = "任务或权限已变化，请刷新后重新核对"
@@ -531,6 +545,7 @@ func (m *Model) admitRoutine() {
 		}
 		return
 	}
+	d.rememberJudge(r.ID, grant)
 	d.title, d.recipient = "", ""
 	d.approved = workflow.Routine{}
 	d.focus, d.problem, d.reviewing = r.ID, "", false

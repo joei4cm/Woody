@@ -26,8 +26,10 @@ func (m *Model) View(c *ui.Context) {
 	defer m.mu.Unlock()
 	defer m.observeContinuity()
 	if !m.creative.open || m.creative.mode != directorMode {
+		m.director.sound.Stop()
 		m.director.posters.reset()
 	} else if !c.WindowActive() {
+		m.director.sound.Stop()
 		m.director.posters.Pause()
 	}
 	dark := c.Theme().Dark

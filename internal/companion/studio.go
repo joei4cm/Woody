@@ -18,6 +18,7 @@ import (
 )
 
 type mobileStudio struct {
+	sound                          assets.SoundSession
 	posters                        assets.NodePosters
 	album                          assets.MaterialPanel
 	publish                        string

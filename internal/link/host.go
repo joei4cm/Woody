@@ -353,7 +353,7 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 			if !device.CanReceiveDraft() || h.PreviewNode == nil {
 				return 403, nil
 			}
-			if h.previewActive && read.Poster {
+			if h.previewActive && (read.Poster || read.Audio != nil) {
 				return 429, nil
 			}
 			if h.previewActive || read.Offset != 0 {
