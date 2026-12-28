@@ -51,7 +51,7 @@ func validMaterials(entries []studioEntry) bool {
 	seen := map[string]bool{}
 	for _, item := range entries {
 		o := item.Output
-		if !o.Valid() || o.Format != "png" && o.Format != "mp4" || !workflow.MediaName(item.Name) || filepath.Ext(item.Name) != "."+o.Format || seen[o.ID] || seen[o.Digest] || len(item.Blocks) != (o.Size+link.OutputBlock-1)/link.OutputBlock {
+		if !o.Valid() || o.Format != "png" && o.Format != "mp4" && o.Format != "wav" || !workflow.MediaName(item.Name) || filepath.Ext(item.Name) != "."+o.Format || seen[o.ID] || seen[o.Digest] || len(item.Blocks) != (o.Size+link.OutputBlock-1)/link.OutputBlock {
 			return false
 		}
 		seen[o.ID], seen[o.Digest] = true, true

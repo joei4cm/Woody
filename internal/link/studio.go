@@ -10,7 +10,13 @@ import (
 	"woody/internal/workflow"
 )
 
+type Repair struct {
+	Incident              workflow.Incident
+	Advice                string `json:",omitempty"`
+	Checking, Unavailable bool   `json:",omitempty"`
+}
 type Launch struct {
+	Repair       Repair               `json:",omitzero"`
 	ResumeToken  string               `json:",omitempty"`
 	WaitToken    string               `json:",omitempty"`
 	Nodes        [2]NodeProgress      `json:",omitzero"`
@@ -43,6 +49,8 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
+	TrackSupport         bool              `json:",omitempty"`
+	NodePosters          bool              `json:",omitempty"`
 	Planner, PlannerName string            `json:",omitempty"`
 	Story                *CanvasSlot       `json:",omitempty"`
 	MaterialSupport      bool              `json:",omitempty"`
@@ -76,6 +84,7 @@ type Output struct {
 const OutputBlock = 384 << 10
 
 type OutputRead struct {
+	Poster     bool `json:",omitempty"`
 	Motion     bool `json:",omitempty"`
 	ID, Digest string
 	Offset     int

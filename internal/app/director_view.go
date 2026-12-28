@@ -282,8 +282,8 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 				ui.Text(c, tr("参考图将发送至本机 ComfyUI")+" · "+node.Reference.Name).FontSize(12).TextColor(p.ink2)
 				d.maskSheet(c, p, &d.sample[d.reviewScope.slots[i]], 190, false)
 			}
-			if node.Text != "" {
-				ui.Text(c, node.Text).FontSize(14).LineHeight(1.5).Selectable()
+			if text := node.Sampling.Continuity.Prompt(node.Text); text != "" {
+				ui.Text(c, text).FontSize(14).LineHeight(1.5).Selectable()
 			}
 		})
 	}
@@ -357,6 +357,17 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 		if d.focus != r.ID {
 			return
 		}
+		if hasIncident(r) {
+			planner := ""
+			if d.member != "" && d.member != "fake" {
+				planner = m.agentDisplayName(d.member)
+			}
+			assets.RepairCard(c, m.repairStatus(r, nil), len(r.Steps), r.State == workflow.Uncertain, false, planner, d.repair.cancel != nil, func() {
+				if m.reviewRun(nil, r.ID, r.Incident.ID, d.member, c.Locale()) != nil {
+					d.problem = "请先绑定模型"
+				}
+			})
+		}
 		label := tr(triggerNames[r.Trigger]) + "  ·  " + r.Created.Local().Format("01-02 15:04")
 		if r.Trigger == "device" {
 			label += "  ·  " + r.Label + "  ·  " + r.ID[:5] + "   " + r.Title
@@ -405,7 +416,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			}
 		}
 		assets.BudgetStatus(c, r.Budget)
-		if r.State == workflow.Uncertain {
+		if r.State == workflow.Uncertain && !hasIncident(r) {
 			ui.Text(c, tr("请先核对队列，重试可能重复执行")).FontSize(13).TextColor(p.red)
 		}
 		ui.Row(c).Gap(8).Wrap().Children(func() {
@@ -416,6 +427,9 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			if d.live == nil && r.Wired && d.nodeCount() == 0 && !d.planning && !d.reviewing {
 				m.actionButton(c, p, tr("重新编辑"), iconComposeNote, false, false, func() {
 					m.useTemplate(r)
+					if hasIncident(r) && r.Incident.Findings[0].Node > 0 {
+						d.revealNode(d.stepID(r.Incident.Findings[0].Node - 1))
+					}
 				})
 			}
 			if r.State != workflow.Finished {
@@ -440,12 +454,16 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 					m.actionButton(c, p, tr("停止"), iconStop, false, false, func() { m.changeRoutine(r.ID, "pause") })
 				} else {
 					title := tr("继续执行")
-					if d.armed == "retry"+r.ID {
+					confirm := r.State == workflow.Uncertain || hasIncident(r) && r.CloudApproved
+					if confirm && d.armed == "retry"+r.ID+r.Incident.ID {
 						title = tr("确认执行")
+						if r.CloudApproved {
+							title = tr("确认云端生成")
+						}
 					}
 					m.actionButton(c, p, title, iconRetry, true, false, func() {
-						if r.State == workflow.Uncertain && d.armed != "retry"+r.ID {
-							d.armed = "retry" + r.ID
+						if confirm && d.armed != "retry"+r.ID+r.Incident.ID {
+							d.armed = "retry" + r.ID + r.Incident.ID
 							return
 						}
 						m.changeRoutine(r.ID, "resume")
@@ -493,6 +511,7 @@ func (m *Model) changeRoutine(id, op string) {
 			return
 		}
 		d.Tasks[i].State = workflow.Waiting
+		d.Tasks[i].Incident = workflow.Incident{}
 	default:
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 	defer cancel()
 	args := []string{"-nostdin", "-v", "error", "-n"}
 	var filter, inputs strings.Builder
+	mixed := slices.ContainsFunc(files, func(s Step) bool { return s.Trim.Track != (Track{}) })
 	fps := 6
 	for _, step := range files {
 		if IsCloud(step.Model) {
@@ -60,11 +62,14 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 			return "", ErrStore
 		}
 		args = append(args, "-protocol_whitelist", "file", "-f", "mov", "-i", src)
-		frames := max(14, VideoProfile(file.Model).Frames)
-		fmt.Fprintf(&filter, "[%d:v:0]", i)
 		if !file.Trim.Valid() {
 			return "", ErrPlan
 		}
+		if mixed {
+			continue
+		}
+		frames := max(14, VideoProfile(file.Model).Frames)
+		fmt.Fprintf(&filter, "[%d:v:0]", i)
 		if file.Trim != (Trim{}) {
 			// Read the actual downloaded video. Cloud providers may return
 			// a different number of frames than the generation settings.
@@ -90,8 +95,16 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 		fmt.Fprintf(&filter, ",fps=%d[v%d];", fps, i)
 		fmt.Fprintf(&inputs, "[v%d]", i)
 	}
-	fmt.Fprintf(&filter, "%sconcat=n=%d:v=1:a=0[out]", inputs.String(), len(files))
-	args = append(args, "-filter_complex", filter.String(), "-map", "[out]", "-an", "-map_metadata", "-1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-fs", fmt.Sprint(MaxMP4+1), "final.mp4")
+	if mixed {
+		args, err = mixTracks(ctx, tmp, dir, files, aspect, fps, args)
+		if err != nil {
+			return "", err
+		}
+	} else {
+		fmt.Fprintf(&filter, "%sconcat=n=%d:v=1:a=0[out]", inputs.String(), len(files))
+		args = append(args, "-filter_complex", filter.String(), "-map", "[out]", "-an")
+	}
+	args = append(args, "-map_metadata", "-1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-fs", fmt.Sprint(MaxMP4+1), "final.mp4")
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = tmp
 	if cmd.Run() != nil {
@@ -105,6 +118,13 @@ func (s *Step) assembleAspect(ctx context.Context, dir *os.Root, files []Step, a
 	b, err := os.ReadFile(dest)
 	if err != nil {
 		return "", ErrStore
+	}
+	for _, f := range files {
+		if id := f.Trim.Track.Voice.ID; id != "" {
+			if _, err := readVoice(ctx, dir, id); err != nil {
+				return "", err
+			}
+		}
 	}
 	return s.publish(dir, ".mp4", b)
 }

@@ -39,7 +39,7 @@ func cacheReason(code string) string {
 // Return only bounded, authorized results. The host retains block checksums
 // and internal filenames. Output IDs cannot be used as editable frame IDs.
 func nodeView(owner, namespace string, result workflow.CacheResult) (link.NodeCache, []studioEntry) {
-	view := link.NodeCache{Hit: result.Hit, Shared: result.Hit && result.Owner != "" && owner != result.Owner, Bytes: result.Bytes, Reason: cacheReason(result.Reason)}
+	view := link.NodeCache{Hit: result.Hit, PreviousMatch: result.PreviousMatch, Shared: result.Hit && result.Owner != "" && owner != result.Owner, Bytes: result.Bytes, Reason: cacheReason(result.Reason)}
 	if result.Hit && !view.Shared && len(result.History) > 0 {
 		reason := result.History[0].Reason
 		if reason != "" && reason != "cold" && reason != "hit" {
@@ -220,7 +220,7 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 		return m.nodeOutput(dev, s, read.ID)
 	}
 	item := lookup()
-	if item.Output.Format != "mp4" || !item.Output.Valid() || item.Output.Digest != read.Digest {
+	if read.Poster && read.Motion || item.Output.Format != "mp4" && !(read.Poster && item.Output.Format == "png") || !item.Output.Valid() || item.Output.Digest != read.Digest {
 		return link.NodePreview{}, changed
 	}
 	dir, err := m.outputRoot(false)
@@ -231,6 +231,9 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 		Render: func(ctx context.Context) ([]byte, error) {
 			defer dir.Close()
 			step := workflow.Step{Output: item.Name, Digest: item.Output.Digest}
+			if read.Poster {
+				return workflow.Poster(ctx, dir, step)
+			}
 			if read.Motion {
 				return workflow.MotionPreview(ctx, dir, step)
 			}

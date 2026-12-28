@@ -22,10 +22,11 @@ const (
 )
 
 var (
-	errTransport = errors.New("snapshot transport interrupted")
-	ErrAccess    = errors.New("配对码无效或授权已结束，请在主机重新配对")
-	ErrConflict  = errors.New("任务或权限已变化，请刷新后重新核对")
-	ErrNetwork   = errors.New("连接失败，请检查 Tailscale、地址和主机共享状态")
+	errPreviewBusy = errors.New("preview decoder busy")
+	errTransport   = errors.New("snapshot transport interrupted")
+	ErrAccess      = errors.New("配对码无效或授权已结束，请在主机重新配对")
+	ErrConflict    = errors.New("任务或权限已变化，请刷新后重新核对")
+	ErrNetwork     = errors.New("连接失败，请检查 Tailscale、地址和主机共享状态")
 )
 
 type Step struct{ Title, Status string }
@@ -159,6 +160,11 @@ func sendRequest(ctx context.Context, client *http.Client, base, op, token strin
 			return errors.New(msg)
 		}
 		return ErrConflict
+	case 429:
+		if op == "node-preview" {
+			return errPreviewBusy
+		}
+		return ErrNetwork
 	case 409:
 		return ErrConflict
 	case 400:

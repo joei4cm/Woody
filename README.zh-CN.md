@@ -12,7 +12,7 @@
 
 每台设备都会根据你的选择调整追问建议。打开 [Computer Use](docs/guides/computer-use.md)，可以逐步确认操作，也可以标出允许点击的位置，让 Woody 连续完成几步。
 
-在桌面或 Bullseye 上写下创意，让 Agent [编排分镜和运镜](docs/guides/native-workflows.md#从一句话到可编辑的短片)。批量比较参数、跟踪各节点进度，再拖动时间轴剪成短片。支持本机 ComfyUI、FFmpeg 和云端 [Higgsfield、TapNow](docs/guides/native-workflows.md#云端生成)。在配对设备间[协作编辑画布](docs/guides/native-workflows.md#多端实时协作)、共享指定素材、合并分支并复用[节点缓存](docs/guides/native-workflows.md#在分支上试镜头查看每个节点的结果)。
+在桌面或 Bullseye 上写下创意，让 Agent [编排分镜和运镜](docs/guides/native-workflows.md#从一句话到可编辑的短片)。在节点上查看画面，用角色卡和场景卡统一设定，再[剪辑画中画和音轨](docs/guides/native-workflows.md#调整成片节奏)。生成失败时可查看节点诊断，请 Agent 复核。支持本机 ComfyUI、FFmpeg 和云端 [Higgsfield、TapNow](docs/guides/native-workflows.md#云端生成)。在配对设备间[协作编辑画布](docs/guides/native-workflows.md#多端实时协作)、共享指定素材、合并分支并复用[节点缓存](docs/guides/native-workflows.md#在分支上试镜头查看每个节点的结果)。
 
 ## 试跑
 

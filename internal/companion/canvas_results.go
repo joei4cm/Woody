@@ -96,9 +96,9 @@ func (h *host) resultEntry(id int) (resultScope, link.NodeCache, bool) {
 		return key, link.NodeCache{Reason: "未同步"}, true
 	}
 	entry = cache[id]
-	if !workflow.EqualContent(s.editor.graph, slot.Graph) {
+	if !workflow.EqualRenderInputs(s.editor.graph, slot.Graph) {
 		// Historical outputs remain useful, but the forecast is for saved inputs.
-		entry.Hit, entry.Shared, entry.Reason = false, false, "未同步"
+		entry.Hit, entry.Shared, entry.PreviousMatch, entry.Reason = false, false, false, "未同步"
 	}
 	if entry.Reason == "" && !entry.Hit {
 		entry.Reason = "暂无结果"
@@ -115,6 +115,9 @@ func (r *nodeInspector) authorized(h *host, item link.Output) bool {
 }
 
 func (h *host) recheckResults() {
+	if !fullAccess(h) || h.panel != "studio" || !h.studio.canvas.open || h.view.Work.Studio == nil || !h.view.Work.Studio.NodePosters {
+		h.studio.posters.Limit(nil)
+	}
 	r := h.studio.results
 	if r == nil || r.expired {
 		return
@@ -159,6 +162,7 @@ func (m *Model) inspectResult(h *host, id int) {
 		return
 	}
 	s := &h.studio
+	s.posters.Pause()
 	var pin resultPin
 	if old := s.results; old != nil && old.pin.valid(h) {
 		pin = old.pin
@@ -174,7 +178,7 @@ func (m *Model) inspectResult(h *host, id int) {
 	s.results = r
 	// Load only the matching result on an explicit open. No automatic fetch
 	// of history, binary exports or neighboring nodes while the editor idles.
-	if entry.Hit && len(entry.Results) > 0 && entry.Results[0].Valid() {
+	if (entry.Hit || entry.PreviousMatch) && len(entry.Results) > 0 && entry.Results[0].Valid() {
 		item := entry.Results[0]
 		r.selected = item
 		if item.Format != "mp4" && previewableResult(item) && h.client.ActiveEndpoint() != "" {

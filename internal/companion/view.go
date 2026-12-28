@@ -65,6 +65,9 @@ const AppName = "Bullseye"
 func (m *Model) View(c *ui.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.selected != nil && !c.WindowActive() {
+		m.selected.studio.posters.Pause()
+	}
 	if m.suspended {
 		ui.Column(c).Fill().Center().Background(c.Theme().Background).Children(func() { assets.BullseyeMark(c, 32) })
 		return

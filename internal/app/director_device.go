@@ -58,7 +58,7 @@ func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 			state = "queued"
 		}
 		providers, count, upload := r.CloudNodes()
-		plans = append(plans, link.Launch{ResumeToken: m.director.resumeWaitToken(r), WaitToken: m.director.waitToken(r), Nodes: m.director.activeNodes(r), Budget: r.Budget, Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
+		plans = append(plans, link.Launch{Repair: m.repairStatus(r, dev), ResumeToken: m.director.resumeWaitToken(r), WaitToken: m.director.waitToken(r), Nodes: m.director.activeNodes(r), Budget: r.Budget, Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
 	}
 	return plans
 }

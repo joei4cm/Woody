@@ -11,6 +11,14 @@ func EqualContent(a, b Canvas) bool {
 	return a.Image == b.Image && a.Aspect == b.Aspect && slices.EqualFunc(a.Nodes, b.Nodes, equalNode)
 }
 
+// EqualRenderInputs ignores only the editor geometry, never model or media inputs.
+func EqualRenderInputs(a, b Canvas) bool {
+	return a.Image == b.Image && a.Aspect == b.Aspect && slices.EqualFunc(a.Nodes, b.Nodes, func(x, y CanvasNode) bool {
+		x.X, x.Y = y.X, y.Y
+		return equalNode(x, y)
+	})
+}
+
 func samePosition(a, b CanvasNode) bool {
 	return math.Abs(float64(a.X-b.X)) <= .01 && math.Abs(float64(a.Y-b.Y)) <= .01
 }
@@ -185,7 +193,8 @@ func mergeNode(b, l, r CanvasNode, keepWires map[int]bool) (CanvasNode, bool) {
 	n := l
 	n.Text = resolveValue(b.Text, l.Text, r.Text, &bad)
 	n.Model = resolveValue(b.Model, l.Model, r.Model, &bad)
-	n.Trim = resolveValue(b.Trim, l.Trim, r.Trim, &bad)
+	// A sound edit can merge with an independent video trim or inset move.
+	n.Trim = mergeTrim(b.Trim, l.Trim, r.Trim, &bad)
 	if samePosition(b, l) {
 		n.X, n.Y = r.X, r.Y
 	} else if !samePosition(b, r) && !samePosition(l, r) {
@@ -200,6 +209,8 @@ func mergeNode(b, l, r CanvasNode, keepWires map[int]bool) (CanvasNode, bool) {
 	}
 	x, y, z := b.Sampling, l.Sampling, r.Sampling
 	s := &n.Sampling
+	s.Continuity.Character = resolveValue(x.Continuity.Character, y.Continuity.Character, z.Continuity.Character, &bad)
+	s.Continuity.Scene = resolveValue(x.Continuity.Scene, y.Continuity.Scene, z.Continuity.Scene, &bad)
 	s.Seed = resolveValue(x.Seed, y.Seed, z.Seed, &bad)
 	s.Steps = resolveValue(x.Steps, y.Steps, z.Steps, &bad)
 	s.CFG = resolveValue(x.CFG, y.CFG, z.CFG, &bad)

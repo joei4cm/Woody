@@ -18,6 +18,7 @@ import (
 )
 
 type mobileStudio struct {
+	posters                        assets.NodePosters
 	album                          assets.MaterialPanel
 	publish                        string
 	results                        *nodeInspector

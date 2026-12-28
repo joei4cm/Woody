@@ -21,6 +21,8 @@ import (
 )
 
 type personalDirector struct {
+	repair                creativeReview
+	posters               desktopPosters
 	resumeTokens          map[string]string
 	stopWait              string
 	album                 assets.MaterialPanel
@@ -98,6 +100,9 @@ func (m *Model) loadDirector() {
 		default:
 			r.State = workflow.Uncertain
 		}
+		if r.State == workflow.Uncertain {
+			r.Diagnose(context.Canceled)
+		}
 	}
 	m.indexLegacyRuns()
 	m.wakeDirector()
@@ -124,12 +129,14 @@ func (d *personalDirector) index(id string) int {
 }
 
 func (m *Model) stopDirector() {
+	m.director.posters.reset()
 	if m.cloud.cancel != nil {
 		m.cloud.cancel()
 	}
 	m.cloud.key = ""
 	m.leaveLiveView(time.Now())
 	d := &m.director
+	d.repair.stop()
 	if d.timer != nil {
 		d.timer.Stop()
 		d.timer = nil
@@ -214,6 +221,8 @@ func (m *Model) startRoutine(index int) {
 	current := &d.Tasks[index]
 	if current.CloudApproved && !m.cloud.client.Ready(*current) {
 		current.State = workflow.Paused
+		current.Incident = workflow.Incident{}
+		current.Diagnose(workflow.ErrCloudAuth)
 		d.problem = "请检查云端授权"
 		m.saveDirector()
 		m.wakeDirector()
@@ -235,6 +244,8 @@ func (m *Model) startRoutine(index int) {
 		d.NextGPU = priority
 		*current = before
 		current.State = workflow.Paused
+		current.Incident = workflow.Incident{}
+		current.Diagnose(workflow.ErrStore)
 		d.problem = "保存失败，请检查目录权限"
 		m.wakeDirector()
 		return
@@ -242,6 +253,7 @@ func (m *Model) startRoutine(index int) {
 	r := cloneRoutine(*current)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Hour)
 	owner := m.deviceFor(r)
+	ctx = m.trackContext(ctx, owner)
 	d.gpu.meters = nodeMeters{}
 	if owner != nil {
 		d.stopWait = rand.Text()
@@ -310,6 +322,7 @@ func (m *Model) startRoutine(index int) {
 			r.Finish(time.Now())
 		} else {
 			state = "personal-failed"
+			r.Diagnose(err)
 			r.State = workflow.Failed
 			if r.CloudApproved {
 				switch {
@@ -332,6 +345,11 @@ func (m *Model) startRoutine(index int) {
 			if j := r.Cursor(); r.HasUnconfirmed() || j < len(r.Steps) && r.Steps[j].Pending == nil && (r.Steps[j].Tool == "shot" || r.Steps[j].Tool == "video") {
 				r.State = workflow.Uncertain
 			}
+			// Stopping a wait with a receipt is an intentional pause. Keep
+			// the ordinary resume action and avoid reporting a render fault.
+			if j := r.Cursor(); ctx.Err() == context.Canceled && r.State == workflow.Paused && j < len(r.Steps) && r.Steps[j].Pending != nil && r.Incident.Findings[1].Code == "" {
+				r.Incident = workflow.Incident{}
+			}
 			if errors.Is(err, workflow.ErrBudget) {
 				r.State = workflow.Paused
 				d.problem = "调用上限不足，请重新预览"
@@ -342,6 +360,7 @@ func (m *Model) startRoutine(index int) {
 		if !m.saveDirector() {
 			state = "personal-failed"
 			d.Tasks[i].State = workflow.Paused
+			d.Tasks[i].Diagnose(workflow.ErrStore)
 		} else if indexed && r.State == workflow.Finished {
 			cacheChanged = d.cache.Merge(delta) || cacheChanged
 		}
@@ -419,7 +438,7 @@ func (m *Model) compileScoped(now time.Time, scope *runScope) (workflow.Routine,
 	if err != nil {
 		return r, err
 	}
-	if !m.readyGuides(r, scope) || !m.cloud.client.Ready(r) {
+	if !m.audioReady(r) || !m.readyGuides(r, scope) || !m.cloud.client.Ready(r) {
 		return r, workflow.ErrPlan
 	}
 	if r.Image != "" && !slices.Contains(models, r.Image) {

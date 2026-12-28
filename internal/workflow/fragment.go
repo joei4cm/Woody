@@ -98,7 +98,7 @@ func (g *Canvas) AddTake(id int, model string) error {
 	if copyID == 0 {
 		return ErrPlan
 	}
-	next.Node(copyID).Sampling = Sampling{Seed: source.Sampling.Seed}
+	next.Node(copyID).Sampling = Sampling{Seed: source.Sampling.Seed, Continuity: source.Sampling.Continuity}
 	next.SetModel(copyID, model)
 	for j := slices.IndexFunc(next.Nodes, func(n CanvasNode) bool { return n.ID == copyID }); j > index+1; j-- {
 		next.Move(copyID, -1)

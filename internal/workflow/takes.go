@@ -34,7 +34,7 @@ func (r Routine) canPair(i int) bool {
 		return false
 	}
 	if len(a.Inputs) == 0 || len(b.Inputs) == 0 {
-		return len(a.Inputs) == len(b.Inputs) && a.Text == b.Text
+		return len(a.Inputs) == len(b.Inputs) && a.Sampling.Continuity.Prompt(a.Text) == b.Sampling.Continuity.Prompt(b.Text)
 	}
 	return a.Inputs[0] == b.Inputs[0]
 }
@@ -122,5 +122,8 @@ func runPair(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		})
 	}
 	group.Wait()
+	for j, err := range failures {
+		r.recordFault(i+j, err)
+	}
 	return errors.Join(failures[:]...)
 }

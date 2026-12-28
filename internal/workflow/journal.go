@@ -30,6 +30,9 @@ func (j Journal) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, r := range j.Tasks {
+		if r.Incident != (Incident{}) && !r.Incident.Valid(len(r.Steps)) {
+			return false
+		}
 		if _, count, _ := r.CloudNodes(); !r.Budget.Valid(count) || r.CloudApproved != (count > 0) || !r.validSampling(nil) || len(r.ID) != 26 || seen[r.ID] || len(r.Steps) == 0 || r.Created.IsZero() {
 			return false
 		}

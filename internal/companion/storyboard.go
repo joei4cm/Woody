@@ -55,7 +55,7 @@ func (e *canvasEditor) storyPanel(c *ui.Context, h *host, m *Model) {
 				for _, id := range n.Inputs {
 					from = append(from, fmt.Sprintf("%02d", ord[id]))
 				}
-				text := n.Text
+				text := n.Sampling.Continuity.Prompt(n.Text)
 				if n.Tool == "join" {
 					text = strings.Join(from, "  →  ")
 				}

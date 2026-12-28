@@ -28,6 +28,14 @@ func TestMotionPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Step{Output: name, Digest: digest(b)}
+	data, err := Poster(t.Context(), dir, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := DecodePoster(data)
+	if err != nil || img.Bounds().Dx() >= img.Bounds().Dy() {
+		t.Fatal("expected motion still in portrait", err)
+	}
 	raw, err := MotionPreview(t.Context(), dir, s)
 	if err != nil {
 		t.Fatal(err)

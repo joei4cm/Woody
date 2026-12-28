@@ -127,7 +127,7 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode,
 	}
 	e.showNotice(c)
 	if m.button(c, tr("重置"), false, false) {
-		n.Sampling = workflow.Sampling{}
+		n.Sampling = workflow.Sampling{Continuity: n.Sampling.Continuity}
 		e.guide.undo, e.guide.redo = nil, nil
 	}
 }

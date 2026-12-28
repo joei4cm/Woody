@@ -71,13 +71,18 @@ func (b Board) Compile(p Proposal, image string) (Routine, error) {
 			return Routine{}, ErrPlan
 		}
 		seen := [MaxIdeas]bool{}
+		primary := false
 		step := Step{Idea: Idea{Tool: "join"}}
 		for _, v := range b.Cut {
 			if v < 0 || v >= len(b.Clips) || seen[v] {
 				return Routine{}, ErrPlan
 			}
 			seen[v] = true
+			primary = primary || b.Clips[v].Trim.Track.Width == 0
 			step.Inputs = append(step.Inputs, len(p.Steps)+v)
+		}
+		if !primary {
+			return Routine{}, ErrPlan
 		}
 		r.Steps = append(r.Steps, step)
 	}

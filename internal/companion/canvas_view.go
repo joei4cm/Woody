@@ -43,6 +43,21 @@ func canvasIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 	return canvasAssetsIssue(g, v)
 }
 func canvasAssetsIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
+	for _, node := range g.Nodes {
+		if node.Tool != "join" {
+			continue
+		}
+		for _, idx := range node.Inputs {
+			if clip := g.Node(idx); clip != nil && clip.Trim.Track != (workflow.Track{}) {
+				if !v.TrackSupport {
+					return node.ID, "请检查工作流"
+				}
+				if id := clip.Trim.Track.Voice.ID; id != "" && !slices.ContainsFunc(v.Materials, func(o link.Output) bool { return o.ID == id && o.Format == "wav" }) {
+					return node.ID, "缺少文件"
+				}
+			}
+		}
+	}
 	for _, n := range g.Nodes {
 		if n.Tool == "shot" && !slices.Contains(v.Models, g.Image) {
 			return n.ID, "请选择图片模型"
@@ -392,8 +407,8 @@ func canvasNodeSummary(c *ui.Context, g workflow.Canvas, id int, coordinates boo
 			} else {
 				ui.Text(c, label).FontWeight(550).FontSize(14)
 			}
-			if n.Text != "" {
-				ui.Text(c, n.Text).FontSize(14).Selectable()
+			if text := n.Sampling.Continuity.Prompt(n.Text); text != "" {
+				ui.Text(c, text).FontSize(14).Selectable()
 			}
 			model := n.Model
 			if n.Tool == "shot" {

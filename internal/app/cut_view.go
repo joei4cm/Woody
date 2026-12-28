@@ -296,7 +296,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			} else {
 				inner()
 			}
-			if d.sweep.Axis != "" {
+			if d.sweep.Axis != "" || d.cue != nil {
 				return
 			}
 			if provider := m.selectedCloud(); provider != "" {
@@ -351,7 +351,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 		assets.Symbol(c, planTools[n.kind].icon).TextColor(n.tone(p))
 		ui.Text(c, fmt.Sprintf("%02d  %s", n.index, tr(n.title))).FontSize(14).FontWeight(600).Grow(1).Basis(0).SingleLine()
-		if d.sweep.Axis == "" && !d.tuning && !d.paintMask && (n.kind == "shot" || n.kind == "video") {
+		if d.cue == nil && d.sweep.Axis == "" && !d.tuning && !d.paintMask && (n.kind == "shot" || n.kind == "video") {
 			m.sweepControls(c, p, id, trialModel, false)
 		}
 		if id < firstClip {
@@ -363,6 +363,27 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		}
 	})
+	if d.cue != nil {
+		g, _, err := m.desktopCanvas()
+		if err != nil {
+			d.cue = nil
+			d.problem = "请检查工作流"
+			return
+		}
+		closed, applied := d.cue.Panel(c, false, &g, d.observeIME)
+		if applied {
+			for i, n := range g.Nodes {
+				if n.AcceptsCards() {
+					d.sample[d.stepID(i)].Continuity = n.Sampling.Continuity
+				}
+			}
+			d.problem = ""
+		}
+		if closed {
+			d.cue = nil
+		}
+		return
+	}
 	if d.sweep.Axis != "" && (n.kind == "shot" || n.kind == "video") {
 		m.sweepControls(c, p, id, trialModel, true)
 		return
@@ -434,7 +455,8 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			choose(c, current, opts, func(v string) {
 				for _, idx := range dests {
 					f := d.sample[idx].Sampling
-					if workflow.IsCloud(v) && f != f.ForModel(v) {
+					next := f.ForModel(v)
+					if workflow.IsCloud(v) && f != next || f.Continuity != next.Continuity {
 						q.switchID, q.switchModel = id, v
 						return
 					}
@@ -442,8 +464,12 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 				apply(v)
 			})
 		})
-		if v := q.switchModel; v != "" && slices.Contains(m.cloud.client.Models(), v) && workflow.IsImage(v) != video {
-			ui.Text(c, v+" · "+tr("切换会重置同类节点的本地采样参数")).FontSize(12).TextColor(p.amber)
+		if v := q.switchModel; v != "" && slices.ContainsFunc(opts, func(opt option) bool { return opt.key == v }) {
+			warning := tr("切换会重置同类节点的本地采样参数")
+			if !workflow.IsCloud(v) {
+				warning = tr("移除卡片") + " · " + tr("角色卡") + " / " + tr("场景卡")
+			}
+			ui.Text(c, v+" · "+warning).FontSize(12).TextColor(p.amber)
 			ui.Row(c).Gap(4).Wrap().Children(func() {
 				m.actionButton(c, p, tr("取消"), iconClose, false, false, func() { q.switchModel = "" })
 				m.actionButton(c, p, tr("重置"), iconCheck, false, false, func() { apply(v) })
@@ -510,7 +536,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			clip := &d.Clips[src]
 			clips = append(clips, assets.TimelineClip{ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
 		}
-		assets.CutTimeline(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) })
+		assets.CutTracks(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) }, m.materialLibrary().outputs(), true)
 		ui.Row(c).Gap(5).Wrap().Children(func() {
 			for i := range d.Clips {
 				if !slices.Contains(d.Cut, i) {
@@ -522,6 +548,16 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 	model := m.canvasModel()
 	if n.kind == "video" {
 		model = d.Clips[id-firstClip].Model
+	}
+	if n.kind == "shot" || n.kind == "video" && (model == "" || workflow.VideoProfile(model).AcceptsPrompt()) {
+		assets.CueButtons(c, false, d.sample[id].Continuity, func(scene bool) {
+			g, _, err := m.desktopCanvas()
+			if err != nil {
+				d.problem = "请检查工作流"
+				return
+			}
+			d.cue = assets.EditCue(g, scene)
+		})
 	}
 	if (n.kind == "shot" || n.kind == "video") && workflow.IsCloud(model) {
 		assets.Change(c, ui.Column(c).Gap(6).Padding(8).Radius(7).Background(p.active), model).Children(func() {

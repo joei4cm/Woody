@@ -9,9 +9,16 @@ import (
 
 // Storyboard accepts only authored content and forward references. A model
 // cannot supply a checkpoint, an upload, file reference or an execution flag.
+type storyCard struct {
+	Cue
+	Shots []int `json:"shots"`
+	Clips []int `json:"clips"`
+}
 type story struct {
-	Steps []Idea `json:"steps"`
-	Clips []struct {
+	Characters []storyCard `json:"characters"`
+	Scenes     []storyCard `json:"scenes"`
+	Steps      []Idea      `json:"steps"`
+	Clips      []struct {
 		Frame  *int   `json:"frame"` // one-based step number, zero means text only
 		End    int    `json:"end"`
 		Motion string `json:"motion"`
@@ -90,6 +97,34 @@ func Storyboard(raw string, models []string) (Canvas, error) {
 				return Canvas{}, ErrPlan
 			}
 			n.Inputs = append(n.Inputs, ids[clip.End-1])
+		}
+	}
+	for kind, cards := range [][]storyCard{s.Characters, s.Scenes} {
+		if len(cards) > MaxIdeas {
+			return Canvas{}, ErrPlan
+		}
+		names := map[string]bool{}
+		for _, card := range cards {
+			if card.Name == "" || !card.Cue.Valid() || names[card.Name] || len(card.Shots)+len(card.Clips) == 0 {
+				return Canvas{}, ErrPlan
+			}
+			names[card.Name] = true
+			for col, ordinals := range [][]int{card.Shots, card.Clips} {
+				dests := ids
+				if col == 1 {
+					dests = videos
+				}
+				for _, j := range ordinals {
+					if j < 1 || j > len(dests) {
+						return Canvas{}, ErrPlan
+					}
+					n := g.Node(dests[j-1])
+					if !n.AcceptsCards() || n.Sampling.Continuity.Card(kind == 1) != (Cue{}) {
+						return Canvas{}, ErrPlan
+					}
+					n.Sampling.Continuity.Set(kind == 1, card.Cue)
+				}
+			}
 		}
 	}
 	if len(s.Order) > 0 {

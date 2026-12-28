@@ -19,6 +19,9 @@ func (m *Model) viewMaterial(o link.Output) {
 		return
 	}
 	p.Select(o)
+	if o.Format == "wav" {
+		return
+	}
 	dir, err := m.outputRoot(false)
 	if err != nil {
 		p.Note = "缺少文件"

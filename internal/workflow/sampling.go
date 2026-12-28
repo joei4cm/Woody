@@ -12,8 +12,9 @@ import (
 
 // Zero values keep the native checkpoint profile and pre-studio journals.
 type Sampling struct {
-	Seconds                            int    `json:",omitempty"`
-	Resolution                         string `json:",omitempty"`
+	Continuity                         Continuity `json:",omitzero"`
+	Seconds                            int        `json:",omitempty"`
+	Resolution                         string     `json:",omitempty"`
 	LoRA, Control, Mask                string
 	Edges                              bool
 	LoRAWeight, ControlWeight, Denoise float64
@@ -25,6 +26,9 @@ type Sampling struct {
 }
 
 func (s Sampling) Valid(model, aspect string) bool {
+	if !s.Continuity.Character.Valid() || !s.Continuity.Scene.Valid() {
+		return false
+	}
 	if IsCloud(model) {
 		seconds, res := s.ClipSettings()
 		return seconds >= 4 && seconds <= 15 && (res == "480p" || res == "720p" || res == "1080p") && s == s.ForModel(model) && s.Seed >= 0 && s.Seed < 1<<52 && (aspect == "" || aspect == "9:16" || aspect == "1:1")
@@ -35,7 +39,7 @@ func (s Sampling) Valid(model, aspect string) bool {
 		return false
 	}
 	if p.Name != "" && !p.Wan {
-		if s.Negative != "" || s.Motion < 0 || s.Motion > 255 {
+		if s.Continuity != (Continuity{}) || s.Negative != "" || s.Motion < 0 || s.Motion > 255 {
 			return false
 		}
 	} else if s.Motion != 0 {
@@ -167,6 +171,10 @@ func mapMotion(v int) int {
 func (s Sampling) API(model, text, aspect string) ([]byte, error) {
 	p := VideoProfile(model)
 	if IsCloud(model) || !s.Valid(model, aspect) || len(text) > 8192 || ((p.Name == "" || p.TextOnly) && strings.TrimSpace(text) == "") || p.Name != "" && !p.Wan && text != "" {
+		return nil, ErrPlan
+	}
+	text = s.Continuity.Prompt(text)
+	if len(text) > 8192 {
 		return nil, ErrPlan
 	}
 	s.Pin()

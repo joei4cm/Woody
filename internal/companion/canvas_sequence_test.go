@@ -1,10 +1,12 @@
 package companion
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/link"
 	"woody/internal/testui"
 	"woody/internal/workflow"
 )
@@ -70,4 +72,32 @@ func TestMobileCutTimeline(t *testing.T) {
 	if len(join.Inputs) != 2 || join.Inputs[0] != g.Nodes[3].ID {
 		t.Fatal("remove after moving")
 	}
+
+	wav := link.Output{ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Format: "wav", Digest: strings.Repeat("a", 64), Size: 62000, Created: time.Date(2026, 6, 22, 15, 4, 0, 0, time.Local)}
+	v.TrackSupport = true
+	v.Materials = []link.Output{wav}
+	tt.SetSize(390, 826)
+	frame()
+	tap("时间轴 · 06")
+	tap("画中画")
+	if g.Nodes[5].Trim.Track.Width != 35 {
+		t.Fatal("overlay", g.Nodes[5].Trim)
+	}
+	g.Nodes[5].Trim.Track.Start = 42
+	frame()
+	testui.Capture(t, tt, "tracks-phone")
+	tap("音轨")
+	tap("+  WAV")
+	tap("WAV   ·   06-22 15:04   ·   ABCD")
+	if g.Nodes[5].Trim.Track.Voice.ID != wav.ID {
+		t.Fatal("audio", g.Nodes[5].Trim)
+	}
+	g.Nodes[5].Trim.Track.Voice.Start = 12
+	g.Nodes[5].Trim.Track.Voice.In = 8
+	g.Nodes[5].Trim.Track.Voice.Out = 16
+	frame()
+	testui.Capture(t, tt, "tracks-audio")
+	tt.SetSize(1100, 840)
+	frame()
+	testui.Capture(t, tt, "tracks-tablet")
 }

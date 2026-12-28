@@ -181,8 +181,8 @@ func liveDifference(c *ui.Context, g, other workflow.Canvas, id int) string {
 			details = append(details, fmt.Sprintf("← %02d", k+1))
 		}
 	}
-	if n.Text != "" && (peer == nil || n.Text != peer.Text) {
-		details = append(details, n.Text)
+	if text := n.Sampling.Continuity.Prompt(n.Text); text != "" && (peer == nil || peer.Sampling.Continuity.Prompt(peer.Text) != text) {
+		details = append(details, text)
 	}
 	if n.Tool == "video" && (peer == nil || peer.Trim != n.Trim) {
 		details = append(details, locale.T(c, "保留区间")+" · "+n.Trim.String())

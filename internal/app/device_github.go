@@ -36,6 +36,9 @@ func (m *Model) activePull(d *pullPanel) bool {
 	return m.github == d
 }
 func (m *Model) closeDeviceGitHub(device *link.Device) {
+	if device != nil && m.director.repair.device == device {
+		m.director.repair.stop()
+	}
 	if device != nil {
 		key := planRecipient(device)
 		if key == "" && m.sharing.studios[device] != nil {

@@ -127,11 +127,14 @@ func IsSeedance(model string) bool { return model == SeedanceFrame || model == S
 // identifier for incremental execution, never a reproducibility claim.
 func (s Sampling) ForModel(model string) Sampling {
 	if IsCloud(model) {
-		next := Sampling{Seed: s.Seed}
+		next := Sampling{Seed: s.Seed, Continuity: s.Continuity}
 		if IsSeedance(model) {
 			next.Seconds, next.Resolution = s.Seconds, s.Resolution
 		}
 		return next
+	}
+	if p := VideoProfile(model); p.Name != "" && !p.AcceptsPrompt() {
+		s.Continuity = Continuity{}
 	}
 	s.Seconds, s.Resolution = 0, ""
 	return s

@@ -71,6 +71,9 @@ func (m *Model) materialPanel(c *ui.Context, h *host, e *canvasEditor, v *link.S
 		Load: func(item link.Output) {
 			s.stopDownload()
 			panel.Select(item)
+			if item.Format == "wav" {
+				return
+			}
 			m.fetchOutput(h, item, true)
 			panel.Pending = s.transfer != nil
 		},
