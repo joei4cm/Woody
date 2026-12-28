@@ -12,7 +12,7 @@
 
 每台设备都会根据你的选择调整追问建议。打开 [Computer Use](docs/guides/computer-use.md)，可以逐步确认操作，也可以标出允许点击的位置，让 Woody 连续完成几步。
 
-在桌面或 Bullseye 上写下创意，让 Agent [编排分镜和运镜](docs/guides/native-workflows.md#从一句话到可编辑的短片)。复用角色和场景参考图，在时间轴上[预演画中画动画](docs/guides/native-workflows.md#预演镜头与移动画中画)并混音。生成失败后可先核对修复方案，再继续执行。支持本机 ComfyUI、FFmpeg 和云端 [Higgsfield、TapNow](docs/guides/native-workflows.md#云端生成)。在配对设备间[协作编辑画布](docs/guides/native-workflows.md#多端实时协作)、共享指定素材、合并分支并复用[节点缓存](docs/guides/native-workflows.md#在分支上试镜头查看每个节点的结果)。
+在桌面或 Bullseye 上写下创意，让 Agent [编排分镜和运镜](docs/guides/native-workflows.md#从一句话到可编辑的短片)。复用角色和场景参考图，在时间轴上[试听混音、调整转场与运动曲线](docs/guides/native-workflows.md#预演镜头与移动画中画)，导出时可开启[自动试片和成片抽检](docs/guides/native-workflows.md#自动试片和成片抽检)。生成失败后可先核对修复方案，再继续执行。支持本机 ComfyUI、FFmpeg 和云端 [Higgsfield、TapNow](docs/guides/native-workflows.md#云端生成)。在配对设备间[协作编辑画布](docs/guides/native-workflows.md#多端实时协作)、共享指定素材、合并分支并复用[节点缓存](docs/guides/native-workflows.md#在分支上试镜头查看每个节点的结果)。
 
 ## 试跑
 

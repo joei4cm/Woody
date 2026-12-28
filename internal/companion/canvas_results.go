@@ -115,6 +115,9 @@ func (r *nodeInspector) authorized(h *host, item link.Output) bool {
 }
 
 func (h *host) recheckResults() {
+	if !fullAccess(h) || h.panel != "studio" || !h.studio.canvas.open || h.view.Work.Studio == nil || !h.view.Work.Studio.AudioPreview {
+		h.studio.sound.Stop()
+	}
 	if !fullAccess(h) || h.panel != "studio" || !h.studio.canvas.open || h.view.Work.Studio == nil || !h.view.Work.Studio.NodePosters {
 		h.studio.posters.Limit(nil)
 	}

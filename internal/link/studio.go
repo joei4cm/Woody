@@ -18,6 +18,10 @@ type Repair struct {
 	Checking, Unavailable bool   `json:",omitempty"`
 }
 type Launch struct {
+	// Opaque handles for A, B and the assembled cut in this device's inbox.
+	Takes        [3]string            `json:",omitzero"`
+	Trial        workflow.Trial       `json:",omitzero"`
+	Quality      workflow.Quality     `json:",omitzero"`
 	Repair       Repair               `json:",omitzero"`
 	ResumeToken  string               `json:",omitempty"`
 	WaitToken    string               `json:",omitempty"`
@@ -51,33 +55,36 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
-	ReferenceSupport     bool              `json:",omitempty"`
-	References           []ReferenceCard   `json:",omitempty"`
-	KeyframeSupport      bool              `json:",omitempty"`
-	TrackSupport         bool              `json:",omitempty"`
-	NodePosters          bool              `json:",omitempty"`
-	Planner, PlannerName string            `json:",omitempty"`
-	Story                *CanvasSlot       `json:",omitempty"`
-	MaterialSupport      bool              `json:",omitempty"`
-	Materials            []Output          `json:",omitempty"`
-	BudgetSupport        bool              `json:",omitempty"`
-	MotionPreview        bool              `json:",omitempty"`
-	RecentRuns           []Launch          `json:",omitempty"`
-	Incremental          bool              `json:",omitempty"`
-	NodeCache            map[int]NodeCache `json:",omitempty"`
-	AutoSeeds            map[int]int64     `json:",omitempty"`
-	Cached               []int             `json:",omitempty"`
-	MultiCanvas          bool              `json:",omitempty"`
-	Boards               []LiveCanvas      `json:",omitempty"`
-	Live                 *LiveCanvas       `json:",omitempty"`
-	CanvasPeers          []CanvasPeer      `json:",omitempty"`
-	Incoming             *CanvasOffer      `json:",omitempty"`
-	Canvas               *CanvasSlot       `json:",omitempty"`
-	LoRAs, Controls      []string          `json:",omitempty"`
-	Items                []Output
-	Plans                []Launch
-	Models               []string
-	Active, Problem      string
+	TrialSupport                    bool              `json:",omitempty"`
+	CurveSupport, TransitionSupport bool              `json:",omitempty"`
+	AudioPreview                    bool              `json:",omitempty"`
+	ReferenceSupport                bool              `json:",omitempty"`
+	References                      []ReferenceCard   `json:",omitempty"`
+	KeyframeSupport                 bool              `json:",omitempty"`
+	TrackSupport                    bool              `json:",omitempty"`
+	NodePosters                     bool              `json:",omitempty"`
+	Planner, PlannerName            string            `json:",omitempty"`
+	Story                           *CanvasSlot       `json:",omitempty"`
+	MaterialSupport                 bool              `json:",omitempty"`
+	Materials                       []Output          `json:",omitempty"`
+	BudgetSupport                   bool              `json:",omitempty"`
+	MotionPreview                   bool              `json:",omitempty"`
+	RecentRuns                      []Launch          `json:",omitempty"`
+	Incremental                     bool              `json:",omitempty"`
+	NodeCache                       map[int]NodeCache `json:",omitempty"`
+	AutoSeeds                       map[int]int64     `json:",omitempty"`
+	Cached                          []int             `json:",omitempty"`
+	MultiCanvas                     bool              `json:",omitempty"`
+	Boards                          []LiveCanvas      `json:",omitempty"`
+	Live                            *LiveCanvas       `json:",omitempty"`
+	CanvasPeers                     []CanvasPeer      `json:",omitempty"`
+	Incoming                        *CanvasOffer      `json:",omitempty"`
+	Canvas                          *CanvasSlot       `json:",omitempty"`
+	LoRAs, Controls                 []string          `json:",omitempty"`
+	Items                           []Output
+	Plans                           []Launch
+	Models                          []string
+	Active, Problem                 string
 }
 
 type Output struct {
@@ -89,8 +96,9 @@ type Output struct {
 const OutputBlock = 384 << 10
 
 type OutputRead struct {
-	Poster     bool `json:",omitempty"`
-	Motion     bool `json:",omitempty"`
+	Audio      *workflow.AudioWindow `json:",omitempty"`
+	Poster     bool                  `json:",omitempty"`
+	Motion     bool                  `json:",omitempty"`
 	ID, Digest string
 	Offset     int
 }

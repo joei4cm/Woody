@@ -17,7 +17,7 @@ func (m *Model) cutPreview() *assets.TimelinePreview {
 		room = d.live.room
 	}
 	prepared := false
-	return &assets.TimelinePreview{Scope: fmt.Sprintf("%s\x00%s/%d", m.repoPath, room, d.canvasIDs[cutNode]), Aspect: d.aspect, Source: func(slot int) assets.CutSource {
+	return &assets.TimelinePreview{Scope: fmt.Sprintf("%s\x00%s/%d", m.repoPath, room, d.canvasIDs[cutNode]), Aspect: d.aspect, Sound: m.soundSource, Session: &d.sound, Source: func(slot int) assets.CutSource {
 		var out assets.CutSource
 		if !prepared {
 			m.preparePosters(false)
@@ -52,5 +52,40 @@ func (m *Model) cutPreview() *assets.TimelinePreview {
 			return workflow.MotionPreview(ctx, dir, file)
 		}
 		return out
+	}}
+}
+
+func (m *Model) soundSource(slot int, voice string) assets.SoundSource {
+	d := &m.director
+	lookup := func() workflow.Step {
+		if voice != "" {
+			a := m.materialLibrary()
+			e := a.find(voice)
+			if !a.blocked && e.Output.Format == "wav" && e.Output.Valid() {
+				return workflow.Step{Output: e.Name, Digest: e.Output.Digest}
+			}
+		} else if slot > 0 && slot <= len(d.Clips) {
+			return d.posters.files[d.canvasIDs[firstClip+slot-1]]
+		}
+		return workflow.Step{}
+	}
+	file := lookup()
+	if file.Digest == "" {
+		return assets.SoundSource{}
+	}
+	project, room := m.repoPath, d.posters.room
+	return assets.SoundSource{Key: voice + "/" + file.Digest, Load: func(ctx context.Context, w workflow.AudioWindow) ([]byte, error) {
+		m.mu.Lock()
+		if ctx.Err() != nil || m.resident.shuttingDown || !m.creative.open || m.repoPath != project || room != d.posters.room || lookup().Digest != file.Digest {
+			m.mu.Unlock()
+			return nil, workflow.ErrAudioTrack
+		}
+		dir, err := m.outputRoot(false)
+		m.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		return workflow.PreviewAudio(ctx, dir, file, w)
 	}}
 }

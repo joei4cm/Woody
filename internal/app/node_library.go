@@ -220,7 +220,14 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 		return m.nodeOutput(dev, s, read.ID)
 	}
 	item := lookup()
-	if read.Poster && read.Motion || item.Output.Format != "mp4" && !(read.Poster && item.Output.Format == "png") || !item.Output.Valid() || item.Output.Digest != read.Digest {
+	if !item.Output.Valid() || item.Output.Digest != read.Digest {
+		return link.NodePreview{}, changed
+	}
+	if read.Audio != nil {
+		if !read.Audio.Valid() || read.Motion || read.Poster || item.Output.Format != "mp4" && item.Output.Format != "wav" {
+			return link.NodePreview{}, changed
+		}
+	} else if read.Poster && read.Motion || item.Output.Format != "mp4" && !(read.Poster && item.Output.Format == "png") {
 		return link.NodePreview{}, changed
 	}
 	dir, err := m.outputRoot(false)
@@ -231,6 +238,9 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 		Render: func(ctx context.Context) ([]byte, error) {
 			defer dir.Close()
 			step := workflow.Step{Output: item.Name, Digest: item.Output.Digest}
+			if read.Audio != nil {
+				return workflow.PreviewAudio(ctx, dir, step, *read.Audio)
+			}
 			if read.Poster {
 				return workflow.Poster(ctx, dir, step)
 			}

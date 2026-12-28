@@ -58,7 +58,7 @@ func trackRuler(c *ui.Context, clips []TimelineClip, at int) {
 	}
 }
 
-func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip, at int, items []link.Output, keyframes bool) bool {
+func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip, at int, items []link.Output, keyframes bool, player *cutPlayer) bool {
 	tr := func(s string) string { return locale.T(c, s) }
 	t := c.Theme()
 	audio := ui.Local(root, "audio", func() bool { return false })
@@ -87,6 +87,7 @@ func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip,
 		if tab("画中画", inset && !*audio, !inset && main <= 1) {
 			if !inset {
 				track.Width, track.Corner = 35, 3
+				track.Transition = workflow.Transition{}
 			}
 			*audio = false
 		}
@@ -105,10 +106,13 @@ func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip,
 		})
 	}
 	if !*audio {
+		if track.Width == 0 && clip.Transitions {
+			transitionPanel(c, h, clips, at, player)
+		}
 		if track.Width > 0 {
 			Enter(c, ui.Column(c)).Gap(2).Children(func() {
 				if keyframes && track.Motion.Enabled {
-					keyframePanel(c, h, clip.ID, track, tab, slider)
+					keyframePanel(c, h, clip.ID, clip.Curves, track, tab, slider)
 				} else {
 					ui.Row(c).Gap(4).Children(func() {
 						for i, arrow := range []string{"↖", "↗", "↙", "↘"} {

@@ -715,7 +715,7 @@ func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Mode
 	var clips []assets.TimelineClip
 	for _, id := range n.Inputs {
 		if src := g.Node(id); src != nil {
-			clips = append(clips, assets.TimelineClip{ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
+			clips = append(clips, assets.TimelineClip{Curves: v.CurveSupport, Transitions: v.TransitionSupport, ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
 		}
 	}
 	assets.CutTracks(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) }, v.Materials, v.TrackSupport, v.KeyframeSupport, m.cutPreview(h, g))

@@ -88,7 +88,7 @@ func mixTracks(ctx context.Context, tmp string, dir *os.Root, files []Step, aspe
 	if total < 1 {
 		return nil, ErrPlan
 	}
-	var filter, main, tracks strings.Builder
+	var filter, tracks strings.Builder
 	w, h := dimensions(aspect, false)
 	at := func(percent int) int { return total * percent / 100 }
 	for i, file := range files {
@@ -97,8 +97,6 @@ func mixTracks(ctx context.Context, tmp string, dir *os.Root, files []Step, aspe
 		if layer.Width > 0 {
 			width, height = w*layer.Width/200*2, h*layer.Width/200*2
 			timeline[i].start = at(layer.Start)
-		} else {
-			fmt.Fprintf(&main, "[v%d]", i)
 		}
 		c := timeline[i]
 		fmt.Fprintf(&filter, "[%d:v:0]trim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,tpad=stop_mode=clone:stop=%d,trim=end_frame=%d", i, c.first, c.end, width, height, width, height, fps, c.frames, c.frames)
@@ -107,7 +105,8 @@ func mixTracks(ctx context.Context, tmp string, dir *os.Root, files []Step, aspe
 		}
 		fmt.Fprintf(&filter, "[v%d];", i)
 	}
-	fmt.Fprintf(&filter, "%sconcat=n=%d:v=1:a=0[base];", main.String(), mains)
+	main := transitionInputs(&filter, files, timeline, w, h, fps)
+	fmt.Fprintf(&filter, "%sconcat=n=%d:v=1:a=0[base];", main, mains)
 	out := "base"
 	for i, file := range files {
 		layer := file.Trim.Track
@@ -124,8 +123,8 @@ func mixTracks(ctx context.Context, tmp string, dir *os.Root, files []Step, aspe
 		if m := layer.Motion; m.Enabled {
 			timing := timeline[i]
 			visible := min(timing.frames, total-timing.start)
-			x = overlayAxis("W-w", m.From.X, m.Via.X, m.To.X, m.At, timing.start, visible, fps)
-			y = overlayAxis("H-h", m.From.Y, m.Via.Y, m.To.Y, m.At, timing.start, visible, fps)
+			x = m.overlayAxis("W-w", m.From.X, m.Via.X, m.To.X, timing.start, visible, fps)
+			y = m.overlayAxis("H-h", m.From.Y, m.Via.Y, m.To.Y, timing.start, visible, fps)
 		}
 		next := fmt.Sprintf("overlay%d", i)
 		fmt.Fprintf(&filter, "[%s][v%d]overlay=x=%s:y=%s:eof_action=pass:repeatlast=0[%s];", out, i, x, y, next)

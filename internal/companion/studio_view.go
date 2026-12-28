@@ -414,7 +414,22 @@ func (m *Model) studioOutputs(c *ui.Context, h *host, v *link.StudioView, busy b
 				if item.Format == "png" && s.frame == item.ID && s.image != nil {
 					ui.Box(c).Size(42, 42).Radius(6).Clip().Children(func() { ui.Image(c, s.image).Fill().Fit(ui.Cover) })
 				} else {
-					tag(c, strings.ToUpper(item.Format), t.Accent)
+					label := strings.ToUpper(item.Format)
+					if item.Format == "mp4" {
+						for _, run := range v.RecentRuns {
+							if run.State != workflow.Finished || run.Trial.Pick == 0 {
+								continue
+							}
+							if j := slices.Index(run.Takes[:], item.ID); j >= 0 {
+								label = []string{fmt.Sprintf("A %02d", run.Trial.A), fmt.Sprintf("B %02d", run.Trial.B), tr("合成短片")}[j]
+								if j == 0 && run.Trial.Pick == run.Trial.A || j == 1 && run.Trial.Pick == run.Trial.B {
+									label += " ✓"
+								}
+								break
+							}
+						}
+					}
+					tag(c, label, t.Accent)
 				}
 				ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
 					ui.Text(c, item.Created.Local().Format("01-02  15:04")).FontSize(13).FontWeight(550)

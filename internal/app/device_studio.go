@@ -160,7 +160,7 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	if s == nil {
 		return nil
 	}
-	v := &link.StudioView{TrackSupport: true, KeyframeSupport: true, NodePosters: true, BudgetSupport: true, MotionPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
+	v := &link.StudioView{TrialSupport: true, TrackSupport: true, KeyframeSupport: true, CurveSupport: true, TransitionSupport: true, NodePosters: true, BudgetSupport: true, MotionPreview: true, AudioPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
 	if a := m.materialLibrary(); !a.blocked {
 		v.MaterialSupport = true
 		v.Materials = a.outputs()

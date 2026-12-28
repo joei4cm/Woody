@@ -54,6 +54,11 @@ func (r Routine) stepKey(i int) string {
 		return "" // Calendar exports include a fresh generation timestamp.
 	}
 	model, aspect := s.Model, r.Aspect
+	if s.Tool == "join" {
+		// Rebuild older cuts whose MP4 timebase dropped the last frame duration.
+		// All upstream render keys stay reusable.
+		model = "woody-cut-cfr-v2"
+	}
 	if s.Tool == "shot" {
 		model = r.Image
 	}

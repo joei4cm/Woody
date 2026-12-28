@@ -26,7 +26,7 @@ func (r Routine) TrialPair(i int) bool {
 }
 
 func (r Routine) canPair(i int) bool {
-	if !r.Wired || i < 0 || i+1 >= len(r.Steps) {
+	if r.Trial.B > 0 && r.Trial.B == i+2 || !r.Wired || i < 0 || i+1 >= len(r.Steps) {
 		return false
 	}
 	a, b := r.Steps[i], r.Steps[i+1]

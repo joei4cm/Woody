@@ -18,7 +18,7 @@
 
 Follow-up suggestions learn from your choices on each device. With [Computer Use](docs/guides/computer-use.md), review each action or mark one-time click targets for a short guided run.
 
-Turn a brief into an editable [storyboard](docs/guides/native-workflows.md#从一句话到可编辑的短片) on desktop or Bullseye. Reuse character and scene references, [preview animated overlays](docs/guides/native-workflows.md#预演镜头与移动画中画) and mix audio. Review proposed fixes before retrying a failed render. Generate locally with ComfyUI and FFmpeg or use [Higgsfield and TapNow](docs/guides/native-workflows.md#云端生成). [Share canvases](docs/guides/native-workflows.md#多端实时协作) and selected assets across paired devices, then merge branches and reuse verified results.
+Turn a brief into an editable [storyboard](docs/guides/native-workflows.md#从一句话到可编辑的短片) on desktop or Bullseye. Reuse character and scene references, [preview audio, transitions and motion curves](docs/guides/native-workflows.md#预演镜头与移动画中画), then [compare two takes](docs/guides/native-workflows.md#自动试片和成片抽检) before export. Review proposed fixes before retrying a failed render. Generate locally with ComfyUI and FFmpeg or use [Higgsfield and TapNow](docs/guides/native-workflows.md#云端生成). [Share canvases](docs/guides/native-workflows.md#多端实时协作) and selected assets across paired devices, then merge branches and reuse verified results.
 
 ## Try it locally
 

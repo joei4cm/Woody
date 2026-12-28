@@ -1,6 +1,9 @@
 package link
 
-import "woody/internal/modelopts"
+import (
+	"woody/internal/modelopts"
+	"woody/internal/workflow"
+)
 
 // Only projected for a full grant, separately from the read-only task view.
 // ChatOptions contains only user-facing choices. A source is an ID, never
@@ -169,21 +172,22 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
-	Reference                                              *ReferenceCard `json:",omitempty"`
-	MaterialFrame                                          int            `json:",omitempty"`
-	CloudLimit                                             int            `json:",omitempty"`
-	CloudApproved                                          bool           `json:",omitempty"`
-	OriginID, OriginVersion, OriginMeta                    string         `json:",omitempty"`
-	MergeChoices                                           map[int]bool   `json:",omitempty"`
-	CanvasNode                                             int            `json:",omitempty"`
-	CanvasVersion, Meta                                    string         `json:",omitempty"`
-	Pinned                                                 bool           `json:",omitempty"`
-	Canvas                                                 *CanvasSlot    `json:",omitempty"`
-	Media                                                  string         `json:",omitempty"`
-	AcceptRisk                                             bool           `json:",omitempty"`
-	ScopedCode, AutoRepair                                 bool           `json:",omitempty"`
-	Position                                               *Position      `json:",omitempty"`
-	Node, Peer                                             string         `json:",omitempty"`
+	Audition                                               workflow.TrialChoice `json:",omitzero"`
+	Reference                                              *ReferenceCard       `json:",omitempty"`
+	MaterialFrame                                          int                  `json:",omitempty"`
+	CloudLimit                                             int                  `json:",omitempty"`
+	CloudApproved                                          bool                 `json:",omitempty"`
+	OriginID, OriginVersion, OriginMeta                    string               `json:",omitempty"`
+	MergeChoices                                           map[int]bool         `json:",omitempty"`
+	CanvasNode                                             int                  `json:",omitempty"`
+	CanvasVersion, Meta                                    string               `json:",omitempty"`
+	Pinned                                                 bool                 `json:",omitempty"`
+	Canvas                                                 *CanvasSlot          `json:",omitempty"`
+	Media                                                  string               `json:",omitempty"`
+	AcceptRisk                                             bool                 `json:",omitempty"`
+	ScopedCode, AutoRepair                                 bool                 `json:",omitempty"`
+	Position                                               *Position            `json:",omitempty"`
+	Node, Peer                                             string               `json:",omitempty"`
 	Chat                                                   ChatOptions
 	Revision, Kind, Target, Text, Mode, Quote, Path, Model string
 	Members                                                []string

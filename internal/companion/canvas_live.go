@@ -104,6 +104,7 @@ func (ms *mobileStudio) leaveLive() {
 }
 
 func (ms *mobileStudio) pauseCanvas() {
+	ms.sound.Stop()
 	ms.posters.Limit(nil)
 	ms.closeResults()
 	ms.browser.close()
