@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -131,6 +132,32 @@ func TestDesktopPosters(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	testui.Capture(t, tt, "poster-desktop")
+	if video {
+		m.mu.Lock()
+		m.director.selectNode(cutNode)
+		m.director.Clips[1].Trim.Track = workflow.Track{Width: 36, Corner: 3}
+		m.mu.Unlock()
+		tt.Frame()
+		tt.Frame()
+		clickSave(t, tt, "静音预演")
+		waitFor(t, func() bool {
+			tt.Frame()
+			return !strings.Contains(strings.Join(tt.Texts(), " "), "抽帧中")
+		})
+		if strings.Contains(strings.Join(tt.Texts(), " "), "缺少片段") {
+			t.Fatal(tt.Texts())
+		}
+		clickSave(t, tt, "播放预览")
+		tt.Advance(225 * time.Millisecond)
+		tt.Frame()
+		testui.Capture(t, tt, "playback-desktop")
+		clickSave(t, tt, "暂停预览", "静音预演")
+		m.mu.Lock()
+		m.director.Clips[1].Trim = workflow.Trim{}
+		m.mu.Unlock()
+		tt.Frame()
+		tt.Frame()
+	}
 	clickSave(t, tt, "节点结果 · 01")
 	x := nodeResultsReady(t, m, tt)
 	if x.node != g.Nodes[0].ID || x.preview.problem != "" {

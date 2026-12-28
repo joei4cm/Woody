@@ -13,6 +13,7 @@ import (
 type FaultCode string
 
 const (
+	FaultLoRA        FaultCode = "lora"
 	FaultMemory      FaultCode = "gpu-memory"
 	FaultModel       FaultCode = "model"
 	FaultExtension   FaultCode = "extension"
@@ -53,7 +54,7 @@ func (f Finding) Valid(steps int) bool {
 		return false
 	}
 	switch f.Code {
-	case FaultMemory, FaultModel, FaultExtension, FaultQueue, FaultLocal, FaultAuth, FaultQuota, FaultTools, FaultCloud, FaultMedia, FaultFrame, FaultAudio, FaultEditor, FaultStorage, FaultPlan, FaultInterrupted, FaultDelivery:
+	case FaultLoRA, FaultMemory, FaultModel, FaultExtension, FaultQueue, FaultLocal, FaultAuth, FaultQuota, FaultTools, FaultCloud, FaultMedia, FaultFrame, FaultAudio, FaultEditor, FaultStorage, FaultPlan, FaultInterrupted, FaultDelivery:
 		return true
 	}
 	return false
@@ -67,6 +68,7 @@ func (inc Incident) Valid(steps int) bool {
 }
 
 var (
+	errLoRA       = errors.New("unavailable LoRA")
 	errMemory     = errors.New("gpu memory exhausted")
 	errCheckpoint = errors.New("unknown model or weight")
 	errExtension  = errors.New("node unavailable")
@@ -87,9 +89,14 @@ func graphRejection(data []byte) error {
 	if problem.Error.Type == "invalid_prompt" || problem.Error.Type == "missing_node_type" {
 		return errors.Join(ErrJob, errExtension)
 	}
-	for _, node := range problem.Nodes {
+	for id, node := range problem.Nodes {
 		for _, e := range node.Errors {
 			if e.Type == "value_not_in_list" {
+				// Local graph node 20 is the optional LoRA loader. Only
+				// isolate it when no other node was rejected.
+				if id == "20" && len(problem.Nodes) == 1 {
+					return errors.Join(ErrJob, errLoRA)
+				}
 				return errors.Join(ErrJob, errCheckpoint)
 			}
 		}
@@ -123,6 +130,8 @@ func queueFailure(messages json.RawMessage) error {
 }
 func diagnose(err error) FaultCode {
 	switch {
+	case errors.Is(err, errLoRA):
+		return FaultLoRA
 	case errors.Is(err, errMemory):
 		return FaultMemory
 	case errors.Is(err, errCheckpoint):

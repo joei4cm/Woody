@@ -364,17 +364,30 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		}
 	})
 	if d.cue != nil {
-		g, _, err := m.desktopCanvas()
+		g, refs, err := m.desktopCanvas()
 		if err != nil {
 			d.cue = nil
 			d.problem = "请检查工作流"
 			return
 		}
-		closed, applied := d.cue.Panel(c, false, &g, d.observeIME)
+		for i, ref := range refs {
+			g.Nodes[i].Frame = liveFrameID("editor", ref)
+		}
+		closed, applied := d.cue.Panel(c, false, &g, d.observeIME, m.cueLibrary())
 		if applied {
+			d.cardRestore = map[int]referenceChange{}
 			for i, n := range g.Nodes {
 				if n.AcceptsCards() {
-					d.sample[d.stepID(i)].Continuity = n.Sampling.Continuity
+					f := &d.sample[d.stepID(i)]
+					before := *f
+					f.Continuity = n.Sampling.Continuity
+					if o, ok := d.cue.Reference(n.ID); ok {
+						item := m.materialLibrary().find(o.ID)
+						f.reference = workflow.Reference{Name: item.Name, Digest: o.Digest}
+						f.Mask, f.Denoise, f.undo, f.redo = n.Sampling.Mask, n.Sampling.Denoise, nil, nil
+						f.loading, f.refPreview = nil, d.album.Picture
+						d.cardRestore[n.ID] = referenceChange{before: before, after: f.Sampling, source: f.reference}
+					}
 				}
 			}
 			d.problem = ""
@@ -536,7 +549,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			clip := &d.Clips[src]
 			clips = append(clips, assets.TimelineClip{ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
 		}
-		assets.CutTracks(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) }, m.materialLibrary().outputs(), true)
+		assets.CutTracks(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) }, m.materialLibrary().outputs(), true, true, m.cutPreview())
 		ui.Row(c).Gap(5).Wrap().Children(func() {
 			for i := range d.Clips {
 				if !slices.Contains(d.Cut, i) {
@@ -558,6 +571,9 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 			d.cue = assets.EditCue(g, scene)
 		})
+		if _, ok := d.cardRestore[d.canvasIDs[id]]; ok && d.undoReference(false) {
+			m.actionButton(c, p, tr("撤销编辑")+" · "+tr("应用参考图"), iconBack, false, false, func() { d.undoReference(true) })
+		}
 	}
 	if (n.kind == "shot" || n.kind == "video") && workflow.IsCloud(model) {
 		assets.Change(c, ui.Column(c).Gap(6).Padding(8).Radius(7).Background(p.active), model).Children(func() {

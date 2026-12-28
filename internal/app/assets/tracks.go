@@ -58,7 +58,7 @@ func trackRuler(c *ui.Context, clips []TimelineClip, at int) {
 	}
 }
 
-func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip, at int, items []link.Output) bool {
+func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip, at int, items []link.Output, keyframes bool) bool {
 	tr := func(s string) string { return locale.T(c, s) }
 	t := c.Theme()
 	audio := ui.Local(root, "audio", func() bool { return false })
@@ -75,6 +75,7 @@ func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip,
 		inset := track.Width > 0
 		if tab("主轨", !inset && !*audio, false) {
 			track.Width, track.Corner, track.Start = 0, 0, 0
+			track.Motion = workflow.Motion{}
 			*audio = false
 		}
 		main := 0
@@ -106,28 +107,42 @@ func trackPanel(c *ui.Context, root ui.Element, h float32, clips []TimelineClip,
 	if !*audio {
 		if track.Width > 0 {
 			Enter(c, ui.Column(c)).Gap(2).Children(func() {
-				ui.Row(c).Gap(4).Children(func() {
-					for i, arrow := range []string{"↖", "↗", "↙", "↘"} {
-						name := tr("画中画") + " " + arrow
-						b := Control(c).Label(name).Tooltip(name).Height(h).Basis(0).Grow(1).Center().Radius(7)
-						color := Selection(c, b, b, track.Corner == i)
-						b.Children(func() {
-							ui.Box(c).Size(24, 16).Radius(3).Background(color.Alpha(.13)).Draw(func(p *ui.Painter, r ui.Rect) {
-								x, y := r.X+2, r.Y+2
-								if i%2 == 1 {
-									x += 11
-								}
-								if i >= 2 {
-									y += 6
-								}
-								p.Fill(ui.Rect{X: x, Y: y, W: 9, H: 6}, color, 1.5)
+				if keyframes && track.Motion.Enabled {
+					keyframePanel(c, h, clip.ID, track, tab, slider)
+				} else {
+					ui.Row(c).Gap(4).Children(func() {
+						for i, arrow := range []string{"↖", "↗", "↙", "↘"} {
+							name := tr("画中画") + " " + arrow
+							b := Control(c).Label(name).Tooltip(name).Height(h).Basis(0).Grow(1).Center().Radius(7)
+							color := Selection(c, b, b, track.Corner == i)
+							b.Children(func() {
+								ui.Box(c).Size(24, 16).Radius(3).Background(color.Alpha(.13)).Draw(func(p *ui.Painter, r ui.Rect) {
+									x, y := r.X+2, r.Y+2
+									if i%2 == 1 {
+										x += 11
+									}
+									if i >= 2 {
+										y += 6
+									}
+									p.Fill(ui.Rect{X: x, Y: y, W: 9, H: 6}, color, 1.5)
+								})
 							})
-						})
-						if b.Clicked() {
-							track.Corner = i
+							if b.Clicked() {
+								track.Corner = i
+							}
 						}
-					}
-				})
+						if keyframes {
+							name := tr("关键帧")
+							b := Control(c).Label(name).Tooltip(name).Height(h).Basis(0).Grow(2).Center().Radius(7)
+							fg := Selection(c, b, b, false)
+							b.Children(func() { ui.Text(c, name).FontSize(12).FontWeight(550).TextColor(fg).SingleLine() })
+							if b.Clicked() {
+								x, y := track.Corner%2*100, track.Corner/2*100
+								track.Motion = workflow.Motion{Enabled: true, From: workflow.InsetPoint{X: x, Y: y}, To: workflow.InsetPoint{X: 100 - x, Y: 100 - y}}
+							}
+						}
+					})
+				}
 				slider("缩放", &track.Width, 15, 100)
 				slider("起点", &track.Start, 0, 99)
 			})

@@ -19,6 +19,35 @@ func EqualRenderInputs(a, b Canvas) bool {
 	})
 }
 
+// SameVideoSource compares a clip and its actual input frames. Timeline
+// order, trims, overlay positions and audio belong only to the final mix.
+func SameVideoSource(a, b Canvas, id int) bool {
+	if a.Image != b.Image || a.Aspect != b.Aspect {
+		return false
+	}
+	x, y := a.Node(id), b.Node(id)
+	if x == nil || y == nil || x.Tool != "video" || y.Tool != "video" {
+		return false
+	}
+	left, right := *x, *y
+	left.X, left.Y, left.Trim = right.X, right.Y, right.Trim
+	if !equalNode(left, right) {
+		return false
+	}
+	for _, src := range x.Inputs {
+		i, j := a.Node(src), b.Node(src)
+		if i == nil || j == nil || i.Tool != "shot" || len(i.Inputs) > 0 {
+			return false
+		}
+		f := *i
+		f.X, f.Y = j.X, j.Y
+		if !equalNode(f, *j) {
+			return false
+		}
+	}
+	return true
+}
+
 func samePosition(a, b CanvasNode) bool {
 	return math.Abs(float64(a.X-b.X)) <= .01 && math.Abs(float64(a.Y-b.Y)) <= .01
 }
@@ -211,6 +240,7 @@ func mergeNode(b, l, r CanvasNode, keepWires map[int]bool) (CanvasNode, bool) {
 	s := &n.Sampling
 	s.Continuity.Character = resolveValue(x.Continuity.Character, y.Continuity.Character, z.Continuity.Character, &bad)
 	s.Continuity.Scene = resolveValue(x.Continuity.Scene, y.Continuity.Scene, z.Continuity.Scene, &bad)
+	s.Compact = resolveValue(x.Compact, y.Compact, z.Compact, &bad)
 	s.Seed = resolveValue(x.Seed, y.Seed, z.Seed, &bad)
 	s.Steps = resolveValue(x.Steps, y.Steps, z.Steps, &bad)
 	s.CFG = resolveValue(x.CFG, y.CFG, z.CFG, &bad)

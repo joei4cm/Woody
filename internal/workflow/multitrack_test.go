@@ -150,6 +150,34 @@ func TestTracksExport(t *testing.T) {
 	if level(2400, 330) < 450 || level(2400, 770) > 45 || level(10400, 770) < 300 || level(10400, 330) < 450 {
 		t.Fatal("incorrect mix", level(2400, 330), level(2400, 770), level(10400, 770), level(10400, 330))
 	}
+	// The primary cuts this overlay in half. Check every frame against the
+	// editor's position, including a decreasing X leg and the final frame.
+	motion := Motion{Enabled: true, From: InsetPoint{100, 0}, Via: InsetPoint{0, 0}, At: 40, To: InsetPoint{50, 100}}
+	files[1].Trim.Track.Motion = motion
+	moved, err := output.assemble(ctx, dir, files)
+	if err != nil {
+		t.Fatal("motion", err)
+	}
+	pixels := run("-i", moved, "-vf", "scale=128:72", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
+	const frameBytes = 128 * 72 * 3
+	if len(pixels) != 12*frameBytes {
+		t.Fatal("duration", len(pixels))
+	}
+	for f := 0; f < 6; f++ {
+		x, y := files[1].Trim.Track.Position(float64(f) / 5)
+		data := pixels[(f+6)*frameBytes : (f+7)*frameBytes]
+		var n, sx, sy float64
+		for i := 0; i < len(data); i += 3 {
+			if data[i+2] > data[i] {
+				n++
+				sx += float64(i / 3 % 128)
+				sy += float64(i / 3 / 128)
+			}
+		}
+		if n < 2000 || math.Abs(sx/n-(32+64*x)) > 1.3 || math.Abs(sy/n-(18+36*y)) > 1.3 {
+			t.Fatalf("frame %d: blue at %.1f %.1f, expected %.1f %.1f", f, sx/n, sy/n, 32+64*x, 18+36*y)
+		}
+	}
 	files[1].Trim.Track.Gain = 50
 	if _, err := output.assemble(ctx, dir, files); !errors.Is(err, ErrAudioTrack) {
 		t.Fatal("silent source", err)

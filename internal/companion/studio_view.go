@@ -300,9 +300,17 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				if s.launch == plan {
 					planner = ""
 				}
-				assets.RepairCard(c, plan.Repair, plan.Steps, plan.State == workflow.Uncertain, true, planner, busy, func() {
+				var apply func()
+				if s.launch != plan {
+					apply = func() {
+						m.studioSend(h, link.Operation{Mode: "repair-apply", Target: plan.ID, OriginVersion: incident.ID, Node: plan.Repair.Remedy.Kind, AcceptRisk: plan.State == workflow.Uncertain})
+					}
+				}
+				if assets.RepairCard(c, plan.Repair, plan.Steps, plan.State == workflow.Uncertain, true, planner, busy, func() {
 					m.studioSend(h, link.Operation{Mode: "repair-review", Target: plan.ID, OriginVersion: incident.ID, Node: v.Planner, Meta: locale.Tag(c.Locale())})
-				})
+				}, apply) {
+					return
+				}
 			}
 			if s.launch == plan {
 				assets.CloudNotice(c, plan.Providers, plan.CloudNodes, plan.UploadFrame, plan.UploadEnd)

@@ -51,7 +51,7 @@ func validMaterials(entries []studioEntry) bool {
 	seen := map[string]bool{}
 	for _, item := range entries {
 		o := item.Output
-		if !o.Valid() || o.Format != "png" && o.Format != "mp4" && o.Format != "wav" || !workflow.MediaName(item.Name) || filepath.Ext(item.Name) != "."+o.Format || seen[o.ID] || seen[o.Digest] || len(item.Blocks) != (o.Size+link.OutputBlock-1)/link.OutputBlock {
+		if !validReferences(item) || !o.Valid() || o.Format != "png" && o.Format != "mp4" && o.Format != "wav" || !workflow.MediaName(item.Name) || filepath.Ext(item.Name) != "."+o.Format || seen[o.ID] || seen[o.Digest] || len(item.Blocks) != (o.Size+link.OutputBlock-1)/link.OutputBlock {
 			return false
 		}
 		seen[o.ID], seen[o.Digest] = true, true
@@ -182,6 +182,10 @@ func (m *Model) deviceMaterial(d *link.Device, s *deviceStudio, op link.Operatio
 		return changed
 	}
 	switch op.Mode {
+	case "material-card", "material-unpin-card":
+		if op.Reference != nil && op.Target == op.Reference.ID {
+			return m.editReference(*op.Reference, op.Mode == "material-unpin-card")
+		}
 	case "material-share":
 		// Inbox authorization is stronger than permission to preview a node.
 		for _, item := range s.items {

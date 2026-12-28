@@ -121,6 +121,12 @@ func mixTracks(ctx context.Context, tmp string, dir *os.Root, files []Step, aspe
 		if layer.Corner >= 2 {
 			y = "H-h"
 		}
+		if m := layer.Motion; m.Enabled {
+			timing := timeline[i]
+			visible := min(timing.frames, total-timing.start)
+			x = overlayAxis("W-w", m.From.X, m.Via.X, m.To.X, m.At, timing.start, visible, fps)
+			y = overlayAxis("H-h", m.From.Y, m.Via.Y, m.To.Y, m.At, timing.start, visible, fps)
+		}
 		next := fmt.Sprintf("overlay%d", i)
 		fmt.Fprintf(&filter, "[%s][v%d]overlay=x=%s:y=%s:eof_action=pass:repeatlast=0[%s];", out, i, x, y, next)
 		out = next
