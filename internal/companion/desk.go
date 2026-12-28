@@ -270,6 +270,9 @@ func (h *host) completed(o link.Operation, f *compose) {
 	h.pending = nil
 	switch o.Kind {
 	case "workflow":
+		if strings.HasPrefix(o.Mode, "canvas-capped-") {
+			o.Mode = "canvas-" + strings.TrimPrefix(o.Mode, "canvas-capped-")
+		}
 		if h.view.Work != nil {
 			h.studio.didEditBoard(h.view.Work.Studio, o)
 		}

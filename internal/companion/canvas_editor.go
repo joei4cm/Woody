@@ -242,6 +242,12 @@ func (e *canvasEditor) starters(c *ui.Context, h *host, m *Model) {
 					e.editing, e.page, e.removing = false, "", false
 				}
 			}
+			if m.action(c, tr("组件库"), assets.LibraryIcon, h.shelf.Open, false) {
+				m.toggleShelf(h)
+			}
+			if h.shelf.Open {
+				e.components(c, h, m)
+			}
 			if m.action(c, tr("粘贴模板"), attach, false, false) {
 				raw := c.ReadClipboard()
 				g := workflow.Canvas{}
@@ -285,6 +291,16 @@ func (e *canvasEditor) navigation(c *ui.Context, h *host, m *Model, v *link.Stud
 			e.plane.cancel()
 			e.editing, e.page, e.removing = true, "", false
 		}
+		if editing && glyph(c, assets.LibraryIcon, tr("组件库"), e.page == "library", false) {
+			if e.page == "library" {
+				e.page = ""
+				h.shelf.Open = false
+			} else {
+				h.shelf.Open = false
+				m.toggleShelf(h)
+				e.page = "library"
+			}
+		}
 		if v.NodeCache != nil {
 			m.resultButton(c, h, n.ID)
 		}
@@ -306,6 +322,9 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 	tr := func(k string) string { return locale.T(c, k) }
 	g := &e.graph
 	switch e.page {
+	case "library":
+		e.components(c, h, m)
+		return
 	case "sample":
 		e.sampling(c, m, n, v)
 		return

@@ -76,7 +76,13 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 		} else if d.transfer.boards == nil && d.transfer.results == nil {
 			d.transfer = canvasTransfer{}
 		}
+		m.actionButton(c, p, tr("组件库"), assets.LibraryIcon, d.shelf.Open, d.planning, func() {
+			m.cloud.open = false
+			d.closeNodeResults()
+			d.shelf.Toggle(m.loadComponents)
+		})
 		if glyph(c, p, assets.CloudIcon, tr("云端生成"), tr("云端生成")+" · Higgsfield / TapNow", m.cloud.open, false, true) {
+			d.shelf.Open = false
 			m.cloud.open = !m.cloud.open
 			m.cloud.key = ""
 		}
@@ -191,6 +197,15 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			shell.Height(room)
 		}
 		shell.Children(func() {
+			if d.shelf.Open && !d.planning {
+				panel := func() { m.componentShelf(c) }
+				if split {
+					ui.Scroll(c.Key("component-shelf")).Grow(1).Basis(0).Children(panel)
+				} else {
+					panel()
+				}
+				return
+			}
 			if m.cloud.open {
 				m.cloudSettings(c, p, split)
 				return
@@ -200,7 +215,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 					if i := d.index(d.active); i >= 0 && d.Tasks[i].Wired {
 						r := d.Tasks[i]
 						ui.Text(c, tr("执行中")).TextColor(p.brand).FontWeight(600)
-						assets.StepTrack(c, r.Cursor(), len(r.Steps), true)
+						assets.StepTrack(c, r.Completed(), len(r.Steps), true)
 						if k := r.Cursor(); k < len(r.Steps) {
 							ui.Text(c, routineStepLabel(c, k, r.Steps[k])).FontSize(13)
 						}
@@ -346,6 +361,11 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Wrap().Children(func() {
 			ui.Text(c, label).FontSize(12).TextColor(p.ink2)
 			ui.Spacer(c)
+			m.actionButton(c, p, tr("组件库"), assets.LibraryIcon, d.shelf.Open, d.planning, func() {
+				m.cloud.open = false
+				d.closeNodeResults()
+				d.shelf.Toggle(m.loadComponents)
+			})
 			if glyph(c, p, assets.CloudIcon, tr("云端生成"), "Higgsfield · TapNow", workflow.IsCloud(model), false, true) {
 				m.cloud.open = true
 			}

@@ -16,6 +16,7 @@ type canvasCheckpoint struct {
 }
 
 type canvasSession struct {
+	cloudLimit                  *int
 	share                       bool
 	peer, shareVersion, offerID string
 	editor                      canvasEditor

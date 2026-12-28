@@ -1939,5 +1939,22 @@
   "复制子工作流": "Salin subalur",
   "插入子工作流": "Sisipkan subalur",
   "设为对照": "Jadikan A",
-  "取消对照": "Tutup perbandingan"
+  "取消对照": "Tutup perbandingan",
+  "组件库": "Komponen",
+  "仅保存在此设备": "Hanya di perangkat ini",
+  "仅本次连接有效": "Hanya untuk koneksi ini",
+  "组件名称": "Nama komponen",
+  "保存子工作流": "Simpan subalur",
+  "搜索组件": "Cari komponen",
+  "在节点详情保存子工作流": "Simpan subalur dari detail simpul",
+  "确认移除": "Konfirmasi hapus",
+  "请使用不重复的短名称，最多 48 个组件": "Gunakan nama singkat dan unik. Maksimal 48 komponen.",
+  "播放预览": "Putar pratinjau",
+  "暂停预览": "Jeda pratinjau",
+  "重绘副本": "Retus salinan",
+  "重做笔画": "Ulangi sapuan",
+  "反选蒙版": "Balikkan masker",
+  "云端调用上限": "Batas panggilan cloud",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Hanya pengiriman yang dihitung. Cache dan pemeriksaan status dikecualikan. Jeda sebelum melewati batas.",
+  "调用上限不足，请重新预览": "Batas terlalu rendah. Tinjau ulang rencana."
 }

@@ -11,11 +11,12 @@ import (
 )
 
 type Launch struct {
-	UploadEnd    bool   `json:",omitempty"`
-	Providers    string `json:",omitempty"`
-	CloudNodes   int    `json:",omitempty"`
-	UploadFrame  bool   `json:",omitempty"`
-	CacheHits    int    `json:",omitempty"`
+	Budget       workflow.CloudBudget `json:",omitzero"`
+	UploadEnd    bool                 `json:",omitempty"`
+	Providers    string               `json:",omitempty"`
+	CloudNodes   int                  `json:",omitempty"`
+	UploadFrame  bool                 `json:",omitempty"`
+	CacheHits    int                  `json:",omitempty"`
 	ID, Title    string
 	Created      time.Time
 	Steps, Done  int
@@ -39,6 +40,8 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
+	BudgetSupport   bool              `json:",omitempty"`
+	MotionPreview   bool              `json:",omitempty"`
 	RecentRuns      []Launch          `json:",omitempty"`
 	Incremental     bool              `json:",omitempty"`
 	NodeCache       map[int]NodeCache `json:",omitempty"`
@@ -66,6 +69,7 @@ type Output struct {
 const OutputBlock = 384 << 10
 
 type OutputRead struct {
+	Motion     bool `json:",omitempty"`
 	ID, Digest string
 	Offset     int
 }
@@ -94,7 +98,7 @@ func (c Client) FetchOutput(ctx context.Context, o Output, w io.Writer, progress
 	dst := io.MultiWriter(w, hash)
 	for off := 0; off < o.Size; {
 		var data []byte
-		if err := c.call(ctx, "output", OutputRead{o.ID, o.Digest, off}, &data); err != nil {
+		if err := c.call(ctx, "output", OutputRead{ID: o.ID, Digest: o.Digest, Offset: off}, &data); err != nil {
 			return err
 		}
 		if len(data) != min(OutputBlock, o.Size-off) {

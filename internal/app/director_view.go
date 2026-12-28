@@ -215,6 +215,7 @@ func (m *Model) scheduleView(c *ui.Context, p paint) {
 	m.actionButton(c, p, label, iconPlay, true, err != nil || len(d.Tasks) >= 24 || d.planning || !m.liveApprovalReady(), func() {
 		d.transfer.estimate = m.cacheEstimate(r)
 		d.reviewScope = scope
+		d.cloudLimit = nil
 		d.approved = r
 		d.reviewing = true
 		d.problem = ""
@@ -249,6 +250,7 @@ func (m *Model) approveCanvas(c *ui.Context, p paint) {
 	ui.Text(c, summary).FontWeight(600).FontSize(16)
 	ui.Text(c, tr("计划将以明文保存在本机")).FontSize(13).TextColor(p.ink2)
 	assets.CloudReview(c, r, d.previewOrdinal)
+	assets.BudgetPicker(c, r, &d.cloudLimit, false)
 	if r.Image != "" {
 		name := r.Image
 		if !workflow.IsCloud(name) {
@@ -394,6 +396,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 				samplingLabel(c, p, node, r)
 			}
 		}
+		assets.BudgetStatus(c, r.Budget)
 		if r.State == workflow.Uncertain {
 			ui.Text(c, tr("请先核对队列，重试可能重复执行")).FontSize(13).TextColor(p.red)
 		}
@@ -408,7 +411,21 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 				})
 			}
 			if r.State != workflow.Finished {
-				if r.State == workflow.Waiting {
+				if r.Budget.Blocked && r.State == workflow.Paused {
+					_, count, _ := r.CloudNodes()
+					if d.armed == "budget"+r.ID {
+						assets.CloudReview(c, r, func(i int) int { return i })
+						m.actionButton(c, p, tr("确认云端生成"), iconPlay, true, false, func() {
+							if m.raiseCloudBudget(nil, r.ID, count) != nil {
+								d.problem = "请检查云端授权"
+							}
+							d.armed = ""
+						})
+						m.actionButton(c, p, tr("取消"), nil, false, false, func() { d.armed = "" })
+					} else {
+						m.actionButton(c, p, tr("预览"), iconScan, false, false, func() { d.armed = "budget" + r.ID })
+					}
+				} else if r.State == workflow.Waiting {
 					if gpuRoutine(r) && !r.Due.IsZero() && !r.Due.After(time.Now()) {
 						m.actionButton(c, p, tr("优先执行"), iconStepUp, false, d.NextGPU == r.ID, func() { m.changeRoutine(r.ID, "promote") })
 					}

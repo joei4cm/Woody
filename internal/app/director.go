@@ -15,12 +15,15 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/agent"
+	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/redact"
 	"woody/internal/workflow"
 )
 
 type personalDirector struct {
+	cloudLimit            *int
+	shelf                 assets.Shelf
 	cache                 workflow.CacheIndex
 	cacheEpoch            uint64
 	cacheLoaded, indexing bool
@@ -318,6 +321,10 @@ func (m *Model) startRoutine(index int) {
 			if j := r.Cursor(); r.HasUnconfirmed() || j < len(r.Steps) && r.Steps[j].Pending == nil && (r.Steps[j].Tool == "shot" || r.Steps[j].Tool == "video") {
 				r.State = workflow.Uncertain
 			}
+			if errors.Is(err, workflow.ErrBudget) {
+				r.State = workflow.Paused
+				d.problem = "调用上限不足，请重新预览"
+			}
 		}
 		d.Tasks[i] = r
 		cacheChanged := d.cache.RetireInvalid(r)
@@ -483,6 +490,9 @@ func (m *Model) admitRoutine() {
 	}
 	_, cloudCount, _ := r.CloudNodes()
 	r.CloudApproved = cloudCount > 0
+	if d.cloudLimit != nil && cloudCount > 0 {
+		r.Budget = workflow.CloudBudget{Enabled: true, Limit: *d.cloudLimit}
+	}
 	d.Tasks = append([]workflow.Routine{r}, d.Tasks...)
 	if !m.saveDirector() {
 		d.Tasks = d.Tasks[1:]

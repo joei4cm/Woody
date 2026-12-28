@@ -17,6 +17,7 @@ import (
 )
 
 type host struct {
+	shelf                          assets.Shelf
 	outstanding                    *writeRecord
 	receiptFloor                   uint64
 	checkingReceipt                bool

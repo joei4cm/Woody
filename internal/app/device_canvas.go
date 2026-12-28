@@ -89,6 +89,16 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 	}
 	// Keep a distinct operation for partial runs. A host that does not
 	// understand the target must never interpret a branch as a full run.
+	// Capped requests have distinct modes so older hosts fail closed.
+	capped := strings.HasPrefix(o.Mode, "canvas-capped-")
+	if capped {
+		o.Mode = "canvas-" + strings.TrimPrefix(o.Mode, "canvas-capped-")
+		if o.Mode != "canvas-run" && o.Mode != "canvas-live-run" && o.Mode != "canvas-live-partial" {
+			return changed
+		}
+	} else if o.CloudLimit != 0 {
+		return changed
+	}
 	partial := o.Mode == "canvas-live-partial"
 	if strings.HasPrefix(o.Mode, "canvas-live-") && o.Mode != "canvas-live-run" && !partial {
 		return m.manageBoard(dev, o)
@@ -143,6 +153,12 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 		return changed
 	}
 	r.CloudApproved = o.CloudApproved
+	if capped {
+		r.Budget = workflow.CloudBudget{Enabled: true, Limit: o.CloudLimit}
+		if !r.Budget.Valid(cloudCount) {
+			return changed
+		}
+	}
 	models := m.canvasModels(s.models)
 	if r.Image != "" && !slices.Contains(models, r.Image) {
 		return changed

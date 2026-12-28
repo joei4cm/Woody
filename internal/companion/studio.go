@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/workflow"
 )
@@ -117,6 +118,7 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	motion := h.view.Work.Studio != nil && h.view.Work.Studio.MotionPreview
 	tr := &outputTransfer{cancel: cancel, id: item.ID, storyboard: viewer != nil && preview && item.Format == "mp4"}
 	h.studio.transfer, h.studio.note = tr, ""
 	client := h.client
@@ -136,16 +138,24 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 			onScreen := !inline && h.panel == "studio" || inline && h.panel == "" && h.tab == chat && h.studio.inline == item
 			return !m.suspended && m.selected == h && onScreen && h.studio.transfer == tr && allowed() && ctx.Err() == nil
 		}
+		var frames assets.Reel
 		var picture ui.ImageSource
 		var markdown string
 		var note string
 		err := func() error {
 			if tr.storyboard {
-				data, err := client.FetchNodePreview(ctx, item)
+				data, err := client.FetchPreview(ctx, item, motion)
 				if err != nil {
 					return err
 				}
-				picture, err = ui.DecodeBitmap(data)
+				if motion {
+					frames, err = assets.DecodeReel(data)
+					if err == nil {
+						picture = frames[0]
+					}
+				} else {
+					picture, err = ui.DecodeBitmap(data)
+				}
 				return err
 			}
 			if preview {
@@ -212,7 +222,7 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 			case err != nil:
 				viewer.note = "下载或校验失败，请重试"
 			case preview:
-				viewer.picture, viewer.text = picture, markdown
+				viewer.picture, viewer.text, viewer.frames = picture, markdown, frames
 			default:
 				viewer.note = note
 			}

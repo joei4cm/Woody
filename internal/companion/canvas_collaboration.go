@@ -203,6 +203,7 @@ func (l *canvasLive) partial(id int, v *link.StudioView) (workflow.Canvas, bool)
 
 func (l *canvasLive) reviewPart(id int, v *link.StudioView, revision string) {
 	if g, ok := l.partial(id, v); ok {
+		l.cloudLimit = nil
 		l.review = &link.CanvasSlot{Version: l.current.Version, Graph: g}
 		l.reviewNode, l.workVersion = id, revision
 	}

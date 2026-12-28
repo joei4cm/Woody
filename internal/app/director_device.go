@@ -58,7 +58,7 @@ func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 			state = "queued"
 		}
 		providers, count, upload := r.CloudNodes()
-		plans = append(plans, link.Launch{Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
+		plans = append(plans, link.Launch{Budget: r.Budget, Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
 	}
 	return plans
 }
@@ -128,4 +128,32 @@ func (m *Model) deliverRoutine(dev *link.Device, r workflow.Routine, results []s
 		}
 	}
 	return s.save(draft.items)
+}
+
+// Re-approval resumes the same reviewed graph. Finished nodes and receipts
+// remain attached. A device can renew only its own paused task, once.
+func (m *Model) raiseCloudBudget(dev *link.Device, id string, count int) error {
+	d := &m.director
+	i := d.index(id)
+	if i < 0 || d.active == id || m.resident.shuttingDown {
+		return changed
+	}
+	r := &d.Tasks[i]
+	if dev != nil && (!dev.CanReceiveDraft() || m.deviceFor(*r) != dev) {
+		return changed
+	}
+	_, total, _ := r.CloudNodes()
+	if !r.CloudApproved || r.State != workflow.Paused || !r.Budget.Enabled || !r.Budget.Blocked || r.HasUnconfirmed() || total != count || !m.cloud.client.Ready(*r) {
+		return changed
+	}
+	old := *r
+	r.Budget = workflow.CloudBudget{Enabled: true, Limit: count}
+	r.State, r.Due = workflow.Waiting, time.Now()
+	if !m.saveDirector() {
+		*r = old
+		return changed
+	}
+	d.problem = ""
+	m.wakeDirector()
+	return nil
 }

@@ -1939,5 +1939,22 @@
   "复制子工作流": "Copiar subfluxo",
   "插入子工作流": "Inserir subfluxo",
   "设为对照": "Usar como A",
-  "取消对照": "Encerrar comparação"
+  "取消对照": "Encerrar comparação",
+  "组件库": "Componentes",
+  "仅保存在此设备": "Só neste dispositivo",
+  "仅本次连接有效": "Só nesta conexão",
+  "组件名称": "Nome do componente",
+  "保存子工作流": "Salvar subfluxo",
+  "搜索组件": "Pesquisar componentes",
+  "在节点详情保存子工作流": "Salve um subfluxo nos detalhes do nó",
+  "确认移除": "Confirmar remoção",
+  "请使用不重复的短名称，最多 48 个组件": "Use um nome curto e exclusivo. Máximo de 48 componentes.",
+  "播放预览": "Reproduzir prévia",
+  "暂停预览": "Pausar prévia",
+  "重绘副本": "Retocar cópia",
+  "重做笔画": "Refazer traço",
+  "反选蒙版": "Inverter máscara",
+  "云端调用上限": "Limite de chamadas na nuvem",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Só envios contam. Cache e consultas não contam. Pausa antes de ultrapassar o limite.",
+  "调用上限不足，请重新预览": "Limite insuficiente. Revise o plano."
 }

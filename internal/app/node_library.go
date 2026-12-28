@@ -224,7 +224,11 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 	return link.NodePreview{
 		Render: func(ctx context.Context) ([]byte, error) {
 			defer dir.Close()
-			return workflow.Preview(ctx, dir, workflow.Step{Output: item.Name, Digest: item.Output.Digest})
+			step := workflow.Step{Output: item.Name, Digest: item.Output.Digest}
+			if read.Motion {
+				return workflow.MotionPreview(ctx, dir, step)
+			}
+			return workflow.Preview(ctx, dir, step)
 		},
 		Current: func() bool {
 			return m.studioFor(dev) == s && m.nodeOutput(dev, s, read.ID).Output == item.Output

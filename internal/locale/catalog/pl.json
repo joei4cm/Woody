@@ -1939,5 +1939,22 @@
   "复制子工作流": "Kopiuj podproces",
   "插入子工作流": "Wstaw podproces",
   "设为对照": "Ustaw jako A",
-  "取消对照": "Zakończ porównanie"
+  "取消对照": "Zakończ porównanie",
+  "组件库": "Komponenty",
+  "仅保存在此设备": "Tylko na tym urządzeniu",
+  "仅本次连接有效": "Tylko podczas tego połączenia",
+  "组件名称": "Nazwa komponentu",
+  "保存子工作流": "Zapisz podproces",
+  "搜索组件": "Szukaj komponentów",
+  "在节点详情保存子工作流": "Zapisz podproces w szczegółach węzła",
+  "确认移除": "Potwierdź usunięcie",
+  "请使用不重复的短名称，最多 48 个组件": "Wpisz krótką unikatową nazwę. Maksymalnie 48 komponentów.",
+  "播放预览": "Odtwórz podgląd",
+  "暂停预览": "Wstrzymaj podgląd",
+  "重绘副本": "Retuszuj kopię",
+  "重做笔画": "Ponów pociągnięcie",
+  "反选蒙版": "Odwróć maskę",
+  "云端调用上限": "Limit wywołań w chmurze",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Liczą się tylko zlecenia. Pamięć podręczna i odpytywanie są pomijane. Pauza przed przekroczeniem limitu.",
+  "调用上限不足，请重新预览": "Za niski limit. Sprawdź plan."
 }

@@ -80,8 +80,13 @@ func runPair(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		if cache.reuse(ctx, dir, r, j, models) {
 			continue
 		}
-		s.Submitting = s.Pending == nil
 		jobs = append(jobs, j)
+	}
+	if _, err := r.reserveCloud(jobs...); err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		r.Steps[j].Submitting = r.Steps[j].Pending == nil
 	}
 	if err := save(*r); err != nil {
 		return errors.Join(ErrStore, err)

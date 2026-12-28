@@ -286,6 +286,7 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				ui.Text(c, fmt.Sprintf("%d / %d", plan.Done, plan.Steps)).FontFeatures("tnum").FontSize(13).FontWeight(550).TextColor(t.Accent)
 			})
 			assets.StepTrack(c, plan.Done, plan.Steps, plan.State == workflow.Running)
+			assets.BudgetStatus(c, plan.Budget)
 			if plan.CacheHits > 0 && plan.CacheHits <= plan.Done {
 				ui.Text(c, fmt.Sprintf("%s · %d / %d", tr("已复用"), plan.CacheHits, plan.Steps)).FontSize(13).TextColor(t.Accent)
 			}
@@ -301,7 +302,11 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 					}
 					ui.Spacer(c)
 					if m.action(c, label, studioIcons[3], true, busy) {
-						m.studioSend(h, link.Operation{Mode: "launch", Target: plan.ID, CloudApproved: plan.CloudNodes > 0})
+						op := link.Operation{Mode: "launch", Target: plan.ID, CloudApproved: plan.CloudNodes > 0}
+						if plan.Budget.Blocked {
+							op.Mode, op.CloudLimit = "renew-cloud", plan.CloudNodes
+						}
+						m.studioSend(h, op)
 					}
 				})
 				return
@@ -313,11 +318,21 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				case workflow.Waiting, "queued":
 				case workflow.Running:
 					state, color = tr("执行中"), t.Accent
+				case workflow.Paused:
+					if plan.Budget.Blocked {
+						state = tr("请核对任务")
+					} else {
+						state = tr("请核对任务") + " · Woody"
+					}
+					color = t.Warning
 				default:
 					state, color = tr("请核对任务")+" · Woody", t.Warning
 				}
 				ui.Box(c).Size(6, 6).Radius(3).Background(color)
 				ui.Text(c, state).Grow(1).Basis(0).FontSize(assets.LabelSize(c, 13)).TextColor(color)
+				if plan.Budget.Blocked && plan.State == workflow.Paused && m.action(c, tr("预览"), previewIcon, false, busy) {
+					s.dismiss, s.launch = "", plan
+				}
 				if plan.State == workflow.Waiting && m.action(c, tr("立即执行"), studioIcons[3], false, busy) {
 					s.dismiss, s.launch = "", plan
 				}

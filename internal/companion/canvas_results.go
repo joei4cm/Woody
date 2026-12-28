@@ -32,6 +32,8 @@ func (p resultPin) valid(h *host) bool {
 }
 
 type nodeInspector struct {
+	frames            assets.Reel
+	player            assets.ReelPlayer
 	pin               resultPin
 	scope             resultScope
 	selected          link.Output
@@ -145,6 +147,7 @@ func (m *Model) chooseResult(h *host, r *nodeInspector, item link.Output, previe
 	h.studio.stopDownload()
 	if r.selected != item {
 		r.picture, r.text, r.expanded = nil, "", false
+		r.frames, r.player = nil, assets.ReelPlayer{}
 	}
 	r.selected, r.note = item, ""
 	m.fetchOutput(h, item, preview)
@@ -178,4 +181,45 @@ func (m *Model) inspectResult(h *host, id int) {
 			m.chooseResult(h, r, item, true)
 		}
 	}
+}
+
+// A node-cache ticket never grants permission to use a file as a new input.
+// Resolve the same bytes in the active board or the device's own media list.
+func (r *nodeInspector) reusableFrame(h *host) link.Output {
+	if r.selected.Format != "png" || r.picture == nil || r.scope.tool != "shot" || !r.authorized(h, r.selected) {
+		return link.Output{}
+	}
+	g := h.studio.activeCanvas().editor.graph
+	if workflow.IsCloud(g.Image) || g.Image == "" {
+		return link.Output{}
+	}
+	items := h.view.Work.Studio.Items
+	if l := h.studio.activeLive(); l != nil {
+		items = l.current.Items
+	}
+	for _, item := range items {
+		if item.Valid() && item.Format == "png" && item.Digest == r.selected.Digest && item.Size == r.selected.Size {
+			return item
+		}
+	}
+	return link.Output{}
+}
+
+func (r *nodeInspector) paintCopy(h *host, ref link.Output) bool {
+	if ref.ID == "" || r.reusableFrame(h) != ref {
+		return false
+	}
+	s := h.studio.activeCanvas()
+	e := &s.editor
+	id := e.graph.Duplicate(r.scope.node)
+	if id == 0 {
+		return false
+	}
+	n := e.graph.Node(id)
+	n.Frame, n.Sampling.Mask, n.Sampling.Denoise = ref.ID, "", 0
+	e.inspect(id)
+	e.page = "guide"
+	e.guide = canvasBrush{item: ref, node: id, size: 5, picture: r.picture}
+	h.studio.closeResults()
+	return true
 }

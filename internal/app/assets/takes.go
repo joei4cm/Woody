@@ -10,6 +10,7 @@ import (
 // The inspector owns these two already-decoded previews. The comparison
 // surface never fetches other results or opens a full-resolution MP4.
 type Take struct {
+	Frames  Reel
 	Image   ui.ImageSource
 	Node    int
 	Created time.Time

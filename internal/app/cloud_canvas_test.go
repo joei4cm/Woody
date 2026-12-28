@@ -116,3 +116,62 @@ func TestCloudCanvasDisableStopsActiveAndQueued(t *testing.T) {
 		t.Fatal("worker still authorized")
 	}
 }
+
+func TestCloudCappedDeviceRun(t *testing.T) {
+	m := workspaceModel(t)
+	c := trustedPair(t, m, true)
+	other := trustedPair(t, m, true)
+	m.mu.Lock()
+	m.cloud.client = m.cloud.client.WithHiggsfield("test-only")
+	m.mu.Unlock()
+	var g workflow.Canvas
+	id := g.Add("shot")
+	g.Image = workflow.Soul
+	g.Node(id).Text = "lighthouse"
+	if err := sendGraph(t, c, "", g); err != nil {
+		t.Fatal(err)
+	}
+	v := fetchWork(t, c).Work.Studio
+	if !v.BudgetSupport || !v.MotionPreview {
+		t.Fatal("missing capabilities")
+	}
+	op := link.Operation{Mode: "canvas-capped-run", CloudApproved: true, Target: v.Canvas.Version, CloudLimit: 2}
+	if c.Send(t.Context(), studioCommand(t, c, op)) == nil {
+		t.Fatal("accepted invalid limit")
+	}
+	op.CloudLimit = 0
+	if err := c.Send(t.Context(), studioCommand(t, c, op)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return len(m.director.Tasks) > 0 && m.director.Tasks[0].Budget.Blocked
+	})
+	v = fetchWork(t, c).Work.Studio
+	if len(v.Plans) != 1 || v.Plans[0].State != workflow.Paused || !v.Plans[0].Budget.Blocked || v.Plans[0].Budget.Used != 0 {
+		t.Fatal(v.Plans)
+	}
+	// Keep the scheduler occupied to exercise approval without using a real service.
+	m.mu.Lock()
+	m.director.active = "hold"
+	m.mu.Unlock()
+	renew := link.Operation{Mode: "renew-cloud", Target: v.Plans[0].ID, CloudLimit: 1, CloudApproved: true}
+	if other.Send(t.Context(), studioCommand(t, other, renew)) == nil {
+		t.Fatal("other grant changed the budget")
+	}
+	if err := c.Send(t.Context(), studioCommand(t, c, renew)); err != nil {
+		t.Fatal(err)
+	}
+	if c.Send(t.Context(), studioCommand(t, c, renew)) == nil {
+		t.Fatal("duplicate approval")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := m.director.Tasks[0]
+	if r.Budget.Blocked || r.Budget.Limit != 1 || r.State != workflow.Waiting {
+		t.Fatal(r.State, r.Budget)
+	}
+	m.director.Tasks = nil
+	m.director.active = ""
+}
