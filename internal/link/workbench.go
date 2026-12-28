@@ -169,6 +169,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	MaterialFrame                                          int          `json:",omitempty"`
 	CloudLimit                                             int          `json:",omitempty"`
 	CloudApproved                                          bool         `json:",omitempty"`
 	OriginID, OriginVersion, OriginMeta                    string       `json:",omitempty"`

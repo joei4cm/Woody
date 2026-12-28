@@ -3,6 +3,7 @@ package workflow
 import (
 	"bytes"
 	"image/jpeg"
+	"image/png"
 	"os/exec"
 	"testing"
 )
@@ -43,6 +44,19 @@ func TestMotionPreview(t *testing.T) {
 	}
 	if !different {
 		t.Fatal("identical start and end")
+	}
+	for _, i := range []int{0, 29} {
+		b, err := SampleFrame(t.Context(), dir, s, i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(b))
+		if err != nil || cfg.Width != 180 || cfg.Height != 320 {
+			t.Fatal(err, cfg)
+		}
+	}
+	if _, err = SampleFrame(t.Context(), dir, s, 30); err != ErrOutput {
+		t.Fatal("out-of-range sample")
 	}
 	s.Digest = ""
 	if _, err := MotionPreview(t.Context(), dir, s); err != ErrOutput {

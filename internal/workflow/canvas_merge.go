@@ -16,7 +16,7 @@ func samePosition(a, b CanvasNode) bool {
 }
 
 func equalNode(a, b CanvasNode) bool {
-	return a.ID == b.ID && a.Tool == b.Tool && a.Text == b.Text && a.Model == b.Model && a.Frame == b.Frame && samePosition(a, b) && a.Sampling == b.Sampling && slices.Equal(a.Inputs, b.Inputs)
+	return a.ID == b.ID && a.Tool == b.Tool && a.Text == b.Text && a.Model == b.Model && a.Frame == b.Frame && samePosition(a, b) && a.Sampling == b.Sampling && a.Trim == b.Trim && slices.Equal(a.Inputs, b.Inputs)
 }
 
 // MergeCanvas rebases local edits onto the latest remote snapshot. All frame
@@ -185,6 +185,7 @@ func mergeNode(b, l, r CanvasNode, keepWires map[int]bool) (CanvasNode, bool) {
 	n := l
 	n.Text = resolveValue(b.Text, l.Text, r.Text, &bad)
 	n.Model = resolveValue(b.Model, l.Model, r.Model, &bad)
+	n.Trim = resolveValue(b.Trim, l.Trim, r.Trim, &bad)
 	if samePosition(b, l) {
 		n.X, n.Y = r.X, r.Y
 	} else if !samePosition(b, r) && !samePosition(l, r) {

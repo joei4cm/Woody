@@ -18,7 +18,7 @@
 
 Follow-up suggestions learn from your choices on each device. With [Computer Use](docs/guides/computer-use.md), review each action or mark one-time click targets for a short guided run.
 
-Use the [creative canvas](docs/guides/native-workflows.md) to schedule handoffs or make short films with local ComfyUI and FFmpeg. Add [Higgsfield or TapNow](docs/guides/native-workflows.md#云端生成) nodes for cloud generation. Paint a mask, tune LoRA and ControlNet, and follow live previews in the GPU queue. Share [multiple canvases](docs/guides/native-workflows.md#多端实时协作) with paired phones and tablets. Compare a branch with its source, resolve conflicts and merge. Inspect individual outputs and reuse verified results across authorized branches, even after clearing task history.
+Turn a brief into an editable [storyboard](docs/guides/native-workflows.md#从一句话到可编辑的短片) on desktop or Bullseye. Compare parameter variations, follow individual renders and trim clips on the timeline. Generate locally with ComfyUI and FFmpeg or use [Higgsfield and TapNow](docs/guides/native-workflows.md#云端生成). [Share canvases](docs/guides/native-workflows.md#多端实时协作) and selected assets across paired devices, then merge branches and reuse verified results.
 
 ## Try it locally
 

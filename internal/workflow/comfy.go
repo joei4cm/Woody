@@ -24,6 +24,7 @@ import (
 type Engine struct {
 	cloud    Cloud
 	update   func(Progress)
+	track    bool
 	clientID string
 	base     string
 	client   *http.Client
@@ -156,6 +157,7 @@ func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []
 		if err = form.Close(); err != nil {
 			return Job{}, err
 		}
+		e.stage(StageUpload)
 		b, err := e.request(ctx, "/upload/image", form.FormDataContentType(), &buf, 4096)
 		if err != nil {
 			return Job{}, err
@@ -174,6 +176,7 @@ func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []
 	if err != nil {
 		return Job{}, err
 	}
+	e.stage(StageSubmit)
 	b, err := e.request(ctx, "/prompt", "application/json", bytes.NewReader(data), 1<<20)
 	if err != nil {
 		return Job{}, err
@@ -236,6 +239,7 @@ func (e Engine) Result(ctx context.Context, j Job) ([]byte, error) {
 	if file.Type != "output" || file.Subfolder != "" || !strings.HasPrefix(file.Filename, "woody_") || strings.ContainsAny(file.Filename, "/\\\x00") || !strings.HasSuffix(file.Filename, ext) {
 		return nil, ErrOutput
 	}
+	e.stage(StageReceive)
 	b, err = e.request(ctx, "/view?"+url.Values{"type": {"output"}, "filename": {file.Filename}}.Encode(), "", nil, limit)
 	if err != nil {
 		return nil, err

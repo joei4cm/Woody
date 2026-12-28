@@ -329,6 +329,9 @@ func boardDiffRow(c *ui.Context, p paint, a, b workflow.Canvas, id int) {
 					if n.Sampling.Valid(model, g.Aspect) {
 						ui.Text(c, n.Sampling.Summary(model, g.Aspect)).TextColor(p.ink2).FontSize(12)
 					}
+					if n.Trim != (workflow.Trim{}) {
+						ui.Text(c, locale.T(c, "保留区间")+" · "+n.Trim.String()).TextColor(p.ink2).FontSize(12)
+					}
 					if n.Sampling.Negative != "" {
 						ui.Text(c, "− "+n.Sampling.Negative).TextColor(p.ink2).FontSize(12)
 					}

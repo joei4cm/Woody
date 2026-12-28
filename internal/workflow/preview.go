@@ -15,16 +15,25 @@ import (
 // Preview is derived on demand, from a verified artifact, never from
 // the prompt or a remote URL. Keep decoding work off the UI thread.
 func Preview(ctx context.Context, dir *os.Root, step Step) ([]byte, error) {
-	return preview(ctx, dir, step, false)
+	return preview(ctx, dir, step, false, -1)
 }
 
 // MotionPreview produces one bounded, silent 6 × 5 JPEG strip. The 30
 // tiles represent equal fractions of the clip, including short SVD takes.
 func MotionPreview(ctx context.Context, dir *os.Root, step Step) ([]byte, error) {
-	return preview(ctx, dir, step, true)
+	return preview(ctx, dir, step, true, -1)
 }
 
-func preview(ctx context.Context, dir *os.Root, step Step, motion bool) ([]byte, error) {
+// SampleFrame uses exactly the same timestamp grid as MotionPreview but
+// decodes from the original checked MP4. Never promote a JPEG thumbnail.
+func SampleFrame(ctx context.Context, dir *os.Root, step Step, index int) ([]byte, error) {
+	if index < 0 || index >= 30 {
+		return nil, ErrOutput
+	}
+	return preview(ctx, dir, step, true, index)
+}
+
+func preview(ctx context.Context, dir *os.Root, step Step, motion bool, index int) ([]byte, error) {
 	b, err := Read(dir, step.Output)
 	if err != nil || digest(b) != step.Digest {
 		return nil, ErrOutput
@@ -68,6 +77,16 @@ func preview(ctx context.Context, dir *os.Root, step Step, motion bool) ([]byte,
 			return nil, ErrEditor
 		}
 		filter := fmt.Sprintf("setpts=PTS-STARTPTS,fps=30/%.6f,scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop=30:stop_mode=clone,tile=6x5", duration)
+		if index >= 0 {
+			filter = fmt.Sprintf("setpts=PTS-STARTPTS,fps=30/%.6f,tpad=stop=30:stop_mode=clone,select=eq(n\\,%d),scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease,setsar=1", duration, index)
+			cmd := exec.CommandContext(ctx, bin, "-nostdin", "-v", "error", "-threads", "2", "-protocol_whitelist", "file", "-f", "mov", "-i", "clip.mp4", "-map", "0:v:0", "-vf", filter, "-frames:v", "1", "-threads", "1", "-c:v", "png", "-f", "image2pipe", "-")
+			cmd.Dir = tmp
+			out, err := cmd.Output()
+			if err != nil || len(out) == 0 || len(out) > MaxPNG {
+				return nil, ErrEditor
+			}
+			return Frame(out)
+		}
 		cmd := exec.CommandContext(ctx, bin, "-nostdin", "-v", "error", "-threads", "2", "-protocol_whitelist", "file", "-f", "mov", "-i", "clip.mp4", "-map", "0:v:0", "-vf", filter, "-frames:v", "1", "-threads", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "-")
 		cmd.Dir = tmp
 		out, err := cmd.Output()

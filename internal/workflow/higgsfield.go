@@ -83,6 +83,7 @@ func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, fr
 				if strings.TrimSpace(prompt) == "" {
 					delete(input, "prompt")
 				}
+				c.stage(StageUpload)
 				u, err := c.upload(ctx, frame)
 				if err != nil {
 					return nil, err
@@ -100,12 +101,14 @@ func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, fr
 		var job struct {
 			ID string `json:"request_id"`
 		}
+		c.stage(StageSubmit)
 		if err := c.hfAPI(ctx, path, input, &job); err != nil {
 			return nil, err
 		}
 		if err := save(job.ID); err != nil {
 			return nil, err
 		}
+		c.stage(StageWait)
 	}
 	for delay := 2 * time.Second; ; delay = min(delay*2, 12*time.Second) {
 		var result struct {
@@ -122,6 +125,7 @@ func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, fr
 		}
 		switch result.Status {
 		case "completed":
+			c.stage(StageReceive)
 			if s.Pending.Video {
 				return c.download(ctx, result.Video.URL, true)
 			}
@@ -130,6 +134,7 @@ func (c Cloud) higgsfield(ctx context.Context, s *Step, model, prompt string, fr
 			}
 			return c.download(ctx, result.Images[0].URL, false)
 		case "queued", "in_progress", "pending", "running":
+			c.waiting(result.Status)
 			if err := waitCloud(ctx, delay); err != nil {
 				return nil, err
 			}

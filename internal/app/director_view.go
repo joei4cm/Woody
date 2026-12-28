@@ -62,7 +62,7 @@ func (m *Model) planSource(c *ui.Context, p paint) {
 	ui.Column(c).Clip().Radius(10).Children(func() {
 		assets.PanoramaActive(c, ui.Column(c).Height(84).Padding(16).Justify(ui.Center), m.appearance.landscape().ID, false).Children(func() {
 			ui.Text(c, tr("创作画布")).FontSize(18).FontWeight(600).SingleLine()
-			ui.Text(c, "MD   /   ICS   /   PNG   →   MP4").FontSize(11).TextColor(p.ink2)
+			ui.Text(c, tr("智能编排")+"    ·    MD   /   ICS   /   PNG   →   MP4").FontSize(11).TextColor(p.ink2)
 		})
 	})
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -92,6 +92,9 @@ func (m *Model) planSource(c *ui.Context, p paint) {
 			ui.Text(c, label).TextColor(p.ink2).FontSize(13).SingleLine().Grow(1).Basis(0).Tooltip(label)
 			m.actionButton(c, p, tr("让 Agent 规划"), iconAgentWoody, true, !clean || space.cancel != nil || !ok || s.cli == "fake", func() { d.source = space.text; m.planWorkflow() })
 		})
+		if ok && s.cli != "fake" {
+			ui.Text(c, tr("仅发送草稿，生成前需确认")).FontSize(12).TextColor(p.ink2)
+		}
 	}
 
 }
@@ -344,7 +347,12 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			d.armed = ""
 		}
 		if active {
-			assets.Activity(c, p.brand)
+			live := d.activeNodes(r)
+			if live[0].Ordinal == 0 {
+				assets.Activity(c, p.brand)
+			} else {
+				assets.NodeMeters(c, live, len(r.Steps))
+			}
 		}
 		if d.focus != r.ID {
 			return

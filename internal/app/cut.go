@@ -16,6 +16,7 @@ const (
 )
 
 type cuttingRoom struct {
+	sweep     workflow.Sweep
 	forecast  *canvasForecast
 	canvasIDs [cutNode + 1]int
 	workflow.Board
@@ -48,6 +49,7 @@ func (d *personalDirector) nodeCount() int {
 }
 
 func (d *personalDirector) selectNode(id int) {
+	d.sweep = workflow.Sweep{}
 	d.tuning, d.paintMask, d.painting = false, false, false
 	d.selected, d.draft, d.linking, d.dragging, d.armed = id, false, 0, false, ""
 }

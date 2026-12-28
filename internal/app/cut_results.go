@@ -297,6 +297,12 @@ func (m *Model) nodeResultInspector(c *ui.Context, p paint, x *nodeResults, spli
 			}
 		})
 		if !failed {
+			if x.preview.image != nil && x.selected < len(x.steps) {
+				m.offerMaterial(c, p, x.steps[x.selected].Output, out.Digest)
+				if x.preview == nil {
+					return
+				}
+			}
 			if x.preview.image != nil && x.baseline.Image == nil {
 				m.actionButton(c, p, tr("设为对照"), iconPanels, false, false, func() {
 					x.pinned, x.pinNode = out, x.node

@@ -18,6 +18,8 @@ import (
 )
 
 type mobileStudio struct {
+	album                          assets.MaterialPanel
+	publish                        string
 	results                        *nodeInspector
 	parked                         map[string]*canvasLive
 	boardStamp                     uint64
@@ -45,6 +47,8 @@ type outputTransfer struct {
 
 func (s *mobileStudio) stopDownload() {
 	s.inline, s.picture = link.Output{}, nil
+	s.album.Pending = false
+	s.album.Player.Stop()
 	if s.transfer != nil {
 		s.transfer.cancel()
 		s.transfer = nil
@@ -100,7 +104,7 @@ func (h *host) hasOutput(item link.Output) bool {
 	if l := h.studio.activeLive(); l != nil && h.studio.canvas.open && slices.Contains(l.current.Items, item) {
 		return true
 	}
-	return slices.Contains(h.view.Work.Studio.Items, item)
+	return slices.Contains(h.view.Work.Studio.Items, item) || slices.Contains(h.view.Work.Studio.Materials, item)
 }
 
 func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
@@ -108,7 +112,12 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 		return
 	}
 	viewer := h.studio.results
+	album := &h.studio.album
+	material := viewer == nil && preview && album.Open && album.Selected == item
 	allowed := func() bool {
+		if material {
+			return fullAccess(h) && h.view.Work.Studio != nil && slices.Contains(h.view.Work.Studio.Materials, item) && album.Open && album.Selected == item
+		}
 		if viewer != nil {
 			return viewer.authorized(h, item)
 		}
@@ -119,7 +128,7 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	motion := h.view.Work.Studio != nil && h.view.Work.Studio.MotionPreview
-	tr := &outputTransfer{cancel: cancel, id: item.ID, storyboard: viewer != nil && preview && item.Format == "mp4"}
+	tr := &outputTransfer{cancel: cancel, id: item.ID, storyboard: (viewer != nil || material) && preview && item.Format == "mp4"}
 	h.studio.transfer, h.studio.note = tr, ""
 	client := h.client
 	inline := h.panel == "" && h.tab == chat
@@ -204,7 +213,20 @@ func (m *Model) fetchOutput(h *host, item link.Output, preview bool) {
 			return err
 		}()
 		m.mu.Lock()
-		if h.studio.transfer == tr && viewer != nil {
+		if h.studio.transfer == tr && material {
+			album.Pending = false
+			if valid() {
+				if err != nil {
+					album.Note = "下载或校验失败，请重试"
+					if err.Error() == "请检查 FFmpeg 和 FFprobe" {
+						album.Note = "请检查 FFmpeg 和 FFprobe"
+					}
+				} else {
+					album.Picture, album.Frames = picture, frames
+				}
+			}
+			h.studio.transfer = nil
+		} else if h.studio.transfer == tr && viewer != nil {
 			switch {
 			case !valid() || errors.Is(err, link.ErrAccess):
 				viewer.expire(&h.studio)

@@ -119,7 +119,7 @@ func (m *Model) cacheDraft(g workflow.Canvas, board, grant string, ref func(int)
 	r := workflow.Routine{Wired: true, Image: g.Image, Aspect: g.Aspect}
 	index := map[int]int{}
 	for i, n := range g.Nodes {
-		step := workflow.Step{Idea: workflow.Idea{Tool: n.Tool, Text: n.Text}, Model: n.Model, Sampling: n.Sampling}
+		step := workflow.Step{Idea: workflow.Idea{Tool: n.Tool, Text: n.Text}, Model: n.Model, Sampling: n.Sampling, Trim: n.Trim}
 		if n.Sampling.UsesFrame() {
 			step.Reference = ref(i)
 		}

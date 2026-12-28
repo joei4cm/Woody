@@ -85,7 +85,7 @@ func (j Journal) valid() bool {
 			} else if node.Reference != (Reference{}) {
 				return false
 			}
-			if node.Model != expected.Model || node.Idea != expected.Idea || !slices.Equal(expected.Inputs, node.Inputs) {
+			if node.Trim != expected.Trim || node.Model != expected.Model || node.Idea != expected.Idea || !slices.Equal(expected.Inputs, node.Inputs) {
 				return false
 			}
 			// Only the sibling in a reviewed pair may run ahead of the cursor.

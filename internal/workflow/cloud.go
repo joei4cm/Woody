@@ -61,6 +61,7 @@ type Cloud struct {
 	key       string
 	tap       *tapConnection
 	transport http.RoundTripper
+	onStage   func(string)
 }
 
 func (c Cloud) WithHiggsfield(key string) Cloud {

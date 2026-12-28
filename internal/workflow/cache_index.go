@@ -117,7 +117,7 @@ func describeCache(r Routine, i int) cacheEntry {
 	var edges [][2]string
 	for _, j := range s.Inputs {
 		if j >= 0 && j < i {
-			edges = append(edges, [2]string{r.Steps[j].CacheKey, r.Steps[j].Digest})
+			edges = append(edges, r.cacheEdge(j))
 		}
 	}
 	return cacheEntry{

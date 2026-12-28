@@ -211,14 +211,23 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				return
 			}
 			if d.nodeCount() == 0 {
-				ui.Scroll(c).Grow(1).Children(func() {
+				ui.Scroll(c).Grow(1).Gap(8).Children(func() {
 					if i := d.index(d.active); i >= 0 && d.Tasks[i].Wired {
 						r := d.Tasks[i]
-						ui.Text(c, tr("执行中")).TextColor(p.brand).FontWeight(600)
-						assets.StepTrack(c, r.Completed(), len(r.Steps), true)
-						if k := r.Cursor(); k < len(r.Steps) {
+						live := d.activeNodes(r)
+						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, tr("执行中")).TextColor(p.brand).FontWeight(600)
+							mutedCount(c, p, r.Completed(), len(r.Steps))
+							ui.Spacer(c)
+							if d.cancel != nil {
+								m.actionButton(c, p, tr("停止等待"), iconStop, false, false, d.cancel)
+							}
+						})
+						assets.StepTrack(c, r.Completed(), len(r.Steps), live[0].Ordinal == 0)
+						if k := r.Cursor(); live[0].Ordinal == 0 && k < len(r.Steps) {
 							ui.Text(c, routineStepLabel(c, k, r.Steps[k])).FontSize(13)
 						}
+						assets.NodeMeters(c, live, len(r.Steps))
 					}
 					if d.gpu.picture != nil && !d.gpu.enlarged {
 						framePanel(c, p, d.gpu.picture, 214)
@@ -287,6 +296,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			} else {
 				inner()
 			}
+			if d.sweep.Axis != "" {
+				return
+			}
 			if provider := m.selectedCloud(); provider != "" {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					assets.Inline(c, assets.CloudIcon).TextColor(p.brand)
@@ -332,9 +344,16 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 	tr := func(k string) string { return locale.T(c, k) }
 	nodes := d.nodes(m.canvasModel())
 	n := nodes[id]
+	trialModel := m.canvasModel()
+	if n.kind == "video" {
+		trialModel = d.Clips[id-firstClip].Model
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 		assets.Symbol(c, planTools[n.kind].icon).TextColor(n.tone(p))
 		ui.Text(c, fmt.Sprintf("%02d  %s", n.index, tr(n.title))).FontSize(14).FontWeight(600).Grow(1).Basis(0).SingleLine()
+		if d.sweep.Axis == "" && !d.tuning && !d.paintMask && (n.kind == "shot" || n.kind == "video") {
+			m.sweepControls(c, p, id, trialModel, false)
+		}
 		if id < firstClip {
 			if glyph(c, p, iconStepUp, tr("上移"), tr("上移"), false, id == 0, true) {
 				d.moveSource(id, id-1)
@@ -344,6 +363,10 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		}
 	})
+	if d.sweep.Axis != "" && (n.kind == "shot" || n.kind == "video") {
+		m.sweepControls(c, p, id, trialModel, true)
+		return
+	}
 	if n.kind == "shot" && d.paintMask {
 		m.guideEditor(c, p, id)
 		return
@@ -482,21 +505,12 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 		}
 	case id == cutNode:
 		ui.Text(c, "FFmpeg  ·  H.264  /  MP4").FontSize(12).TextColor(p.ink2)
-		for idx, src := range slices.Clone(d.Cut) {
-			ui.Row(c).Key(src).Gap(4).AlignItems(ui.Center).Children(func() {
-				clip := d.Clips[src]
-				ui.Text(c, fmt.Sprintf("%02d  %s", nodes[firstClip+src].index, workflow.VideoProfile(clip.Model).Name)).FontSize(13).SingleLine().Grow(1).Basis(0)
-				if glyph(c, p, iconStepUp, tr("上移"), tr("上移"), false, idx == 0, true) {
-					d.Cut[idx-1], d.Cut[idx] = d.Cut[idx], d.Cut[idx-1]
-				}
-				if glyph(c, p, iconDown, tr("下移"), tr("下移"), false, idx+1 == len(d.Cut), true) {
-					d.Cut[idx+1], d.Cut[idx] = d.Cut[idx], d.Cut[idx+1]
-				}
-				if glyph(c, p, iconClose, tr("断开连接"), tr("断开连接"), false, false, true) {
-					d.Cut = slices.Delete(d.Cut, idx, idx+1)
-				}
-			})
+		var clips []assets.TimelineClip
+		for _, src := range d.Cut {
+			clip := &d.Clips[src]
+			clips = append(clips, assets.TimelineClip{ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
 		}
+		assets.CutTimeline(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) })
 		ui.Row(c).Gap(5).Wrap().Children(func() {
 			for i := range d.Clips {
 				if !slices.Contains(d.Cut, i) {
@@ -559,7 +573,7 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			}
 		})
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(5).Wrap().Children(func() {
 		if n.kind == "shot" && len(d.Clips) < firstClip {
 			m.actionButton(c, p, tr("图生视频"), iconPlay, false, false, func() { d.addNode("video", "") })
 		}

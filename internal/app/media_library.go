@@ -14,6 +14,7 @@ import (
 )
 
 type libraryState struct {
+	publish    string
 	query, ext string
 	versions   []string
 	index      int

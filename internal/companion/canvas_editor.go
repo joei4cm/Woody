@@ -18,6 +18,8 @@ import (
 // The viewport, inspector and brush are transient. Only the authored graph
 // belongs to the shared draft. Switching form factors keeps the same editor.
 type canvasEditor struct {
+	sweep                    workflow.Sweep
+	storyID                  string
 	switchModel              string
 	switchID                 int
 	composing                bool
@@ -217,8 +219,9 @@ func (e *canvasEditor) starters(c *ui.Context, h *host, m *Model) {
 	t := c.Theme()
 	section(c, "canvas-start", func() {
 		ui.Column(c).WidthPercent(100).MaxWidth(442).AlignSelf(ui.Center).Gap(10).Children(func() {
-			if h.studio.draft != "" {
-				ui.Text(c, h.studio.draft).MaxLines(2).FontSize(14).TextColor(t.TextMuted)
+			e.storyPanel(c, h, m)
+			if v := h.view.Work.Studio; v != nil && (v.Active == "storyboard" || e.storyID != "" && v.Story != nil && v.Story.Version == e.storyID) {
+				return
 			}
 			for _, count := range []int{1, 2} {
 				title, formats, ic := tr("分镜")+" → "+tr("图生视频"), "PNG   →   MP4", play
@@ -321,7 +324,21 @@ func (e *canvasEditor) navigation(c *ui.Context, h *host, m *Model, v *link.Stud
 func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *Model, n *workflow.CanvasNode) {
 	tr := func(k string) string { return locale.T(c, k) }
 	g := &e.graph
+	trialModel := g.Image
+	if n.Tool == "video" {
+		trialModel = n.Model
+	}
 	switch e.page {
+	case "sweep":
+		if assets.SweepPanel(c, true, &e.sweep, trialModel, g.SweepCapacity(n.ID)) {
+			if g.AddSweep(n.ID, e.sweep) != nil {
+				e.report(c, "请检查工作流")
+			} else {
+				e.inspect(g.Selected)
+			}
+		}
+		return
+
 	case "library":
 		e.components(c, h, m)
 		return
@@ -539,6 +556,9 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 			editorPageLink(c, palette, "LoRA · ControlNet · "+tr("局部重绘"), func() { e.page = "guide" })
 		}
 	}
+	if axes := workflow.SweepAxes(trialModel); len(axes) > 0 && g.SweepCapacity(n.ID) >= 2 {
+		editorPageLink(c, assets.SweepIcon, tr("批量试验"), func() { e.sweep = workflow.NewSweep(axes[0], n.Sampling); e.page = "sweep" })
+	}
 	line(c)
 	if e.removing {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
@@ -672,24 +692,13 @@ func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Mode
 	if len(n.Inputs) < 2 {
 		muted(c, tr("请连接至少两个视频"))
 	}
-	for idx, id := range slices.Clone(n.Inputs) {
-		src := g.Node(id)
-		if src == nil {
-			continue
+	var clips []assets.TimelineClip
+	for _, id := range n.Inputs {
+		if src := g.Node(id); src != nil {
+			clips = append(clips, assets.TimelineClip{ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
 		}
-		ui.Row(c).Key(id).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("%02d  %s", e.index(id)+1, workflow.VideoProfile(src.Model).Name)).Basis(0).Grow(1).SingleLine().FontSize(14)
-			if glyph(c, editorEarlier, tr("上移"), false, idx == 0) {
-				n.Inputs[idx-1], n.Inputs[idx] = n.Inputs[idx], n.Inputs[idx-1]
-			}
-			if glyph(c, editorLater, tr("下移"), false, idx+1 >= len(n.Inputs)) {
-				n.Inputs[idx+1], n.Inputs[idx] = n.Inputs[idx], n.Inputs[idx+1]
-			}
-			if glyph(c, xmark, tr("断开连接"), false, false) {
-				g.Disconnect(id, n.ID)
-			}
-		})
 	}
+	assets.CutTimeline(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) })
 	ui.Row(c).Gap(5).Wrap().Children(func() {
 		for i, src := range g.Nodes {
 			if src.Tool == "video" && !slices.Contains(n.Inputs, src.ID) && m.button(c, fmt.Sprintf("+ %02d", i+1), false, false) {

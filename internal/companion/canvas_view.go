@@ -62,6 +62,12 @@ func canvasAssetsIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 
 func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	h.studio.authorizeBoards(v)
+	h.studio.album.Recheck(v.Materials)
+	if len(v.Materials) > 0 {
+		augmented := *v
+		augmented.Items = append(slices.Clone(v.Items), v.Materials...)
+		v = &augmented
+	}
 	l := h.studio.activeLive()
 	s := h.studio.activeCanvas()
 	tr := func(k string) string { return locale.T(c, k) }
@@ -401,6 +407,9 @@ func canvasNodeSummary(c *ui.Context, g workflow.Canvas, id int, coordinates boo
 			}
 			if n.Frame != "" {
 				muted(c, "PNG · "+n.Frame[:min(len(n.Frame), 6)])
+			}
+			if n.Trim != (workflow.Trim{}) {
+				muted(c, locale.T(c, "时间轴")+" · "+locale.T(c, "保留区间")+" · "+n.Trim.String())
 			}
 			if n.Sampling.Negative != "" {
 				muted(c, n.Sampling.Negative)

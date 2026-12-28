@@ -19,6 +19,7 @@ type Canvas struct {
 }
 
 type CanvasNode struct {
+	Trim     Trim `json:",omitzero"`
 	ID       int
 	Tool     string
 	Text     string `json:",omitempty"`
@@ -347,7 +348,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 		if !IsCloud(n.Model) && !canvasModelName(n.Model) || !canvasModelName(n.Sampling.LoRA) || !canvasModelName(n.Sampling.Control) {
 			return n.ID, false
 		}
-		if n.Tool != "video" && n.Model != "" || n.Tool != "shot" && n.Frame != "" {
+		if !n.Trim.Valid() || n.Tool != "video" && (n.Model != "" || n.Trim != (Trim{})) || n.Tool != "shot" && n.Frame != "" {
 			return n.ID, false
 		}
 		if col == 0 {
@@ -413,7 +414,7 @@ func CanvasFromDraft(p Proposal, b Board) Canvas {
 		g.Nodes = append(g.Nodes, CanvasNode{ID: len(g.Nodes) + 1, Tool: idea.Tool, Text: idea.Text})
 	}
 	for _, clip := range b.Clips {
-		n := CanvasNode{ID: len(g.Nodes) + 1, Tool: "video", Model: clip.Model, Text: clip.Prompt}
+		n := CanvasNode{ID: len(g.Nodes) + 1, Tool: "video", Model: clip.Model, Text: clip.Prompt, Trim: clip.Trim}
 		if clip.Source != -1 {
 			n.Inputs = []int{clip.Source + 1}
 			if clip.End != 0 {
@@ -457,7 +458,7 @@ func (g Canvas) draft() (Proposal, Board) {
 				source = index[n.Inputs[0]]
 			}
 			index[n.ID] = len(b.Clips)
-			clip := Clip{Source: source, Model: n.Model, Prompt: n.Text}
+			clip := Clip{Source: source, Model: n.Model, Prompt: n.Text, Trim: n.Trim}
 			if len(n.Inputs) == 2 {
 				clip.End = index[n.Inputs[1]] + 1
 			}
@@ -504,7 +505,7 @@ func CanvasFromRoutine(r Routine) Canvas {
 		if len(s.Inputs) > MaxIdeas {
 			return Canvas{}
 		}
-		n := CanvasNode{ID: i + 1, Tool: s.Tool, Text: s.Text, Model: s.Model, Sampling: s.Sampling}
+		n := CanvasNode{ID: i + 1, Tool: s.Tool, Text: s.Text, Model: s.Model, Sampling: s.Sampling, Trim: s.Trim}
 		if s.Tool == "video" && !r.Wired {
 			n.Model = r.Video
 		}

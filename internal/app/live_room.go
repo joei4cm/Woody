@@ -419,7 +419,7 @@ func (m *Model) publishLive(next liveRoom, g workflow.Canvas, refs map[int]workf
 		} else {
 			row = known.lookup(n.Frame)
 			if row.Name == "" && sender != nil {
-				row = sender.lookup(n.Frame)
+				row = sender.canvasItem(n.Frame)
 			}
 			ref = workflow.Reference{Name: row.Name, Digest: row.Output.Digest}
 		}
