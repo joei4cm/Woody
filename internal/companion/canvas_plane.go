@@ -198,7 +198,10 @@ func (p *canvasPlane) transition(c *ui.Context) float32 {
 	return 1 - f
 }
 
-func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32) (edit bool) {
+func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32) bool {
+	return p.viewCards(c, graph, height, nil)
+}
+func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height float32, posters *phonePosters) (edit bool) {
 	t := c.Theme()
 	h := max(1, height-48)
 	plane := ui.Box(c).Key(p).Height(h).Shrink(0).Clip().Radius(12).Direction(ui.LeftToRight).Background(t.Surface).Border(1, t.Border)
@@ -299,37 +302,44 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 					p.link(graph, n.ID)
 				}
 			}
+			picture := posters.image(n.ID, c.WindowActive() && card.InView() && plane.InView() && !p.holding && p.source == 0)
 			card.Children(func() {
-				ui.Column(c).Fill().Justify(ui.Center).Gap(5).Padding(0, min(14, b.W*.08)).Children(func() {
-					if b.W < 105 {
-						ui.Row(c).Center().Gap(4).Children(func() {
-							if b.W >= 56 {
-								assets.Inline(c, icon).TextColor(tone)
+				if picture != nil {
+					if assets.NodePoster(c, picture, i+1, name, n.Tool != "shot", true, p.source == 0, b.W, b.H) {
+						posters.open(n.ID)
+					}
+				} else {
+					ui.Column(c).Fill().Justify(ui.Center).Gap(5).Padding(0, min(14, b.W*.08)).Children(func() {
+						if b.W < 105 {
+							ui.Row(c).Center().Gap(4).Children(func() {
+								if b.W >= 56 {
+									assets.Inline(c, icon).TextColor(tone)
+								}
+								ui.Text(c, num).FontFeatures("tnum").FontSize(13).FontWeight(600).TextColor(tone)
+							})
+							if b.W >= 55 {
+								ui.Text(c, format).SingleLine().TextAlign(ui.Center).FontSize(11).TextColor(t.TextMuted)
 							}
-							ui.Text(c, num).FontFeatures("tnum").FontSize(13).FontWeight(600).TextColor(tone)
-						})
-						if b.W >= 55 {
-							ui.Text(c, format).SingleLine().TextAlign(ui.Center).FontSize(11).TextColor(t.TextMuted)
+							return
 						}
-						return
-					}
-					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-						assets.Inline(c, icon).TextColor(tone)
-						ui.Text(c, name).SingleLine().Basis(0).Grow(1).FontSize(13).FontWeight(600)
-						ui.Text(c, num).FontSize(12).FontFeatures("tnum").TextColor(tone)
+						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+							assets.Inline(c, icon).TextColor(tone)
+							ui.Text(c, name).SingleLine().Basis(0).Grow(1).FontSize(13).FontWeight(600)
+							ui.Text(c, num).FontSize(12).FontFeatures("tnum").TextColor(tone)
+						})
+						caption := strings.TrimSpace(n.Text)
+						if n.Tool == "video" && n.Model != "" {
+							caption = n.Model
+						}
+						if caption == "" {
+							caption = format
+						}
+						ui.Text(c, caption).SingleLine().FontSize(12).TextColor(t.TextMuted)
+						if b.H >= 84 && caption != format {
+							ui.Text(c, format).FontSize(11).FontWeight(550).TextColor(tone)
+						}
 					})
-					caption := strings.TrimSpace(n.Text)
-					if n.Tool == "video" && n.Model != "" {
-						caption = n.Model
-					}
-					if caption == "" {
-						caption = format
-					}
-					ui.Text(c, caption).SingleLine().FontSize(12).TextColor(t.TextMuted)
-					if b.H >= 84 && caption != format {
-						ui.Text(c, format).FontSize(11).FontWeight(550).TextColor(tone)
-					}
-				})
+				}
 				p.presenceDots(c, n.ID, b)
 				p.commentBadge(c, n.ID, b)
 			})

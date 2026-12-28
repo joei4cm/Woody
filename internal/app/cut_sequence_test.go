@@ -2,9 +2,12 @@ package app
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/link"
 	"woody/internal/testui"
 	"woody/internal/workflow"
 )
@@ -59,5 +62,21 @@ func TestDesktopCutTimeline(t *testing.T) {
 	frame()
 	if d.Clips[0].Trim != (workflow.Trim{}) {
 		t.Fatal("did not reset selected take")
+	}
+
+	wav := link.Output{ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Format: "wav", Digest: strings.Repeat("a", 64), Size: 62000, Created: time.Date(2026, 6, 22, 15, 4, 0, 0, time.Local)}
+	d.materials = materialCollection{loaded: true, entries: []studioEntry{{Output: wav}}}
+	d.Clips[0].Trim.Track = workflow.Track{Width: 35, Start: 40, Corner: 3}
+	d.Clips[1].Trim.Track.Voice = workflow.Voice{ID: wav.ID, Gain: 76, Start: 12, In: 10, Out: 15}
+	frame()
+	testui.Capture(t, tt, "tracks-desktop")
+	for _, name := range []string{"音轨", "+  WAV", "WAV   ·   06-22 15:04   ·   ABCD"} {
+		x, y = point(name)
+		tt.Press(x, y)
+		tt.Release(x, y)
+		frame()
+	}
+	if d.Clips[0].Trim.Track.Voice.ID != wav.ID {
+		t.Fatal("audio", d.Clips[0].Trim)
 	}
 }

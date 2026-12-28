@@ -115,6 +115,7 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			m.director.zoom, m.director.pan, m.director.viewCenter, m.director.manualView = d.zoom, d.pan, d.viewCenter, d.manualView
 		}()
 	}
+	m.preparePosters(current > 0)
 	cards := d.nodes(image)
 	tr := func(k string) string { return locale.T(c, k) }
 	plane := ui.Box(c).Direction(ui.LeftToRight).Height(h).Radius(12).Clip().Background(p.subtle).Border(1, p.line)
@@ -195,7 +196,23 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 					d.problem = ""
 				}
 			}
+			key := d.canvasIDs[id]
+			if current > 0 {
+				key = n.index
+			}
+			picture := m.poster(key, c.WindowActive() && card.InView() && plane.InView() && !d.dragging && !card.Pressed() && !plane.Pressed())
 			card.Children(func() {
+				if picture != nil {
+					if assets.NodePoster(c, picture, n.index, tr(n.title), n.kind != "shot", false, current < 0 && d.linking == 0 && d.transfer.device == nil && scale >= .72, cardW, cardH) {
+						d.selectNode(id)
+						d.closeNodeResults()
+						d.transfer = canvasTransfer{results: &nodeResults{}}
+						if d.live != nil {
+							d.live.discussion.open = false
+						}
+					}
+					return
+				}
 				if scale < .78 {
 					ui.Column(c).Size(cardW-4, cardH-4).Padding(10, 15).Gap(5).Justify(ui.Center).Children(func() {
 						ui.Text(c, label).SingleLine().FontWeight(600).FontSize(20).TextColor(tone)

@@ -65,6 +65,10 @@ func (e Engine) request(ctx context.Context, path, typ string, body io.Reader, l
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
+		if path == "/prompt" && res.StatusCode == 400 {
+			data, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+			return nil, graphRejection(data)
+		}
 		return nil, ErrJob
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
@@ -193,7 +197,8 @@ func (e Engine) SubmitSample(ctx context.Context, model, prompt string, frame []
 type output struct{ Filename, Subfolder, Type string }
 type history struct {
 	Status struct {
-		Status    string `json:"status_str"`
+		Status    string          `json:"status_str"`
+		Messages  json.RawMessage `json:"messages"`
 		Completed bool
 	}
 	Outputs map[string]struct {
@@ -221,7 +226,7 @@ func (e Engine) Result(ctx context.Context, j Job) ([]byte, error) {
 		return nil, nil
 	}
 	if row.Status.Status == "error" {
-		return nil, errRejected
+		return nil, queueFailure(row.Status.Messages)
 	}
 	if !row.Status.Completed {
 		return nil, nil

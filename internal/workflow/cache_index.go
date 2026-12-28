@@ -29,6 +29,7 @@ type CacheResult struct {
 	Bytes               int64
 	Created             time.Time
 	Owner, Name, Digest string
+	PreviousMatch       bool          `json:"-"` // Same inputs, owner and intact result. Display only, never reuse.
 	Invalidated         string        `json:"-"`
 	Blocks              [][32]byte    `json:"-"`
 	History             []CacheResult `json:"-"`
@@ -52,6 +53,8 @@ type cacheEntry struct {
 type CacheIndex struct {
 	entries []cacheEntry // latest admission first
 }
+
+func (idx CacheIndex) Empty() bool { return len(idx.entries) == 0 }
 
 func cacheExt(tool string) string {
 	switch tool {
@@ -122,7 +125,7 @@ func describeCache(r Routine, i int) cacheEntry {
 	}
 	return cacheEntry{
 		Scope: r.CacheScope, Owner: r.CacheOwner, Key: s.CacheKey, Revision: s.CacheRevision, Node: s.CacheNode, Tool: s.Tool,
-		Prompt: fingerprint(s.Text), Model: fingerprint(model, s.Sampling.LoRA, s.Sampling.Control),
+		Prompt: fingerprint(s.Sampling.Continuity.Prompt(s.Text)), Model: fingerprint(model, s.Sampling.LoRA, s.Sampling.Control),
 		Reference: fingerprint(s.Reference.Digest), Inputs: fingerprint(edges),
 	}
 }

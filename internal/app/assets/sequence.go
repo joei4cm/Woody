@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/workflow"
 )
@@ -74,7 +75,10 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, locale.T(c, "时间轴")).SingleLine().Shrink(1).FontSize(13).FontWeight(600)
 		ui.Spacer(c)
-		label := fmt.Sprintf("%02d / %02d", at+1, len(clips))
+		label := fmt.Sprintf("%02d / %02d", max(0, at+1), len(clips))
+		if at < 0 {
+			label = fmt.Sprintf("%s  %02d", locale.T(c, "主轨"), len(clips))
+		}
 		if total > 0 {
 			label += fmt.Sprintf("   ≈ %.2f s", total)
 		}
@@ -122,6 +126,9 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
 // CutTimeline edits source trims in place. The caller owns the order slice and
 // handles disconnect so existing wiring, undo and sync rules still apply.
 func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, remove func(int)) {
+	CutTracks(c, touch, clips, order, remove, nil, false)
+}
+func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, remove func(int), materials []link.Output, enabled bool) {
 	if len(clips) == 0 || len(clips) != len(order) {
 		return
 	}
@@ -153,7 +160,25 @@ func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, r
 		order[to] = v
 	}
 	root.Children(func() {
-		timelineRuler(c, clips, at)
+		var main []TimelineClip
+		primary := -1
+		for i, src := range clips {
+			if src.Trim.Track.Width != 0 {
+				continue
+			}
+			if i == at {
+				primary = len(main)
+			}
+			main = append(main, src)
+		}
+		if len(main) > 0 {
+			timelineRuler(c, main, primary)
+		} else {
+			ui.Text(c, tr("至少保留一个主轨片段")).FontSize(12).TextColor(t.Warning)
+		}
+		if enabled {
+			trackRuler(c, clips, at)
+		}
 		known := !slices.ContainsFunc(clips, func(clip TimelineClip) bool { return clip.span() == 0 })
 		ui.Row(c).Gap(4).Wrap().Children(func() {
 			for j, clip := range clips {
@@ -162,6 +187,10 @@ func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, r
 					weight = clip.span()
 				}
 				number := fmt.Sprintf("%02d", clip.Number)
+				label := number
+				if clip.Trim.Track.Width > 0 {
+					label = "V " + label
+				}
 				name := tr("时间轴") + " · " + number
 				b := Control(c.Key(clip.ID)).Label(name).Tooltip(name + " · " + clip.Model + " · " + clip.label()).Drag(timelineDrag(clip.ID)).Height(h).Grow(weight).Basis(0).MinWidth(h + 6).Radius(7).Center()
 				_, over := ui.DragOver[timelineDrag](b)
@@ -171,7 +200,7 @@ func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, r
 				}
 				b.Children(func() {
 					ui.Column(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, number).FontFeatures("tnum").FontWeight(600).FontSize(13).TextColor(fg)
+						ui.Text(c, label).FontFeatures("tnum").FontWeight(600).FontSize(13).TextColor(fg)
 						if touch {
 							ui.Text(c, clip.label()).FontFeatures("tnum").FontSize(11).TextColor(fg)
 						}
@@ -218,6 +247,9 @@ func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, r
 				remove(at)
 			}
 		})
+		if enabled && trackPanel(c, root, h, clips, at, materials) {
+			return
+		}
 		count, rate := clip.scale()
 		start, end := clip.Trim.Bounds(count)
 		low, high := float64(start), float64(end)
@@ -231,7 +263,7 @@ func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, r
 				start = min(start, count-minFrames)
 			}
 			perMille := func(n int) int { return (1000*n + count/2) / count }
-			*clip.Trim = workflow.Trim{Head: perMille(start), Tail: perMille(count - end)}
+			*clip.Trim = workflow.Trim{Track: clip.Trim.Track, Head: perMille(start), Tail: perMille(count - end)}
 		}
 		stamp := func(v int) string {
 			if rate == 0 {

@@ -310,8 +310,8 @@ func boardDiffRow(c *ui.Context, p paint, a, b workflow.Canvas, id int) {
 					assets.Inline(c, planTools[n.Tool].icon).TextColor(color)
 					ui.Text(c, fmt.Sprintf("%02d  %s", i+1, locale.T(c, planTools[n.Tool].name))).SingleLine().Shrink(1).FontWeight(600).FontSize(13).TextColor(color)
 				})
-				if n.Text != "" {
-					ui.Text(c, n.Text).Selectable().FontSize(13).LineHeight(1.4)
+				if text := n.Sampling.Continuity.Prompt(n.Text); text != "" {
+					ui.Text(c, text).Selectable().FontSize(13).LineHeight(1.4)
 				}
 				if len(n.Inputs) > 0 {
 					inputs := "←"

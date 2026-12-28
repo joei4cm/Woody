@@ -341,7 +341,10 @@ func (g Canvas) validate(complete bool) (int, bool) {
 		last = col
 		seen[n.ID] = n.Tool
 		counts[col]++
-		total += len(n.Text)
+		total += len(n.Sampling.Continuity.Prompt(n.Text))
+		if !n.Sampling.Continuity.fits(n.Text) {
+			return n.ID, false
+		}
 		if counts[col] > MaxIdeas || len(n.Inputs) > MaxIdeas || total > 48000 || !utf8.ValidString(n.Text) || strings.ContainsRune(n.Text, 0) {
 			return n.ID, false
 		}
@@ -364,7 +367,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 			if len(n.Text) > 8192 || n.Frame != "" && !canvasFrameID.MatchString(n.Frame) || complete && (g.Image == "" || n.Sampling.UsesFrame() && n.Frame == "") {
 				return n.ID, false
 			}
-			if n.Sampling != (Sampling{}) && !n.Sampling.Valid(g.Image, g.Aspect) {
+			if !(g.Image == "" && n.Sampling == (Sampling{Continuity: n.Sampling.Continuity})) && n.Sampling != (Sampling{}) && !n.Sampling.Valid(g.Image, g.Aspect) {
 				return n.ID, false
 			}
 		case "video":
@@ -373,7 +376,7 @@ func (g Canvas) validate(complete bool) (int, bool) {
 				return n.ID, false
 			}
 			if n.Model == "" {
-				if complete || n.Sampling != (Sampling{}) {
+				if complete || n.Sampling != (Sampling{Continuity: n.Sampling.Continuity}) {
 					return n.ID, false
 				}
 				continue

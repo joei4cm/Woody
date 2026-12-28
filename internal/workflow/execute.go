@@ -68,16 +68,16 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 		}
 		return s.publish(dir, ".ics", Calendar(events, time.Now()))
 	case "shot":
-		model, prompt, ext = r.Image, s.Text, ".png"
+		model, prompt, ext = r.Image, s.Sampling.Continuity.Prompt(s.Text), ".png"
 		if s.Pending == nil && s.Sampling.UsesFrame() {
 			b, err := s.Reference.Read(dir)
 			if err != nil {
-				return "", err
+				return "", errors.Join(errFrame, err)
 			}
 			frame = b
 		}
 	case "video":
-		model, prompt, ext = s.Model, s.Text, ".mp4"
+		model, prompt, ext = s.Model, s.Sampling.Continuity.Prompt(s.Text), ".mp4"
 		if !r.Wired {
 			model = r.Video
 		}
@@ -97,10 +97,10 @@ func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media,
 			}
 			b, err := Read(dir, src.Output)
 			if err != nil {
-				return "", err
+				return "", errors.Join(errFrame, err)
 			}
 			if digest(b) != src.Digest {
-				return "", ErrOutput
+				return "", errors.Join(errFrame, ErrOutput)
 			}
 			if k == 0 {
 				frame = b
@@ -192,12 +192,17 @@ func Run(ctx context.Context, dir *os.Root, r *Routine, engine Media, save func(
 	return RunCached(ctx, dir, r, engine, Cache{}, save)
 }
 
-func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cache Cache, save func(Routine) error) error {
+func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cache Cache, save func(Routine) error) (failure error) {
 	if r.State != Running || len(r.Steps) == 0 || len(r.Steps) > MaxIdeas*2+1 {
 		return ErrPlan
 	}
 	if _, count, _ := r.CloudNodes(); !r.Budget.Valid(count) {
 		return ErrPlan
+	}
+	r.Incident = Incident{}
+	defer func() { r.Diagnose(failure) }()
+	if !r.checkAudio(ctx, dir) {
+		return ErrAudioTrack
 	}
 	r.Budget.Blocked = false
 	models := modelVersions{engine: engine}
@@ -215,6 +220,9 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 			}
 			i++
 			continue
+		}
+		if r.Steps[i].Tool == "join" && !r.checkAudio(ctx, dir) {
+			return ErrAudioTrack
 		}
 		if !cache.reuse(ctx, dir, r, i, &models) {
 			if ctx.Err() != nil {

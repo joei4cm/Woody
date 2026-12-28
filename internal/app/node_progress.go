@@ -139,7 +139,7 @@ func (m *Model) resumeDeviceWait(dev *link.Device, o link.Operation) error {
 		return changed
 	}
 	old := *r
-	r.State, r.Due = workflow.Waiting, time.Now()
+	r.State, r.Due, r.Incident = workflow.Waiting, time.Now(), workflow.Incident{}
 	if !m.saveDirector() {
 		*r = old
 		return changed

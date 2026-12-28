@@ -114,6 +114,10 @@ func (c Cache) resolve(r Routine, i int) (cacheEntry, string) {
 
 func (c Cache) Preview(r Routine) []CacheResult {
 	out := make([]CacheResult, len(r.Steps))
+	// A model's revision may not be verifiable. Keep the last matching
+	// render visible without feeding its digest into execution estimates.
+	display := r
+	display.Steps = slices.Clone(r.Steps)
 	r.Steps = slices.Clone(r.Steps)
 	for i := range r.Steps {
 		s := &r.Steps[i]
@@ -124,6 +128,16 @@ func (c Cache) Preview(r Routine) []CacheResult {
 		p.Reason = reason
 		if c.scope != "" && (c.scope != r.CacheScope || c.owner != r.CacheOwner) {
 			continue
+		}
+		d := &display.Steps[i]
+		d.CacheKey = display.stepKey(i)
+		d.Digest = match.Digest
+		if history := c.owned[s.CacheNode]; reason != "hit" && len(history) > 0 && d.CacheKey != "" && s.Pending == nil {
+			e := history[0]
+			if !e.Missing && e.Tool == s.Tool && e.Key == d.CacheKey {
+				p.PreviousMatch = true
+				d.Digest = e.Digest
+			}
 		}
 		seen := map[string]bool{}
 		if reason == "hit" {

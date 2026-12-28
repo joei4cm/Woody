@@ -157,7 +157,7 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	if s == nil {
 		return nil
 	}
-	v := &link.StudioView{BudgetSupport: true, MotionPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
+	v := &link.StudioView{TrackSupport: true, NodePosters: true, BudgetSupport: true, MotionPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
 	if a := m.materialLibrary(); !a.blocked {
 		v.MaterialSupport = true
 		v.Materials = a.outputs()
@@ -278,6 +278,12 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 		}
 		s.story = nil
 		return nil
+	}
+	if o.Mode == "repair-review" {
+		return m.reviewRun(d, o.Target, o.OriginVersion, o.Node, o.Meta)
+	}
+	if o.Mode == "repair-retry" {
+		return m.retryRun(d, o)
 	}
 	if o.Mode == "storyboard" {
 		return m.requestStoryboard(d, s, o)

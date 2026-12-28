@@ -356,6 +356,9 @@ func (m *Model) outputList(c *ui.Context, p paint) {
 		ui.Text(c, tr("媒体库")).FontSize(14).FontWeight(600)
 		ui.Text(c, fmt.Sprint(len(d.files))).FontSize(12).TextColor(p.ink2)
 		ui.Spacer(c)
+		if d.mode == libraryMode {
+			m.actionButton(c, p, tr("导入 WAV"), iconClipFile, false, d.cancel != nil, m.importWAV)
+		}
 		if glyph(c, p, iconRetry, tr("刷新"), tr("刷新"), false, d.cancel != nil, true) {
 			m.resetLibraryPage()
 			m.loadOutputs()
@@ -465,7 +468,7 @@ func (m *Model) deliveryActions(c *ui.Context, p paint, name string, canShare bo
 		m.actionButton(c, p, tr("继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
 	}
 	if ext != ".job" {
-		if (ext == ".png" || ext == ".mp4") && !m.materialLibrary().blocked {
+		if (ext == ".png" || ext == ".mp4" || ext == ".wav") && !m.materialLibrary().blocked {
 			var id string
 			for _, e := range m.materialLibrary().entries {
 				if e.Name == name {

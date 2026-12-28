@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
 	"woody/internal/workflow"
 )
 
@@ -16,6 +17,7 @@ const (
 )
 
 type cuttingRoom struct {
+	cue       *assets.CueEdit
 	sweep     workflow.Sweep
 	forecast  *canvasForecast
 	canvasIDs [cutNode + 1]int
@@ -49,6 +51,7 @@ func (d *personalDirector) nodeCount() int {
 }
 
 func (d *personalDirector) selectNode(id int) {
+	d.cue = nil
 	d.sweep = workflow.Sweep{}
 	d.tuning, d.paintMask, d.painting = false, false, false
 	d.selected, d.draft, d.linking, d.dragging, d.armed = id, false, 0, false, ""

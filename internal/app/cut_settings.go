@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
 	"woody/internal/locale"
+	"woody/internal/redact"
 	"woody/internal/workflow"
 )
 
@@ -36,7 +37,8 @@ func (n nodeSettings) values(model, aspect string) (workflow.Sampling, bool) {
 	} else {
 		s.Motion = 0
 	}
-	return s, s.Valid(model, aspect) && scrub(s.Negative) == s.Negative
+	safe := redact.Environment().String
+	return s, s.Valid(model, aspect) && safe(s.Negative) == s.Negative && s.Continuity.Safe(safe)
 }
 
 func (d *personalDirector) sampleIndex(i int) int {
@@ -51,15 +53,19 @@ func (d *personalDirector) configure(r *workflow.Routine) bool {
 		return true
 	}
 	r.Aspect = d.aspect
+	total := 0
 	for i, n := range r.Steps {
 		model := n.Model
 		if n.Tool == "shot" {
 			model = r.Image
 		} else if n.Tool != "video" {
+			total += len(n.Text)
 			continue
 		}
 		s, ok := d.sample[d.sampleIndex(i)].values(model, d.aspect)
-		if !ok {
+		size := len(s.Continuity.Prompt(n.Text))
+		total += size
+		if !ok || size > 8192 {
 			return false
 		}
 		r.Steps[i].Sampling = s
@@ -67,7 +73,7 @@ func (d *personalDirector) configure(r *workflow.Routine) bool {
 			r.Steps[i].Reference = d.sample[d.sampleIndex(i)].reference
 		}
 	}
-	return true
+	return total <= 48000
 }
 func (d *personalDirector) restoreDraft(r workflow.Routine) {
 	d.proposal, d.Board = r.Draft()
@@ -206,7 +212,7 @@ func (m *Model) sampleEditor(c *ui.Context, p paint, id int) {
 			d.problem = ""
 			m.creative.status = "已复制"
 		})
-		m.actionButton(c, p, tr("重置"), iconRetry, false, false, func() { *f = nodeSettings{} })
+		m.actionButton(c, p, tr("重置"), iconRetry, false, false, func() { *f = nodeSettings{Sampling: workflow.Sampling{Continuity: f.Continuity}} })
 	})
 }
 

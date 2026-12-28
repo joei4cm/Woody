@@ -19,6 +19,10 @@ type template struct {
 
 func (r Routine) Template() (string, error) {
 	ideas, b := r.Draft()
+	// Album grants never travel via the clipboard.
+	for i := range b.Clips {
+		b.Clips[i].Trim.Track.Voice = Voice{}
+	}
 	t := template{Format: "woody/1", Ideas: ideas, Graph: b, Image: r.Image, Aspect: r.Aspect}
 	for _, s := range r.Steps {
 		t.Nodes = append(t.Nodes, s.Sampling)
@@ -43,6 +47,11 @@ func ParseTemplate(raw string) (Routine, error) {
 	if d.Decode(&t) != nil || d.Decode(new(any)) != io.EOF || t.Format != "woody/1" {
 		return Routine{}, ErrPlan
 	}
+	for _, clip := range t.Graph.Clips {
+		if clip.Trim.Track.Voice != (Voice{}) {
+			return Routine{}, ErrPlan
+		}
+	}
 	r, err := t.Graph.Compile(t.Ideas, t.Image)
 	if err != nil || len(r.Steps) != len(t.Nodes) || r.Image != t.Image {
 		return Routine{}, ErrPlan
@@ -61,10 +70,15 @@ func (r Routine) validSampling(nodes []Sampling) bool {
 	if r.Aspect != "" && r.Aspect != "9:16" && r.Aspect != "1:1" {
 		return false
 	}
+	total := 0
 	for i, n := range r.Steps {
 		s := n.Sampling
 		if nodes != nil {
 			s = nodes[i]
+		}
+		total += len(s.Continuity.Prompt(n.Text))
+		if total > 48000 || !s.Continuity.fits(n.Text) {
+			return false
 		}
 		model := n.Model
 		switch n.Tool {

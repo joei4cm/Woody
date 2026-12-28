@@ -293,6 +293,17 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 			if plan.CacheHits > 0 && plan.CacheHits <= plan.Done {
 				ui.Text(c, fmt.Sprintf("%s · %d / %d", tr("已复用"), plan.CacheHits, plan.Steps)).FontSize(13).TextColor(t.Accent)
 			}
+			incident := plan.Repair.Incident
+			repairable := incident.Valid(plan.Steps) && !plan.Budget.Blocked && (plan.State == workflow.Failed || plan.State == workflow.Uncertain || plan.State == workflow.Paused)
+			if repairable {
+				planner := v.PlannerName
+				if s.launch == plan {
+					planner = ""
+				}
+				assets.RepairCard(c, plan.Repair, plan.Steps, plan.State == workflow.Uncertain, true, planner, busy, func() {
+					m.studioSend(h, link.Operation{Mode: "repair-review", Target: plan.ID, OriginVersion: incident.ID, Node: v.Planner, Meta: locale.Tag(c.Locale())})
+				})
+			}
 			if s.launch == plan {
 				assets.CloudNotice(c, plan.Providers, plan.CloudNodes, plan.UploadFrame, plan.UploadEnd)
 				label := tr("确认执行")
@@ -310,6 +321,8 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 							op.Mode, op.CloudLimit = "renew-cloud", plan.CloudNodes
 						} else if plan.State == workflow.Paused && len(plan.ResumeToken) == 26 {
 							op.Mode, op.OriginVersion = "resume-wait", plan.ResumeToken
+						} else if repairable {
+							op.Mode, op.OriginVersion, op.AcceptRisk = "repair-retry", incident.ID, plan.State == workflow.Uncertain
 						}
 						m.studioSend(h, op)
 					}
@@ -335,12 +348,16 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				default:
 					state, color = tr("请核对任务")+" · Woody", t.Warning
 				}
+				if repairable {
+					state = tr("请核对任务")
+				}
 				ui.Box(c).Size(6, 6).Radius(3).Background(color)
 				ui.Text(c, state).Grow(1).Basis(0).FontSize(assets.LabelSize(c, 13)).TextColor(color)
 				if plan.State == workflow.Running && len(plan.WaitToken) == 26 && m.action(c, tr("停止等待"), reviewStop, false, busy) {
 					m.studioSend(h, link.Operation{Mode: "stop-wait", Target: plan.WaitToken})
 				}
-				if plan.State == workflow.Paused && len(plan.ResumeToken) == 26 && m.action(c, tr("继续执行"), studioIcons[3], false, busy) {
+
+				if (repairable || plan.State == workflow.Paused && len(plan.ResumeToken) == 26) && m.action(c, tr("继续执行"), studioIcons[3], false, busy) {
 					s.dismiss, s.launch = "", plan
 				}
 				if plan.Budget.Blocked && plan.State == workflow.Paused && m.action(c, tr("预览"), previewIcon, false, busy) {
@@ -416,7 +433,7 @@ func (m *Model) studioOutputs(c *ui.Context, h *host, v *link.StudioView, busy b
 						s.stopDownload()
 					}
 				} else {
-					if v.MaterialSupport && (item.Format == "png" || item.Format == "mp4") && !materialPublished(v, item) && glyph(c, assets.MaterialIcon, tr("收藏并共享"), s.publish == item.ID, busy) {
+					if v.MaterialSupport && (item.Format == "png" || item.Format == "mp4" || item.Format == "wav" && v.TrackSupport) && !materialPublished(v, item) && glyph(c, assets.MaterialIcon, tr("收藏并共享"), s.publish == item.ID, busy) {
 						s.publish = item.ID
 					}
 					if item.Format == "md" && glyph(c, editQuestion, tr("重新编辑"), false, s.transfer != nil) {

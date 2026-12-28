@@ -82,6 +82,7 @@ type Step struct {
 	Pending        *Job
 }
 type Routine struct {
+	Incident                Incident    `json:",omitzero"`
 	Budget                  CloudBudget `json:",omitzero"`
 	CloudApproved           bool        `json:",omitempty"`
 	CacheOwner              string      `json:",omitempty"`
@@ -165,6 +166,7 @@ func (r *Routine) Finish(now time.Time) {
 	}
 }
 func (r *Routine) Begin() {
+	r.Incident = Incident{}
 	if r.Trigger == "daily" && r.State == Waiting && r.Cursor() == len(r.Steps) {
 		for i := range r.Steps {
 			r.Steps[i].Output, r.Steps[i].Digest = "", ""

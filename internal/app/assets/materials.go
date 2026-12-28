@@ -89,7 +89,7 @@ func (p *MaterialPanel) Panel(c *ui.Context, items []link.Output, a MaterialActi
 	}
 	Enter(c, ui.Column(c)).Padding(9).Gap(7).Radius(11).Border(1, t.Border).Background(t.Surface).Children(func() {
 		ui.Row(c).Gap(3).Wrap().AlignItems(ui.Center).Children(func() {
-			for _, f := range []string{"", "png", "mp4"} {
+			for _, f := range []string{"", "png", "mp4", "wav"} {
 				label := strings.ToUpper(f)
 				if f == "" {
 					label = "全部"
@@ -112,7 +112,7 @@ func (p *MaterialPanel) Panel(c *ui.Context, items []link.Output, a MaterialActi
 			ui.Column(c).AlignItems(ui.Center).Padding(20, 6).Gap(8).Children(func() {
 				Heading(c, MaterialIcon).TextColor(t.Accent)
 				ui.Text(c, tr("尚无共享素材")).FontSize(14).FontWeight(550)
-				ui.Text(c, tr("从节点结果或交付物添加 PNG 或 MP4")).TextColor(t.TextMuted).FontSize(12)
+				ui.Text(c, tr("从节点结果或交付物添加 PNG 或 MP4")+" · WAV").TextColor(t.TextMuted).FontSize(12)
 			})
 			return
 		}
@@ -122,15 +122,19 @@ func (p *MaterialPanel) Panel(c *ui.Context, items []link.Output, a MaterialActi
 		o := p.Selected
 		if o.ID != "" {
 			Change(c, ui.Column(c).Gap(6), o.ID).Children(func() {
-				ui.Box(c).Height(162).Radius(8).Center().Clip().Background(t.Accent.Alpha(.06)).Children(func() {
-					if p.Pending {
-						Activity(c, t.Accent)
-					} else if p.Picture != nil {
-						ui.Image(c, p.Player.At(p.Frames, p.Picture)).Fill().Fit(ui.Contain)
-					} else if button("预览", nil, true, false) {
-						a.Load(o)
-					}
-				})
+				if o.Format == "wav" {
+					ui.Text(c, tr("在合成短片的音轨中选择 WAV")).FontSize(13).TextColor(t.TextMuted)
+				} else {
+					ui.Box(c).Height(162).Radius(8).Center().Clip().Background(t.Accent.Alpha(.06)).Children(func() {
+						if p.Pending {
+							Activity(c, t.Accent)
+						} else if p.Picture != nil {
+							ui.Image(c, p.Player.At(p.Frames, p.Picture)).Fill().Fit(ui.Contain)
+						} else if button("预览", nil, true, false) {
+							a.Load(o)
+						}
+					})
+				}
 				if p.Frames != nil {
 					p.Player.Controls(c, a.Touch)
 				}
@@ -183,7 +187,9 @@ func (p *MaterialPanel) Panel(c *ui.Context, items []link.Output, a MaterialActi
 			fg := Selection(c, b, b, item == o)
 			b.Children(func() {
 				ic := materialArt
-				if item.Format == "mp4" {
+				if item.Format == "wav" {
+					ic = MaterialIcon
+				} else if item.Format == "mp4" {
 					ic = materialClip
 				}
 				PressIcon(c, b, ic).TextColor(fg)

@@ -98,7 +98,7 @@ func TestNodeProgressProjection(t *testing.T) {
 	m.mu.Unlock()
 	plan := fetchWork(t, c).Work.Studio.Plans[0]
 	resume := link.Operation{Mode: "resume-wait", Target: plan.ID, OriginVersion: plan.ResumeToken}
-	if plan.ResumeToken == "" || other.Send(t.Context(), studioCommand(t, other, resume)) == nil {
+	if plan.Repair.Incident.ID != "" || plan.ResumeToken == "" || other.Send(t.Context(), studioCommand(t, other, resume)) == nil {
 		t.Fatal("resume grant")
 	}
 	if err := c.Send(t.Context(), studioCommand(t, c, resume)); err != nil {

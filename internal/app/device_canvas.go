@@ -48,6 +48,9 @@ func (s *deviceStudio) acceptsCanvas(g workflow.Canvas) bool {
 		return false
 	}
 	for _, n := range g.Nodes {
+		if !n.Sampling.Continuity.Safe(safe.String) {
+			return false
+		}
 		for _, v := range []string{n.Text, n.Model, n.Sampling.LoRA, n.Sampling.Control, n.Sampling.Negative} {
 			if safe.String(v) != v {
 				return false
@@ -145,7 +148,7 @@ func (m *Model) canvasAction(dev *link.Device, s *deviceStudio, o link.Operation
 		return changed
 	}
 	r, _, err := slot.Graph.Compile()
-	if err != nil || len(r.Steps) > studioLimit {
+	if err != nil || !m.audioReady(r) || len(r.Steps) > studioLimit {
 		return changed
 	}
 	_, cloudCount, _ := r.CloudNodes()

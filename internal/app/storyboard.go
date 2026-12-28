@@ -26,7 +26,7 @@ func planStory(ctx context.Context, s speaker, text string, models []string) (wo
 	}
 	g, err := workflow.Storyboard(answer.Text, models)
 	for _, n := range g.Nodes {
-		if scrub(n.Text) != n.Text {
+		if scrub(n.Text) != n.Text || !n.Sampling.Continuity.Safe(scrub) {
 			return workflow.Canvas{}, workflow.ErrPlan
 		}
 	}

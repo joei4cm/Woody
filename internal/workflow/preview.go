@@ -76,6 +76,18 @@ func preview(ctx context.Context, dir *os.Root, step Step, motion bool, index in
 		if err != nil || errDuration != nil || math.IsNaN(duration) || duration < .1 || duration > 600 {
 			return nil, ErrEditor
 		}
+		if index == posterIndex {
+			// Seek before decoding. A long cut should not require rendering
+			// its opening half or extracting a whole contact sheet.
+			filter := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,setsar=1", posterWidth, posterHeight)
+			cmd := exec.CommandContext(ctx, bin, "-nostdin", "-v", "error", "-threads", "1", "-protocol_whitelist", "file", "-f", "mov", "-ss", fmt.Sprintf("%.6f", duration/2), "-i", "clip.mp4", "-map", "0:v:0", "-vf", filter, "-frames:v", "1", "-threads", "1", "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe", "-")
+			cmd.Dir = tmp
+			data, err := cmd.Output()
+			if err != nil || len(data) == 0 || len(data) > MaxPoster {
+				return nil, ErrEditor
+			}
+			return data, nil
+		}
 		filter := fmt.Sprintf("setpts=PTS-STARTPTS,fps=30/%.6f,scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop=30:stop_mode=clone,tile=6x5", duration)
 		if index >= 0 {
 			filter = fmt.Sprintf("setpts=PTS-STARTPTS,fps=30/%.6f,tpad=stop=30:stop_mode=clone,select=eq(n\\,%d),scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease,setsar=1", duration, index)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/link"
+	"woody/internal/redact"
 	"woody/internal/workflow"
 )
 
@@ -103,6 +104,7 @@ func (ms *mobileStudio) leaveLive() {
 }
 
 func (ms *mobileStudio) pauseCanvas() {
+	ms.posters.Limit(nil)
 	ms.closeResults()
 	ms.browser.close()
 	ms.canvas.disarm()
@@ -146,8 +148,9 @@ func validCheckpointGraph(g workflow.Canvas) bool {
 	if !g.ValidDraft() {
 		return false
 	}
+	safe := redact.Environment()
 	for _, n := range g.Nodes {
-		if !checkpointText(n.Text) || !checkpointText(n.Sampling.Negative) {
+		if !checkpointText(n.Text) || !checkpointText(n.Sampling.Negative) || !n.Sampling.Continuity.Safe(safe.String) {
 			return false
 		}
 	}

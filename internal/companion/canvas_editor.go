@@ -18,6 +18,7 @@ import (
 // The viewport, inspector and brush are transient. Only the authored graph
 // belongs to the shared draft. Switching form factors keeps the same editor.
 type canvasEditor struct {
+	cue                      *assets.CueEdit
 	sweep                    workflow.Sweep
 	storyID                  string
 	switchModel              string
@@ -118,7 +119,7 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 				}
 				area.Children(func() {
 					before := e.graph.Selected
-					edit := e.plane.view(c, &e.graph, room)
+					edit := e.plane.viewCards(c, &e.graph, room, m.phonePosters(h, &e.graph))
 					if edit || e.graph.Selected != before {
 						e.editing, e.page, e.removing = edit, "", false
 					}
@@ -329,6 +330,13 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 		trialModel = n.Model
 	}
 	switch e.page {
+	case "cue":
+		closed, _ := e.cue.Panel(c, true, g, func(field ui.Element) { e.composing = e.composing || field.Composing() })
+		if closed {
+			e.page = ""
+			e.cue = nil
+		}
+		return
 	case "sweep":
 		if assets.SweepPanel(c, true, &e.sweep, trialModel, g.SweepCapacity(n.ID)) {
 			if g.AddSweep(n.ID, e.sweep) != nil {
@@ -387,7 +395,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 		}
 		if current != model {
 			e.switchModel = ""
-			if workflow.IsCloud(current) {
+			if workflow.IsCloud(current) || n.Sampling.Continuity != n.Sampling.ForModel(current).Continuity {
 				for _, dst := range g.Nodes {
 					if (dst.ID == n.ID || shot && dst.Tool == "shot") && dst.Sampling != dst.Sampling.ForModel(current) {
 						e.switchID, e.switchModel = n.ID, current
@@ -398,7 +406,11 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 			}
 		}
 		if next := e.switchModel; next != "" && slices.Contains(ids, next) {
-			muted(c, next+" · "+tr("切换会重置同类节点的本地采样参数"))
+			warning := tr("切换会重置同类节点的本地采样参数")
+			if !workflow.IsCloud(next) {
+				warning = tr("移除卡片") + " · " + tr("角色卡") + " / " + tr("场景卡")
+			}
+			muted(c, next+" · "+warning)
 			ui.Row(c).Gap(6).Wrap().Children(func() {
 				if m.button(c, tr("取消"), false, false) {
 					e.switchModel = ""
@@ -476,7 +488,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 		}
 	}
 	if n.Tool == "join" {
-		e.joinInputs(c, n, m)
+		e.joinInputs(c, n, m, v)
 	}
 	if n.Tool != "join" && (!video || prof.AcceptsPrompt()) {
 		hint := tr("提示词")
@@ -492,6 +504,9 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 				ui.Text(c, fmt.Sprintf(tr("请检查第 %d 行的日期和时间"), bad)).FontSize(13).TextColor(c.Theme().Danger)
 			}
 		}
+	}
+	if n.AcceptsCards() {
+		assets.CueButtons(c, true, n.Sampling.Continuity, func(scene bool) { e.cue = assets.EditCue(*g, scene); e.page = "cue" })
 	}
 	currentModel := n.Model
 	if shot {
@@ -685,7 +700,7 @@ func editorPageLink(c *ui.Context, icon *ui.SVG, title string, open func()) {
 	}
 }
 
-func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Model) {
+func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Model, v *link.StudioView) {
 	tr := func(k string) string { return locale.T(c, k) }
 	g := &e.graph
 	muted(c, "FFmpeg  ·  H.264  /  MP4")
@@ -698,7 +713,7 @@ func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Mode
 			clips = append(clips, assets.TimelineClip{ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
 		}
 	}
-	assets.CutTimeline(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) })
+	assets.CutTracks(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) }, v.Materials, v.TrackSupport)
 	ui.Row(c).Gap(5).Wrap().Children(func() {
 		for i, src := range g.Nodes {
 			if src.Tool == "video" && !slices.Contains(n.Inputs, src.ID) && m.button(c, fmt.Sprintf("+ %02d", i+1), false, false) {

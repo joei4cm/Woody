@@ -208,7 +208,12 @@ func (r Routine) cacheEdge(j int) [2]string {
 	parent := &r.Steps[j]
 	key := parent.CacheKey
 	if parent.Trim != (Trim{}) {
-		key += "/trim/" + parent.Trim.String()
+		if parent.Trim.Track == (Track{}) {
+			key += "/trim/" + parent.Trim.String()
+		} else {
+			raw, _ := json.Marshal(parent.Trim)
+			key += "/mix/" + digest(raw)
+		}
 	}
 	return [2]string{key, parent.Digest}
 }
