@@ -12,6 +12,7 @@ import (
 
 // Zero values keep the native checkpoint profile and pre-studio journals.
 type Sampling struct {
+	Compact                            bool       `json:",omitempty"`
 	Continuity                         Continuity `json:",omitzero"`
 	Seconds                            int        `json:",omitempty"`
 	Resolution                         string     `json:",omitempty"`
@@ -26,7 +27,7 @@ type Sampling struct {
 }
 
 func (s Sampling) Valid(model, aspect string) bool {
-	if !s.Continuity.Character.Valid() || !s.Continuity.Scene.Valid() {
+	if s.Compact && s.UsesFrame() || !s.Continuity.Character.Valid() || !s.Continuity.Scene.Valid() {
 		return false
 	}
 	if IsCloud(model) {
@@ -99,7 +100,7 @@ func (s Sampling) graph(model, text, name, aspect string) object {
 		inputs("3")["text"] = s.Negative
 		latent = "4"
 	}
-	inputs(latent)["width"], inputs(latent)["height"] = dimensions(aspect, p.Wan)
+	inputs(latent)["width"], inputs(latent)["height"] = s.dimensions(aspect, p.Wan)
 	k := inputs("5")
 	if s.Steps > 0 {
 		k["steps"] = s.Steps
@@ -138,7 +139,7 @@ func (s Sampling) Summary(model, aspect string) string {
 		return ""
 	}
 	p := VideoProfile(model)
-	w, h := dimensions(aspect, p.Wan)
+	w, h := s.dimensions(aspect, p.Wan)
 	k := s.graph(model, "", "", aspect)["5"].(object)["inputs"].(object)
 	label := fmt.Sprintf("%d × %d  ·  %v / %v  ·  %v steps  ·  CFG %v", w, h, k["sampler_name"], k["scheduler"], k["steps"], k["cfg"])
 	if p.Name != "" && !p.Wan {

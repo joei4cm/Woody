@@ -11,6 +11,8 @@ import (
 )
 
 type Repair struct {
+	Remedy                workflow.Remedy `json:",omitzero"`
+	Suggested             bool            `json:",omitempty"`
 	Incident              workflow.Incident
 	Advice                string `json:",omitempty"`
 	Checking, Unavailable bool   `json:",omitempty"`
@@ -49,6 +51,9 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
+	ReferenceSupport     bool              `json:",omitempty"`
+	References           []ReferenceCard   `json:",omitempty"`
+	KeyframeSupport      bool              `json:",omitempty"`
 	TrackSupport         bool              `json:",omitempty"`
 	NodePosters          bool              `json:",omitempty"`
 	Planner, PlannerName string            `json:",omitempty"`

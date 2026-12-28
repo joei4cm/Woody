@@ -61,7 +61,7 @@ func (clip TimelineClip) label() string {
 
 // The ruler stays proportional even when the touch targets below must wrap.
 // Unknown durations use one slot per clip instead of invented seconds.
-func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
+func timelineRuler(c *ui.Context, clips []TimelineClip, at int, player *cutPlayer, touch bool) {
 	t := c.Theme()
 	total := float32(0)
 	for _, clip := range clips {
@@ -72,8 +72,11 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
 		}
 		total += d
 	}
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 		ui.Text(c, locale.T(c, "时间轴")).SingleLine().Shrink(1).FontSize(13).FontWeight(600)
+		if player != nil {
+			player.toggle(c, touch)
+		}
 		ui.Spacer(c)
 		label := fmt.Sprintf("%02d / %02d", max(0, at+1), len(clips))
 		if at < 0 {
@@ -84,6 +87,10 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
 		}
 		ui.Text(c, label).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted)
 	})
+	pos := -1.0
+	if player != nil && player.open {
+		pos = player.pos
+	}
 	ui.Box(c).Height(21).Draw(func(p *ui.Painter, r ui.Rect) {
 		x := r.X
 		for j, clip := range clips {
@@ -117,6 +124,11 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
 				p.Line(x, r.Y+8-h, x, r.Y+8, 1, t.TextMuted.Alpha(.55))
 			}
 		}
+		if pos >= 0 {
+			x := r.X + float32(pos)*(r.W-2)
+			p.Fill(ui.Rect{X: x, Y: r.Y, W: 2, H: r.H}, t.Text, 1)
+			p.Fill(ui.Rect{X: x - 2, Y: r.Y, W: 6, H: 4}, t.Text, 1)
+		}
 		for _, x := range []float32{r.X, r.X + r.W - 1} {
 			p.Line(x, r.Y, x, r.Y+9, 1, t.TextMuted)
 		}
@@ -126,9 +138,9 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int) {
 // CutTimeline edits source trims in place. The caller owns the order slice and
 // handles disconnect so existing wiring, undo and sync rules still apply.
 func CutTimeline(c *ui.Context, touch bool, clips []TimelineClip, order []int, remove func(int)) {
-	CutTracks(c, touch, clips, order, remove, nil, false)
+	CutTracks(c, touch, clips, order, remove, nil, false, false, nil)
 }
-func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, remove func(int), materials []link.Output, enabled bool) {
+func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, remove func(int), materials []link.Output, enabled, keyframes bool, preview *TimelinePreview) {
 	if len(clips) == 0 || len(clips) != len(order) {
 		return
 	}
@@ -172,7 +184,19 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 			main = append(main, src)
 		}
 		if len(main) > 0 {
-			timelineRuler(c, main, primary)
+			var player *cutPlayer
+			if preview != nil {
+				player = ui.Local(root, "playback", func() cutPlayer { return cutPlayer{} })
+				if player.scope != preview.Scope {
+					player.close()
+					player.scope = preview.Scope
+				}
+				root.OnUnmount(player.close)
+			}
+			timelineRuler(c, main, primary, player, touch)
+			if player != nil && player.open {
+				player.view(c, touch, clips, preview)
+			}
 		} else {
 			ui.Text(c, tr("至少保留一个主轨片段")).FontSize(12).TextColor(t.Warning)
 		}
@@ -247,7 +271,7 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 				remove(at)
 			}
 		})
-		if enabled && trackPanel(c, root, h, clips, at, materials) {
+		if enabled && trackPanel(c, root, h, clips, at, materials, keyframes) {
 			return
 		}
 		count, rate := clip.scale()

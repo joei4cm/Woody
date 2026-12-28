@@ -19,9 +19,10 @@ import (
 // Name never crosses the device boundary. Only explicitly sent files and
 // this grant's own results enter this index, never the desktop library.
 type studioEntry struct {
-	Output link.Output
-	Name   string
-	Blocks [][32]byte
+	References []link.ReferenceCard `json:",omitempty"`
+	Output     link.Output
+	Name       string
+	Blocks     [][32]byte
 }
 
 type studioContent struct {
@@ -122,7 +123,9 @@ func (s *deviceStudio) canvasItem(id string) studioEntry {
 	if item := s.lookup(id); item.Name != "" {
 		return item
 	}
-	return s.album.find(id)
+	item := s.album.find(id)
+	item.References = nil
+	return item
 }
 
 func (s *deviceStudio) add(name string, a studioContent, replace string) error {
@@ -131,7 +134,7 @@ func (s *deviceStudio) add(name string, a studioContent, replace string) error {
 	if ext != "job" && !out.Valid() {
 		return workflow.ErrStore
 	}
-	next := []studioEntry{{out, name, a.blocks}}
+	next := []studioEntry{{Output: out, Name: name, Blocks: a.blocks}}
 	for _, item := range s.items {
 		if item.Name != name && item.Output.ID != replace {
 			next = append(next, item)
@@ -157,10 +160,11 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 	if s == nil {
 		return nil
 	}
-	v := &link.StudioView{TrackSupport: true, NodePosters: true, BudgetSupport: true, MotionPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
+	v := &link.StudioView{TrackSupport: true, KeyframeSupport: true, NodePosters: true, BudgetSupport: true, MotionPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
 	if a := m.materialLibrary(); !a.blocked {
 		v.MaterialSupport = true
 		v.Materials = a.outputs()
+		v.ReferenceSupport, v.References = true, a.references()
 	}
 	if m.selectedID != "" && m.selectedID != "fake" {
 		v.Planner, v.PlannerName = m.selectedID, scrub(m.agentDisplayName(m.selectedID))
@@ -278,6 +282,9 @@ func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 		}
 		s.story = nil
 		return nil
+	}
+	if o.Mode == "repair-apply" {
+		return m.applyRemedy(d, o)
 	}
 	if o.Mode == "repair-review" {
 		return m.reviewRun(d, o.Target, o.OriginVersion, o.Node, o.Meta)

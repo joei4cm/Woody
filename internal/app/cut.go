@@ -17,10 +17,11 @@ const (
 )
 
 type cuttingRoom struct {
-	cue       *assets.CueEdit
-	sweep     workflow.Sweep
-	forecast  *canvasForecast
-	canvasIDs [cutNode + 1]int
+	cardRestore map[int]referenceChange
+	cue         *assets.CueEdit
+	sweep       workflow.Sweep
+	forecast    *canvasForecast
+	canvasIDs   [cutNode + 1]int
 	workflow.Board
 	sample           [cutNode]nodeSettings
 	aspect           string

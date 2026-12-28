@@ -96,7 +96,7 @@ func (h *host) resultEntry(id int) (resultScope, link.NodeCache, bool) {
 		return key, link.NodeCache{Reason: "未同步"}, true
 	}
 	entry = cache[id]
-	if !workflow.EqualRenderInputs(s.editor.graph, slot.Graph) {
+	if !workflow.EqualRenderInputs(s.editor.graph, slot.Graph) && !workflow.SameVideoSource(s.editor.graph, slot.Graph, id) {
 		// Historical outputs remain useful, but the forecast is for saved inputs.
 		entry.Hit, entry.Shared, entry.PreviousMatch, entry.Reason = false, false, false, "未同步"
 	}

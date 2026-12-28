@@ -79,4 +79,27 @@ func TestDesktopCutTimeline(t *testing.T) {
 	if d.Clips[0].Trim.Track.Voice.ID != wav.ID {
 		t.Fatal("audio", d.Clips[0].Trim)
 	}
+
+	tt.SetSize(1390, 1060)
+	frame()
+	for _, name := range []string{"画中画", "关键帧", "添加中间帧"} {
+		x, y = point(name)
+		tt.Press(x, y)
+		tt.Release(x, y)
+		frame()
+	}
+	pad, ok := tt.Access("移动关键帧")
+	if !ok {
+		t.Fatal("missing motion pad", tt.Texts())
+	}
+	x, y = pad.Bounds.X+pad.Bounds.W*.18, pad.Bounds.Y+pad.Bounds.H*.69
+	tt.Press(x, y)
+	tt.Frame()
+	tt.Release(x, y)
+	frame()
+	motion := d.Clips[0].Trim.Track.Motion
+	if !motion.Enabled || motion.At != 50 || motion.Via.X > 20 || motion.Via.Y < 65 {
+		t.Fatal(motion, pad.Bounds)
+	}
+	testui.Capture(t, tt, "keyframes-desktop")
 }

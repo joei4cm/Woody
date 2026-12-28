@@ -10,6 +10,7 @@ import (
 	"woody/internal/workflow"
 )
 
+var cueBack = Icon("back")
 var cuePeople = Icon("group")
 var cueScene = Icon("palette")
 var cuePlus = Icon("plus")
@@ -55,6 +56,7 @@ func CueButtons(c *ui.Context, touch bool, cards workflow.Continuity, open func(
 // CueEdit is local until Apply. Keep targets by stable ID so a collaborator
 // moving nodes or changing another card cannot redirect a pending edit.
 type CueEdit struct {
+	cueShelf
 	id      int
 	scene   bool
 	draft   workflow.Cue
@@ -79,7 +81,7 @@ func EditCue(g workflow.Canvas, scene bool) *CueEdit {
 	return e
 }
 
-func (e *CueEdit) Panel(c *ui.Context, touch bool, g *workflow.Canvas, watch func(ui.Element)) (closed, applied bool) {
+func (e *CueEdit) Panel(c *ui.Context, touch bool, g *workflow.Canvas, watch func(ui.Element), lib CueLibrary) (closed, applied bool) {
 	if e == nil || g == nil || g.Selected != e.id || g.Node(e.id) == nil {
 		return true, false
 	}
@@ -94,6 +96,20 @@ func (e *CueEdit) Panel(c *ui.Context, touch bool, g *workflow.Canvas, watch fun
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			Symbol(c, ic).TextColor(t.Accent)
 			ui.Text(c, title).FontSize(15).FontWeight(600).Basis(0).Grow(1).SingleLine()
+			if lib.Album != nil {
+				key, icon := "参考资产", MaterialIcon
+				if e.open {
+					key, icon = "返回", cueBack
+				}
+				b := Control(c).Height(h).Label(tr(key)).Center().Gap(4).Radius(7).Padding(0, 7)
+				fg := Selection(c, b, b, e.open)
+				b.Children(func() { Inline(c, icon).TextColor(fg); ui.Text(c, tr(key)).FontSize(13).TextColor(fg) })
+				if b.Clicked() {
+					e.open = !e.open
+					e.before = g.Clone()
+					e.problem, e.confirm = "", ""
+				}
+			}
 			b := Control(c).Height(h).Label(tr("取消")).Padding(0, 6).Center().Radius(7)
 			fg := Selection(c, b, b, false)
 			b.Children(func() { ui.Text(c, tr("取消")).FontSize(13).TextColor(fg) })
@@ -101,6 +117,11 @@ func (e *CueEdit) Panel(c *ui.Context, touch bool, g *workflow.Canvas, watch fun
 				closed = true
 			}
 		})
+		if e.open && lib.Album != nil {
+			applied = e.shelf(c, h, g, lib)
+			closed = closed || applied
+			return
+		}
 		cards := g.Cards(e.scene)
 		if len(cards) > 0 {
 			ui.Row(c).Wrap().Gap(4).Children(func() {

@@ -106,3 +106,79 @@ func TestRepairDesktop(t *testing.T) {
 	tt.Frame()
 	testui.Capture(t, tt, "repair-desktop")
 }
+
+func TestRemedyDevice(t *testing.T) {
+	m := workspaceModel(t)
+	t.Cleanup(m.CloseSharing)
+	c := trustedPair(t, m, true)
+	m.mu.Lock()
+	dev := m.sharing.host.Devices()[0]
+	m.mu.Unlock()
+	foreign := trustedPair(t, m, true)
+	r := workflow.Routine{ID: rand.Text(), Created: time.Now(), Due: time.Now(), Label: "phone", Wired: true, Project: m.repoPath, Trigger: "device", Recipient: planRecipient(dev), State: workflow.Uncertain, Image: "coast.safetensors", Steps: []workflow.Step{{Idea: workflow.Idea{Tool: "shot", Text: "brief"}}}}
+	r.Incident = workflow.Incident{ID: rand.Text(), Findings: [2]workflow.Finding{{Code: workflow.FaultMemory, Provider: "ComfyUI", Node: 1}}}
+	m.mu.Lock()
+	m.loadDirector()
+	d := &m.director
+	d.active = "hold"
+	d.Tasks = []workflow.Routine{r}
+	m.mu.Unlock()
+	defer func() { m.mu.Lock(); d.active = ""; d.Tasks = nil; m.mu.Unlock() }()
+	v := fetchWork(t, c).Work.Studio.Plans[0].Repair
+	if v.Remedy.Kind != workflow.ReduceFrame {
+		t.Fatal(v)
+	}
+	op := link.Operation{Mode: "repair-apply", OriginVersion: v.Incident.ID, Target: r.ID, Node: v.Remedy.Kind}
+	if c.Send(t.Context(), studioCommand(t, c, op)) == nil {
+		t.Fatal("risk not confirmed")
+	}
+	op.AcceptRisk = true
+	if foreign.Send(t.Context(), studioCommand(t, foreign, op)) == nil {
+		t.Fatal("foreign")
+	}
+	op.Node = workflow.SkipLoRA
+	if c.Send(t.Context(), studioCommand(t, c, op)) == nil {
+		t.Fatal("tampered action")
+	}
+	op.Node = v.Remedy.Kind
+	if err := c.Send(t.Context(), studioCommand(t, c, op)); err != nil {
+		t.Fatal(err)
+	}
+	if c.Send(t.Context(), studioCommand(t, c, op)) == nil {
+		t.Fatal("replay")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !d.Tasks[0].Steps[0].Sampling.Compact || d.Tasks[0].State != workflow.Waiting || d.Tasks[0].Incident.ID != "" {
+		t.Fatal("not scheduled")
+	}
+}
+
+func TestRemedyDesktop(t *testing.T) {
+	m := NewModel(filepath.Join(t.TempDir(), "providers.json"))
+	t.Cleanup(m.CloseSharing)
+	m.openCreative("")
+	m.creative.mode = directorMode
+	d := &m.director
+	r := workflow.Routine{ID: rand.Text(), Trigger: "now", State: workflow.Uncertain, Created: time.Now(), Wired: true, Image: "coast.safetensors", Steps: []workflow.Step{{Idea: workflow.Idea{Tool: "shot", Text: "北岸 · 暮色中的灯塔"}, Output: "coast.png"}, {Idea: workflow.Idea{Tool: "video"}, Inputs: []int{0}, Model: "svd_xt.safetensors"}}}
+	r.Incident = workflow.Incident{ID: rand.Text(), Findings: [2]workflow.Finding{{Node: 2, Provider: "ComfyUI", Code: workflow.FaultMemory}}}
+	d.focus, d.Tasks = r.ID, []workflow.Routine{r}
+	d.repair = creativeReview{incident: r.Incident.ID, suggested: true, advice: "节点 02 的显存不足。\n核对队列后可降低分辨率试渲染，原始首帧会保留。"}
+	tt := ui.NewTester(m.View, 1100, 820)
+	tt.SetLocale("zh-Hans")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	frame := func() { tt.Frame(); tt.Frame(); tt.Frame() }
+	frame()
+	tt.Scroll(155, 790, 0, 730)
+	frame()
+	if err := tt.Click("修复方案"); err != nil {
+		t.Fatal(err, tt.Texts())
+	}
+	frame()
+	tt.Scroll(155, 790, 0, 300)
+	frame()
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "512 × 288") {
+		t.Fatal(tt.Texts())
+	}
+	testui.Capture(t, tt, "remedy-desktop")
+}

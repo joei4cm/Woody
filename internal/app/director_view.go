@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/workflow"
 )
@@ -362,11 +363,18 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 			if d.member != "" && d.member != "fake" {
 				planner = m.agentDisplayName(d.member)
 			}
-			assets.RepairCard(c, m.repairStatus(r, nil), len(r.Steps), r.State == workflow.Uncertain, false, planner, d.repair.cancel != nil, func() {
+			if assets.RepairCard(c, m.repairStatus(r, nil), len(r.Steps), r.State == workflow.Uncertain, false, planner, d.repair.cancel != nil, func() {
 				if m.reviewRun(nil, r.ID, r.Incident.ID, d.member, c.Locale()) != nil {
 					d.problem = "请先绑定模型"
 				}
-			})
+			}, func() {
+				if m.applyRemedy(nil, link.Operation{Confirmed: true, Target: r.ID, OriginVersion: r.Incident.ID, Node: r.Remedy().Kind, AcceptRisk: r.State == workflow.Uncertain}) != nil {
+					d.problem = "请核对任务"
+				}
+			}) {
+				d.armed = ""
+				return
+			}
 		}
 		label := tr(triggerNames[r.Trigger]) + "  ·  " + r.Created.Local().Format("01-02 15:04")
 		if r.Trigger == "device" {

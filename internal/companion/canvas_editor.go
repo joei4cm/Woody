@@ -331,7 +331,12 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 	}
 	switch e.page {
 	case "cue":
-		closed, _ := e.cue.Panel(c, true, g, func(field ui.Element) { e.composing = e.composing || field.Composing() })
+		closed, applied := e.cue.Panel(c, true, g, func(field ui.Element) { e.composing = e.composing || field.Composing() }, m.cueLibrary(h, v))
+		if applied {
+			if o, ok := e.cue.Reference(g.Selected); ok {
+				e.guide = canvasBrush{node: g.Selected, item: o, size: 5, picture: h.studio.album.Picture}
+			}
+		}
 		if closed {
 			e.page = ""
 			e.cue = nil
@@ -488,7 +493,7 @@ func (e *canvasEditor) inspector(c *ui.Context, h *host, v *link.StudioView, m *
 		}
 	}
 	if n.Tool == "join" {
-		e.joinInputs(c, n, m, v)
+		e.joinInputs(c, n, m, h, v)
 	}
 	if n.Tool != "join" && (!video || prof.AcceptsPrompt()) {
 		hint := tr("提示词")
@@ -700,7 +705,7 @@ func editorPageLink(c *ui.Context, icon *ui.SVG, title string, open func()) {
 	}
 }
 
-func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Model, v *link.StudioView) {
+func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Model, h *host, v *link.StudioView) {
 	tr := func(k string) string { return locale.T(c, k) }
 	g := &e.graph
 	muted(c, "FFmpeg  ·  H.264  /  MP4")
@@ -713,7 +718,7 @@ func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Mode
 			clips = append(clips, assets.TimelineClip{ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
 		}
 	}
-	assets.CutTracks(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) }, v.Materials, v.TrackSupport)
+	assets.CutTracks(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) }, v.Materials, v.TrackSupport, v.KeyframeSupport, m.cutPreview(h, g))
 	ui.Row(c).Gap(5).Wrap().Children(func() {
 		for i, src := range g.Nodes {
 			if src.Tool == "video" && !slices.Contains(n.Inputs, src.ID) && m.button(c, fmt.Sprintf("+ %02d", i+1), false, false) {

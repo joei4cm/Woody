@@ -100,4 +100,52 @@ func TestMobileCutTimeline(t *testing.T) {
 	tt.SetSize(1100, 840)
 	frame()
 	testui.Capture(t, tt, "tracks-tablet")
+
+	v.KeyframeSupport = true
+	tt.SetSize(390, 844)
+	frame()
+	tap("时间轴 · 06")
+	tap("画中画")
+	tap("关键帧")
+	tap("添加中间帧")
+	pad, ok := tt.Access("移动关键帧")
+	if !ok {
+		t.Fatal("missing motion pad", tt.Texts())
+	}
+	x, y = pad.Bounds.X+pad.Bounds.W*.76, pad.Bounds.Y+pad.Bounds.H*.22
+	tt.FingerDown(x, y)
+	tt.Frame()
+	tt.FingerUp(x, y)
+	frame()
+	mtn := g.Nodes[5].Trim.Track.Motion
+	if !mtn.Enabled || mtn.At != 50 || mtn.Via.X < 75 || mtn.Via.Y > 25 {
+		t.Fatal(mtn, pad.Bounds)
+	}
+	testui.Capture(t, tt, "keyframes-phone")
+	tap("精确定位")
+	fine, ok := tt.AccessByRole(ui.RoleSlider, "X")
+	if !ok {
+		t.Fatal("missing position slider", tt.Texts())
+	}
+	x, y = fine.Bounds.X+fine.Bounds.W*.17, fine.Bounds.Y+fine.Bounds.H/2
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	frame()
+	if x := g.Nodes[5].Trim.Track.Motion.Via.X; x >= 25 {
+		t.Fatal("x control", x)
+	}
+	tap("精确定位")
+	tt.SetSize(1100, 880)
+	frame()
+	tap("时间轴 · 06")
+	tap("中间帧")
+	testui.Capture(t, tt, "keyframes-tablet")
+	tap("移除")
+	if n := g.Nodes[5].Trim.Track.Motion; !n.Enabled || n.At != 0 || n.Via != (workflow.InsetPoint{}) {
+		t.Fatal("remove middle", n)
+	}
+	tap("关闭动画")
+	if n := g.Nodes[5].Trim.Track.Motion; n != (workflow.Motion{}) {
+		t.Fatal("disable", n)
+	}
 }

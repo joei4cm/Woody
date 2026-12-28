@@ -49,7 +49,7 @@ func canvasAssetsIssue(g workflow.Canvas, v *link.StudioView) (int, string) {
 		}
 		for _, idx := range node.Inputs {
 			if clip := g.Node(idx); clip != nil && clip.Trim.Track != (workflow.Track{}) {
-				if !v.TrackSupport {
+				if !v.TrackSupport || clip.Trim.Track.Motion.Enabled && !v.KeyframeSupport {
 					return node.ID, "请检查工作流"
 				}
 				if id := clip.Trim.Track.Voice.ID; id != "" && !slices.ContainsFunc(v.Materials, func(o link.Output) bool { return o.ID == id && o.Format == "wav" }) {
