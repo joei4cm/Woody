@@ -59,12 +59,8 @@ func (m *Model) takeControls(c *ui.Context, p paint, id int) {
 	}
 	ui.Row(c).Gap(4).Wrap().Children(func() {
 		m.actionButton(c, p, tr("复制子工作流"), iconFlow, false, d.planning, func() {
-			g, refs, err := m.desktopCanvas()
-			for i, ref := range refs {
-				g.Nodes[i].Frame = liveFrameID("local", ref)
-			}
-			text, bad := g.Fragment(g.Selected)
-			if err != nil || bad != nil || scrub(text) != text {
+			text, err := m.currentFragment()
+			if err != nil {
 				d.problem = "请检查工作流"
 				return
 			}

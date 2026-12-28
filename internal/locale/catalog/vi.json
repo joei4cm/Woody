@@ -1939,5 +1939,22 @@
   "复制子工作流": "Sao chép luồng con",
   "插入子工作流": "Chèn luồng con",
   "设为对照": "Đặt làm A",
-  "取消对照": "Đóng so sánh"
+  "取消对照": "Đóng so sánh",
+  "组件库": "Thành phần",
+  "仅保存在此设备": "Chỉ lưu trên thiết bị này",
+  "仅本次连接有效": "Chỉ cho kết nối này",
+  "组件名称": "Tên thành phần",
+  "保存子工作流": "Lưu luồng con",
+  "搜索组件": "Tìm thành phần",
+  "在节点详情保存子工作流": "Lưu luồng con từ chi tiết nút",
+  "确认移除": "Xác nhận xóa",
+  "请使用不重复的短名称，最多 48 个组件": "Dùng tên ngắn và duy nhất. Tối đa 48 thành phần.",
+  "播放预览": "Phát xem trước",
+  "暂停预览": "Tạm dừng xem trước",
+  "重绘副本": "Vẽ lại bản sao",
+  "重做笔画": "Làm lại nét vẽ",
+  "反选蒙版": "Đảo mặt nạ",
+  "云端调用上限": "Giới hạn lệnh gọi đám mây",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Chỉ tính lượt gửi. Bộ nhớ đệm và truy vấn không tính. Tạm dừng trước khi vượt mức.",
+  "调用上限不足，请重新预览": "Giới hạn quá thấp. Kiểm tra lại kế hoạch."
 }

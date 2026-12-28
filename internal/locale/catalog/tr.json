@@ -1939,5 +1939,22 @@
   "复制子工作流": "Alt akışı kopyala",
   "插入子工作流": "Alt akış ekle",
   "设为对照": "A olarak ayarla",
-  "取消对照": "Karşılaştırmayı kapat"
+  "取消对照": "Karşılaştırmayı kapat",
+  "组件库": "Bileşenler",
+  "仅保存在此设备": "Yalnızca bu cihazda",
+  "仅本次连接有效": "Yalnızca bu bağlantıda",
+  "组件名称": "Bileşen adı",
+  "保存子工作流": "Alt akışı kaydet",
+  "搜索组件": "Bileşen ara",
+  "在节点详情保存子工作流": "Düğüm ayrıntılarından alt akışı kaydet",
+  "确认移除": "Kaldırmayı onayla",
+  "请使用不重复的短名称，最多 48 个组件": "Kısa, benzersiz bir ad kullanın. En fazla 48 bileşen.",
+  "播放预览": "Önizlemeyi oynat",
+  "暂停预览": "Önizlemeyi duraklat",
+  "重绘副本": "Kopyayı rötuşla",
+  "重做笔画": "Fırça darbesini yinele",
+  "反选蒙版": "Maskeyi ters çevir",
+  "云端调用上限": "Bulut çağrı sınırı",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Yalnızca gönderimler sayılır. Önbellek ve durum sorguları hariçtir. Sınır aşılmadan duraklatılır.",
+  "调用上限不足，请重新预览": "Sınır yetersiz. Planı tekrar inceleyin."
 }

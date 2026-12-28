@@ -17,7 +17,7 @@ type nodeSettings struct {
 	reference  workflow.Reference
 	refPreview ui.ImageSource
 	loading    *byte
-	undo       []string
+	undo, redo []workflow.MaskState
 	seed       string
 }
 
@@ -100,7 +100,7 @@ func (d *personalDirector) duplicate(id int) {
 		d.proposal.Steps = append(d.proposal.Steps, d.proposal.Steps[id])
 	}
 	d.sample[d.selected] = d.sample[id]
-	d.sample[d.selected].undo = nil
+	d.sample[d.selected].undo, d.sample[d.selected].redo = nil, nil
 	d.sample[d.selected].loading = nil
 	d.zoom, d.pan, d.manualView = 0, ui.Point{}, false
 }

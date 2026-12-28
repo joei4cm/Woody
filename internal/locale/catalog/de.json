@@ -1939,5 +1939,22 @@
   "复制子工作流": "Teilablauf kopieren",
   "插入子工作流": "Teilablauf einfügen",
   "设为对照": "Als A festlegen",
-  "取消对照": "Vergleich beenden"
+  "取消对照": "Vergleich beenden",
+  "组件库": "Komponenten",
+  "仅保存在此设备": "Nur auf diesem Gerät",
+  "仅本次连接有效": "Nur für diese Verbindung",
+  "组件名称": "Komponentenname",
+  "保存子工作流": "Teilablauf speichern",
+  "搜索组件": "Komponenten suchen",
+  "在节点详情保存子工作流": "Teilablauf in den Knotendetails speichern",
+  "确认移除": "Entfernen bestätigen",
+  "请使用不重复的短名称，最多 48 个组件": "Kurzen eindeutigen Namen wählen. Maximal 48 Komponenten.",
+  "播放预览": "Vorschau abspielen",
+  "暂停预览": "Vorschau pausieren",
+  "重绘副本": "Kopie retuschieren",
+  "重做笔画": "Strich wiederholen",
+  "反选蒙版": "Maske umkehren",
+  "云端调用上限": "Cloud-Aufruflimit",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Nur Aufträge zählen. Cache und Abfragen sind ausgenommen. Pause vor Überschreitung.",
+  "调用上限不足，请重新预览": "Limit zu niedrig. Plan erneut prüfen."
 }

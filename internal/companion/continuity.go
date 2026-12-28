@@ -62,6 +62,10 @@ func (m *Model) phoneStore(h *host) *resume.Store {
 }
 
 func (m *Model) forgetPhone(h *host) {
+	h.shelf = assets.Shelf{}
+	if store := m.componentStore(h); store != nil && store.Drop() != nil {
+		m.credentials.problem = resume.ErrStore.Error()
+	}
 	h.outstanding = nil
 	h.receiptFloor = 0
 	r := &h.recovery

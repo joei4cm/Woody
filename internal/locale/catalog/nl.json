@@ -1939,5 +1939,22 @@
   "复制子工作流": "Deelstroom kopiëren",
   "插入子工作流": "Deelstroom invoegen",
   "设为对照": "Als A instellen",
-  "取消对照": "Vergelijking sluiten"
+  "取消对照": "Vergelijking sluiten",
+  "组件库": "Componenten",
+  "仅保存在此设备": "Alleen op dit apparaat",
+  "仅本次连接有效": "Alleen voor deze verbinding",
+  "组件名称": "Componentnaam",
+  "保存子工作流": "Deelproces opslaan",
+  "搜索组件": "Componenten zoeken",
+  "在节点详情保存子工作流": "Sla een deelproces op via de knooppuntdetails",
+  "确认移除": "Verwijderen bevestigen",
+  "请使用不重复的短名称，最多 48 个组件": "Gebruik een korte unieke naam. Maximaal 48 componenten.",
+  "播放预览": "Voorbeeld afspelen",
+  "暂停预览": "Voorbeeld pauzeren",
+  "重绘副本": "Kopie bijwerken",
+  "重做笔画": "Streek opnieuw uitvoeren",
+  "反选蒙版": "Masker omkeren",
+  "云端调用上限": "Limiet voor cloudaanroepen",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Alleen inzendingen tellen. Cache en statuscontroles zijn uitgesloten. Pauze vóór overschrijding.",
+  "调用上限不足，请重新预览": "Limiet te laag. Controleer het plan."
 }

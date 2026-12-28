@@ -13,6 +13,8 @@ import (
 	"woody/internal/workflow"
 )
 
+var iconRedoMask = assets.Icon("edit-redo")
+
 func (m *Model) readyGuides(r workflow.Routine, scope *runScope) bool {
 	d := &m.creative
 	for i, n := range r.Steps {
@@ -79,6 +81,9 @@ func (m *Model) loadGuide(id int, name string) {
 			if f.loading != token || ctx.Err() != nil {
 				return
 			}
+			if f.reference.Valid() && f.reference != ref {
+				f.Mask, f.Denoise, f.undo, f.redo = "", 0, nil, nil
+			}
 			f.loading, f.reference, f.refPreview = nil, ref, img
 		}, nil
 	})
@@ -118,7 +123,7 @@ func (d *personalDirector) maskSheet(c *ui.Context, p paint, f *nodeSettings, he
 		if (box.Clicked() || held || box.Pressed()) && over && px >= ox && py >= oy && px < ox+width && py < oy+h {
 			x, y := int((px-ox)*grid/width), int((py-oy)*grid/h)
 			if !d.painting {
-				f.undo = append(slices.Clone(f.undo[max(0, len(f.undo)-19):]), f.Mask)
+				f.undo, f.redo = f.Remember(f.undo), nil
 				d.lastX, d.lastY = x, y
 			}
 			rx := max(1, d.brush)
@@ -186,13 +191,15 @@ func (m *Model) maskBoard(c *ui.Context, p paint, height float32) {
 			m.actionButton(c, p, fmt.Sprint(size), nil, size == d.brush, false, func() { d.brush = size })
 		}
 		m.actionButton(c, p, tr("撤销笔画"), iconBack, false, len(f.undo) == 0, func() {
-			l := len(f.undo) - 1
-			f.Mask = f.undo[l]
-			f.undo = f.undo[:l]
-			f.updateStrength()
+			f.RestoreMask(&f.undo, &f.redo)
+		})
+		m.actionButton(c, p, tr("重做笔画"), iconRedoMask, false, len(f.redo) == 0, func() { f.RestoreMask(&f.redo, &f.undo) })
+		m.actionButton(c, p, tr("反选蒙版"), nil, false, f.refPreview == nil, func() {
+			f.undo, f.redo = f.Remember(f.undo), nil
+			f.InvertMask()
 		})
 		m.actionButton(c, p, tr("清空"), iconTrash, false, f.Mask == "", func() {
-			f.undo = append(slices.Clone(f.undo[max(0, len(f.undo)-19):]), f.Mask)
+			f.undo, f.redo = f.Remember(f.undo), nil
 			f.Mask = ""
 			f.updateStrength()
 		})
@@ -248,6 +255,7 @@ func (m *Model) guideEditor(c *ui.Context, p paint, id int) {
 				m.loadGuide(id, k)
 			} else {
 				f.loading, f.reference, f.refPreview = nil, workflow.Reference{}, nil
+				f.Mask, f.Denoise, f.undo, f.redo = "", 0, nil, nil
 			}
 		})
 	})

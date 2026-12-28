@@ -275,14 +275,28 @@ func (m *Model) resultStage(c *ui.Context, h *host, r *nodeInspector, full bool,
 	}
 	if r.picture != nil {
 		idx := h.studio.activeCanvas().editor.index(r.scope.node) + 1
+		img, base := r.picture, r.pin.take
+		if r.expanded && (r.frames != nil || r.pin.output != item && base.Frames != nil) {
+			r.player.Controls(c, true)
+			img = r.player.At(r.frames, img)
+			base.Image = r.player.At(base.Frames, base.Image)
+			height -= 56
+		} else {
+			r.player.Stop()
+		}
+		if ref := r.reusableFrame(h); ref.ID != "" && !r.expanded && m.action(c, tr("重绘副本"), palette, false, false) {
+			if r.paintCopy(h, ref) {
+				return
+			}
+		}
 		if r.pin.take.Image == nil {
 			if m.action(c, tr("设为对照"), nodes, false, false) {
-				r.pin = resultPin{scope: r.scope, output: item, take: assets.Take{Image: r.picture, Node: idx, Created: item.Created}}
+				r.pin = resultPin{scope: r.scope, output: item, take: assets.Take{Frames: r.frames, Image: r.picture, Node: idx, Created: item.Created}}
 			}
 		} else {
 			if r.pin.output != item {
 				w, _ := viewport(c)
-				assets.CompareTakes(c, r.pin.take, assets.Take{Image: r.picture, Node: idx, Created: item.Created}, full && (w-m.sideWidth(w) >= 1000 || r.expanded && w-m.sideWidth(w) >= 680), max(300, min(650, height-210)))
+				assets.CompareTakes(c, base, assets.Take{Image: img, Node: idx, Created: item.Created}, full && (w-m.sideWidth(w) >= 1000 || r.expanded && w-m.sideWidth(w) >= 680), max(300, min(650, height-210)))
 				if !r.expanded && m.button(c, tr("展开"), false, false) {
 					r.expanded = true
 				}
@@ -290,12 +304,15 @@ func (m *Model) resultStage(c *ui.Context, h *host, r *nodeInspector, full bool,
 			}
 		}
 		size := max(float32(144), height-214)
+		if r.expanded && r.pin.take.Image == nil {
+			size = max(144, size-62)
+		}
 		if !full {
 			size = min(258, height*.29)
 		}
 		panel := ui.Box(c).Height(size).Background(c.Theme().Background).Radius(11).Clip()
 		assets.Enter(c, panel).Children(func() {
-			ui.Image(c, r.picture).Fill().Fit(ui.Contain)
+			ui.Image(c, img).Fill().Fit(ui.Contain)
 			if !r.expanded {
 				ui.Box(c).Absolute().Right(4).Bottom(4).Background(c.Theme().Surface).Radius(10).Children(func() {
 					if glyph(c, planeIn, tr("展开"), false, false) {

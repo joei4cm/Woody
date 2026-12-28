@@ -43,3 +43,58 @@ func CloudNotice(c *ui.Context, providers string, count int, upload, end bool) {
 		}
 	})
 }
+
+// A nil choice leaves the existing per-node review intact. Setting a lower
+// cap explicitly opts into a persistent attempt budget on the host.
+func BudgetPicker(c *ui.Context, r workflow.Routine, limit **int, touch bool) {
+	_, count, _ := r.CloudNodes()
+	if count == 0 {
+		return
+	}
+	tr := func(k string) string { return locale.T(c, k) }
+	h := float32(32)
+	if touch {
+		h = 44
+	}
+	t := c.Theme()
+	value := count
+	if *limit != nil {
+		value = **limit
+	}
+	ui.Row(c).Height(h).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, tr("云端调用上限")).FontSize(13).SingleLine().Shrink(1)
+		if touch {
+			ui.Spacer(c)
+		}
+		step := func(delta int, label string) bool {
+			next := value + delta
+			b := Control(c).Size(h, h).Center().Radius(7).Label(fmt.Sprintf("%s %d", tr("云端调用上限"), next)).Disabled(next < 0 || next > count)
+			fg := Selection(c, b, b, false)
+			b.Children(func() { ui.Text(c, label).FontSize(18).TextColor(fg) })
+			return b.Clicked() && next >= 0 && next <= count
+		}
+		if step(-1, "−") {
+			value--
+			*limit = &value
+		}
+		ui.Text(c, fmt.Sprintf("%02d / %02d", value, count)).FontFeatures("tnum").FontSize(13).FontWeight(600).TextColor(t.Accent)
+		if step(1, "+") {
+			value++
+			*limit = &value
+		}
+	})
+	if *limit != nil {
+		ui.Text(c, tr("按提交次数计，缓存和查询不占用。额度不足时暂停。")).FontSize(12).TextColor(t.TextMuted)
+	}
+}
+
+func BudgetStatus(c *ui.Context, b workflow.CloudBudget) {
+	if !b.Enabled {
+		return
+	}
+	label := locale.T(c, "云端调用上限")
+	if b.Blocked {
+		label = locale.T(c, "调用上限不足，请重新预览")
+	}
+	ui.Text(c, fmt.Sprintf("%s  ·  %d / %d", label, b.Used, b.Limit)).FontSize(12).TextColor(c.Theme().Warning)
+}

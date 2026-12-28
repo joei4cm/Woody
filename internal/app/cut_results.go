@@ -39,6 +39,8 @@ type nodeResults struct {
 }
 
 type resultPreview struct {
+	frames        assets.Reel
+	player        assets.ReelPlayer
 	cancel        context.CancelFunc
 	text, problem string
 	image         ui.ImageSource
@@ -172,7 +174,23 @@ func (m *Model) openNodeResult(x *nodeResults, index int, expand bool) {
 	step, out := x.steps[index], x.entry.Results[index]
 	go func() {
 		defer cancel()
-		text, img, err := readNodeResult(ctx, dir, step, out)
+		var text string
+		var img ui.ImageSource
+		var frames assets.Reel
+		var err error
+		if out.Format == "mp4" && out.Valid() && step.Digest == out.Digest {
+			var data []byte
+			data, err = workflow.MotionPreview(ctx, dir, step)
+			if err == nil {
+				frames, err = assets.DecodeReel(data)
+				if err == nil {
+					img = frames[0]
+				}
+			}
+		}
+		if img == nil && ctx.Err() == nil {
+			text, img, err = readNodeResult(ctx, dir, step, out)
+		}
 		var invalid string
 		if err != nil && !errors.Is(err, workflow.ErrEditor) && ctx.Err() == nil {
 			invalid = nodeResultInvalidation(dir, step)
@@ -199,7 +217,7 @@ func (m *Model) openNodeResult(x *nodeResults, index int, expand bool) {
 				x.notice = stale
 			}
 		} else {
-			preview.text, preview.image = text, img
+			preview.text, preview.image, preview.frames = text, img, frames
 		}
 		m.poke()
 	}()
@@ -275,15 +293,29 @@ func (m *Model) nodeResultInspector(c *ui.Context, p paint, x *nodeResults, spli
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Text(c, title+"  /  "+strings.ToUpper(out.Format)).FontSize(13).FontWeight(600).Grow(1).Basis(0)
 			if glyph(c, p, iconExpand, tr("查看结果"), tr("查看结果"), false, failed || x.preview.cancel != nil, true) {
-				m.openNodeResult(x, x.selected, true)
+				x.expanded = true
 			}
 		})
 		if !failed {
 			if x.preview.image != nil && x.baseline.Image == nil {
 				m.actionButton(c, p, tr("设为对照"), iconPanels, false, false, func() {
 					x.pinned, x.pinNode = out, x.node
-					x.baseline = assets.Take{Image: x.preview.image, Node: n.index, Created: out.Created}
+					x.baseline = assets.Take{Frames: x.preview.frames, Image: x.preview.image, Node: n.index, Created: out.Created}
 				})
+			}
+			if n.kind == "shot" && x.preview.image != nil && out.Format == "png" && !workflow.IsCloud(x.graph.Image) && d.canDuplicate(d.selected) && x.selected < len(x.steps) {
+				ref := workflow.Reference{Name: x.steps[x.selected].Output, Digest: out.Digest}
+				m.actionButton(c, p, tr("重绘副本"), iconPalette, false, !ref.Valid(), func() {
+					d.duplicate(d.selected)
+					f := &d.sample[d.selected]
+					f.reference, f.refPreview = ref, x.preview.image
+					f.Mask, f.Denoise = "", 0
+					d.paintMask, d.reveal = true, true
+					d.closeNodeResults()
+				})
+				if x.preview == nil {
+					return
+				}
 			}
 			x.resultBody(c, p, false)
 		}
@@ -329,14 +361,30 @@ func (m *Model) nodeResultInspector(c *ui.Context, p paint, x *nodeResults, spli
 
 func (x *nodeResults) resultBody(c *ui.Context, p paint, full bool) {
 	a := x.preview
-	if x.baseline.Image != nil && a.image != nil && x.pinned != x.entry.Results[x.selected] {
+	if a == nil {
+		return
+	}
+	img, base := a.image, x.baseline
+	compare := base.Image != nil && img != nil && x.pinned != x.entry.Results[x.selected]
+	playing := full && (a.frames != nil || compare && base.Frames != nil)
+	if playing {
+		a.player.Controls(c, false)
+		img = a.player.At(a.frames, img)
+		base.Image = a.player.At(base.Frames, base.Image)
+	} else if !x.expanded {
+		a.player.Stop()
+	}
+	if compare {
 		w, h := c.Size()
 		num := slices.IndexFunc(x.graph.Nodes, func(n workflow.CanvasNode) bool { return n.ID == x.node }) + 1
 		size := float32(334)
 		if full {
 			size = min(700, max(180, h-124))
 		}
-		assets.CompareTakes(c, x.baseline, assets.Take{Node: num, Image: a.image, Created: x.entry.Results[x.selected].Created}, full && w >= 720, size)
+		if playing {
+			size -= 44
+		}
+		assets.CompareTakes(c, base, assets.Take{Node: num, Image: img, Created: x.entry.Results[x.selected].Created}, full && w >= 720, size)
 		return
 	}
 	panel := ui.Column(c).Radius(9).Background(p.subtle).Clip()
@@ -352,7 +400,7 @@ func (x *nodeResults) resultBody(c *ui.Context, p paint, full bool) {
 		case a.problem != "":
 			ui.Text(c, locale.T(c, a.problem)).TextColor(p.ink2).FontSize(13).Padding(12)
 		case a.image != nil:
-			ui.Image(c, a.image).Fill().Fit(ui.Contain)
+			ui.Image(c, img).Fill().Fit(ui.Contain)
 		case full:
 			ui.Scroll(c).Grow(1).Padding(20).Children(func() { p.fonts.Answer(c, a.text, false) })
 		default:

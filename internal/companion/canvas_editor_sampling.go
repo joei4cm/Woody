@@ -128,7 +128,7 @@ func (e *canvasEditor) sampling(c *ui.Context, m *Model, n *workflow.CanvasNode,
 	e.showNotice(c)
 	if m.button(c, tr("重置"), false, false) {
 		n.Sampling = workflow.Sampling{}
-		e.guide.undo = nil
+		e.guide.undo, e.guide.redo = nil, nil
 	}
 }
 
@@ -137,7 +137,7 @@ type canvasBrush struct {
 	picture          ui.ImageSource
 	node, size, x, y int
 	painting, erase  bool
-	undo             []string
+	undo, redo       []workflow.MaskState
 }
 
 // Reuse the current grant's verified output download. Never consult host
@@ -238,7 +238,7 @@ func (e *canvasEditor) guidance(c *ui.Context, h *host, v *link.StudioView, m *M
 	}
 	old := n.Frame
 	pick(c, &n.Frame, ids, names, tr("选择参考图"))
-	if n.Frame != old {
+	if n.Frame != old && old != "" {
 		s.Mask, s.Denoise = "", 0
 	}
 	var item link.Output
@@ -271,7 +271,7 @@ func (e *canvasEditor) guidance(c *ui.Context, h *host, v *link.StudioView, m *M
 	}
 	muted(c, tr("涂抹重绘区域或选择 ControlNet"))
 	brush.sheet(c, s, e.graph.Aspect)
-	ui.Row(c).Gap(4).Children(func() {
+	ui.Row(c).Gap(4).Wrap().Children(func() {
 		if choice(c, tr("画笔"), !brush.erase) {
 			brush.erase = false
 		}
@@ -279,18 +279,22 @@ func (e *canvasEditor) guidance(c *ui.Context, h *host, v *link.StudioView, m *M
 			brush.erase = true
 		}
 		if glyph(c, back, tr("撤销笔画"), false, len(brush.undo) == 0) {
-			idx := len(brush.undo) - 1
-			s.Mask = brush.undo[idx]
-			brush.undo = brush.undo[:idx]
-			brush.strength(s)
+			s.RestoreMask(&brush.undo, &brush.redo)
+		}
+		if glyph(c, nextIcon, tr("重做笔画"), false, len(brush.redo) == 0) {
+			s.RestoreMask(&brush.redo, &brush.undo)
 		}
 		if glyph(c, editorTrash, tr("清空"), false, s.Mask == "") {
-			brush.store(s.Mask)
+			brush.store(s)
 			s.Mask = ""
 			brush.strength(s)
 		}
 	})
-	ui.Row(c).Gap(6).Children(func() {
+	ui.Row(c).Gap(6).Wrap().Children(func() {
+		if m.action(c, tr("反选蒙版"), nil, false, false) {
+			brush.store(s)
+			s.InvertMask()
+		}
 		for _, i := range []int{2, 5, 9} {
 			if choice(c, fmt.Sprint(i), brush.size == i) {
 				brush.size = i
@@ -303,8 +307,8 @@ func (e *canvasEditor) guidance(c *ui.Context, h *host, v *link.StudioView, m *M
 	}
 }
 
-func (b *canvasBrush) store(encoded string) {
-	b.undo = append(slices.Clone(b.undo[max(0, len(b.undo)-19):]), encoded)
+func (b *canvasBrush) store(s *workflow.Sampling) {
+	b.undo, b.redo = s.Remember(b.undo), nil
 }
 
 func (b *canvasBrush) strength(s *workflow.Sampling) {
@@ -341,7 +345,7 @@ func (b *canvasBrush) sheet(c *ui.Context, s *workflow.Sampling, aspect string) 
 	if over && (held || box.Clicked() || box.Pressed()) && px >= ox && py >= oy && px < ox+w && py < oy+h {
 		x, y := int((px-ox)*grid/w), int((py-oy)*grid/h)
 		if !b.painting {
-			b.store(s.Mask)
+			b.store(s)
 			b.x, b.y = x, y
 		}
 		dx, dy := x-b.x, y-b.y

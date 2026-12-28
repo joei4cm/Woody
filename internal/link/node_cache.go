@@ -29,7 +29,7 @@ type previewRequest struct {
 	device *Device
 }
 
-// A bounded six-frame contact sheet keeps the reply below the protocol's
+// A bounded contact sheet keeps the reply below the protocol's
 // 2 MiB JSON limit. One active decoder per host, never on a polling path.
 func (h *Host) renderNodePreview(ctx context.Context, p previewRequest) (int, any) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -54,12 +54,22 @@ func (h *Host) renderNodePreview(ctx context.Context, p previewRequest) (int, an
 }
 
 func (c Client) FetchNodePreview(ctx context.Context, item Output) ([]byte, error) {
+	return c.FetchPreview(ctx, item, false)
+}
+
+func (c Client) FetchPreview(ctx context.Context, item Output, motion bool) ([]byte, error) {
 	if !item.Valid() || item.Format != "mp4" {
 		return nil, ErrConflict
 	}
 	var img []byte
-	if err := c.call(ctx, "node-preview", OutputRead{ID: item.ID, Digest: item.Digest}, &img); err != nil {
+	if err := c.call(ctx, "node-preview", OutputRead{ID: item.ID, Digest: item.Digest, Motion: motion}, &img); err != nil {
 		return nil, err
+	}
+	if motion {
+		if len(img) > 1500<<10 {
+			return nil, ErrConflict
+		}
+		return img, nil
 	}
 	return workflow.Frame(img)
 }

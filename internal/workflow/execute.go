@@ -187,6 +187,10 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 	if r.State != Running || len(r.Steps) == 0 || len(r.Steps) > MaxIdeas*2+1 {
 		return ErrPlan
 	}
+	if _, count, _ := r.CloudNodes(); !r.Budget.Valid(count) {
+		return ErrPlan
+	}
+	r.Budget.Blocked = false
 	models := modelVersions{engine: engine}
 	checkpoint := func() error { return save(*r) }
 	for i := r.Cursor(); i < len(r.Steps); i++ {
@@ -206,6 +210,15 @@ func RunCached(ctx context.Context, dir *os.Root, r *Routine, engine Media, cach
 		if !cache.reuse(ctx, dir, r, i, &models) {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			reserved, err := r.reserveCloud(i)
+			if err != nil {
+				return err
+			}
+			if reserved {
+				if err := checkpoint(); err != nil {
+					return errors.Join(ErrStore, err)
+				}
 			}
 			name, err := execute(ctx, dir, r, i, engine, checkpoint)
 			if err != nil {

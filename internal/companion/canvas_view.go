@@ -3,6 +3,7 @@ package companion
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -198,6 +199,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 						}
 						return i
 					})
+					if v.BudgetSupport {
+						assets.BudgetPicker(c, r, &s.cloudLimit, true)
+					}
 				}
 				if l != nil && l.reviewNode > 0 {
 					partialSummary(c, l, v)
@@ -257,6 +261,11 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 					if _, count, _ := plan.CloudNodes(); count > 0 {
 						label = tr("确认云端生成")
 						op.CloudApproved = true
+						if s.cloudLimit != nil {
+							ready = ready && v.BudgetSupport
+							op.Mode = "canvas-capped-" + strings.TrimPrefix(op.Mode, "canvas-")
+							op.CloudLimit = *s.cloudLimit
+						}
 					}
 				} else {
 					ready = false
@@ -331,6 +340,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				}
 			} else if m.action(c, tr("预览"), previewIcon, true, busy || !l.canReview() || issue != "" || len(g.Nodes) == 0) {
 				l.reviewNode = 0
+				s.cloudLimit = nil
 				s.review = v.Canvas
 				s.workVersion = h.view.Work.Revision
 			}
@@ -339,6 +349,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 				m.studioSend(h, link.Operation{Mode: "canvas-save", Canvas: &link.CanvasSlot{Graph: g.Clone(), Version: s.base}})
 			}
 		} else if m.action(c, tr("预览"), previewIcon, true, busy || issue != "" || s.base == "" || len(g.Nodes) == 0) {
+			s.cloudLimit = nil
 			s.review = v.Canvas
 			s.workVersion = h.view.Work.Revision
 		}

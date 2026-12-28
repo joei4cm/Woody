@@ -1939,5 +1939,22 @@
   "复制子工作流": "Copy subflow",
   "插入子工作流": "Insert subflow",
   "设为对照": "Set as A",
-  "取消对照": "Clear comparison"
+  "取消对照": "Clear comparison",
+  "组件库": "Components",
+  "仅保存在此设备": "Saved on this device only",
+  "仅本次连接有效": "This connection only",
+  "组件名称": "Component name",
+  "保存子工作流": "Save subflow",
+  "搜索组件": "Search components",
+  "在节点详情保存子工作流": "Save a subflow from node details",
+  "确认移除": "Confirm removal",
+  "请使用不重复的短名称，最多 48 个组件": "Use a short, unique name. Up to 48 components.",
+  "播放预览": "Play preview",
+  "暂停预览": "Pause preview",
+  "重绘副本": "Inpaint a copy",
+  "重做笔画": "Redo stroke",
+  "反选蒙版": "Invert mask",
+  "云端调用上限": "Cloud call limit",
+  "按提交次数计，缓存和查询不占用。额度不足时暂停。": "Only submissions count. Cache hits and polls are free. Pauses before exceeding the limit.",
+  "调用上限不足，请重新预览": "Limit too low. Review the plan again."
 }
