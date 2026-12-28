@@ -61,7 +61,7 @@ func (m *Model) routeCanvas(d *link.Device, s *deviceStudio, o link.Operation) e
 					continue
 				}
 				if refs[n.Frame] == "" {
-					entry := s.lookup(n.Frame)
+					entry := s.canvasItem(n.Frame)
 					entry.Output.ID = rand.Text()
 					refs[n.Frame] = entry.Output.ID
 					offer.Frames = append(offer.Frames, entry)

@@ -17,6 +17,8 @@ import (
 // Live updates are advisory. Only a matching /history receipt can finish
 // the job. A dedicated socket is discarded at every node boundary.
 type Progress struct {
+	Ordinal      int
+	Stage        string
 	ID           string
 	Value, Total int
 	Preview      []byte
@@ -72,6 +74,9 @@ func (s *previewStream) accept(b []byte) (Progress, bool) {
 		s.owned = msg.Data.ID == s.id && s.id != ""
 		if !s.owned {
 			return Progress{}, false
+		}
+		if msg.Type == "execution_start" {
+			return Progress{ID: s.id, Stage: StageGenerate}, true
 		}
 		if msg.Type != "progress" {
 			if msg.Type == "execution_error" || msg.Type == "execution_success" || msg.Type == "execution_interrupted" {

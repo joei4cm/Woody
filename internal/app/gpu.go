@@ -13,6 +13,8 @@ import (
 )
 
 type gpuQueue struct {
+	meters                            nodeMeters
+	previewNode                       int
 	picture                           ui.ImageSource
 	job                               string
 	enlarged                          bool
@@ -21,7 +23,10 @@ type gpuQueue struct {
 	opened, checking, loaded, offline bool
 }
 
-func (q *gpuQueue) clearProgress() { q.picture, q.current, q.total, q.job = nil, 0, 0, "" }
+func (q *gpuQueue) clearProgress() {
+	q.picture, q.current, q.total, q.job = nil, 0, 0, ""
+	q.previewNode = 0
+}
 func gpuRoutine(r workflow.Routine) bool {
 	for _, n := range r.Steps {
 		if n.Tool == "shot" && !workflow.IsCloud(r.Image) || n.Tool == "video" && !workflow.IsCloud(n.Model) {
@@ -42,21 +47,21 @@ func (m *Model) updateGPU(id string, p workflow.Progress) {
 	if d.active != id || i < 0 || m.resident.shuttingDown {
 		return
 	}
-	r := d.Tasks[i]
-	if !slices.ContainsFunc(r.Steps, func(s workflow.Step) bool {
-		return s.Pending != nil && s.Pending.ID == p.ID && !workflow.IsCloud(s.Model) && (s.Tool != "shot" || !workflow.IsCloud(r.Image))
-	}) {
+	q := &d.gpu
+	node, ok := q.progress(d.Tasks[i], p)
+	if !ok {
 		return
 	}
-	q := &d.gpu
-	if q.job != p.ID {
-		q.clearProgress()
-		q.job = p.ID
+	if p.ID != "" && (q.picture == nil || img != nil || q.job == p.ID) {
+		if q.job != p.ID {
+			q.clearProgress()
+		}
+		q.job, q.previewNode = p.ID, node.Ordinal
+		if img != nil {
+			q.picture = img
+		}
+		q.current, q.total = p.Value, p.Total
 	}
-	if img != nil {
-		q.picture = img
-	}
-	q.current, q.total = p.Value, p.Total
 	if m.creative.open && m.creative.mode == directorMode {
 		m.poke()
 	}
@@ -141,11 +146,9 @@ func (m *Model) queueBar(c *ui.Context, p paint) bool {
 				}
 			})
 			if q.picture != nil {
-				m.actionButton(c, p, tr("预览"), iconExpand, q.enlarged, false, func() { q.enlarged = !q.enlarged })
+				m.actionButton(c, p, fmt.Sprintf("%s · %02d", tr("预览"), q.previewNode), iconExpand, q.enlarged, false, func() { q.enlarged = !q.enlarged })
 			}
-			if q.total > 0 {
-				ui.Text(c, fmt.Sprintf("%d / %d", q.current, q.total)).FontSize(12).TextColor(p.brand)
-			} else if active {
+			if active {
 				ui.Text(c, tr("执行中")).FontSize(12).TextColor(p.brand)
 			}
 			ui.Spacer(c)
@@ -156,9 +159,6 @@ func (m *Model) queueBar(c *ui.Context, p paint) bool {
 				m.actionButton(c, p, tr("暂停派发"), iconStop, false, false, m.holdGPU)
 			}
 		})
-		if q.total > 0 {
-			assets.StepTrack(c, q.current, q.total, true)
-		}
 		if q.opened {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
 				if q.checking {

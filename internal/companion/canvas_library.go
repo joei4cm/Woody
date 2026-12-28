@@ -34,6 +34,10 @@ func (m *Model) toggleShelf(h *host) {
 	})
 }
 func (e *canvasEditor) components(c *ui.Context, h *host, m *Model) {
+	if v := h.view.Work.Studio; fullAccess(h) && v != nil && v.MaterialSupport && h.studio.album.Tabs(c, true) {
+		m.materialPanel(c, h, e, v)
+		return
+	}
 	var save func(workflow.ComponentLibrary) error
 	if store := m.componentStore(h); store != nil {
 		save = func(l workflow.ComponentLibrary) error { return store.Save(l) }

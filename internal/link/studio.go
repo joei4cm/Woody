@@ -11,6 +11,9 @@ import (
 )
 
 type Launch struct {
+	ResumeToken  string               `json:",omitempty"`
+	WaitToken    string               `json:",omitempty"`
+	Nodes        [2]NodeProgress      `json:",omitzero"`
 	Budget       workflow.CloudBudget `json:",omitzero"`
 	UploadEnd    bool                 `json:",omitempty"`
 	Providers    string               `json:",omitempty"`
@@ -40,24 +43,28 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
-	BudgetSupport   bool              `json:",omitempty"`
-	MotionPreview   bool              `json:",omitempty"`
-	RecentRuns      []Launch          `json:",omitempty"`
-	Incremental     bool              `json:",omitempty"`
-	NodeCache       map[int]NodeCache `json:",omitempty"`
-	AutoSeeds       map[int]int64     `json:",omitempty"`
-	Cached          []int             `json:",omitempty"`
-	MultiCanvas     bool              `json:",omitempty"`
-	Boards          []LiveCanvas      `json:",omitempty"`
-	Live            *LiveCanvas       `json:",omitempty"`
-	CanvasPeers     []CanvasPeer      `json:",omitempty"`
-	Incoming        *CanvasOffer      `json:",omitempty"`
-	Canvas          *CanvasSlot       `json:",omitempty"`
-	LoRAs, Controls []string          `json:",omitempty"`
-	Items           []Output
-	Plans           []Launch
-	Models          []string
-	Active, Problem string
+	Planner, PlannerName string            `json:",omitempty"`
+	Story                *CanvasSlot       `json:",omitempty"`
+	MaterialSupport      bool              `json:",omitempty"`
+	Materials            []Output          `json:",omitempty"`
+	BudgetSupport        bool              `json:",omitempty"`
+	MotionPreview        bool              `json:",omitempty"`
+	RecentRuns           []Launch          `json:",omitempty"`
+	Incremental          bool              `json:",omitempty"`
+	NodeCache            map[int]NodeCache `json:",omitempty"`
+	AutoSeeds            map[int]int64     `json:",omitempty"`
+	Cached               []int             `json:",omitempty"`
+	MultiCanvas          bool              `json:",omitempty"`
+	Boards               []LiveCanvas      `json:",omitempty"`
+	Live                 *LiveCanvas       `json:",omitempty"`
+	CanvasPeers          []CanvasPeer      `json:",omitempty"`
+	Incoming             *CanvasOffer      `json:",omitempty"`
+	Canvas               *CanvasSlot       `json:",omitempty"`
+	LoRAs, Controls      []string          `json:",omitempty"`
+	Items                []Output
+	Plans                []Launch
+	Models               []string
+	Active, Problem      string
 }
 
 type Output struct {

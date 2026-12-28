@@ -184,6 +184,9 @@ func liveDifference(c *ui.Context, g, other workflow.Canvas, id int) string {
 	if n.Text != "" && (peer == nil || n.Text != peer.Text) {
 		details = append(details, n.Text)
 	}
+	if n.Tool == "video" && (peer == nil || peer.Trim != n.Trim) {
+		details = append(details, locale.T(c, "保留区间")+" · "+n.Trim.String())
+	}
 	if (n.Tool == "video" || n.Tool == "shot") && (peer == nil || n.Sampling != peer.Sampling || n.Model != peer.Model || n.Frame != peer.Frame || g.Image != other.Image) {
 		model := n.Model
 		if n.Tool == "shot" {

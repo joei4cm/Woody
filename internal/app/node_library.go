@@ -213,7 +213,13 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 	if s == nil {
 		return link.NodePreview{}, changed
 	}
-	item := m.nodeOutput(dev, s, read.ID)
+	lookup := func() studioEntry {
+		if e := s.album.find(read.ID); e.Name != "" {
+			return e
+		}
+		return m.nodeOutput(dev, s, read.ID)
+	}
+	item := lookup()
 	if item.Output.Format != "mp4" || !item.Output.Valid() || item.Output.Digest != read.Digest {
 		return link.NodePreview{}, changed
 	}
@@ -231,7 +237,7 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 			return workflow.Preview(ctx, dir, step)
 		},
 		Current: func() bool {
-			return m.studioFor(dev) == s && m.nodeOutput(dev, s, read.ID).Output == item.Output
+			return m.studioFor(dev) == s && lookup().Output == item.Output
 		},
 	}, nil
 }

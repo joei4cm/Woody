@@ -67,6 +67,7 @@ func (p Proposal) Valid() bool {
 }
 
 type Step struct {
+	Trim                    Trim        `json:",omitzero"`
 	Submitting              bool        `json:",omitempty"`
 	CacheResult             CacheResult `json:",omitzero"`
 	CacheNode               int         `json:",omitempty"`

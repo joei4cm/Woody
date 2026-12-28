@@ -2,6 +2,7 @@ package companion
 
 import (
 	"slices"
+	"strconv"
 	"time"
 
 	"woody/internal/link"
@@ -33,7 +34,7 @@ type canvasSession struct {
 
 func sameCanvas(a, b workflow.Canvas) bool {
 	return a.Image == b.Image && a.Aspect == b.Aspect && a.Selected == b.Selected && slices.EqualFunc(a.Nodes, b.Nodes, func(x, y workflow.CanvasNode) bool {
-		return x.ID == y.ID && x.X == y.X && x.Y == y.Y && x.Tool == y.Tool && x.Text == y.Text && x.Model == y.Model && x.Frame == y.Frame && x.Sampling == y.Sampling && slices.Equal(x.Inputs, y.Inputs)
+		return x.ID == y.ID && x.X == y.X && x.Y == y.Y && x.Tool == y.Tool && x.Text == y.Text && x.Model == y.Model && x.Frame == y.Frame && x.Sampling == y.Sampling && x.Trim == y.Trim && slices.Equal(x.Inputs, y.Inputs)
 	})
 }
 
@@ -89,6 +90,12 @@ func continuousEdit(a, b workflow.Canvas) string {
 		y := b.Nodes[i]
 		if x.ID != y.ID || !slices.Equal(x.Inputs, y.Inputs) {
 			return ""
+		}
+		if x.Trim != y.Trim {
+			if kind != "" {
+				return ""
+			}
+			kind = "trim" + strconv.Itoa(x.ID)
 		}
 		if x.ID == a.Selected {
 			switch {

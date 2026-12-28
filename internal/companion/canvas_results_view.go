@@ -284,6 +284,9 @@ func (m *Model) resultStage(c *ui.Context, h *host, r *nodeInspector, full bool,
 		} else {
 			r.player.Stop()
 		}
+		if !r.expanded {
+			m.materialOffer(c, h, item)
+		}
 		if ref := r.reusableFrame(h); ref.ID != "" && !r.expanded && m.action(c, tr("重绘副本"), palette, false, false) {
 			if r.paintCopy(h, ref) {
 				return

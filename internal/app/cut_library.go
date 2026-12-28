@@ -29,6 +29,10 @@ func (m *Model) currentFragment() (string, error) {
 }
 func (m *Model) componentShelf(c *ui.Context) {
 	d := &m.director
+	if !m.materialLibrary().blocked && d.album.Tabs(c, false) {
+		m.materialPanel(c)
+		return
+	}
 	var copyNode func() (string, error)
 	if d.nodeCount() > 0 && !d.draft {
 		copyNode = m.currentFragment

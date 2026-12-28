@@ -8,6 +8,7 @@ import (
 // Clip references a shot in Proposal.Steps. -1 is only valid for a
 // text-to-video model. The graph is authored locally, never by an agent.
 type Clip struct {
+	Trim          Trim `json:",omitzero"`
 	Source        int
 	End           int `json:",omitempty"` // Optional final shot, one-based so older templates omit it.
 	Model, Prompt string
@@ -40,10 +41,10 @@ func (b Board) Compile(p Proposal, image string) (Routine, error) {
 	for _, clip := range b.Clips {
 		profile := VideoProfile(clip.Model)
 		size += len(clip.Prompt)
-		if profile.Name == "" || len(clip.Prompt) > 8192 || size > 48000 || strings.ContainsRune(clip.Prompt, 0) || !utf8.ValidString(clip.Prompt) || !profile.AcceptsPrompt() && clip.Prompt != "" {
+		if !clip.Trim.Valid() || profile.Name == "" || len(clip.Prompt) > 8192 || size > 48000 || strings.ContainsRune(clip.Prompt, 0) || !utf8.ValidString(clip.Prompt) || !profile.AcceptsPrompt() && clip.Prompt != "" {
 			return Routine{}, ErrPlan
 		}
-		step := Step{Idea: Idea{Tool: "video", Text: clip.Prompt}, Model: clip.Model}
+		step := Step{Idea: Idea{Tool: "video", Text: clip.Prompt}, Model: clip.Model, Trim: clip.Trim}
 		if clip.End != 0 && (clip.Model != SeedanceFrame || clip.End < 1 || clip.End > len(p.Steps) || p.Steps[clip.End-1].Tool != "shot" || clip.End-1 == clip.Source) {
 			return Routine{}, ErrPlan
 		}
@@ -97,7 +98,7 @@ func (r Routine) Draft() (Proposal, Board) {
 			if len(s.Inputs) > 0 {
 				source = s.Inputs[0]
 			}
-			clip := Clip{Source: source, Model: s.Model, Prompt: s.Text}
+			clip := Clip{Source: source, Model: s.Model, Prompt: s.Text, Trim: s.Trim}
 			if len(s.Inputs) == 2 {
 				clip.End = s.Inputs[1] + 1
 			}

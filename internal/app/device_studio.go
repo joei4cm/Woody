@@ -42,6 +42,10 @@ func describeStudio(data []byte) studioContent {
 }
 
 type deviceStudio struct {
+	storyID            string
+	story              *link.CanvasSlot
+	storyUntil         time.Time
+	album              *materialCollection
 	nodeOutputs        map[string]nodeHandles
 	incoming           *canvasInvitation
 	peerID             string
@@ -68,7 +72,7 @@ func (m *Model) studioFor(d *link.Device) *deviceStudio {
 	if s := m.sharing.studios[d]; s != nil {
 		return s
 	}
-	s := &deviceStudio{peerID: rand.Text()}
+	s := &deviceStudio{peerID: rand.Text(), album: m.materialLibrary()}
 	if key := d.ContinuityID(); key != "" {
 		root, err := m.outputRoot(true)
 		if err != nil {
@@ -112,6 +116,15 @@ func (s *deviceStudio) lookup(id string) studioEntry {
 	return studioEntry{}
 }
 
+// Album grants are scoped to the canvas and explicit transfers. They do
+// not implicitly turn into private chat or one-shot generation inputs.
+func (s *deviceStudio) canvasItem(id string) studioEntry {
+	if item := s.lookup(id); item.Name != "" {
+		return item
+	}
+	return s.album.find(id)
+}
+
 func (s *deviceStudio) add(name string, a studioContent, replace string) error {
 	ext := strings.TrimPrefix(filepath.Ext(name), ".")
 	out := link.Output{ID: rand.Text(), Format: ext, Created: time.Now().UTC(), Size: a.Size, Digest: a.Digest}
@@ -145,6 +158,20 @@ func (m *Model) studioView(d *link.Device) *link.StudioView {
 		return nil
 	}
 	v := &link.StudioView{BudgetSupport: true, MotionPreview: true, Active: s.active, Problem: s.problem, Models: m.canvasModels(s.models)}
+	if a := m.materialLibrary(); !a.blocked {
+		v.MaterialSupport = true
+		v.Materials = a.outputs()
+	}
+	if m.selectedID != "" && m.selectedID != "fake" {
+		v.Planner, v.PlannerName = m.selectedID, scrub(m.agentDisplayName(m.selectedID))
+	}
+	if s.story != nil {
+		if time.Now().Before(s.storyUntil) {
+			v.Story = s.story
+		} else {
+			s.story = nil
+		}
+	}
 	slot := s.canvas
 	slot.Graph = s.canvas.Graph.Clone()
 	slot.Submitted = slot.Submitted || slot.Version != "" && m.director.index(slot.Version) >= 0
@@ -175,7 +202,7 @@ func (m *Model) readOutput(d *link.Device, r link.OutputRead) ([]byte, error) {
 	if s == nil {
 		return nil, changed
 	}
-	item := s.lookup(r.ID)
+	item := s.canvasItem(r.ID)
 	if item.Name == "" {
 		item = m.nodeOutput(d, s, r.ID)
 	}
@@ -216,6 +243,7 @@ func (m *Model) readOutput(d *link.Device, r link.OutputRead) ([]byte, error) {
 }
 
 func (m *Model) forgetOutput(name string) {
+	m.forgetMaterial(name)
 	m.loadNodeCache()
 	if m.director.cache.Remove(name) {
 		m.saveNodeCache()
@@ -230,15 +258,38 @@ func (m *Model) forgetOutput(name string) {
 
 func (m *Model) runStudio(d *link.Device, o link.Operation) error {
 	s := m.studioFor(d)
+	if s != nil && o.Confirmed && o.Mode == "pause" && s.cancel != nil && s.active == "storyboard" && o.Node != "" && o.Node == s.storyID {
+		s.cancel()
+		return nil
+	}
 	if s != nil && o.Confirmed && o.Mode == "pause" && s.cancel != nil && s.lookup(o.Target).Output.Format == "job" && (s.active == "png" || s.active == "mp4" || s.active == "resume") {
 		s.cancel()
 		return nil
 	}
-	if s == nil || s.cancel != nil || !o.Confirmed {
+	if s == nil || s.cancel != nil || s.active != "" || !o.Confirmed {
 		return changed
+	}
+	if strings.HasPrefix(o.Mode, "material-") {
+		return m.deviceMaterial(d, s, o)
+	}
+	if o.Mode == "story-dismiss" {
+		if s.story == nil || s.story.Version != o.Node {
+			return changed
+		}
+		s.story = nil
+		return nil
+	}
+	if o.Mode == "storyboard" {
+		return m.requestStoryboard(d, s, o)
 	}
 	if strings.HasPrefix(o.Mode, "canvas-") {
 		return m.canvasAction(d, s, o)
+	}
+	if o.Mode == "resume-wait" {
+		return m.resumeDeviceWait(d, o)
+	}
+	if o.Mode == "stop-wait" {
+		return m.stopDeviceWait(d, o.Target)
 	}
 	if o.Mode == "renew-cloud" {
 		if !o.CloudApproved {

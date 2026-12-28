@@ -42,6 +42,15 @@ func (s *Step) publish(dir *os.Root, ext string, b []byte) (string, error) {
 
 func execute(ctx context.Context, dir *os.Root, r *Routine, i int, engine Media, checkpoint func() error) (string, error) {
 	s := &r.Steps[i]
+	if e, ok := engine.(Engine); ok && e.track {
+		e = e.forNode(ctx, i+1)
+		engine = e
+		if s.Tool == "join" {
+			e.stage(StageJoin)
+		} else if s.Pending != nil {
+			e.stage(StageWait)
+		}
+	}
 	var model, prompt, ext string
 	var frame, end []byte
 	for _, id := range s.Inputs {

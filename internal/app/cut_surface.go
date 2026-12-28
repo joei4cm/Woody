@@ -199,7 +199,11 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 				if scale < .78 {
 					ui.Column(c).Size(cardW-4, cardH-4).Padding(10, 15).Gap(5).Justify(ui.Center).Children(func() {
 						ui.Text(c, label).SingleLine().FontWeight(600).FontSize(20).TextColor(tone)
-						ui.Text(c, strings.SplitN(n.meta, " ", 2)[0]).FontSize(16).TextColor(p.ink2)
+						if running[n.index] {
+							ui.Text(c, assets.NodeStatus(c, m.director.gpu.meters[n.index-1])).SingleLine().FontSize(16).TextColor(tone)
+						} else {
+							ui.Text(c, strings.SplitN(n.meta, " ", 2)[0]).FontSize(16).TextColor(p.ink2)
+						}
 					})
 					return
 				}
@@ -233,11 +237,14 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 							caption = tr("请连接至少两个视频")
 						}
 					}
-					ui.Text(c, caption).FontSize(13).MaxLines(2).LineHeight(1.3).Height(35).Clip().TextColor(p.ink2).Tooltip(limited(caption, 250))
 					if running[n.index] {
-						assets.Activity(c, tone)
+						progress := m.director.gpu.meters[n.index-1]
+						ui.Text(c, caption).FontSize(13).SingleLine().TextColor(p.ink2).Tooltip(limited(caption, 250))
+						ui.Text(c, assets.NodeStatus(c, progress)).FontSize(12).FontFeatures("tnum").SingleLine().TextColor(tone)
+						assets.NodeTrack(c, progress)
 						return
 					}
+					ui.Text(c, caption).FontSize(13).MaxLines(2).LineHeight(1.3).Height(35).Clip().TextColor(p.ink2).Tooltip(limited(caption, 250))
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, n.meta).SingleLine().Grow(1).Basis(0).FontSize(11).TextColor(tone).Tooltip(n.meta)
 						if f := d.forecast; f != nil && f.hit[id] && (!partial || path[id]) {

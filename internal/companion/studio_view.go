@@ -246,7 +246,7 @@ func (m *Model) studioEditor(c *ui.Context, h *host, v *link.StudioView, busy bo
 		if pending {
 			muted(c, tr("等待 ComfyUI"))
 		}
-		valid = valid && op.Model != "" && !pending
+		valid = valid && op.Model != "" && !pending && !slices.ContainsFunc(v.Plans, func(r link.Launch) bool { return r.State == workflow.Running })
 		action = tr(studioTabs[s.mode])
 	}
 	if m.action(c, action, studioIcon, true, busy || !valid) {
@@ -285,7 +285,10 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				ui.Text(c, plan.Created.Local().Format("01-02 15:04")+" · "+plan.ID[:5]).FontSize(12).TextColor(t.TextMuted).Grow(1).Basis(0)
 				ui.Text(c, fmt.Sprintf("%d / %d", plan.Done, plan.Steps)).FontFeatures("tnum").FontSize(13).FontWeight(550).TextColor(t.Accent)
 			})
-			assets.StepTrack(c, plan.Done, plan.Steps, plan.State == workflow.Running)
+			assets.StepTrack(c, plan.Done, plan.Steps, plan.State == workflow.Running && !plan.Nodes[0].Valid(plan.Steps))
+			if plan.State == workflow.Running && plan.Done < plan.Steps {
+				assets.NodeMeters(c, plan.Nodes, plan.Steps)
+			}
 			assets.BudgetStatus(c, plan.Budget)
 			if plan.CacheHits > 0 && plan.CacheHits <= plan.Done {
 				ui.Text(c, fmt.Sprintf("%s · %d / %d", tr("已复用"), plan.CacheHits, plan.Steps)).FontSize(13).TextColor(t.Accent)
@@ -305,6 +308,8 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 						op := link.Operation{Mode: "launch", Target: plan.ID, CloudApproved: plan.CloudNodes > 0}
 						if plan.Budget.Blocked {
 							op.Mode, op.CloudLimit = "renew-cloud", plan.CloudNodes
+						} else if plan.State == workflow.Paused && len(plan.ResumeToken) == 26 {
+							op.Mode, op.OriginVersion = "resume-wait", plan.ResumeToken
 						}
 						m.studioSend(h, op)
 					}
@@ -319,7 +324,9 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				case workflow.Running:
 					state, color = tr("执行中"), t.Accent
 				case workflow.Paused:
-					if plan.Budget.Blocked {
+					if len(plan.ResumeToken) == 26 {
+						state = tr("已停止")
+					} else if plan.Budget.Blocked {
 						state = tr("请核对任务")
 					} else {
 						state = tr("请核对任务") + " · Woody"
@@ -330,6 +337,12 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 				}
 				ui.Box(c).Size(6, 6).Radius(3).Background(color)
 				ui.Text(c, state).Grow(1).Basis(0).FontSize(assets.LabelSize(c, 13)).TextColor(color)
+				if plan.State == workflow.Running && len(plan.WaitToken) == 26 && m.action(c, tr("停止等待"), reviewStop, false, busy) {
+					m.studioSend(h, link.Operation{Mode: "stop-wait", Target: plan.WaitToken})
+				}
+				if plan.State == workflow.Paused && len(plan.ResumeToken) == 26 && m.action(c, tr("继续执行"), studioIcons[3], false, busy) {
+					s.dismiss, s.launch = "", plan
+				}
 				if plan.Budget.Blocked && plan.State == workflow.Paused && m.action(c, tr("预览"), previewIcon, false, busy) {
 					s.dismiss, s.launch = "", plan
 				}
@@ -403,6 +416,9 @@ func (m *Model) studioOutputs(c *ui.Context, h *host, v *link.StudioView, busy b
 						s.stopDownload()
 					}
 				} else {
+					if v.MaterialSupport && (item.Format == "png" || item.Format == "mp4") && !materialPublished(v, item) && glyph(c, assets.MaterialIcon, tr("收藏并共享"), s.publish == item.ID, busy) {
+						s.publish = item.ID
+					}
 					if item.Format == "md" && glyph(c, editQuestion, tr("重新编辑"), false, s.transfer != nil) {
 						m.fetchOutput(h, item, true)
 					}
@@ -418,6 +434,9 @@ func (m *Model) studioOutputs(c *ui.Context, h *host, v *link.StudioView, busy b
 					}
 				}
 			})
+			if s.publish == item.ID && v.MaterialSupport {
+				m.materialConfirm(c, h, item, busy)
+			}
 			if s.dismiss == item.ID {
 				muted(c, tr("只移除记录，不取消主机任务"))
 				ui.Row(c).Gap(5).Children(func() {

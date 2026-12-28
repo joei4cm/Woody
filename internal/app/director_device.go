@@ -50,7 +50,7 @@ func (m *Model) recentCanvasRuns(dev *link.Device) []link.Launch {
 func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 	var plans []link.Launch
 	for _, r := range m.director.Tasks {
-		if r.State == workflow.Finished || m.deviceFor(r) != dev {
+		if dev == nil || r.State == workflow.Finished || m.deviceFor(r) != dev {
 			continue
 		}
 		state := r.State
@@ -58,7 +58,7 @@ func (m *Model) devicePlans(dev *link.Device) []link.Launch {
 			state = "queued"
 		}
 		providers, count, upload := r.CloudNodes()
-		plans = append(plans, link.Launch{Budget: r.Budget, Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
+		plans = append(plans, link.Launch{ResumeToken: m.director.resumeWaitToken(r), WaitToken: m.director.waitToken(r), Nodes: m.director.activeNodes(r), Budget: r.Budget, Providers: strings.Join(providers, " + "), CloudNodes: count, UploadFrame: upload, UploadEnd: r.UploadEnd(), ID: r.ID, Title: scrub(r.Title), Created: r.Created, Steps: len(r.Steps), Done: r.Completed(), CacheHits: r.CacheHits(), State: state, Image: r.Image != "", Video: r.Video != ""})
 	}
 	return plans
 }

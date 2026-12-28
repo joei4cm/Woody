@@ -239,6 +239,8 @@ func (c Cloud) tapNow(ctx context.Context, s *Step, model, prompt, aspect string
 			}
 			t = status
 			args = map[string]string{t.id: s.Pending.ID}
+		} else {
+			c.stage(StageSubmit)
 		}
 		raw, err := c.tap.client.Invoke(ctx, t.name, args)
 		if err != nil {
@@ -261,11 +263,13 @@ func (c Cloud) tapNow(ctx context.Context, s *Step, model, prompt, aspect string
 			}
 		}
 		if r.url != "" {
+			c.stage(StageReceive)
 			return c.download(ctx, r.url, s.Tool == "video")
 		}
 		if s.Pending == nil || r.status == "" && r.id == "" || r.status == "completed" || r.status == "success" || r.status == "succeeded" {
 			return nil, ErrCloudTools
 		}
+		c.waiting(r.status)
 		if err := waitCloud(ctx, delay); err != nil {
 			return nil, err
 		}

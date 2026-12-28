@@ -53,6 +53,7 @@ func (g *Canvas) InsertFragment(raw string) error {
 		}
 		ids[n.ID] = id
 		dst := next.Node(id)
+		dst.Trim = n.Trim
 		dst.Text, dst.Model, dst.Sampling = n.Text, n.Model, n.Sampling
 		dst.Inputs = nil
 		for _, in := range n.Inputs {

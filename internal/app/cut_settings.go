@@ -113,6 +113,9 @@ func samplingLabel(c *ui.Context, p paint, node workflow.Step, r workflow.Routin
 		return
 	}
 	ui.Text(c, node.Sampling.Summary(model, r.Aspect)).FontSize(12).TextColor(p.ink2).Selectable()
+	if node.Trim != (workflow.Trim{}) {
+		ui.Text(c, locale.T(c, "时间轴")+" · "+locale.T(c, "保留区间")+" · "+node.Trim.String()).FontSize(12).TextColor(p.ink2).Selectable()
+	}
 	if node.Sampling.Negative != "" {
 		ui.Text(c, "−  "+node.Sampling.Negative).FontSize(13).TextColor(p.ink2).Selectable()
 	}

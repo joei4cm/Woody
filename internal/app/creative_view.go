@@ -465,6 +465,30 @@ func (m *Model) deliveryActions(c *ui.Context, p paint, name string, canShare bo
 		m.actionButton(c, p, tr("继续获取"), iconRetry, false, busy, func() { m.useOutput(name) })
 	}
 	if ext != ".job" {
+		if (ext == ".png" || ext == ".mp4") && !m.materialLibrary().blocked {
+			var id string
+			for _, e := range m.materialLibrary().entries {
+				if e.Name == name {
+					id = e.Output.ID
+					break
+				}
+			}
+			key := "收藏并共享"
+			if id != "" {
+				key = "共享素材"
+			}
+			if glyph(c, p, assets.MaterialIcon, tr(key), tr(key), id != "" || l.publish == name, busy, true) {
+				if id != "" {
+					m.director.shelf.Open = true
+					d.mode = directorMode
+					m.viewMaterial(m.materialLibrary().find(id).Output)
+				} else if l.publish == name {
+					l.publish = ""
+				} else {
+					l.publish = name
+				}
+			}
+		}
 		if canShare && glyph(c, p, iconDevices, tr("交给设备继续"), tr("交给设备继续"), d.sending == name, busy, true) {
 			if d.sending == name {
 				d.sending = ""
@@ -487,6 +511,9 @@ func (m *Model) deliveryActions(c *ui.Context, p paint, name string, canShare bo
 func (m *Model) deliveryDetails(c *ui.Context, p paint, name string, targets []*link.Device) {
 	d, l := &m.creative, &m.library
 	busy := d.cancel != nil
+	if l.publish == name && d.deleting != name {
+		m.confirmMaterial(c, p, name, "")
+	}
 	if l.showing(name) && d.deleting != name {
 		m.libraryVersions(c, p)
 	}

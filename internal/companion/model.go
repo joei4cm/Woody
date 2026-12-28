@@ -14,6 +14,7 @@ import (
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/nearby"
+	"woody/internal/workflow"
 )
 
 type host struct {
@@ -126,6 +127,10 @@ func refreshInterval(selected, h *host, s link.Snapshot) time.Duration {
 	w := s.Work
 	active := s.CanCancel || s.State == "running" || s.State == "planning" || w != nil && (w.Waiting || w.Asking || w.Calling)
 	switch {
+	case selected == h && h.panel == "studio" && !h.studio.canvas.open && w != nil && w.Studio != nil && slices.ContainsFunc(w.Studio.Plans, func(p link.Launch) bool { return p.State == workflow.Running }):
+		// Reuse the foreground snapshot cadence. Never start a second
+		// poller, poll after suspension, or accelerate nonselected hosts.
+		return time.Second
 	case selected == h && active:
 		return time.Second
 	case selected == h || active || s.CanConfirm || h.outstanding != nil || w != nil && w.Permission != nil:
@@ -290,6 +295,7 @@ func (m *Model) request(h *host, action string, op *link.Operation) {
 					h.studio.authorizeBoards(snap.Work.Studio)
 					h.studio.canvas.sync(snap.Work.Studio.Canvas)
 					h.recheckResults()
+					h.studio.album.Recheck(snap.Work.Studio.Materials)
 				}
 				h.observeReceipt()
 				m.refreshPush(h)

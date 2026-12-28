@@ -14,7 +14,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"woody/internal/agent"
 	"woody/internal/app/assets"
 	"woody/internal/link"
 	"woody/internal/redact"
@@ -22,6 +21,11 @@ import (
 )
 
 type personalDirector struct {
+	resumeTokens          map[string]string
+	stopWait              string
+	album                 assets.MaterialPanel
+	albumStop             context.CancelFunc
+	materials             materialCollection
 	cloudLimit            *int
 	shelf                 assets.Shelf
 	cache                 workflow.CacheIndex
@@ -221,6 +225,7 @@ func (m *Model) startRoutine(index int) {
 	if priority == current.ID {
 		d.NextGPU = ""
 	}
+	delete(d.resumeTokens, current.ID)
 	current.Begin()
 	dir, err := m.outputRoot(true)
 	if err != nil || !m.saveDirector() {
@@ -237,13 +242,17 @@ func (m *Model) startRoutine(index int) {
 	r := cloneRoutine(*current)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Hour)
 	owner := m.deviceFor(r)
+	d.gpu.meters = nodeMeters{}
+	if owner != nil {
+		d.stopWait = rand.Text()
+	}
 	d.active, d.cancel, d.owner = r.ID, cancel, owner
 	cache := m.canvasCache(r)
 	cloud := m.cloud.client
 	go func() {
 		defer cancel()
 		defer dir.Close()
-		engine := workflow.Local().WithCloud(cloud).Live(func(p workflow.Progress) { m.updateGPU(r.ID, p) })
+		engine := workflow.Local().WithCloud(cloud).Track(func(p workflow.Progress) { m.updateGPU(r.ID, p) })
 		err := workflow.RunCached(ctx, dir, &r, engine, cache, func(progress workflow.Routine) error {
 			m.mu.Lock()
 			i := d.index(r.ID)
@@ -279,6 +288,8 @@ func (m *Model) startRoutine(index int) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		d.active, d.cancel, d.owner = "", nil, nil
+		d.gpu.meters = nodeMeters{}
+		d.stopWait = ""
 		d.gpu.clearProgress()
 		if m.resident.shuttingDown {
 			return
@@ -520,21 +531,16 @@ func (m *Model) planWorkflow() {
 		return
 	}
 	d.planning, d.problem = true, ""
-	prompt := agent.WorkflowPrompt(time.Now().Format("2006-01-02"))
+	models := m.canvasModels(m.creative.models)
 	m.startCreative("执行中", func(ctx context.Context) (func(), error) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		res, err := readReply(ctx, s.cli, s.bin, s.cfg, prompt, text, func(string) {})
-		plan, bad := workflow.ParsePlan(res.Text)
-		stopped := ctx.Err() != nil
+		graph, err := planStory(ctx, s, text, models)
 		return func() {
 			d.planning = false
-			if err != nil || bad != nil || stopped || scrub(res.Text) != res.Text {
+			if err != nil || ctx.Err() != nil || d.live != nil || d.nodeCount() != 0 || strings.TrimSpace(m.creative.text) != text {
 				d.problem = "请检查工作流"
 				return
 			}
-			d.proposal = plan
-			d.cuttingRoom = cuttingRoom{}
+			m.restoreCanvas(graph, nil)
 			d.source = text
 		}, nil
 	})

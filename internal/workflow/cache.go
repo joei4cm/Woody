@@ -68,7 +68,7 @@ func (r Routine) stepKey(i int) string {
 		if j < 0 || j >= i || r.Steps[j].CacheKey == "" || r.Steps[j].Digest == "" {
 			return ""
 		}
-		inputs = append(inputs, [2]string{r.Steps[j].CacheKey, r.Steps[j].Digest})
+		inputs = append(inputs, r.cacheEdge(j))
 	}
 	data, err := json.Marshal([]any{r.CacheScope, s.CacheNode, s.Idea, s.Sampling, model, aspect, s.Reference.Digest, inputs})
 	if err != nil {
@@ -200,4 +200,15 @@ func (r *Routine) checkCache() {
 			s.CacheResult = CacheResult{}
 		}
 	}
+}
+
+// A trim changes how the join consumes a video. Editing it must never
+// regenerate or charge for the original video.
+func (r Routine) cacheEdge(j int) [2]string {
+	parent := &r.Steps[j]
+	key := parent.CacheKey
+	if parent.Trim != (Trim{}) {
+		key += "/trim/" + parent.Trim.String()
+	}
+	return [2]string{key, parent.Digest}
 }

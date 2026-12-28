@@ -30,7 +30,7 @@ func canvasAssets(names []string) []string {
 // Frame IDs are opaque and grant-local. Host filenames, authorizations,
 // schedules, and receipts never form part of the editable document.
 func (s *deviceStudio) canvasReference(id string) (workflow.Reference, bool) {
-	item := s.lookup(id)
+	item := s.canvasItem(id)
 	ref := workflow.Reference{Name: item.Name, Digest: item.Output.Digest}
 	return ref, item.Output.Format == "png" && ref.Valid()
 }
