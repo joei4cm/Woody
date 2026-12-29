@@ -98,6 +98,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	if l != nil {
 		conflict = len(l.conflicts) > 0
 	}
+	if conflict || len(g.Nodes) == 0 || s.share || s.compare != nil || s.review != nil || e.page != "" || v.Problem != "" || h.studio.results != nil || h.studio.browser.page != "" {
+		e.canvasFocus = false
+	}
 	busy := !fullAccess(h) || h.busy || h.outstanding != nil || h.view.Receipt == nil || v.Active != ""
 	if h.studio.results != nil {
 		m.nodeResultsPage(c, h)
@@ -129,7 +132,7 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	}
 	ui.Row(c).Padding(0, 6).AlignItems(ui.Center).Children(func() {
 		backLabel := tr("关闭画布")
-		if s.share || s.compare != nil || s.review != nil || e.editing && !e.split || e.page != "" {
+		if e.canvasFocus || s.share || s.compare != nil || s.review != nil || e.editing && !e.split || e.page != "" {
 			backLabel = tr("返回")
 		}
 		if glyph(c, back, backLabel, false, false) {
@@ -168,6 +171,10 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 			}
 			if glyph(c, canvasRedo, tr("重做编辑"), false, len(s.redo) == 0) {
 				s.stepHistory(true)
+			}
+			if e.canvasFocus {
+				assets.CanvasFocus(c, &e.canvasFocus, true)
+				return
 			}
 			if (v.Incoming != nil || len(v.CanvasPeers) > 0) && glyph(c, devices, tr("跨设备接续"), v.Incoming != nil, false) {
 				s.share, s.peer, s.shareVersion, s.offerID = true, "", v.Canvas.Version, offerID
@@ -316,6 +323,9 @@ func (m *Model) canvasPage(c *ui.Context, h *host, v *link.StudioView) {
 	s.observe(c.Now())
 	if l != nil {
 		s.dirty = !workflow.EqualContent(*g, s.original)
+	}
+	if e.canvasFocus {
+		return
 	}
 	line(c)
 	id, issue := canvasIssue(*g, v)

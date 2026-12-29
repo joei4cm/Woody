@@ -2103,5 +2103,9 @@
   "代码片段": "Kod",
   "文件与媒体": "Dosya ve medya",
   "点按定位，拖动平移": "Ortalamak için dokunun, kaydırmak için sürükleyin",
-  "画布导航": "Tuval haritası"
+  "画布导航": "Tuval haritası",
+  "专注画布": "Tuvale odaklan",
+  "退出专注画布": "Odak modundan çık",
+  "展开草稿": "Taslağı genişlet",
+  "收起草稿": "Taslağı daralt"
 }

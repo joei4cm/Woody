@@ -23,34 +23,21 @@ var creativeModes = []struct {
 	{"Markdown", iconComposeNote}, {"日历", iconPlan}, {"生成图片", iconPalette}, {"图生视频", iconPlay}, {"创作画布", iconCanvas}, {"媒体库", iconHistory},
 }
 
-func (m *Model) creativeStart(c *ui.Context, p paint, n *notebook) {
-	ui.Row(c).Justify(ui.Center).AlignItems(ui.Center).Gap(6).Wrap().Children(func() {
-		for _, section := range []int{documentMode, libraryMode} {
-			title := locale.T(c, "工作流")
-			icon := iconFlow
-			if section == libraryMode {
-				title = locale.T(c, "媒体库")
-				icon = iconHistory
+func (m *Model) creativeStart(c *ui.Context, n *notebook) {
+	ui.Row(c).Center().Gap(6).Wrap().Children(func() {
+		if assets.StudioLink(c, iconCanvas, "创作画布", false) {
+			m.openCreative(n.draft)
+			m.creative.mode = directorMode
+		}
+		if assets.StudioLink(c, iconFlow, "工作流", false) {
+			if m.creative.mode == libraryMode {
+				m.creative.mode = documentMode
 			}
-			b := assets.Control(c).Label(title).Tooltip(title).Radius(7).Height(32).Padding(0, 10).Gap(6).AlignItems(ui.Center)
-			if b.Hovered() || b.FocusWithin() {
-				b.Background(p.hover)
-			}
-			b.Children(func() {
-				assets.PressIcon(c, b, icon).TextColor(p.brand)
-				ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(p.ink2)
-			})
-			if b.Clicked() {
-				if section == libraryMode {
-					m.openCreative("")
-					m.creative.mode = libraryMode
-				} else {
-					if m.creative.mode == libraryMode {
-						m.creative.mode = documentMode
-					}
-					m.openCreative(n.draft)
-				}
-			}
+			m.openCreative(n.draft)
+		}
+		if assets.StudioLink(c, iconHistory, "媒体库", false) {
+			m.openCreative("")
+			m.creative.mode = libraryMode
 		}
 	})
 }
@@ -59,9 +46,15 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 	d := &m.creative
 	w, h := c.Size()
 	busy := d.cancel != nil
+	canFocus := d.mode == directorMode && m.canFocusCanvas()
+	if !canFocus {
+		d.canvasFocus = false
+	}
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).AlignItems(ui.Center).Gap(9).Background(p.chrome).Children(func() {
 		if glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) || !m.previews.viewer.open && len(m.permissions) == 0 && pressedOnce(c, 0, ui.KeyEscape) {
-			if x := m.director.transfer.results; d.mode == directorMode && x != nil {
+			if d.canvasFocus {
+				d.canvasFocus = false
+			} else if x := m.director.transfer.results; d.mode == directorMode && x != nil {
 				if x.expanded {
 					x.expanded = false
 				} else {
@@ -89,7 +82,11 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 			}
 		}
 		brandMark(c, 24)
-		ui.Text(c, locale.T(c, "工作流")).FontWeight(600).FontSize(14)
+		name := locale.T(c, "工作流")
+		if d.canvasFocus {
+			name = locale.T(c, "创作画布")
+		}
+		ui.Text(c, name).FontWeight(600).FontSize(14)
 		ui.Spacer(c)
 		if busy {
 			assets.Activity(c, p.brand)
@@ -104,7 +101,29 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 		if busy && (d.status == "等待 ComfyUI" || m.director.planning) {
 			m.actionButton(c, p, locale.T(c, "停止等待"), iconStop, false, false, d.cancel)
 		}
+		if canFocus {
+			assets.CanvasFocus(c, &d.canvasFocus, false)
+		}
 	})
+	if d.canvasFocus {
+		m.director.sound.Stop()
+		m.director.monitor.Wide = false
+		m.liveBeforeFrame()
+		defer m.liveAfterFrame(c)
+		assets.Enter(c, ui.Column(c).Grow(1).Padding(6, 10).Gap(6)).Children(func() {
+			if m.director.live != nil {
+				m.liveNotices(c, p)
+			}
+			stage := ui.Column(c).Grow(1).Basis(0).Gap(6)
+			room := stage.Bounds().H
+			if room <= 0 {
+				room = h - m.currentDensity().headerHeight() - 12
+				c.After(time.Millisecond)
+			}
+			stage.Children(func() { m.cutViewport(c, p, w, max(120, room-38)) })
+		})
+		return
+	}
 	ui.Column(c).Grow(1).Margin(8, 10, 10, 10).Radius(12).Clip().Border(1, p.line).Background(p.canvas).Children(func() {
 		ui.Row(c).Role(ui.RoleTabList).Padding(0, 10).Gap(4).AlignItems(ui.Center).Children(func() {
 			for i, item := range creativeModes {
@@ -140,7 +159,7 @@ func (m *Model) creativeView(c *ui.Context, p paint) {
 				}
 			})
 		}
-		ui.Scroll(c).Key(d.mode).Grow(1).Children(func() {
+		assets.Enter(c, ui.Scroll(c).Key(d.mode).Grow(1)).Children(func() {
 			ui.Column(c).AlignItems(ui.Center).Padding(14).Children(func() {
 				limit := float32(1080)
 				if d.mode == directorMode && !m.director.reviewing {

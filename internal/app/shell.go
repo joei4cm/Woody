@@ -32,7 +32,7 @@ func (m *Model) header(c *ui.Context, p paint) {
 	windowframe.Header(c, m.currentDensity().headerHeight(), 12).Gap(6).AlignItems(ui.Center).Background(p.chrome).Children(func() {
 		ui.Row(c).Basis(0).Grow(1).AlignItems(ui.Center).Gap(8).Children(func() {
 			brandMark(c, 26)
-			if m.demo == demoNone && (w >= 1160 || m.page == pageResearch && w >= 760) {
+			if m.demo == demoNone && (w >= 1160 || (m.page == pageResearch || m.repoPath == "") && w >= 880) {
 				ui.Text(c, "Woody").FontSize(15).FontWeight(600).MarginRight(6)
 			}
 			if m.demo == demoNone {
@@ -104,8 +104,8 @@ func (m *Model) header(c *ui.Context, p paint) {
 				}
 				ui.Text(c, label).Shrink(1).Tooltip(label).FontSize(12).TextColor(p.ink2).SingleLine().Padding(0, 4)
 			}
-			if m.demo == demoNone && (m.page == pageResearch || m.page == pageDM && m.repoPath == "" || m.creative.cancel != nil || m.creative.unread) {
-				if toolButton(c, p, iconFlow, locale.T(c, "工作流"), false, m.creative.unread || m.creative.cancel != nil) {
+			if m.demo == demoNone && (m.page == pageResearch || m.repoPath == "" || w >= 1120 || m.creative.cancel != nil || m.creative.unread) {
+				if toolButton(c, p, iconFlow, locale.T(c, "工作流"), w >= 1060 && (m.page == pageResearch || m.repoPath == ""), m.creative.unread || m.creative.cancel != nil) {
 					m.openCreative("")
 				}
 			}
@@ -251,7 +251,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 	ui.Scroll(c).Grow(1).Children(func() {
 		width, height := c.Size()
 		size := min(730, width-48)
-		top := max(float32(24), (height-m.currentDensity().headerHeight()-418)*.41)
+		top := max(float32(24), (height-m.currentDensity().headerHeight()-475)*.42)
 		if m.page == pageDM && height < 720 {
 			top = 16
 		}
@@ -259,7 +259,7 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 			top = min(48, top)
 		}
 		ui.Column(c).Padding(top, 20, 24, 20).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Width(size).Gap(16).Children(func() {
+			ui.Column(c).Width(size).Gap(10).Children(func() {
 				if m.research.current == nil {
 					m.newNotebook()
 				}
@@ -269,12 +269,10 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 						if n.input != nil && n.input.name != "" && n.input.problem == "" {
 							m.referencePreview(c, p, n.input, size)
 						} else {
-							m.welcome(c, p, n, size)
+							m.welcome(c, n, size)
 						}
 						m.researchComposer(c, p, n, 0, size, height)
-						if n.input == nil {
-							m.starters(c, p, n, size)
-						}
+						m.creativeStart(c, n)
 						if len(m.projects) > 0 && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), true, false) {
 							m.openWorkCenter()
 						}

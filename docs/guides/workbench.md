@@ -4,6 +4,16 @@
 
 已有任务时，按 **Ctrl K** 或 **⌘ K** [搜索任务并接着做](find-tasks.md)。
 
+## 从首页起草
+
+<p><img src="../media/workbench/home-desktop.png" width="72%" alt="Woody 首页先显示输入框和起步建议，再提供本机 CLI 与模型 API 设置"> <img src="../media/workbench/home-phone.png" width="21%" alt="Bullseye 的空会话和三个起步建议"></p>
+
+在 Woody 首页或 Bullseye 可用的空白个人会话中，点 **整理会议笔记**，再粘贴记录。已有文字会保留，建议只追加到末尾。检查接收成员和模式后再发送。手机上的 **询问** 和 **执行** 使用不同权限，起步建议不会替你切换模式。
+
+长草稿右上角的斜箭头可以临时扩大输入区。点 **收起草稿** 恢复原来的高度。展开不会覆盖手动拖动过的布局，手机横屏或软键盘占用较大时，会优先为发送操作留出位置。
+
+[桌面展开草稿](../media/workbench/expanded-desktop.png) · [平板展开草稿](../media/workbench/expanded-tablet.png) · [手机展开草稿](../media/workbench/expanded-phone.png)
+
 ## 选好成员的默认模型
 
 在「成员与设置 → 接入」选择 API 或本机 CLI。切换供应商后，左侧目录随之筛选，模型 ID 留给你选择。文件工具的开关和写入条件直接显示在接入页。只有确认执行计划后，API 成员才能通过文件工具修改指定文件。

@@ -2103,5 +2103,9 @@
   "代码片段": "Code",
   "文件与媒体": "Files & media",
   "点按定位，拖动平移": "Tap to locate, drag to pan",
-  "画布导航": "Canvas map"
+  "画布导航": "Canvas map",
+  "专注画布": "Focus canvas",
+  "退出专注画布": "Exit canvas focus",
+  "展开草稿": "Expand draft",
+  "收起草稿": "Collapse draft"
 }

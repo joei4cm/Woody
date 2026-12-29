@@ -96,7 +96,20 @@ func TestCanvasPostersUI(t *testing.T) {
 		t.Fatal("navigation changed draft or failed to zoom")
 	}
 	testui.Capture(t, tt, "map-phone")
-	before := editor.plane.center
+	before, zoom := editor.plane.center, editor.plane.zoom
+	toggle("专注画布")
+	tt.Frame()
+	tt.Frame()
+	testui.Capture(t, tt, "focus-phone")
+	if !editor.canvasFocus || !editor.plane.mapOpen || tt.HasText("预览") {
+		t.Fatal("focus not applied")
+	}
+	toggle("退出专注画布")
+	tt.Frame()
+	tt.Frame()
+	if editor.canvasFocus || editor.plane.center != before || editor.plane.zoom != zoom || editor.graph.Selected != saved {
+		t.Fatal("view lost")
+	}
 	tt.FingerDown(x, y)
 	tt.FingerMove(x+60, y)
 	tt.Frame()

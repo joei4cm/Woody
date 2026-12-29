@@ -2103,5 +2103,9 @@
   "代码片段": "Código",
   "文件与媒体": "Arquivos e mídia",
   "点按定位，拖动平移": "Toque para centralizar e arraste para mover",
-  "画布导航": "Mapa da tela"
+  "画布导航": "Mapa da tela",
+  "专注画布": "Focar na tela",
+  "退出专注画布": "Sair do modo de foco",
+  "展开草稿": "Expandir rascunho",
+  "收起草稿": "Recolher rascunho"
 }

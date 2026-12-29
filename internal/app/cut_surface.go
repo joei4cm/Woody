@@ -492,28 +492,10 @@ func (m *Model) canvasStart(c *ui.Context, p paint, height float32) {
 			ui.Text(c, title).FontWeight(550).FontSize(15).TextAlign(ui.Center)
 			for _, count := range []int{1, 2} {
 				title := tr("分镜") + "  →  " + tr("图生视频")
-				detail := "PNG   →   MP4"
 				if count == 2 {
 					title = tr("分镜") + "  →  MP4  →  " + tr("合成短片")
-					detail = "2 × PNG   →   2 × MP4   →   FFmpeg"
 				}
-				b := assets.Control(c).Label(title).Tooltip(title).Padding(13).Gap(12).Radius(12).AlignItems(ui.Center).Background(p.canvas).Border(1, p.line).Disabled(d.planning)
-				if b.Hovered() || b.FocusWithin() {
-					b.Border(1, p.brand).Background(p.active)
-				}
-				b.Children(func() {
-					tone, icon := p.img, iconPalette
-					if count == 2 {
-						tone, icon = p.vid, iconCanvas
-					}
-					ui.Box(c).Size(35, 35).Radius(10).Center().Background(tone.Alpha(.1)).Children(func() { assets.PressIcon(c, b, icon).TextColor(tone) })
-					ui.Column(c).Basis(0).Grow(1).Gap(5).Children(func() {
-						ui.Text(c, title).FontSize(14).FontWeight(550).SingleLine()
-						ui.Text(c, detail).FontSize(12).TextColor(p.ink2).SingleLine()
-					})
-					assets.Inline(c, iconForward).TextColor(p.ink2)
-				})
-				if b.Clicked() && !d.planning {
+				if assets.Recipe(c, title, count == 2, d.planning) {
 					for range count {
 						d.addNode("shot", m.canvasSeedText())
 						d.addNode("video", "")

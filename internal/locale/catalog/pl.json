@@ -2103,5 +2103,9 @@
   "代码片段": "Kod",
   "文件与媒体": "Pliki i multimedia",
   "点按定位，拖动平移": "Dotknij, aby wyśrodkować, przeciągnij, aby przesunąć",
-  "画布导航": "Mapa obszaru"
+  "画布导航": "Mapa obszaru",
+  "专注画布": "Skup się na obszarze roboczym",
+  "退出专注画布": "Opuść tryb skupienia",
+  "展开草稿": "Rozwiń szkic",
+  "收起草稿": "Zwiń szkic"
 }

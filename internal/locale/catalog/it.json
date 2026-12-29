@@ -2103,5 +2103,9 @@
   "代码片段": "Codice",
   "文件与媒体": "File e media",
   "点按定位，拖动平移": "Tocca per centrare, trascina per spostare",
-  "画布导航": "Mappa della tela"
+  "画布导航": "Mappa della tela",
+  "专注画布": "Concentrati sulla tela",
+  "退出专注画布": "Esci dalla modalità concentrazione",
+  "展开草稿": "Espandi bozza",
+  "收起草稿": "Comprimi bozza"
 }

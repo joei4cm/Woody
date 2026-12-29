@@ -350,9 +350,9 @@ func (m *Model) connectionChoices(c *ui.Context, p paint) {
 			{settingsAPI, "模型 API", "OpenAI · Anthropic · Ollama", iconKey},
 		} {
 			label := locale.T(c, choice.title)
-			b := assets.Control(c).Label(label).Tooltip(choice.examples).Grow(1).Basis(206).Shrink(1).Padding(10).AlignItems(ui.Center).Gap(9).Radius(10).Border(1, p.line).Background(p.canvas)
+			b := assets.Control(c).Label(label).Tooltip(choice.examples).Grow(1).Basis(206).Shrink(1).Padding(8, 10).AlignItems(ui.Center).Gap(9).Radius(10).Background(p.canvas).InsetShadow(0, 0, 0, 1, p.line)
 			if b.Hovered() || b.FocusWithin() {
-				b.Background(p.hover).Border(1, p.brand.Alpha(.45))
+				b.Background(p.hover).InsetShadow(0, 0, 0, 1, p.brand.Alpha(.45))
 			}
 			b.Children(func() {
 				ui.Box(c).Size(30, 30).Radius(8).Center().Background(p.active).Children(func() {

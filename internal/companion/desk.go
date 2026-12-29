@@ -14,6 +14,8 @@ import (
 )
 
 type compose struct {
+	room                                                       assets.DraftRoom
+	focusStarter                                               bool
 	outline                                                    assets.Outline
 	media                                                      chatReference
 	next                                                       assets.NextPrompt
@@ -634,6 +636,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 	defer m.observePhone(h)
 	t, w := c.Theme(), h.view.Work
 	width, _ := viewport(c)
+	focus := h.panel == "studio" && h.studio.canvas.open && h.studio.activeCanvas().editor.canvasFocus
 	if wide && !m.panels.Side.Hidden && h.panel == "roster" {
 		h.panel = ""
 	}
@@ -642,7 +645,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 			m.header(c, h, wide)
 		}
 		ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
-			if size := m.sideWidth(width); wide && size > 0 && h.history != "GitHub" {
+			if size := m.sideWidth(width); !focus && wide && size > 0 && h.history != "GitHub" {
 				ui.Column(c).Width(size).Children(func() {
 					ui.Scroll(c).Grow(1).Children(func() { ui.Column(c).Padding(4, 6).Gap(2).Children(func() { m.roster(c, h) }) })
 					m.panels.Side.Grip(c, locale.T(c, "会话栏"), true, 1, size, 168, min(400, width-508), m.savePanels)
@@ -736,7 +739,7 @@ func (m *Model) workspace(c *ui.Context, h *host, wide bool) {
 				}
 			})
 		})
-		if !wide && !landscapeTabs(c) && !m.panels.Nav.Hidden {
+		if !focus && !wide && !landscapeTabs(c) && !m.panels.Nav.Hidden {
 			_, height := viewport(c)
 			if height >= 490 {
 				// The resize grip owns a dedicated strip, never the tab hit boxes.

@@ -192,12 +192,17 @@ func (m *Model) researchMessages(c *ui.Context, p paint, n *notebook, pad, width
 	viewport := ui.Scroll(c).Key(n).Grow(1).TrackScroll(&n.scroll)
 	n.reading.Begin(viewport)
 	viewport.Children(func() {
-		ui.Column(c).Gap(14).Padding(16, pad).Children(func() {
+		top := float32(16)
+		if len(n.turns) == 0 && n.input == nil && len(n.refs) == 0 {
+			_, h := c.Size()
+			top = max(16, min(174, (h-580)*.35))
+		}
+		ui.Column(c).Gap(14).Padding(top, pad, 16, pad).Children(func() {
 			if len(n.turns) == 0 && len(n.refs) == 0 {
 				if n.input != nil && n.input.problem == "" && n.input.name != "" {
 					m.referencePreview(c, p, n.input, width)
 				} else {
-					m.welcome(c, p, n, width)
+					m.welcome(c, n, width)
 				}
 			} else if len(n.turns) == 0 {
 				ui.Column(c).Gap(9).Padding(22, 0).Children(func() {
@@ -350,9 +355,6 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		}
 
 		showSetup := n.setup || !n.hideSetup && h >= 590 && len(n.turns) == 0 && n.input == nil && len(n.refs) == 0
-		if len(members) == 0 && showSetup {
-			m.firstConnection(c, p, n)
-		}
 		var offer assets.PromptOffer
 		m.mediaBar(c, p, n, &n.input)
 		if l := len(n.turns); n.input == nil && l > 0 && n.cancel == nil && n.problem == "" && n.draft == "" && !n.inspect && len(n.refs) == 0 && !n.isolated && h >= 460 {
@@ -363,6 +365,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 		}
 
 		height := m.editorSize(c, 48+assets.DraftHeight(c, n.draft, w-2*pad-30, assets.ReadingSize(c, 14), h*.21))
+		height, expandable := n.room.Height(n.draft, height, h*.42)
 		composer := assets.Composer(c.Key("notebook-composer")).Height(height)
 		if paths := composer.DroppedFiles(); len(paths) == 1 && !m.overlayOpen() {
 			m.stageMedia(n, &n.input, "", paths[0])
@@ -374,6 +377,9 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 			}
 			field := ui.TextAreaBase(c, &n.draft).Label(locale.T(c, "会话草稿")).Grow(1).FontSize(assets.ReadingSize(c, 14)).Padding(3, 4).Placeholder(hint)
 			offer.Bind(field, &n.draft)
+			if expandable {
+				n.room.Toggle(c, field, false)
+			}
 			if n.focus {
 				field.Focus()
 				n.focus = false
@@ -382,7 +388,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 				m.notebookAttachments(c, p, n)
 				if len(members) == 0 {
 					if !showSetup {
-						m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, true, false, func() { n.setup, n.hideSetup = true, false })
+						m.actionButton(c, p, locale.T(c, "配置成员"), iconSettings, false, false, func() { n.setup, n.hideSetup = true, false })
 					}
 				} else {
 					picker := assets.Control(c).Disabled(n.cancel != nil).Label(locale.T(c, "选择会话成员")).Height(29).Radius(6).Padding(0, 4).AlignItems(ui.Center).Gap(6).Shrink(1)
@@ -440,15 +446,24 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 					}
 				}
 			})
-			m.editorGrip(c, height)
+			if !n.room.Expanded || !expandable {
+				m.editorGrip(c, height)
+			}
 		})
+		if m.page == pageDM && n.input == nil && !n.room.Expanded {
+			m.starters(c, n, w)
+		}
+		if len(members) == 0 && showSetup {
+			m.firstConnection(c, p, n)
+		}
+
 	})
 }
 
 // Keep the question in its original notebook. The sample never enters
 // the history sent to the selected agent.
 func (m *Model) firstConnection(c *ui.Context, p paint, n *notebook) {
-	assets.Enter(c, ui.Column(c)).Gap(8).Radius(10).Padding(10, 12).Background(p.subtle).Children(func() {
+	assets.Enter(c, ui.Column(c)).Gap(5).MarginTop(7).Children(func() {
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).Grow(1).Basis(0).FontSize(13).TextColor(p.ink2)
 			m.actionButton(c, p, locale.T(c, "演示"), iconPlay, false, false, func() { n.sample = !n.sample })
@@ -682,65 +697,20 @@ func matchesNotebook(n *notebook, query string) bool {
 }
 
 // welcome offers editable starting points, never immediate model calls.
-func (m *Model) welcome(c *ui.Context, p paint, n *notebook, width float32) {
+func (m *Model) welcome(c *ui.Context, n *notebook, width float32) {
 	_, height := c.Size()
-	cover := max(float32(90), min(148, height-556))
-	ui.Column(c).Gap(12).Children(func() {
-		ui.Column(c).Radius(16).Clip().Children(func() {
-			assets.PanoramaActive(c, ui.Column(c).Height(cover).Padding(0, 24).Gap(9).Justify(ui.Center), m.appearance.landscape().ID, !m.modalOpen() && !m.commandOpen).Children(func() {
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-					size := float32(56)
-					if width < 500 {
-						size = 40
-					}
-					assets.BrandSeal(c, size, brandMark)
-					ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
-						ui.Text(c, "Woody").FontSize(14).FontWeight(600).TextColor(p.brand)
-						ui.Text(c, locale.T(c, "今天想做点什么？")).FontSize(assets.LabelSize(c, max(17, min(24, width/21)))).FontWeight(600).LineHeight(1.25)
-					})
-				})
-			})
-		})
-		if m.page == pageResearch {
-			m.starters(c, p, n, width)
-		}
-		m.creativeStart(c, p, n)
-	})
+	cover := max(float32(100), min(156, height-536))
+	assets.Landing(c, m.appearance.landscape().ID, "Woody", locale.T(c, "今天想做点什么？"), brandMark, width, cover, !m.modalOpen() && !m.commandOpen)
+	if m.page == pageResearch && !n.room.Expanded {
+		m.starters(c, n, width)
+		m.creativeStart(c, n)
+	}
 }
 
-func (m *Model) starters(c *ui.Context, p paint, n *notebook, width float32) {
-	var items ui.Element
-	if width < 560 {
-		items = ui.Column(c).Gap(6)
-	} else {
-		items = ui.Row(c).Gap(10)
+func (m *Model) starters(c *ui.Context, n *notebook, width float32) {
+	if text := assets.Starters(c, width, false); text != "" {
+		m.insertNote(n, text)
 	}
-	items.Children(func() {
-		for _, item := range []struct {
-			title string
-			icon  *ui.SVG
-		}{
-			{locale.T(c, "安排今天的优先级"), iconPlan},
-			{locale.T(c, "整理会议笔记"), iconComposeNote},
-			{locale.T(c, "拆解项目需求"), iconFlow},
-		} {
-			b := assets.Control(c).Label(item.title).Tooltip(item.title).Height(42).Gap(9).Padding(0, 10).Radius(10).Background(p.canvas.Mix(p.brand, .025)).AlignItems(ui.Center)
-			if width >= 560 {
-				b.Grow(1).Basis(0)
-			}
-			if b.Hovered() || b.FocusWithin() {
-				b.Background(p.active).Border(1, p.brand.Alpha(.4))
-			}
-			b.Children(func() {
-				ui.Box(c).Size(26, 26).Radius(7).Center().Background(p.brand.Alpha(.085)).Children(func() { assets.PressIcon(c, b, item.icon).TextColor(p.brand) })
-				ui.Text(c, item.title).SingleLine().FontSize(13).Grow(1).Basis(0)
-				assets.Inline(c, iconForward).TextColor(p.ink3)
-			})
-			if b.Clicked() {
-				m.insertNote(n, item.title)
-			}
-		}
-	})
 }
 
 func (m *Model) insertNote(n *notebook, text string) {

@@ -2103,5 +2103,9 @@
   "代码片段": "Code",
   "文件与媒体": "Medien & Dateien",
   "点按定位，拖动平移": "Zum Zentrieren tippen, zum Verschieben ziehen",
-  "画布导航": "Übersichtskarte"
+  "画布导航": "Übersichtskarte",
+  "专注画布": "Leinwand fokussieren",
+  "退出专注画布": "Fokusmodus verlassen",
+  "展开草稿": "Entwurf vergrößern",
+  "收起草稿": "Entwurf verkleinern"
 }

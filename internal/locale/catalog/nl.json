@@ -2103,5 +2103,9 @@
   "代码片段": "Code",
   "文件与媒体": "Bestanden en media",
   "点按定位，拖动平移": "Tik om te centreren, sleep om te verschuiven",
-  "画布导航": "Canvasoverzicht"
+  "画布导航": "Canvasoverzicht",
+  "专注画布": "Canvas uitlichten",
+  "退出专注画布": "Focusmodus sluiten",
+  "展开草稿": "Concept uitvouwen",
+  "收起草稿": "Concept inklappen"
 }
