@@ -83,14 +83,16 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int, player *cutPlaye
 		if at < 0 {
 			label = fmt.Sprintf("%s  %02d", locale.T(c, "主轨"), len(clips))
 		}
+		if player != nil && player.open {
+			label = ""
+		}
 		if total > 0 {
 			label += fmt.Sprintf("   ≈ %.2f s", total)
 		}
 		ui.Text(c, label).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted)
 	})
-	pos := -1.0
 	if player != nil && player.open {
-		pos = player.pos
+		return
 	}
 	ui.Box(c).Height(21).Draw(func(p *ui.Painter, r ui.Rect) {
 		x := r.X
@@ -135,11 +137,6 @@ func timelineRuler(c *ui.Context, clips []TimelineClip, at int, player *cutPlaye
 				p.Line(x, r.Y+8-h, x, r.Y+8, 1, t.TextMuted.Alpha(.55))
 			}
 		}
-		if pos >= 0 {
-			x := r.X + float32(pos)*(r.W-2)
-			p.Fill(ui.Rect{X: x, Y: r.Y, W: 2, H: r.H}, t.Text, 1)
-			p.Fill(ui.Rect{X: x - 2, Y: r.Y, W: 6, H: 4}, t.Text, 1)
-		}
 		for _, x := range []float32{r.X, r.X + r.W - 1} {
 			p.Line(x, r.Y, x, r.Y+9, 1, t.TextMuted)
 		}
@@ -161,7 +158,7 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 	if touch {
 		h = 44
 	}
-	root := ui.Column(c).Gap(4).Direction(ui.LeftToRight)
+	root := ui.Column(c).Gap(6).Direction(ui.LeftToRight)
 	selected := ui.Local(root, "take", func() int { return clips[0].ID })
 	index := func(id int) int { return slices.IndexFunc(clips, func(v TimelineClip) bool { return v.ID == id }) }
 	at := index(*selected)
@@ -203,11 +200,19 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 					player.scope = preview.Scope
 				}
 				player.audible = hasAudio(clips)
-				root.OnUnmount(player.close)
+				if preview.Monitor != nil {
+					preview.Monitor.player = player
+				}
+				root.OnUnmount(func() {
+					player.close()
+					if preview.Monitor != nil && preview.Monitor.player == player {
+						preview.Monitor.player = nil
+					}
+				})
 			}
 			timelineRuler(c, main, primary, player, touch)
-			if player != nil && player.open {
-				player.view(c, touch, clips, preview)
+			if player != nil && player.open && (preview.Monitor == nil || !preview.Monitor.Wide) {
+				player.view(c, touch, clips, preview, 0)
 			}
 		} else {
 			if preview != nil {
@@ -215,7 +220,7 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 			}
 			ui.Text(c, tr("至少保留一个主轨片段")).FontSize(12).TextColor(t.Warning)
 		}
-		if enabled {
+		if enabled && (player == nil || !player.open) {
 			trackRuler(c, clips, at)
 		}
 		known := !slices.ContainsFunc(clips, func(clip TimelineClip) bool { return clip.span() == 0 })
@@ -234,20 +239,45 @@ func CutTracks(c *ui.Context, touch bool, clips []TimelineClip, order []int, rem
 				b := Control(c.Key(clip.ID)).Label(name).Tooltip(name + " · " + clip.Model + " · " + clip.label()).Drag(timelineDrag(clip.ID)).Height(h).Grow(weight).Basis(0).MinWidth(h + 6).Radius(7).Center()
 				_, over := ui.DragOver[timelineDrag](b)
 				fg := Selection(c, b, b, at == j || over)
+				var img ui.ImageSource
+				if player != nil && player.open {
+					src := preview.Source(clip.ID)
+					img = src.Still
+					if reel := player.reels[src.Digest]; len(reel) == 30 {
+						count, _ := clip.scale()
+						first, last := clip.Trim.Bounds(count)
+						img = reel[min(29, 15*(first+last)/count)]
+					}
+				}
 				if at == j || over {
-					b.Background(t.Accent.Alpha(.13))
+					b.Background(t.Accent.Alpha(.10)).InsetShadow(0, 0, 0, 1, t.Accent.Alpha(.7))
+				} else {
+					b.Background(t.TextMuted.Alpha(.065))
+				}
+				if img != nil {
+					b.Height(max(h, 44)).Clip().Radius(8)
 				}
 				b.Children(func() {
-					ui.Column(c).AlignItems(ui.Center).Children(func() {
+					if img != nil {
+						ui.Box(c).Absolute().Top(2).Left(2).Right(2).Bottom(2).Radius(6).Clip().Children(func() {
+							ui.Image(c, img).Fill().Fit(ui.Cover)
+							if at != j && !over {
+								ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(monitorBase.Alpha(.36))
+							}
+							ui.Box(c).Absolute().Left(4).Bottom(4).Padding(1, 4).Radius(4).Background(monitorBase.Alpha(.84)).Children(func() {
+								ui.Text(c, label).FontSize(11).FontWeight(600).SingleLine().TextColor(monitorInk).FontFeatures("tnum")
+							})
+						})
+					} else {
 						ui.Text(c, label).FontFeatures("tnum").FontWeight(600).FontSize(13).TextColor(fg)
-						if touch {
-							ui.Text(c, clip.label()).FontFeatures("tnum").FontSize(11).TextColor(fg)
-						}
-					})
+					}
 				})
 				if b.Clicked() {
 					*selected = clip.ID
 					at = j
+					if player != nil && player.open {
+						player.seek(clipStart(clips, j))
+					}
 				}
 				if source, ok := ui.Drop[timelineDrag](b); ok {
 					move(index(int(source)), j)

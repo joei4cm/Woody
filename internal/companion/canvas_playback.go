@@ -15,7 +15,7 @@ func (m *Model) cutPreview(h *host, g *workflow.Canvas) *assets.TimelinePreview 
 	if l := h.studio.activeLive(); l != nil {
 		room = l.current.ID
 	}
-	return &assets.TimelinePreview{Scope: fmt.Sprintf("%p/%s/%d", h, room, g.Selected), Aspect: g.Aspect, Session: &h.studio.sound, Sound: func(id int, v string) assets.SoundSource { return m.soundSource(h, id, v) }, Source: func(id int) assets.CutSource {
+	return &assets.TimelinePreview{Monitor: &h.studio.activeCanvas().editor.monitor, Scope: fmt.Sprintf("%p/%s/%d", h, room, g.Selected), Aspect: g.Aspect, Session: &h.studio.sound, Sound: func(id int, v string) assets.SoundSource { return m.soundSource(h, id, v) }, Source: func(id int) assets.CutSource {
 		var out assets.CutSource
 		if m.suspended || m.selected != h || h.studio.results != nil || h.studio.transfer != nil {
 			return out

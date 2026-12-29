@@ -2090,5 +2090,13 @@
   "重置曲线": "Reset curve",
   "预览曲线": "Preview curve",
   "拖动控制点": "Drag control points",
-  "位移": "Distance"
+  "位移": "Distance",
+  "监看器": "Monitor",
+  "关闭预演": "Close preview",
+  "沿时间轴拖动": "Scrub timeline",
+  "对比试片": "Compare takes",
+  "收起对比": "Close comparison",
+  "拖动分隔线对比": "Drag the divider to compare",
+  "无法对比，请检查素材和连接": "Can't compare takes. Check media and connection.",
+  "已采用": "Selected"
 }

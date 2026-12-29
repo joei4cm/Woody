@@ -2090,5 +2090,13 @@
   "重置曲线": "Đặt lại đường cong",
   "预览曲线": "Xem thử đường cong",
   "拖动控制点": "Kéo điểm điều khiển",
-  "位移": "Độ dời"
+  "位移": "Độ dời",
+  "监看器": "Màn hình xem trước",
+  "关闭预演": "Đóng bản xem trước",
+  "沿时间轴拖动": "Kéo trên dòng thời gian",
+  "对比试片": "So sánh các cảnh quay",
+  "收起对比": "Đóng so sánh",
+  "拖动分隔线对比": "Kéo đường phân cách để so sánh",
+  "无法对比，请检查素材和连接": "Không thể so sánh. Kiểm tra tệp và kết nối.",
+  "已采用": "Đã chọn"
 }

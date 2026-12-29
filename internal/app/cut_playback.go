@@ -17,7 +17,7 @@ func (m *Model) cutPreview() *assets.TimelinePreview {
 		room = d.live.room
 	}
 	prepared := false
-	return &assets.TimelinePreview{Scope: fmt.Sprintf("%s\x00%s/%d", m.repoPath, room, d.canvasIDs[cutNode]), Aspect: d.aspect, Sound: m.soundSource, Session: &d.sound, Source: func(slot int) assets.CutSource {
+	return &assets.TimelinePreview{Monitor: &d.monitor, Scope: fmt.Sprintf("%s\x00%s/%d", m.repoPath, room, d.canvasIDs[cutNode]), Aspect: d.aspect, Sound: m.soundSource, Session: &d.sound, Source: func(slot int) assets.CutSource {
 		var out assets.CutSource
 		if !prepared {
 			m.preparePosters(false)

@@ -174,7 +174,9 @@ func phonePlayback(t *testing.T, sound bool) {
 	tt.FingerDown(x, y)
 	tt.FingerUp(x, y)
 	frame()
-	tap("适应画布")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "关闭预演"); !ok {
+		t.Fatal("expected wide review stage", tt.Texts())
+	}
 	testui.Capture(t, tt, prefix+"-tablet")
 	if reads.Load() != before {
 		t.Fatal("scrub refetched sources")
@@ -213,7 +215,21 @@ func phonePlayback(t *testing.T, sound bool) {
 		}
 		inspect()
 		testui.Capture(t, tt, "transition-tablet")
-		tap("静音预演")
+		strip, ok := tt.Access("沿时间轴拖动")
+		if !ok {
+			t.Fatal("missing filmstrip")
+		}
+		x, y = strip.Bounds.X+strip.Bounds.W*.8, strip.Bounds.Y+20
+		tt.FingerDown(x, y)
+		tt.FingerUp(x, y)
+		frame()
+		if !strings.Contains(strings.Join(tt.Texts(), " "), "00:05.73") {
+			t.Fatal("filmstrip seek", tt.Texts())
+		}
+		tap("关闭预演")
+		if _, ok := tt.Access("沿时间轴拖动"); ok {
+			t.Fatal("monitor did not close")
+		}
 		tt.SetSize(390, 900)
 		frame()
 		tap("时间轴 · 04")

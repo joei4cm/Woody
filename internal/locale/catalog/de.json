@@ -2090,5 +2090,13 @@
   "重置曲线": "Kurve zurücksetzen",
   "预览曲线": "Kurve testen",
   "拖动控制点": "Kontrollpunkte ziehen",
-  "位移": "Weg"
+  "位移": "Weg",
+  "监看器": "Monitor",
+  "关闭预演": "Vorschau schließen",
+  "沿时间轴拖动": "Auf der Zeitleiste ziehen",
+  "对比试片": "Takes vergleichen",
+  "收起对比": "Vergleich schließen",
+  "拖动分隔线对比": "Trennlinie zum Vergleichen ziehen",
+  "无法对比，请检查素材和连接": "Vergleich nicht möglich. Medien und Verbindung prüfen.",
+  "已采用": "Ausgewählt"
 }

@@ -214,6 +214,15 @@ func (m *Model) previewNodeOutput(dev *link.Device, read link.OutputRead) (link.
 		return link.NodePreview{}, changed
 	}
 	lookup := func() studioEntry {
+		if read.Motion && read.Audio == nil && !read.Poster {
+			if e := s.lookup(read.ID); e.Name != "" {
+				for _, run := range m.recentCanvasRuns(dev) {
+					if run.Trial.Pick > 0 && (run.Takes[0] == read.ID || run.Takes[1] == read.ID) {
+						return e
+					}
+				}
+			}
+		}
 		if e := s.album.find(read.ID); e.Name != "" {
 			return e
 		}

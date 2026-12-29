@@ -2090,5 +2090,13 @@
   "重置曲线": "Resetuj krzywą",
   "预览曲线": "Podgląd krzywej",
   "拖动控制点": "Przeciągaj punkty kontrolne",
-  "位移": "Droga"
+  "位移": "Droga",
+  "监看器": "Monitor",
+  "关闭预演": "Zamknij podgląd",
+  "沿时间轴拖动": "Przeciągnij na osi czasu",
+  "对比试片": "Porównaj ujęcia",
+  "收起对比": "Zamknij porównanie",
+  "拖动分隔线对比": "Przeciągnij separator, aby porównać",
+  "无法对比，请检查素材和连接": "Nie można porównać. Sprawdź pliki i połączenie.",
+  "已采用": "Wybrano"
 }

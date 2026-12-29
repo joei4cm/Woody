@@ -399,7 +399,7 @@ func (m *Model) routineRow(c *ui.Context, p paint, r workflow.Routine) {
 		}
 		ui.Text(c, label).FontSize(12).TextColor(p.ink2)
 		if r.State == workflow.Finished {
-			assets.QualityPanel(c, r.Trial, r.Quality)
+			assets.QualityPanel(c, r.Trial, r.Quality, m.reviewPair(r), false)
 		}
 		for i, node := range r.Steps {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Height(30).Children(func() {

@@ -377,7 +377,7 @@ func (m *Model) studioShelf(c *ui.Context, h *host, v *link.StudioView, busy boo
 			})
 		})
 	}
-	recentCanvasRuns(c, v.RecentRuns)
+	m.recentCanvasRuns(c, h, v.RecentRuns)
 	m.studioOutputs(c, h, v, busy)
 }
 

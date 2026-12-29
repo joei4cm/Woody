@@ -2090,5 +2090,13 @@
   "重置曲线": "Eğriyi sıfırla",
   "预览曲线": "Eğriyi önizle",
   "拖动控制点": "Kontrol noktalarını sürükleyin",
-  "位移": "Mesafe"
+  "位移": "Mesafe",
+  "监看器": "Monitör",
+  "关闭预演": "Önizlemeyi kapat",
+  "沿时间轴拖动": "Zaman çizelgesinde sürükle",
+  "对比试片": "Çekimleri karşılaştır",
+  "收起对比": "Karşılaştırmayı kapat",
+  "拖动分隔线对比": "Karşılaştırmak için ayırıcıyı sürükleyin",
+  "无法对比，请检查素材和连接": "Karşılaştırılamıyor. Medyayı ve bağlantıyı kontrol edin.",
+  "已采用": "Seçilen"
 }

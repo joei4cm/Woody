@@ -18,6 +18,7 @@ import (
 // The viewport, inspector and brush are transient. Only the authored graph
 // belongs to the shared draft. Switching form factors keeps the same editor.
 type canvasEditor struct {
+	monitor                  assets.CutMonitor
 	cue                      *assets.CueEdit
 	sweep                    workflow.Sweep
 	storyID                  string
@@ -103,10 +104,14 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 	selected := e.graph.Node(e.graph.Selected)
 	split := w >= 680 && selected != nil
 	e.split = split
+	e.monitor.Wide = split && height >= 350 && selected.Tool == "join" && e.page == ""
 	show := selected != nil && (e.editing || split)
 	shell.Children(func() {
 		if !show || split {
 			ui.Column(c).Basis(0).Grow(1).Children(func() {
+				if e.monitor.Wide && e.monitor.Present(c, true, height, e.timeline(selected, v), m.cutPreview(h, &e.graph)) {
+					return
+				}
 				e.tools(c, h, height < 260, m, v)
 				if len(e.graph.Nodes) == 0 {
 					e.starters(c, h, m)
@@ -708,16 +713,11 @@ func editorPageLink(c *ui.Context, icon *ui.SVG, title string, open func()) {
 func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Model, h *host, v *link.StudioView) {
 	tr := func(k string) string { return locale.T(c, k) }
 	g := &e.graph
-	muted(c, "FFmpeg  ·  H.264  /  MP4")
+
 	if len(n.Inputs) < 2 {
 		muted(c, tr("请连接至少两个视频"))
 	}
-	var clips []assets.TimelineClip
-	for _, id := range n.Inputs {
-		if src := g.Node(id); src != nil {
-			clips = append(clips, assets.TimelineClip{Curves: v.CurveSupport, Transitions: v.TransitionSupport, ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
-		}
-	}
+	clips := e.timeline(n, v)
 	assets.CutTracks(c, true, clips, n.Inputs, func(i int) { g.Disconnect(n.Inputs[i], n.ID) }, v.Materials, v.TrackSupport, v.KeyframeSupport, m.cutPreview(h, g))
 	ui.Row(c).Gap(5).Wrap().Children(func() {
 		for i, src := range g.Nodes {
@@ -726,4 +726,15 @@ func (e *canvasEditor) joinInputs(c *ui.Context, n *workflow.CanvasNode, m *Mode
 			}
 		}
 	})
+}
+
+func (e *canvasEditor) timeline(n *workflow.CanvasNode, v *link.StudioView) []assets.TimelineClip {
+	g := &e.graph
+	var clips []assets.TimelineClip
+	for _, id := range n.Inputs {
+		if src := g.Node(id); src != nil {
+			clips = append(clips, assets.TimelineClip{Curves: v.CurveSupport, Transitions: v.TransitionSupport, ID: id, Number: e.index(id) + 1, Model: src.Model, Sample: src.Sampling, Trim: &src.Trim})
+		}
+	}
+	return clips
 }

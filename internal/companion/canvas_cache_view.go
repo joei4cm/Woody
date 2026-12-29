@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -51,7 +52,7 @@ func cacheEstimate(c *ui.Context, g workflow.Canvas, cached []int) {
 
 // Finished launches disappear from the active queue. Keep the actual reuse
 // count visible, including when every step completed before the first poll.
-func recentCanvasRuns(c *ui.Context, runs []link.Launch) {
+func (m *Model) recentCanvasRuns(c *ui.Context, h *host, runs []link.Launch) {
 	tr := func(k string) string { return locale.T(c, k) }
 	t := c.Theme()
 	shown := 0
@@ -81,6 +82,43 @@ func recentCanvasRuns(c *ui.Context, runs []link.Launch) {
 				})
 			})
 		})
-		assets.QualityPanel(c, r.Trial, r.Quality)
+		assets.QualityPanel(c, r.Trial, r.Quality, m.reviewPair(h, r), true)
 	}
+}
+
+// Match both handles against this grant's current inbox. Never fall back to
+// a media download, a node-cache handle or another device's delivery.
+func (m *Model) reviewPair(h *host, r link.Launch) assets.ReviewPair {
+	lookup := func(i int) link.Output {
+		if m.suspended || m.selected != h || !fullAccess(h) || h.panel != "studio" || h.view.Work.Studio == nil {
+			return link.Output{}
+		}
+		v := h.view.Work.Studio
+		if !v.PairPreview || !slices.Contains(v.RecentRuns, r) {
+			return link.Output{}
+		}
+		for _, item := range v.Items {
+			if item.ID == r.Takes[i] && item.Format == "mp4" && item.Valid() {
+				return item
+			}
+		}
+		return link.Output{}
+	}
+	if r.Trial.Pick == 0 || r.Takes[0] == "" || r.Takes[1] == "" {
+		return assets.ReviewPair{}
+	}
+	pair := [2]link.Output{lookup(0), lookup(1)}
+	if pair[0].ID == "" || pair[1].ID == "" {
+		return assets.ReviewPair{}
+	}
+	return assets.ReviewPair{Key: fmt.Sprintf("%p/%s/%s/%s/%s/%s", h, r.ID, pair[0].ID, pair[0].Digest, pair[1].ID, pair[1].Digest), Load: func(ctx context.Context, i int) ([]byte, error) {
+		m.mu.Lock()
+		current := lookup(i)
+		client := h.client
+		m.mu.Unlock()
+		if current != pair[i] || ctx.Err() != nil {
+			return nil, link.ErrAccess
+		}
+		return client.FetchPreview(ctx, current, true)
+	}}
 }

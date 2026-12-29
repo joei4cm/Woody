@@ -21,6 +21,7 @@ import (
 )
 
 type personalDirector struct {
+	monitor               assets.CutMonitor
 	trial                 workflow.TrialChoice
 	judges                map[string]judgeGrant
 	sound                 assets.SoundSession
