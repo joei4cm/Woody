@@ -2090,5 +2090,13 @@
   "重置曲线": "Réinitialiser la courbe",
   "预览曲线": "Aperçu de la courbe",
   "拖动控制点": "Faire glisser les poignées",
-  "位移": "Distance"
+  "位移": "Distance",
+  "监看器": "Moniteur",
+  "关闭预演": "Fermer l’aperçu",
+  "沿时间轴拖动": "Parcourir la chronologie",
+  "对比试片": "Comparer les prises",
+  "收起对比": "Fermer la comparaison",
+  "拖动分隔线对比": "Faire glisser la séparation pour comparer",
+  "无法对比，请检查素材和连接": "Comparaison impossible. Vérifiez les médias et la connexion.",
+  "已采用": "Prise retenue"
 }

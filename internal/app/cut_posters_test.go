@@ -179,6 +179,7 @@ func TestDesktopPosters(t *testing.T) {
 			t.Fatal("transition not cleared")
 		}
 	}
+	testui.Capture(t, tt, "returned-desktop")
 	clickSave(t, tt, "节点结果 · 01")
 	x := nodeResultsReady(t, m, tt)
 	if x.node != g.Nodes[0].ID || x.preview.problem != "" {

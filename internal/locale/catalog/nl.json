@@ -2090,5 +2090,13 @@
   "重置曲线": "Curve herstellen",
   "预览曲线": "Curve bekijken",
   "拖动控制点": "Versleep de controlepunten",
-  "位移": "Afstand"
+  "位移": "Afstand",
+  "监看器": "Monitor",
+  "关闭预演": "Voorbeeld sluiten",
+  "沿时间轴拖动": "Sleep over de tijdlijn",
+  "对比试片": "Takes vergelijken",
+  "收起对比": "Vergelijking sluiten",
+  "拖动分隔线对比": "Sleep de scheidslijn om te vergelijken",
+  "无法对比，请检查素材和连接": "Vergelijken lukt niet. Controleer de media en de verbinding.",
+  "已采用": "Gekozen"
 }

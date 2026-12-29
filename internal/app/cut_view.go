@@ -144,6 +144,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			room = max(336, room-108-float32(min(5, len(m.sharing.host.Devices())))*38)
 		}
 	}
+	d.monitor.Wide = split && room >= 350 && d.selected == cutNode && d.Cut != nil && !d.draft && !m.cloud.open && !d.shelf.Open && d.transfer.results == nil && (d.live == nil || !d.live.discussion.open)
 	board := func() {
 		ui.Column(c).Gap(8).Children(func() {
 			if d.gpu.enlarged && d.gpu.picture != nil {
@@ -158,6 +159,9 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			empty := d.nodeCount() == 0 && d.active == ""
 			if empty {
 				m.cutSurface(c, p, room)
+				return
+			}
+			if d.monitor.Wide && d.monitor.Present(c, false, room, d.timeline(d.nodes(m.canvasModel())), m.cutPreview()) {
 				return
 			}
 			m.cutSurface(c, p, room-38)
@@ -289,7 +293,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				inspector = d.canvasIDs[inspector]
 			}
 			inner := func() {
-				assets.Change(c, ui.Column(c).Key(inspector).Gap(7).Padding(10).Radius(9).Background(p.subtle), inspector).Children(func() { m.inspectNode(c, p) })
+				assets.Change(c, ui.Column(c).Key(inspector).Gap(9).Padding(12).Radius(11).Border(1, p.line).Background(p.elevated), inspector).Children(func() { m.inspectNode(c, p) })
 			}
 			if split {
 				ui.Scroll(c.Key(inspector)).Basis(0).Grow(1).Children(inner)
@@ -351,6 +355,9 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 	ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 		assets.Symbol(c, planTools[n.kind].icon).TextColor(n.tone(p))
 		ui.Text(c, fmt.Sprintf("%02d  %s", n.index, tr(n.title))).FontSize(14).FontWeight(600).Grow(1).Basis(0).SingleLine()
+		if id == cutNode {
+			ui.Text(c, "H.264   /   MP4").FontSize(11).TextColor(p.ink3).Tooltip("FFmpeg")
+		}
 		if d.cue == nil && d.sweep.Axis == "" && !d.tuning && !d.paintMask && (n.kind == "shot" || n.kind == "video") {
 			m.sweepControls(c, p, id, trialModel, false)
 		}
@@ -543,12 +550,8 @@ func (m *Model) inspectNode(c *ui.Context, p paint) {
 			editor(&clip.Prompt)
 		}
 	case id == cutNode:
-		ui.Text(c, "FFmpeg  ·  H.264  /  MP4").FontSize(12).TextColor(p.ink2)
-		var clips []assets.TimelineClip
-		for _, src := range d.Cut {
-			clip := &d.Clips[src]
-			clips = append(clips, assets.TimelineClip{Curves: true, Transitions: true, ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
-		}
+
+		clips := d.timeline(nodes)
 		assets.CutTracks(c, false, clips, d.Cut, func(i int) { d.Cut = slices.Delete(d.Cut, i, i+1) }, m.materialLibrary().outputs(), true, true, m.cutPreview())
 		ui.Row(c).Gap(5).Wrap().Children(func() {
 			for i := range d.Clips {
@@ -653,4 +656,13 @@ func (d *personalDirector) scaleView(delta float32) {
 	d.pan.X *= z / d.zoom
 	d.pan.Y *= z / d.zoom
 	d.manualView, d.zoom = true, z
+}
+
+func (d *personalDirector) timeline(nodes [cutNode + 1]cutCard) []assets.TimelineClip {
+	var clips []assets.TimelineClip
+	for _, src := range d.Cut {
+		clip := &d.Clips[src]
+		clips = append(clips, assets.TimelineClip{Curves: true, Transitions: true, ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
+	}
+	return clips
 }

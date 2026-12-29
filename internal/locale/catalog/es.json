@@ -2090,5 +2090,13 @@
   "重置曲线": "Restablecer curva",
   "预览曲线": "Vista previa de la curva",
   "拖动控制点": "Arrastra los puntos de control",
-  "位移": "Distancia"
+  "位移": "Distancia",
+  "监看器": "Monitor",
+  "关闭预演": "Cerrar vista previa",
+  "沿时间轴拖动": "Arrastrar en la línea de tiempo",
+  "对比试片": "Comparar tomas",
+  "收起对比": "Cerrar comparación",
+  "拖动分隔线对比": "Arrastra el separador para comparar",
+  "无法对比，请检查素材和连接": "No se pudo comparar. Revisa los archivos y la conexión.",
+  "已采用": "Elegida"
 }

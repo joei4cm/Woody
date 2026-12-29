@@ -55,6 +55,7 @@ type CanvasOffer struct {
 
 // Never project a host path, private prompt, ComfyUI ID or another grant's history.
 type StudioView struct {
+	PairPreview                     bool              `json:",omitempty"`
 	TrialSupport                    bool              `json:",omitempty"`
 	CurveSupport, TransitionSupport bool              `json:",omitempty"`
 	AudioPreview                    bool              `json:",omitempty"`

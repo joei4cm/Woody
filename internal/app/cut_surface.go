@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"woody/internal/app/assets"
@@ -120,6 +121,9 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 	tr := func(k string) string { return locale.T(c, k) }
 	plane := ui.Box(c).Direction(ui.LeftToRight).Height(h).Radius(12).Clip().Background(p.subtle).Border(1, p.line)
 	width := plane.Bounds().W
+	if width <= 0 {
+		c.After(time.Millisecond)
+	}
 	boxes := d.positionNodes(cards, width, h)
 	scale := d.zoom
 	origin := d.pan

@@ -77,7 +77,8 @@ func (p *ReelPlayer) Controls(c *ui.Context, touch bool) {
 		h = 44
 	}
 	t := c.Theme()
-	ui.Row(c).Height(h).Gap(8).AlignItems(ui.Center).Children(func() {
+	row := ui.Row(c).Height(h).Gap(8).AlignItems(ui.Center)
+	row.Children(func() {
 		key := "播放预览"
 		if !p.next.IsZero() {
 			key = "暂停预览"
@@ -105,13 +106,15 @@ func (p *ReelPlayer) Controls(c *ui.Context, touch bool) {
 				p.Stop()
 			}
 		}
-		ui.Text(c, locale.T(c, "分镜预览")).FontSize(12).TextColor(t.TextMuted).SingleLine().MaxWidth(108).Shrink(1)
+		if row.Bounds().W >= 380 {
+			ui.Text(c, locale.T(c, "分镜预览")).FontSize(12).TextColor(t.TextMuted).SingleLine().MaxWidth(152).Shrink(1)
+		}
 		ui.Column(c).Grow(1).Basis(0).Height(h).Justify(ui.Center).Children(func() {
 			if ui.Slider(c, &p.pos, 0, 29).Step(1).Height(20).Label(locale.T(c, "分镜预览")).Changed() {
 				p.Stop()
 			}
 		})
-		ui.Text(c, fmt.Sprintf("%02d / 30", int(p.pos)+1)).FontSize(12).FontFeatures("tnum").TextColor(t.Text)
+		ui.Text(c, fmt.Sprintf("%02d / 30", int(p.pos)+1)).SingleLine().FontSize(12).FontFeatures("tnum").TextColor(t.Text)
 	})
 	if !p.next.IsZero() {
 		c.After(p.next.Sub(now))

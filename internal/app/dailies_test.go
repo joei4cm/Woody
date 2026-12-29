@@ -1,11 +1,16 @@
 package app
 
 import (
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,9 +101,36 @@ func TestQualityDesktop(t *testing.T) {
 	}
 	r.Trial.Grades = [2]workflow.Quality{{Checked: true, Samples: 24, Black: 42, Still: 82}, {Checked: true, Samples: 24, Black: 4, Still: 8}}
 	r.Quality = workflow.Quality{Checked: true, Assembled: true, Width: 1920, Height: 1080, Millis: 8200, Samples: 24, Black: 4, Still: 12, Audio: true, DriftMS: 17}
+	_, ff := exec.LookPath("ffmpeg")
+	_, probe := exec.LookPath("ffprobe")
+	if ff == nil && probe == nil {
+		dir, err := m.outputRoot(true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		for i, step := range []int{2, 4} {
+			temp := filepath.Join(t.TempDir(), "sample.mp4")
+			filter := []string{"hue=s=0.35,eq=brightness=-0.19", "null"}[i]
+			data, err := exec.Command("ffmpeg", "-nostdin", "-v", "error", "-i", "../../docs/media/video/woody-dailies.mp4", "-t", "3", "-an", "-vf", filter, "-threads", "1", "-c:v", "mpeg4", temp).CombinedOutput()
+			if err != nil {
+				t.Fatal(err, string(data))
+			}
+			raw, err := os.ReadFile(temp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Steps[step].Output, _, err = workflow.ImportMedia(dir, "video/mp4", raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Steps[step].Digest = fmt.Sprintf("%x", sha256.Sum256(raw))
+		}
+	}
 	d.focus, d.Tasks = r.ID, []workflow.Routine{r}
 	tt := ui.NewTester(m.View, 1100, 880)
 	tt.SetLocale("zh-Hans")
+	tt.SetWindowActive(true)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	frame := func() { tt.Frame(); tt.Frame(); tt.Frame() }
 	frame()
@@ -108,6 +140,16 @@ func TestQualityDesktop(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 	testui.Capture(t, tt, "quality-desktop")
+	if ff == nil && probe == nil {
+		clickSave(t, tt, "对比试片")
+		waitFor(t, func() bool { tt.Frame(); _, ok := tt.Access("拖动分隔线对比"); return ok })
+		frame()
+		testui.Capture(t, tt, "compare-desktop")
+		clickSave(t, tt, "收起对比")
+		if _, ok := tt.Access("拖动分隔线对比"); ok {
+			t.Fatal("frames retained")
+		}
+	}
 }
 
 func TestTrialReviewer(t *testing.T) {
@@ -154,5 +196,59 @@ func TestTrialReviewer(t *testing.T) {
 	m.mu.Unlock()
 	if judge(ctx, grades) != "" || len(requests) != 0 {
 		t.Fatal("unexpected call after config change")
+	}
+}
+
+func TestTrialPreviewGrant(t *testing.T) {
+	m := workspaceModel(t)
+	trustedPair(t, m, true)
+	trustedPair(t, m, true)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.loadDirector()
+	devices := m.sharing.host.Devices()
+	dev := devices[0]
+	s := m.studioFor(dev)
+	dir, err := m.outputRoot(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../docs/media/video/woody-dailies.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, _, err := workflow.ImportMedia(dir, "video/mp4", raw)
+	dir.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.add(name, describeStudio(raw), ""); err != nil {
+		t.Fatal(err)
+	}
+	item := s.items[0].Output
+	step := workflow.Step{Tool: "video", Output: name, Digest: item.Digest}
+	m.director.Tasks = []workflow.Routine{{ID: rand.Text(), State: workflow.Finished, Trigger: "device", Project: m.repoPath, Recipient: planRecipient(dev), CacheScope: "private", Trial: workflow.Trial{A: 1, B: 2, Pick: 1}, Steps: []workflow.Step{step, {Tool: "video"}}}}
+	req := link.OutputRead{Motion: true, ID: item.ID, Digest: item.Digest}
+	if _, err := m.previewNodeOutput(devices[1], req); err == nil {
+		t.Fatal("other device could read take")
+	}
+	still := req
+	still.Motion = false
+	if _, err := m.previewNodeOutput(dev, still); err == nil {
+		t.Fatal("unexpected preview mode")
+	}
+	p, err := m.previewNodeOutput(dev, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _ = p.Render(ctx)
+	if !p.Current() {
+		t.Fatal("missing trial output")
+	}
+	m.director.Tasks = nil
+	if p.Current() {
+		t.Fatal("deleted run still readable")
 	}
 }

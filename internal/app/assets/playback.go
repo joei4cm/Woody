@@ -15,6 +15,7 @@ import (
 // must disappear even if a previous decoder has already returned its pixels.
 // Load may only read an existing artifact. It runs outside the render thread.
 type TimelinePreview struct {
+	Monitor       *CutMonitor
 	Sound         func(int, string) SoundSource
 	Session       *SoundSession
 	Scope, Aspect string
@@ -236,20 +237,25 @@ func (p *cutPlayer) toggle(c *ui.Context, touch bool) {
 	if b.Clicked() {
 		if p.open {
 			p.close()
+			c.After(time.Millisecond)
 		} else {
 			p.open = true
+			c.After(time.Millisecond)
 		}
 	}
 }
-func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, preview *TimelinePreview) {
+func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, preview *TimelinePreview, room float32) {
 	now := c.Now()
-	t := c.Theme()
 	frame := cutAt(clips, p.pos)
 	if len(frame.layers) == 0 {
 		p.close()
 		return
 	}
-	panel := ui.Column(c).Gap(2)
+	wide := room > 0
+	panel := ui.Column(c).Radius(12).Clip().Background(monitorBase)
+	if wide {
+		panel.Height(room)
+	}
 	visible := c.WindowActive() && panel.InView()
 	load := func() []CutSource {
 		sources := make([]CutSource, len(frame.layers))
@@ -307,9 +313,27 @@ func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, previe
 		case "9:16":
 			ratio = 9.0 / 16.0
 		}
-		h := min(float32(158), w/ratio)
+		control := float32(34)
+		if touch {
+			control = 44
+		}
+		available := min(float32(189), w/ratio)
+		if wide {
+			p.monitorHeading(c, frame, preview.Aspect, control)
+			if !p.open {
+				return
+			}
+			available = room - 2*control - 54 - 24
+			if p.audible && !p.audio.muted {
+				available -= 22
+			}
+			if frame.estimated {
+				available -= 20
+			}
+		}
+		h := min(w/ratio, available)
 		width := h * ratio
-		ui.Box(c).Height(h).Clip().Radius(9).Background(ui.Hex("#101617")).Center().Children(func() {
+		ui.Box(c).Height(available).Clip().Background(ui.Hex("#0b0e11")).Center().Children(func() {
 			ui.Box(c).Size(width, h).Clip().Background(ui.Hex("#000000")).Children(func() {
 				for j, k := range frame.layers {
 					src := sources[j]
@@ -346,59 +370,18 @@ func (p *cutPlayer) view(c *ui.Context, touch bool, clips []TimelineClip, previe
 				}
 			})
 		})
-		h = 30
-		if touch {
-			h = 44
-		}
-		ui.Row(c).Height(h).AlignItems(ui.Center).Gap(6).Children(func() {
-			name := locale.T(c, "播放预览")
-			if p.playing {
-				name = locale.T(c, "暂停预览")
-			}
-			b := Control(c).Size(h, h).Label(name).Tooltip(name).Center().Radius(8).Background(t.Accent.Alpha(.1))
-			b.Children(func() {
-				if !p.playing {
-					PressIcon(c, b, reelPlay).TextColor(t.Accent)
-					return
-				}
-				ui.Row(c).Gap(3).Children(func() {
-					for range 2 {
-						ui.Box(c).Size(3, 12).Radius(1).Background(t.Accent)
-					}
-				})
-			})
-			if b.Clicked() {
-				if p.playing {
-					p.stop()
-				} else {
-					if p.pos >= 1 {
-						p.pos = 0
-					}
-					p.playing = true
-					p.last = now
-				}
+		ui.Column(c).Padding(4, 10, 6, 10).Gap(4).Children(func() {
+			p.transport(c, control, frame, wide)
+			if wide {
+				p.filmstrip(c, preview, clips, frame)
 			}
 			if p.audible {
-				p.audio.control(c, h)
+				p.audio.waveform(c, p.pos)
 			}
-			ui.Column(c).Height(h).Justify(ui.Center).Grow(1).Basis(0).Children(func() {
-				if ui.Slider(c, &p.pos, 0, 1).Step(.001).Height(20).Label(locale.T(c, "播放头")).Changed() {
-					p.stop()
-					c.After(time.Millisecond)
-				}
-			})
-			label := fmt.Sprintf("%02d   ≈ %.2f s", frame.current, p.pos*frame.seconds)
 			if frame.estimated {
-				label = fmt.Sprintf("%02d   %.1f%%", frame.current, p.pos*100)
+				ui.Text(c, locale.T(c, "时长未知，按等长片段示意")).FontSize(11).SingleLine().TextColor(monitorDim)
 			}
-			ui.Text(c, label).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).SingleLine()
 		})
-		if p.audible {
-			p.audio.waveform(c, p.pos)
-		}
-		if frame.estimated {
-			ui.Text(c, locale.T(c, "时长未知，按等长片段示意")).FontSize(11).TextColor(t.TextMuted)
-		}
 	})
 	if p.playing || p.request != nil || p.audio.pending != nil || !p.audio.settle.IsZero() {
 		c.After(time.Second / 10)

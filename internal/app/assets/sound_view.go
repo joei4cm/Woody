@@ -17,7 +17,13 @@ func (s *soundMix) control(c *ui.Context, h float32) {
 	}
 	title := locale.T(c, label)
 	b := Control(c).Size(h, h).Center().Label(title).Tooltip(title).Radius(7)
-	fg := Selection(c, b, b, !s.muted)
+	fg := monitorInk
+	if s.muted {
+		fg = monitorDim
+	}
+	if b.Hovered() || b.Pressed() {
+		b.Background(monitorSoft)
+	}
 	b.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
 	if b.Clicked() {
 		s.muted = !s.muted
@@ -28,7 +34,7 @@ func (s *soundMix) waveform(c *ui.Context, pos float64) {
 	if s.muted {
 		return
 	}
-	t := c.Theme()
+
 	var msg string
 	switch {
 	case s.output != nil && audio.Err() != nil:
@@ -39,11 +45,11 @@ func (s *soundMix) waveform(c *ui.Context, pos float64) {
 		msg = "部分音轨不可用"
 	}
 	if msg != "" {
-		ui.Text(c, locale.T(c, msg)).FontSize(12).SingleLine().TextColor(t.TextMuted)
+		ui.Text(c, locale.T(c, msg)).FontSize(12).SingleLine().TextColor(monitorDim)
 		return
 	}
 	block, total := s.active, s.total
-	ui.Box(c).Height(18).Radius(4).Background(t.Accent.Alpha(.05)).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box(c).Height(18).Radius(4).Background(monitorMint.Alpha(.05)).Draw(func(p *ui.Painter, r ui.Rect) {
 		bars := max(1, int(r.W/3))
 		scale := r.W / float32(total)
 		for i := 0; i < bars; i++ {
@@ -56,9 +62,9 @@ func (s *soundMix) waveform(c *ui.Context, pos float64) {
 				peak = max(peak, math.Abs(float64(block.samples[j-block.start])))
 			}
 			h := max(float32(1), float32(math.Sqrt(peak))*r.H)
-			color := t.Accent.Alpha(.42)
+			color := monitorMint.Alpha(.42)
 			if float64(lo) < pos*float64(total) {
-				color = t.Accent
+				color = monitorMint
 			}
 			p.Fill(ui.Rect{X: r.X + float32(lo)*scale, Y: r.Y + (r.H-h)/2, W: 2, H: h}, color, 1)
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"woody/internal/agent"
+	"woody/internal/app/assets"
 	"woody/internal/workflow"
 )
 
@@ -91,4 +92,42 @@ func (m *Model) trialJudge(id string, g judgeGrant) workflow.Judge {
 		}
 		return strings.TrimSpace(reply.Text)
 	}
+}
+
+// Only a completed, expanded task can supply the two approved takes.
+// Recheck task identity before opening the directory for either decoder.
+func (m *Model) reviewPair(r workflow.Routine) assets.ReviewPair {
+	t := r.Trial
+	if r.State != workflow.Finished || t.Pick == 0 || t.A < 1 || t.B <= t.A || t.B > len(r.Steps) {
+		return assets.ReviewPair{}
+	}
+	takes := [2]workflow.Step{r.Steps[t.A-1], r.Steps[t.B-1]}
+	for _, v := range takes {
+		if v.Tool != "video" || v.Output == "" || v.Digest == "" {
+			return assets.ReviewPair{}
+		}
+	}
+	id := r.ID
+	return assets.ReviewPair{Key: id + "/" + takes[0].Digest + "/" + takes[1].Digest, Load: func(ctx context.Context, i int) ([]byte, error) {
+		m.mu.Lock()
+		d := &m.director
+		index := d.index(id)
+		if ctx.Err() != nil || index < 0 || d.focus != id || d.Tasks[index].State != workflow.Finished || d.Tasks[index].Trial != t || m.resident.shuttingDown {
+			m.mu.Unlock()
+			return nil, changed
+		}
+		current := d.Tasks[index].Steps
+		n := [2]int{t.A, t.B}[i] - 1
+		if n >= len(current) || current[n].Output != takes[i].Output || current[n].Digest != takes[i].Digest {
+			m.mu.Unlock()
+			return nil, changed
+		}
+		dir, err := m.outputRoot(false)
+		m.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		return workflow.MotionPreview(ctx, dir, takes[i])
+	}}
 }
