@@ -18,9 +18,9 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 	b.Children(func() {
 		if stacked {
 			ui.Column(c).Shrink(1).Center().Gap(2).Children(func() {
-				dot := Feedback(c, ui.Box(c).Size(40, 24).Radius(9).Center())
+				dot := Feedback(c, ui.Box(c).Size(44, 24).Radius(12).Center())
 				fg = Selection(c, b, dot, active)
-				dot.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
+				dot.Children(func() { TabInk(c, b, active, icon, fg) })
 				ui.Text(c, label).FontSize(LabelSize(c, 11)).TextColor(fg).SingleLine()
 			})
 			return
@@ -30,10 +30,10 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 			tw, _ := c.MeasureText(600, ui.Span{Font: c.Theme().Font, Size: LabelSize(c, 13), Weight: 500, Text: label, LetterSpacing: fonts.Spacing(label)})
 			compact = tw+35 > width
 		}
-		item := Feedback(c, ui.Row(c)).Shrink(1).Center().Gap(5).Radius(7).Height(min(height, 22)).Padding(0, 7)
+		item := Feedback(c, ui.Row(c)).Shrink(1).Center().Gap(5).Radius(8).Height(min(height, 25)).Padding(0, 7)
 		fg = Selection(c, b, item, active)
 		item.Children(func() {
-			PressIcon(c, b, icon).TextColor(fg)
+			TabInk(c, b, active, icon, fg)
 			if compact {
 				return
 			}
@@ -90,16 +90,16 @@ func Composer(c *ui.Context) ui.Element {
 	t := c.Theme()
 	edge := InputBorder(c)
 	if !c.Preferences().HighContrast {
-		edge = edge.Mix(t.Surface, .47)
+		edge = edge.Mix(t.Surface, .54)
 	}
-	box := Feedback(c, ui.Column(c)).Padding(7, 10, 6, 10).Gap(2).Radius(12).Background(t.Surface).Border(1, edge)
+	box := Feedback(c, ui.Column(c)).Padding(8, 10, 6, 10).Gap(2).Radius(16).Background(t.Surface).Border(1, edge)
 	if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
-		box.Shadow(0, 2, 8, 0, ui.RGBA(14, 24, 36, .05))
+		box.Shadow(0, 4, 15, -2, ui.RGBA(14, 24, 36, .085))
 	}
 	if box.FocusWithin() || c.Preferences().HighContrast {
 		box.Border(1, t.Accent)
 		if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
-			box.Shadow(0, 0, 0, 2, t.Accent.Alpha(.10))
+			box.Shadow(0, 1, 8, 2, t.Accent.Alpha(.13))
 		}
 	}
 	return box
@@ -110,7 +110,20 @@ func Send(c *ui.Context, icon *ui.SVG, label, hint string, disabled bool, target
 	b := Control(c).Label(label).Tooltip(hint).Size(target, target).Center().Disabled(disabled).DimDisabled(false)
 	b.Children(func() {
 		d := min(target, float32(28))
-		face := ui.Box(c).Size(d, d).Radius(8).Center()
+		if target >= 48 {
+			d = 32
+		}
+		face := Feedback(c, ui.Box(c).Size(d, d).Radius(d/2).Center())
+		if c.WindowActive() && !c.Preferences().ReduceMotion {
+			scale := float32(1)
+			if disabled {
+				scale = .90
+			} else if b.Pressed() {
+				scale = .93
+			}
+			value := b.Animate("send-ready", scale, FeedbackTime)
+			face.TransformOrigin(.5, .5).Scale(value, value)
+		}
 		fg := actionPaint(c, b, face, true, disabled)
 		face.Children(func() { PressIcon(c, b, icon).TextColor(fg) })
 	})

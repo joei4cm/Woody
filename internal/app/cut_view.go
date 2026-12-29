@@ -164,36 +164,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 			if d.monitor.Wide && d.monitor.Present(c, false, room, d.timeline(d.nodes(m.canvasModel())), m.cutPreview()) {
 				return
 			}
-			m.cutSurface(c, p, room-38)
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				if glyph(c, p, iconCollapse, tr("缩小"), tr("缩小"), false, d.zoom <= .24, true) {
-					d.scaleView(-.1)
-				}
-				fit := assets.Control(c).Label(tr("适应画布")).Tooltip(tr("适应画布")).Width(52).Height(28).Center().Radius(6)
-				if fit.Hovered() {
-					fit.Background(p.hover)
-				}
-				fit.Children(func() {
-					ui.Text(c, fmt.Sprintf("%.0f%%", d.zoom*100)).TextColor(p.ink2).FontSize(12).FontFeatures("tnum")
-				})
-				if fit.Clicked() {
-					d.manualView = false
-				}
-				if glyph(c, p, iconExpand, tr("放大"), tr("放大"), false, d.zoom >= 1.6, true) {
-					d.scaleView(.1)
-				}
-				assets.MapButton(c, &d.mapOpen, false)
-				m.actionButton(c, p, tr("自动布局"), iconCanvas, false, false, func() { d.offset = [cutNode + 1]ui.Point{}; d.manualView = false; d.linking = 0 })
-				ui.Spacer(c)
-				if d.linking != 0 {
-					ui.Text(c, tr("拖到下游模块，或点击后选择下游")).FontSize(12).TextColor(p.brand).SingleLine().Shrink(1)
-					if glyph(c, p, iconClose, tr("取消"), tr("取消"), false, false, true) {
-						d.linking, d.dragging = 0, false
-					}
-				} else if !d.boardEditors(c, p) && w >= 1000 && d.nodeCount() > 0 {
-					ui.Text(c, tr("拖动端口连线，拖动画布平移")).SingleLine().Shrink(1).TextColor(p.ink3).FontSize(12)
-				}
-			})
+			m.cutViewport(c, p, w, room-38)
 		})
 	}
 	inspect := func() {
@@ -666,4 +637,48 @@ func (d *personalDirector) timeline(nodes [cutNode + 1]cutCard) []assets.Timelin
 		clips = append(clips, assets.TimelineClip{Curves: true, Transitions: true, ID: src + 1, Number: nodes[firstClip+src].index, Model: clip.Model, Sample: d.sample[firstClip+src].Sampling, Trim: &clip.Trim})
 	}
 	return clips
+}
+
+// Keep the same viewport and pointer handlers in both layouts. Approvals,
+// sync conflicts and output inspectors always reclaim the normal workspace.
+func (m *Model) canFocusCanvas() bool {
+	d := &m.director
+	return d.nodeCount() > 0 && !d.reviewing && !d.blocked && !d.planning && d.problem == "" &&
+		!d.paintMask && !d.gpu.enlarged && !d.transfer.open && d.transfer.history == nil && d.transfer.results == nil &&
+		d.transfer.comparison == nil && d.transfer.device == nil && !d.shelf.Open && !m.cloud.open &&
+		(d.live == nil || d.live.conflict == nil && !d.live.discussion.open)
+}
+func (m *Model) cutViewport(c *ui.Context, p paint, w, height float32) {
+	d := &m.director
+	tr := func(k string) string { return locale.T(c, k) }
+	m.cutSurface(c, p, height)
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		if glyph(c, p, iconCollapse, tr("缩小"), tr("缩小"), false, d.zoom <= .24, true) {
+			d.scaleView(-.1)
+		}
+		fit := assets.Control(c).Label(tr("适应画布")).Tooltip(tr("适应画布")).Width(52).Height(28).Center().Radius(6)
+		if fit.Hovered() {
+			fit.Background(p.hover)
+		}
+		fit.Children(func() {
+			ui.Text(c, fmt.Sprintf("%.0f%%", d.zoom*100)).TextColor(p.ink2).FontSize(12).FontFeatures("tnum")
+		})
+		if fit.Clicked() {
+			d.manualView = false
+		}
+		if glyph(c, p, iconExpand, tr("放大"), tr("放大"), false, d.zoom >= 1.6, true) {
+			d.scaleView(.1)
+		}
+		assets.MapButton(c, &d.mapOpen, false)
+		m.actionButton(c, p, tr("自动布局"), iconCanvas, false, false, func() { d.offset = [cutNode + 1]ui.Point{}; d.manualView = false; d.linking = 0 })
+		ui.Spacer(c)
+		if d.linking != 0 {
+			ui.Text(c, tr("拖到下游模块，或点击后选择下游")).FontSize(12).TextColor(p.brand).SingleLine().Shrink(1)
+			if glyph(c, p, iconClose, tr("取消"), tr("取消"), false, false, true) {
+				d.linking, d.dragging = 0, false
+			}
+		} else if !d.boardEditors(c, p) && w >= 1000 && d.nodeCount() > 0 {
+			ui.Text(c, tr("拖动端口连线，拖动画布平移")).SingleLine().Shrink(1).TextColor(p.ink3).FontSize(12)
+		}
+	})
 }

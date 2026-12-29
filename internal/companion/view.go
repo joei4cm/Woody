@@ -209,15 +209,8 @@ func (m *Model) View(c *ui.Context) {
 	})
 }
 func (m *Model) form(c *ui.Context) {
-	ui.Column(c).Radius(14).Clip().Children(func() {
-		assets.PanoramaActive(c, ui.Row(c).MinHeight(106).Padding(14, 16).Gap(10).AlignItems(ui.Center), assets.Scenes[m.landscape].ID, !m.open && !m.waiting).Children(func() {
-			assets.BrandSeal(c, 46, assets.BullseyeMark)
-			ui.Column(c).Gap(4).Basis(0).Grow(1).Children(func() {
-				ui.Text(c, "Woody  →  Bullseye").TextColor(c.Theme().Accent).FontSize(12).FontWeight(600)
-				ui.Text(c, locale.T(c, "连接一台主机")).FontSize(18).FontWeight(600).MaxWidthPercent(78)
-			})
-		})
-	})
+	width, _ := viewport(c)
+	assets.Landing(c, assets.Scenes[m.landscape].ID, "Woody  →  Bullseye", locale.T(c, "连接一台主机"), assets.BullseyeMark, min(width-32, 660), 132, !m.open && !m.waiting)
 	j := &m.join
 	if m.waiting || j.stopCheck != nil {
 		muted(c, locale.T(c, "正在连接…"))

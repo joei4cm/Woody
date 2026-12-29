@@ -18,6 +18,7 @@ import (
 // The viewport, inspector and brush are transient. Only the authored graph
 // belongs to the shared draft. Switching form factors keeps the same editor.
 type canvasEditor struct {
+	canvasFocus              bool
 	monitor                  assets.CutMonitor
 	cue                      *assets.CueEdit
 	sweep                    workflow.Sweep
@@ -65,6 +66,8 @@ func (e *canvasEditor) back() bool {
 	switch {
 	case e.plane.source != 0:
 		e.plane.cancel()
+	case e.canvasFocus:
+		e.canvasFocus = false
 	case e.removing:
 		e.removing = false
 	case e.page != "":
@@ -82,6 +85,7 @@ func (e *canvasEditor) inspect(id int) {
 	if e.graph.Node(id) == nil {
 		return
 	}
+	e.canvasFocus = false
 	e.editing, e.graph.Selected, e.page, e.removing = true, id, "", false
 	e.plane.focus(id)
 }
@@ -102,22 +106,28 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 		c.After(time.Millisecond)
 	}
 	selected := e.graph.Node(e.graph.Selected)
-	split := w >= 680 && selected != nil
+	focus := e.canvasFocus
+	if focus {
+		h.studio.sound.Stop()
+	}
+	split := !focus && w >= 680 && selected != nil
 	e.split = split
 	e.monitor.Wide = split && height >= 350 && selected.Tool == "join" && e.page == ""
-	show := selected != nil && (e.editing || split)
+	show := !focus && selected != nil && (e.editing || split)
 	shell.Children(func() {
 		if !show || split {
 			ui.Column(c).Basis(0).Grow(1).Children(func() {
 				if e.monitor.Wide && e.monitor.Present(c, true, height, e.timeline(selected, v), m.cutPreview(h, &e.graph)) {
 					return
 				}
-				e.tools(c, h, height < 260, m, v)
+				if !focus {
+					e.tools(c, h, height < 260, m, v)
+				}
 				if len(e.graph.Nodes) == 0 {
 					e.starters(c, h, m)
 					return
 				}
-				area := ui.Column(c).Basis(0).Grow(1).Clip()
+				area := assets.Change(c, ui.Column(c).Key("canvas-space").Basis(0).Grow(1).Clip(), focus)
 				room := area.Bounds().H
 				if room <= 0 {
 					room = max(height-96, 90)
@@ -125,11 +135,14 @@ func (e *canvasEditor) body(c *ui.Context, h *host, v *link.StudioView, m *Model
 				area.Children(func() {
 					before := e.graph.Selected
 					edit := e.plane.viewCards(c, &e.graph, room, m.phonePosters(h, &e.graph))
+					if edit {
+						e.canvasFocus = false
+					}
 					if edit || e.graph.Selected != before {
 						e.editing, e.page, e.removing = edit, "", false
 					}
 				})
-				if !split && height >= 260 && e.graph.Node(e.graph.Selected) != nil {
+				if !focus && !split && height >= 260 && e.graph.Node(e.graph.Selected) != nil {
 					e.navigation(c, h, m, v, false)
 				}
 			})
@@ -177,6 +190,11 @@ func (e *canvasEditor) tools(c *ui.Context, h *host, short bool, m *Model, v *li
 		if short && !e.split && v.NodeCache != nil && g.Node(g.Selected) != nil {
 			m.resultButton(c, h, g.Selected)
 		}
+		allowFocus := e.page == "" && len(g.Nodes) > 0 && (!short || e.split || v.NodeCache == nil || bar.Bounds().W >= 336)
+		room := bar.Bounds().W
+		if allowFocus {
+			room -= 48
+		}
 		for _, v := range editorTools {
 			disabled := ideas >= workflow.MaxIdeas
 			if v.key == "video" {
@@ -200,7 +218,7 @@ func (e *canvasEditor) tools(c *ui.Context, h *host, short bool, m *Model, v *li
 						return
 					}
 					width, _ := c.MeasureText(500, ui.Span{Font: c.Theme().Font, Size: assets.LabelSize(c, 11), Text: name})
-					if width > bar.Bounds().W/5-6 {
+					if width > room/5-6 {
 						name = v.short
 					}
 					ui.Text(c, name).SingleLine().FontSize(assets.LabelSize(c, 11)).TextColor(fg)
@@ -217,12 +235,14 @@ func (e *canvasEditor) tools(c *ui.Context, h *host, short bool, m *Model, v *li
 				}
 			}
 		}
+		if allowFocus {
+			assets.CanvasFocus(c, &e.canvasFocus, true)
+		}
 	})
 }
 
 func (e *canvasEditor) starters(c *ui.Context, h *host, m *Model) {
 	tr := func(k string) string { return locale.T(c, k) }
-	t := c.Theme()
 	section(c, "canvas-start", func() {
 		ui.Column(c).WidthPercent(100).MaxWidth(442).AlignSelf(ui.Center).Gap(10).Children(func() {
 			e.storyPanel(c, h, m)
@@ -230,21 +250,11 @@ func (e *canvasEditor) starters(c *ui.Context, h *host, m *Model) {
 				return
 			}
 			for _, count := range []int{1, 2} {
-				title, formats, ic := tr("分镜")+" → "+tr("图生视频"), "PNG   →   MP4", play
+				title := tr("分镜") + " → " + tr("图生视频")
 				if count == 2 {
-					title, formats, ic = tr("分镜")+" → "+tr("合成短片"), "2 × PNG   →   2 × MP4   →   FFmpeg", editorJoin
+					title = tr("分镜") + " → " + tr("合成短片")
 				}
-				b := assets.Control(c).Label(title).AlignItems(ui.Center).Gap(12).Padding(14).Radius(12).Background(t.Background).Border(1, t.Border)
-				b.Children(func() {
-					badge := assets.Feedback(c, ui.Box(c).Size(36, 36).Center().Radius(11).Background(t.Accent.Alpha(.11)))
-					badge.Children(func() { assets.PressIcon(c, b, ic).TextColor(t.Accent) })
-					ui.Column(c).Grow(1).Basis(0).Gap(5).Children(func() {
-						ui.Text(c, title).FontSize(assets.LabelSize(c, 15)).FontWeight(550)
-						ui.Text(c, formats).FontSize(11).TextColor(t.TextMuted)
-					})
-					assets.Inline(c, nextIcon).TextColor(t.TextMuted)
-				})
-				if b.Clicked() {
+				if assets.Recipe(c, title, count == 2, false) {
 					e.motion = nil
 					e.graph.Starter(count, h.studio.draft)
 					e.plane = canvasPlane{}

@@ -65,7 +65,13 @@ func (m *Model) joinRow(c *ui.Context, icon *ui.SVG, title, subtitle string, pri
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
-		assets.PressIcon(c, b, icon).TextColor(fg)
+		tint := t.SurfacePressed
+		if primary {
+			tint = t.AccentText.Alpha(.14)
+		}
+		ui.Box(c).Size(32, 32).Radius(10).Center().Background(tint).Children(func() {
+			assets.PressIcon(c, b, icon).TextColor(fg)
+		})
 		ui.Column(c).Basis(0).Grow(1).Gap(3).Children(func() {
 			ui.Text(c, title).FontSize(15).FontWeight(600).TextColor(fg)
 			if subtitle != "" {

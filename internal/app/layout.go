@@ -200,6 +200,8 @@ func (m *Model) projectDestination() page {
 
 func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 	project := m.projectDestination()
+	width, _ := c.Size()
+	detailed := width >= 1350 || (m.page == pageResearch || m.repoPath == "") && width >= 880
 	hint := locale.T(c, "项目概览 · Ctrl 5")
 	if project != pageOverview {
 		hint = m.currentProjectName() + " · " + locale.T(c, map[page]string{pageDM: "项目对话", pageBoard: "协作板", pageDelivery: "交付物"}[project])
@@ -220,6 +222,13 @@ func (m *Model) viewSwitcher(c *ui.Context, p paint) {
 				b.Background(p.active)
 			}
 			b.Children(func() {
+				if detailed {
+					icon := iconDM
+					if v.dest != pageResearch {
+						icon = iconRepo
+					}
+					assets.TabInk(c, b, selected, icon, col)
+				}
 				ui.Text(c, v.title).FontSize(13).SingleLine().FontWeight(500).TextColor(col)
 				if n := m.research.current; !selected && v.dest == pageResearch && n != nil && n.draft != "" {
 					ui.Box(c).Size(5, 5).Radius(3).Background(p.brand)

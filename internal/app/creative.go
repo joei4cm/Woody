@@ -21,6 +21,7 @@ import (
 // Personal workflows have no repository write path, agent credentials or
 // device projection. A job captures exactly the input visible on submission.
 type creativeSpace struct {
+	canvasFocus               bool
 	loras, controls           []string
 	open, unread, clear       bool
 	deleting, sending         string
@@ -52,6 +53,7 @@ func (m *Model) openCreative(text string) {
 	d := &m.creative
 	m.commandOpen, m.projectMenuOpen = false, false
 	d.open, d.unread, d.clear = true, false, false
+	d.canvasFocus = false
 	d.deleting, d.sending = "", ""
 	d.limit = 16
 	m.library = libraryState{}

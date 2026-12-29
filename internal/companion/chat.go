@@ -494,16 +494,34 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					h.goTo(task)
 				}
 			} else if len(w.Messages) == 0 && f.consult == nil && w.Ready {
-				m.landscapeBanner(c, dm, locale.T(c, "开始对话"))
-				card(c, func() {
-					if w.InRoom {
-						muted(c, locale.T(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。"))
-					} else if !w.CanChat && !w.CanWrite {
-						muted(c, locale.T(c, "从会话列表选择可用成员，或在设置中配置成员。"))
-					} else {
-						muted(c, locale.T(c, "先讨论方案，或直接提出任务。写入文件前需要你确认执行计划。"))
+				assets.Landing(c, assets.Scenes[m.landscape].ID, AppName, locale.T(c, "开始对话"), assets.BullseyeMark, content-2*pad, 132, !m.open && h.pending == nil)
+				switch {
+				case w.InRoom:
+					muted(c, locale.T(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。"))
+				case !w.CanChat && !w.CanWrite:
+					muted(c, locale.T(c, "从会话列表选择可用成员，或在设置中配置成员。"))
+				default:
+					muted(c, locale.T(c, "先讨论方案，或直接提出任务。写入文件前需要你确认执行计划。"))
+					if height >= 490 && !f.room.Expanded && !w.HasDraft && !w.Waiting && !m.panels.Input.Hidden && f.mode != "aside" && f.mode != "branch" && f.search == "" && f.route.Node == "" {
+						if text := assets.Starters(c, content-2*pad, true); text != "" {
+							if f.text != "" && !strings.HasSuffix(f.text, "\n") {
+								f.text += "\n"
+							}
+							f.text += text + "\n"
+							f.focusStarter = true
+						}
+						if w.Studio != nil && fullAccess(h) && f.options == "" {
+							ui.Row(c).Center().Gap(6).Children(func() {
+								if w.Studio.Canvas != nil && assets.StudioLink(c, editorJoin, "创作画布", true) {
+									h.openCanvas()
+								}
+								if assets.StudioLink(c, studioIcon, "工作流", true) {
+									h.openStudio(f.text)
+								}
+							})
+						}
 					}
-				})
+				}
 			}
 			query := strings.ToLower(f.search)
 			latest := -1
@@ -672,7 +690,11 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		available := content - 2*pad - 28
 		size := m.panels.Input.Extent(assets.DraftHeight(c, f.text, available, assets.ReadingSize(c, 15), min(94, height*.14)), 48, min(height*.24, 230))
 		size = max(48, size, assets.ReadingSize(c, 15)*1.5+8)
-		if height >= 490 {
+		expandable := false
+		if height >= 490 && f.options == "" {
+			size, expandable = f.room.Height(f.text, size, height*.36)
+		}
+		if height >= 490 && (!expandable || !f.room.Expanded) {
 			ui.Box(c).Height(7).Center().Children(func() {
 				ui.Box(c).Size(30, 2).Radius(1).Background(t.TextMuted.Alpha(.32))
 				m.panels.Input.Grip(c, locale.T(c, "输入区"), false, -1, size, 48, min(height*.24, 230), m.savePanels)
@@ -682,6 +704,13 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		box.Children(func() {
 			area := ui.TextAreaBase(c, &f.text).Label(locale.T(c, "输入消息")).FontSize(assets.ReadingSize(c, 15)).Padding(3, 6).Placeholder(placeholder).Height(size)
 			offer.Bind(area, &f.text)
+			if expandable {
+				f.room.Toggle(c, area, true)
+			}
+			if f.focusStarter {
+				area.Focus()
+				f.focusStarter = false
+			}
 			inline := height < 490 && content >= 520
 			if inline {
 				box.Row().AlignItems(ui.Center)
@@ -779,15 +808,15 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 		active := f.mode == mode[0]
 		b := assets.Control(c).Role(ui.RoleRadio).Checked(active).Label(mode[1]).Height(48).MinWidth(48).Center()
 		tw, _ := c.MeasureText(600, ui.Span{Text: mode[1], Size: 12, Font: t.Font})
-		withIcon := active && !w.InRoom && tw+28 <= slot
+		withIcon := !w.InRoom && tw+28 <= slot
 		iconOnly := tw+9 > slot
 		b.MaxWidth(slot).Tooltip(mode[1])
 		b.Children(func() {
-			bg := assets.Feedback(c, ui.Row(c).Height(26).MinWidth(42).Padding(0, 4).Radius(7).Gap(4).Center())
+			bg := assets.Feedback(c, ui.Row(c).Height(28).MinWidth(42).Padding(0, 4).Radius(9).Gap(4).Center())
 			fg := assets.Selection(c, b, bg, active)
 			bg.Children(func() {
 				if iconOnly || withIcon {
-					assets.Symbol(c, icons[mode[0]]).TextColor(fg)
+					assets.TabInk(c, b, active, icons[mode[0]], fg)
 					if iconOnly {
 						return
 					}

@@ -155,6 +155,18 @@ func TestDesktopPosters(t *testing.T) {
 		t.Fatalf("map navigation pan=%v want=%v selected=%d want=%d manual=%v", m.director.pan, want, m.director.selected, previousSelection, m.director.manualView)
 	}
 	testui.Capture(t, tt, "map-desktop")
+	pan, zoom := m.director.pan, m.director.zoom
+	clickSave(t, tt, "专注画布")
+	tt.Frame()
+	if !m.creative.canvasFocus || tt.HasText("组件库") || !m.director.mapOpen {
+		t.Fatal("focus lost navigator")
+	}
+	testui.Capture(t, tt, "focus-desktop")
+	clickSave(t, tt, "退出专注画布")
+	tt.Frame()
+	if m.creative.canvasFocus || m.director.pan != pan || m.director.zoom != zoom || m.director.selected != previousSelection {
+		t.Fatal("view or selection lost")
+	}
 	clickSave(t, tt, "画布导航", "适应画布")
 
 	if video {

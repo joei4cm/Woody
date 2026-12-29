@@ -288,6 +288,11 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 			}
 		}
 	}
+	expandable := false
+	if tools {
+		_, h := c.Size()
+		height, expandable = m.thread().room.Height(m.draft, height, h*.42)
+	}
 	box := assets.Composer(c.Key("project-composer")).Height(height)
 	if tools && !m.overlayOpen() {
 		if paths := box.DroppedFiles(); len(paths) == 1 {
@@ -307,6 +312,9 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		}
 		area := ui.TextAreaBase(c, &m.draft).Grow(1).Padding(3, 4).FontSize(assets.ReadingSize(c, 14)).Placeholder(hint).Label(locale.T(c, "任务描述"))
 		offer.Bind(area, &m.draft)
+		if expandable {
+			m.thread().room.Toggle(c, area, false)
+		}
 		if m.focusDraft {
 			area.Focus()
 			m.focusDraft = false
@@ -335,7 +343,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				m.submitMessage()
 			}
 		})
-		if tools {
+		if tools && (!expandable || !m.thread().room.Expanded) {
 			m.editorGrip(c, height)
 		}
 	})

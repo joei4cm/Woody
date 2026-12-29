@@ -2103,5 +2103,9 @@
   "代码片段": "Code",
   "文件与媒体": "Fichiers et médias",
   "点按定位，拖动平移": "Touchez pour centrer, faites glisser pour déplacer",
-  "画布导航": "Carte du canevas"
+  "画布导航": "Carte du canevas",
+  "专注画布": "Isoler le canevas",
+  "退出专注画布": "Quitter le mode concentration",
+  "展开草稿": "Agrandir le brouillon",
+  "收起草稿": "Réduire le brouillon"
 }

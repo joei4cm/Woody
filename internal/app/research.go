@@ -38,6 +38,7 @@ type excerpt struct {
 }
 type exchange struct{ question, answer, member, name, sources, files string }
 type notebook struct {
+	room                           assets.DraftRoom
 	outline                        assets.Outline
 	reading                        assets.ReadingPoint
 	input                          *mediaInput
