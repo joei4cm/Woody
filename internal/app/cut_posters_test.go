@@ -138,13 +138,21 @@ func TestDesktopPosters(t *testing.T) {
 		t.Fatal("map unavailable")
 	}
 	previousSelection := m.director.selected
-	tt.Press(tile.Bounds.X+tile.Bounds.W-20, tile.Bounds.Y+tile.Bounds.H/2)
-	tt.Release(tile.Bounds.X+tile.Bounds.W-20, tile.Bounds.Y+tile.Bounds.H/2)
+	// Two shots alone form a vertical stack. With video, the composite
+	// sits at the right of the third column, between the two rows.
+	tapX, tapY := tile.Bounds.X+tile.Bounds.W/2, tile.Bounds.Y+tile.Bounds.H-20
+	want := ui.Point{Y: -(cardH + rowGap) / 2}
+	if video {
+		tapX, tapY = tile.Bounds.X+tile.Bounds.W-20, tile.Bounds.Y+tile.Bounds.H/2
+		want = ui.Point{X: -(cardW + colGap)}
+	}
+	tt.Press(tapX, tapY)
+	tt.Release(tapX, tapY)
 	for range 4 {
 		tt.Frame()
 	}
-	if m.director.selected != previousSelection || m.director.pan.X >= 0 || !m.director.manualView {
-		t.Fatal("map did not pan to output", m.director.pan)
+	if m.director.selected != previousSelection || m.director.pan != want || !m.director.manualView {
+		t.Fatalf("map navigation pan=%v want=%v selected=%d want=%d manual=%v", m.director.pan, want, m.director.selected, previousSelection, m.director.manualView)
 	}
 	testui.Capture(t, tt, "map-desktop")
 	clickSave(t, tt, "画布导航", "适应画布")
