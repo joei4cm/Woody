@@ -31,6 +31,7 @@ type flowDraft struct {
 	preview  [2]int
 	scan     *flowScan
 	editing  bool
+	reveal   bool
 	nodes    []module
 	selected int
 	linking  int // source + 1, zero when not connecting

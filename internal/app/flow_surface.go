@@ -85,7 +85,14 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 				if n.status == "failed" {
 					border = p.red
 				}
-				card := assets.Control(c).Key(i).Label(fmt.Sprintf(locale.T(c, "模块 %d"), i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(cardWidth, cardHeight).Radius(13).Background(p.elevated).Shadow(0, 3, 8, 0, ui.RGBA(20, 42, 68, .07))
+				card := assets.Control(c).Key(i).Label(fmt.Sprintf(locale.T(c, "模块 %d"), i+1)).Absolute().Left(rect.X).Top(rect.Y).Size(cardWidth, cardHeight).Radius(11).Background(p.elevated).Shadow(0, 2, 7, 0, ui.RGBA(20, 42, 68, .07))
+				if active {
+					card.Shadow(0, 0, 0, 4, p.brand.Alpha(.12))
+					if f.reveal && i == f.selected {
+						f.reveal = false
+						card.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter, Inline: ui.ScrollCenter, Animation: &ui.Animation{Duration: assets.ChangeTime}})
+					}
+				}
 				hint := n.Goal
 				if n.Scope != "" {
 					hint += " · " + n.Scope
@@ -115,7 +122,7 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 				}
 				weight := float32(1)
 				if active || n.status == "running" {
-					weight = 2
+					weight = 1.5
 				}
 				number := n.number
 				if number == 0 {
@@ -141,11 +148,11 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 			link = f.linking
 		}
 		pointer, drag := f.pointer, f.dragging
-		preview := f.preview
+		preview, selected := f.preview, f.selected
 		plane.Draw(func(g *ui.Painter, r ui.Rect) {
 			for x := r.X + 12; x < r.X+r.W; x += 20 {
 				for y := r.Y + 12; y < r.Y+r.H; y += 20 {
-					g.Fill(ui.Rect{X: x, Y: y, W: 1.8, H: 1.8}, p.lineStrong.Alpha(.68), 1)
+					g.Fill(ui.Rect{X: x, Y: y, W: 1.8, H: 1.8}, p.lineStrong.Alpha(.4), 1)
 				}
 			}
 			if edit && link == 0 && preview[0] > 0 && preview[1] > 0 && preview[0] <= len(boxes) && preview[1] <= len(boxes) {
@@ -159,6 +166,9 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 					}
 					a := boxes[up]
 					tone := p.brand
+					if edit && link == 0 && up != selected && i != selected && !c.Preferences().HighContrast {
+						tone = p.brand.Mix(p.subtle, .58)
+					}
 					if !edit {
 						tone = flowTone(p, n.status)
 					}
@@ -179,7 +189,7 @@ func (m *Model) flowSurface(c *ui.Context, p paint, nodes []module, edit bool) {
 func (m *Model) moduleCard(c *ui.Context, p paint, number int, n module, active bool) {
 	ui.Column(c).Grow(1).Padding(11, 14).Gap(7).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			col := p.ink3
+			col := assets.StageIcon(c, []string{"实现", "规划", "复核"}[n.kind])
 			if active {
 				col = p.brand
 			}
@@ -201,13 +211,13 @@ func (m *Model) moduleCard(c *ui.Context, p paint, number int, n module, active 
 			if n.status != "" {
 				statusDot(c, tone)
 			}
-			ui.Text(c, state).FontSize(11).TextColor(tone)
+			ui.Text(c, state).SingleLine().Shrink(1).FontSize(11).TextColor(tone)
 		})
 		title := n.Goal
 		if title == "" {
 			title = locale.T(c, "填写模块任务")
 		}
-		ui.Text(c, title).Bold().FontSize(14).SingleLine()
+		ui.Text(c, title).FontWeight(600).FontSize(14).SingleLine()
 		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 			name := locale.T(c, "待分配")
 			if n.Member != "" {

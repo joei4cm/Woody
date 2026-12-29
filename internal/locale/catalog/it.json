@@ -2098,5 +2098,10 @@
   "收起对比": "Chiudi confronto",
   "拖动分隔线对比": "Trascina il divisore per confrontare",
   "无法对比，请检查素材和连接": "Confronto non disponibile. Verifica i file e la connessione.",
-  "已采用": "Scelta"
+  "已采用": "Scelta",
+  "下一轮": "Turno successivo",
+  "代码片段": "Codice",
+  "文件与媒体": "File e media",
+  "点按定位，拖动平移": "Tocca per centrare, trascina per spostare",
+  "画布导航": "Mappa della tela"
 }

@@ -26,7 +26,7 @@ type canvasPlane struct {
 	animationStart    time.Time
 	center            ui.Point
 	zoom              float32
-	manual            bool
+	manual, mapOpen   bool
 	reveal            int
 	source, unlink    int
 	dragging, invalid bool
@@ -204,7 +204,7 @@ func (p *canvasPlane) view(c *ui.Context, graph *workflow.Canvas, height float32
 func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height float32, posters *phonePosters) (edit bool) {
 	t := c.Theme()
 	h := max(1, height-48)
-	plane := ui.Box(c).Key(p).Height(h).Shrink(0).Clip().Radius(12).Direction(ui.LeftToRight).Background(t.Surface).Border(1, t.Border)
+	plane := ui.Box(c).Key(p).Height(h).Shrink(0).Clip().Radius(12).Direction(ui.LeftToRight).Background(t.Surface.Mix(t.TextMuted, .055)).Border(1, t.Border)
 	w := plane.Bounds().W
 	p.frame(graph, w, h)
 	p.travel(c, w, h)
@@ -261,9 +261,12 @@ func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height fl
 			active := n.ID == graph.Selected
 			target := p.source != 0 && (graph.CanConnect(p.source, n.ID) || slices.Contains(n.Inputs, p.source))
 			card := assets.Control(c).Key(n.ID).Label(num+" "+name).Absolute().Left(b.X).Top(b.Y).Size(b.W, b.H).Radius(10).Clip().Shadow(0, 2, 6, 0, ui.RGBA(10, 22, 29, .09))
-			card.Background(t.Background).Border(1, t.Border)
+			card.Background(t.Surface).Border(1, t.Border)
 			if active || target || n.ID == p.source {
-				card.Border(2, tone).Background(t.Background.Mix(tone, .06))
+				card.Border(2, tone).Background(t.Surface.Mix(tone, .06))
+				if active {
+					card.Shadow(0, 0, 0, 4, tone.Alpha(.14))
+				}
 			}
 			if _, changed := p.changed[n.ID]; changed {
 				card.Background(t.Background.Mix(tone, .16*rest+.04))
@@ -309,7 +312,11 @@ func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height fl
 						posters.open(n.ID)
 					}
 				} else {
-					ui.Column(c).Fill().Justify(ui.Center).Gap(5).Padding(0, min(14, b.W*.08)).Children(func() {
+					body := ui.Column(c).Fill().Gap(5)
+					if b.H < 84 {
+						body.Justify(ui.Center)
+					}
+					body.Children(func() {
 						if b.W < 105 {
 							ui.Row(c).Center().Gap(4).Children(func() {
 								if b.W >= 56 {
@@ -322,7 +329,11 @@ func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height fl
 							}
 							return
 						}
-						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+						head := ui.Row(c).Padding(0, 9).Gap(5).AlignItems(ui.Center)
+						if b.H >= 84 {
+							head.Height(27).Background(tone.Alpha(.08))
+						}
+						head.Children(func() {
 							assets.Inline(c, icon).TextColor(tone)
 							ui.Text(c, name).SingleLine().Basis(0).Grow(1).FontSize(13).FontWeight(600)
 							ui.Text(c, num).FontSize(12).FontFeatures("tnum").TextColor(tone)
@@ -334,9 +345,9 @@ func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height fl
 						if caption == "" {
 							caption = format
 						}
-						ui.Text(c, caption).SingleLine().FontSize(12).TextColor(t.TextMuted)
+						ui.Text(c, caption).Margin(0, 9).SingleLine().FontSize(12).TextColor(t.TextMuted)
 						if b.H >= 84 && caption != format {
-							ui.Text(c, format).FontSize(11).FontWeight(550).TextColor(tone)
+							ui.Text(c, format).Margin(0, 9).SingleLine().FontSize(11).FontWeight(550).TextColor(tone)
 						}
 					})
 				}
@@ -344,16 +355,30 @@ func (p *canvasPlane) viewCards(c *ui.Context, graph *workflow.Canvas, height fl
 				p.commentBadge(c, n.ID, b)
 			})
 		}
-		if !sockets {
-			return
+		if sockets {
+			for i, n := range graph.Nodes {
+				if n.Tool == "join" || n.Tool == "video" && !workflow.VideoProfile(n.Model).TextOnly {
+					p.port(c, graph, n, i+1, boxes, false)
+				}
+				if planeOutput(&n) {
+					p.port(c, graph, n, i+1, boxes, true)
+				}
+			}
 		}
-		for i, n := range graph.Nodes {
-			if n.Tool == "join" || n.Tool == "video" && !workflow.VideoProfile(n.Model).TextOnly {
-				p.port(c, graph, n, i+1, boxes, false)
+		if p.mapOpen && p.source == 0 {
+			mini := make(map[int]assets.MiniNode, len(boxes))
+			for _, n := range graph.Nodes {
+				mini[n.ID] = assets.MiniNode{Box: boxes[n.ID], Tone: colors[n.ID], Parents: n.Inputs, Selected: n.ID == graph.Selected}
 			}
-			if planeOutput(&n) {
-				p.port(c, graph, n, i+1, boxes, true)
-			}
+			assets.MiniMap(c, w, h, mini, func(dx, dy float32, snap bool) {
+				p.flight = nil
+				p.center.X += dx / p.zoom
+				p.center.Y += dy / p.zoom
+				p.manual = true
+				if snap {
+					p.zoom = max(p.zoom, 1)
+				}
+			})
 		}
 	})
 	// Never capture a mutable graph in a painter callback.
@@ -507,6 +532,7 @@ func (p *canvasPlane) toolbar(c *ui.Context, graph *workflow.Canvas) {
 		if glyph(c, planeIn, tr("放大"), false, p.zoom >= 2) {
 			p.magnify(1.25, 0, 0)
 		}
+		assets.MapButton(c, &p.mapOpen, true)
 		ui.Spacer(c)
 		if glyph(c, nodes, tr("连接模块"), false, !planeOutput(graph.Node(graph.Selected))) {
 			p.source = graph.Selected

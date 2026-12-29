@@ -29,28 +29,31 @@ func (q Query) Matches(fields ...string) bool {
 	}
 	text := strings.ToLower(strings.Join(fields, " "))
 	for _, term := range q {
-		if _, number, ok := strings.Cut(term, "#"); ok {
-			if _, err := strconv.Atoi(number); err == nil {
-				// A numeric reference ends at the next non-digit.
-				rest := text
-				for {
-					_, tail, found := strings.Cut(rest, term)
-					if !found {
-						return false
-					}
-					if tail == "" || tail[0] < '0' || tail[0] > '9' {
-						break
-					}
-					rest = tail
-				}
-				continue
-			}
-		}
-		if !strings.Contains(text, term) {
+		if termIndex(text, term) < 0 {
 			return false
 		}
 	}
 	return true
+}
+
+// Keep reference boundaries identical in search and highlighted excerpts.
+func termIndex(text, term string) int {
+	_, num, ok := strings.Cut(term, "#")
+	if _, err := strconv.Atoi(num); !ok || err != nil {
+		return strings.Index(text, term)
+	}
+	for pos := 0; pos < len(text); {
+		i := strings.Index(text[pos:], term)
+		if i < 0 {
+			return -1
+		}
+		i += pos
+		pos = i + len(term)
+		if pos == len(text) || text[pos] < '0' || text[pos] > '9' {
+			return i
+		}
+	}
+	return -1
 }
 
 func TaskRefs(issue, pull int) string {

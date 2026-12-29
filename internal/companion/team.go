@@ -115,12 +115,18 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			}
 			if len(h.parts) > 0 {
 				h.node = min(h.node, len(h.parts)-1)
-				if m.flow(c, h.parts, w, &h.node) {
+				a := partGraph(h.parts)
+				jump := false
+				if len(h.parts) > 1 {
+					if i := assets.ExecutionOrder(c, a.Waves, h.node, true, func(i int) string { return h.parts[i].Goal }); i >= 0 {
+						h.node = i
+						jump = true
+					}
+				}
+				if m.flow(c, h.parts, w, &h.node, jump) || jump {
 					h.moduleCollapsed, h.revealModule = false, true
 				}
 				if len(h.parts) > 1 {
-					a := partGraph(h.parts)
-					muted(c, locale.T(c, "执行顺序")+"   "+a.Sequence())
 					if s, ok := a.First(); ok {
 						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 							ui.Text(c, locale.T(c, "建议连接")+" · "+locale.T(c, s.Reason)).FontSize(13).Grow(1).TextColor(c.Theme().Accent)

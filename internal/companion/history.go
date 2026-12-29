@@ -244,7 +244,7 @@ func (m *Model) historyDetail(c *ui.Context, h *host, r link.Task) {
 			return
 		}
 		if len(r.Parts) > 0 {
-			m.flow(c, r.Parts, w, nil)
+			m.flow(c, r.Parts, w, nil, false)
 		}
 		for i, p := range r.Parts {
 			muted(c, fmt.Sprintf("%02d   %s · %s   %s", i+1, p.Member, locale.T(c, label(p.Status)), p.Goal))

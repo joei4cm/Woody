@@ -2098,5 +2098,10 @@
   "收起对比": "Close comparison",
   "拖动分隔线对比": "Drag the divider to compare",
   "无法对比，请检查素材和连接": "Can't compare takes. Check media and connection.",
-  "已采用": "Selected"
+  "已采用": "Selected",
+  "下一轮": "Next turn",
+  "代码片段": "Code",
+  "文件与媒体": "Files & media",
+  "点按定位，拖动平移": "Tap to locate, drag to pan",
+  "画布导航": "Canvas map"
 }

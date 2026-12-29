@@ -188,9 +188,10 @@ func (m *Model) dialogue(c *ui.Context, p paint, st core.State, pad, h float32) 
 		})
 	})
 	if t.scroll.MaxY-t.scroll.Y >= 48 {
-		ui.Row(c).Center().Children(func() {
-			m.actionButton(c, p, locale.T(c, "回到最新"), iconDown, false, false, func() { t.showLatest = true; t.find.open = false })
-		})
+		if assets.ReadingRail(c, point, assets.TurnStarts(len(t.turns)), false) {
+			t.showLatest = true
+			t.find.open = false
+		}
 	}
 	ui.Column(c).Padding(4, pad, 12, pad).Gap(5).Children(func() {
 		ui.Scroll(c).MaxHeight(min(215, h*.3)).Children(func() { ui.Column(c).Gap(6).Children(func() { m.composeContext(c, p) }) })

@@ -14,6 +14,7 @@ import (
 // rows on every frame, never a saved transcript or an alternate prompt.
 type Outline struct {
 	Open  bool
+	kind  chapterKind
 	query string
 	first bool
 }
@@ -73,25 +74,61 @@ type outlineIndex struct {
 	terms   Query
 	rows    []OutlineRow
 	matches []int
+	kind    chapterKind
+	code    []bool
+	count   [3]int
+	preview map[int][2]string
 }
 
 func (idx *outlineIndex) filter(rows []OutlineRow, text string) []int {
-	if idx.text == text && slices.Equal(rows, idx.rows) {
+	return idx.selectRows(rows, text, allTurns)
+}
+func (idx *outlineIndex) selectRows(rows []OutlineRow, text string, kind chapterKind) []int {
+	if !slices.Equal(rows, idx.rows) {
+		idx.rows = slices.Clone(rows)
+		idx.code = make([]bool, len(rows))
+		for i, r := range rows {
+			idx.code[i] = hasBlock(r.Answer) || hasBlock(r.Question)
+		}
+	} else if idx.text == text && idx.kind == kind {
 		return idx.matches
 	}
-	idx.text, idx.terms, idx.rows = text, SearchTerms(text), rows
+	idx.text, idx.terms, idx.kind = text, SearchTerms(text), kind
+	idx.count = [3]int{}
+	idx.preview = make(map[int][2]string)
 	idx.matches = make([]int, 0, len(rows))
 	for i, r := range rows {
-		if idx.terms.Matches(r.Question, r.Answer, r.Speaker) {
+		if !idx.terms.Matches(r.Question, r.Answer, r.Speaker) {
+			continue
+		}
+		idx.count[0]++
+		if idx.code[i] {
+			idx.count[1]++
+		}
+		if r.Media {
+			idx.count[2]++
+		}
+		if kind == allTurns || kind == codeTurns && idx.code[i] || kind == fileTurns && r.Media {
 			idx.matches = append(idx.matches, i)
 		}
 	}
 	return idx.matches
 }
+func (idx *outlineIndex) snippet(i int) (string, string) {
+	if _, ok := idx.preview[i]; !ok {
+		r := idx.rows[i]
+		idx.preview[i] = [2]string{matchExcerpt(r.Question, idx.terms), matchExcerpt(r.Answer, idx.terms)}
+	}
+	return idx.preview[i][0], idx.preview[i][1]
+}
 
 func (s *Outline) choose(point *ReadingPoint, r OutlineRow, query Query) {
 	point.Jump = r.Start
-	if r.End != r.Start && len(query) > 0 && !query.Matches(r.Question) && query.Matches(r.Answer, r.Speaker) {
+	answerCode := s.kind == codeTurns && hasBlock(r.Answer) && !hasBlock(r.Question)
+	// The user already picked a matching row. Mixed author and question
+	// searches stay on the question unless an answer term is required.
+	answerHit := len(query) > 0 && !query.Matches(r.Question, r.Speaker)
+	if r.End != r.Start && (answerCode || answerHit) {
 		point.Jump = r.End
 	}
 	s.Toggle()
@@ -111,7 +148,7 @@ func (s *Outline) View(c *ui.Context, rows []OutlineRow, point *ReadingPoint, pa
 		// Cache matches only in the mounted list. Scrolling or playing a
 		// transition must not lowercase several megabytes on every frame.
 		index := ui.Local(surface, "outline-index", func() outlineIndex { return outlineIndex{} })
-		matches := index.filter(rows, s.query)
+		matches := index.selectRows(rows, s.query, s.kind)
 		selected := slices.IndexFunc(matches, func(i int) bool { return point.Visible >= rows[i].Start && point.Visible <= rows[i].End })
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locale.T(c, "对话速览")).FontSize(14).FontWeight(600).SingleLine().Shrink(1)
@@ -137,8 +174,8 @@ func (s *Outline) View(c *ui.Context, rows []OutlineRow, point *ReadingPoint, pa
 			}
 			s.first = false
 		}
-		if f.Changed() {
-			matches = index.filter(rows, s.query)
+		if s.tabs(c, index, touch) || f.Changed() {
+			matches = index.selectRows(rows, s.query, s.kind)
 			selected = -1
 			list.ScrollTo(0, ui.Start)
 		}
@@ -155,7 +192,7 @@ func (s *Outline) View(c *ui.Context, rows []OutlineRow, point *ReadingPoint, pa
 			c := item.Context
 			i := matches[item.Index]
 			r := rows[i]
-			title, body := excerpt(r.Question), excerpt(r.Answer)
+			title, body := index.snippet(i)
 			if title == "" {
 				title = r.Speaker
 			}
@@ -167,7 +204,7 @@ func (s *Outline) View(c *ui.Context, rows []OutlineRow, point *ReadingPoint, pa
 			b := Control(c).Label(num+" · "+title).Margin(2, 0).Padding(8, 10).MinHeight(52).Radius(8).Gap(10).AlignItems(ui.Center)
 			active := selected == item.Index
 			if active {
-				b.Background(t.SurfacePressed)
+				b.Background(t.Surface.Mix(t.Accent, .075)).InsetShadow(0, 0, 0, 1, t.Accent.Alpha(.22))
 			} else if b.Hovered() || b.FocusWithin() {
 				b.Background(t.SurfaceHover)
 			}
@@ -176,22 +213,25 @@ func (s *Outline) View(c *ui.Context, rows []OutlineRow, point *ReadingPoint, pa
 				if active {
 					fg = t.Accent
 				}
-				ui.Text(c, num).FontSize(12).FontWeight(550).FontFeatures("tnum").TextColor(fg)
-				ui.Box(c).Width(2).Height(30).Radius(1).Background(fg.Alpha(.42))
+				badge := ui.Box(c).Size(30, 30).Center().Radius(8).Background(t.Surface.Mix(t.TextMuted, .08))
+				if active {
+					badge.Background(t.Accent.Alpha(.11))
+				}
+				badge.Children(func() { ui.Text(c, num).FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(fg) })
 				ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
-					ui.Text(c, title).SingleLine().FontSize(LabelSize(c, 14)).FontWeight(550)
+					chapterLine(c, title, index.terms).SingleLine().FontSize(LabelSize(c, 14)).FontWeight(550)
 					if body != "" {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 							if r.Question != "" && r.Speaker != "" {
 								ui.Text(c, r.Speaker).FontSize(12).MaxWidthPercent(32).SingleLine().TextColor(t.Accent)
 							}
-							ui.Text(c, body).FontSize(LabelSize(c, 12)).TextColor(t.TextMuted).Grow(1).Basis(0).SingleLine()
+							chapterLine(c, body, index.terms).FontSize(LabelSize(c, 12)).TextColor(t.TextMuted).Grow(1).Basis(0).SingleLine()
 						})
 					}
 				})
 				if r.Media {
 					Inline(c, outlineAttach).TextColor(t.Accent)
-				} else if strings.Contains(r.Answer, "~~~") || strings.Contains(r.Answer, "\x60\x60\x60") || isPatch(r.Answer) {
+				} else if index.code[i] {
 					Inline(c, outlineCode).TextColor(t.Accent)
 				}
 				Inline(c, nextChange).TextColor(fg)

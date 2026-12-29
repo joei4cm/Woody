@@ -182,6 +182,7 @@ func (m *Model) nodeWorkbench(c *ui.Context, p paint, w float32) {
 				if glyph(c, p, iconExpand, tr("放大"), tr("放大"), false, d.zoom >= 1.6, true) {
 					d.scaleView(.1)
 				}
+				assets.MapButton(c, &d.mapOpen, false)
 				m.actionButton(c, p, tr("自动布局"), iconCanvas, false, false, func() { d.offset = [cutNode + 1]ui.Point{}; d.manualView = false; d.linking = 0 })
 				ui.Spacer(c)
 				if d.linking != 0 {

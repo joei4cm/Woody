@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"woody/internal/app/assets"
 	"woody/internal/deps"
 	"woody/internal/locale"
 	"woody/internal/semantic"
@@ -88,8 +89,11 @@ func (m *Model) dependencyBar(c *ui.Context, p paint) {
 		f.preview = [2]int{suggestion.From + 1, suggestion.To + 1}
 	}
 	ui.Row(c).AlignItems(ui.Center).Wrap().Gap(9).Padding(6, 10).Radius(9).Background(p.subtle).Children(func() {
-		ui.Text(c, locale.T(c, "执行顺序")).FontSize(12).TextColor(p.ink2)
-		p.fonts.Monospace(ui.Text(c, a.Sequence())).FontSize(12).TextColor(p.ink2)
+		if i := assets.ExecutionOrder(c, a.Waves, f.selected, false, func(i int) string { return f.nodes[i].Goal }); i >= 0 {
+			f.selected = i
+			f.reveal = true
+			f.linking, f.dragging = 0, false
+		}
 		ui.Box(c).Grow(1)
 		if len(names) > 1 {
 			label := locale.T(c, "分析代码引用")

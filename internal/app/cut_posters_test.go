@@ -132,6 +132,23 @@ func TestDesktopPosters(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	testui.Capture(t, tt, "poster-desktop")
+	clickSave(t, tt, "画布导航")
+	tile, ok := tt.Access("点按定位，拖动平移")
+	if !ok {
+		t.Fatal("map unavailable")
+	}
+	previousSelection := m.director.selected
+	tt.Press(tile.Bounds.X+tile.Bounds.W-20, tile.Bounds.Y+tile.Bounds.H/2)
+	tt.Release(tile.Bounds.X+tile.Bounds.W-20, tile.Bounds.Y+tile.Bounds.H/2)
+	for range 4 {
+		tt.Frame()
+	}
+	if m.director.selected != previousSelection || m.director.pan.X >= 0 || !m.director.manualView {
+		t.Fatal("map did not pan to output", m.director.pan)
+	}
+	testui.Capture(t, tt, "map-desktop")
+	clickSave(t, tt, "画布导航", "适应画布")
+
 	if video {
 		m.mu.Lock()
 		m.director.selectNode(cutNode)

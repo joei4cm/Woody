@@ -6,6 +6,14 @@
 
 ![在画布上规划支付状态查询，接口和面板分别交给两位工程师，联调等待两项实现](../media/collaboration/flow.png)
 
+## 按执行顺序定位模块
+
+<p><img src="../media/collaboration/flow-desktop.png" width="71%" alt="桌面用编号选中断点恢复，突出显示相连的规划和复核步骤"> <img src="../media/collaboration/flow-phone.png" width="22%" alt="手机显示三个阶段和四个模块"></p>
+
+例如图中的 **01 › 02 + 03 › 04**，先由 01 规划，02 和 03 都依赖 01，最后 04 等两项实现完成再复核。加号表示依赖关系允许并行，实际开工时间还受主机负载和执行名额影响。
+
+点击顺序中的 **04**，画布会定位相应卡片，并打开该模块的设置。桌面会加强所选卡片的直接连线。手机上可核对任务目标和成员，[平板](../media/collaboration/flow-tablet.png)可同时对照分工列表与右侧参数。切换模块不会增加依赖或开始执行。
+
 ## 连线之前先看影响
 
 <p><img src="../media/collaboration/dependency-desktop.png" width="72%" alt="Woody 根据测试文件建议添加依赖"> <img src="../media/collaboration/dependency-mobile.png" width="21%" alt="Bullseye 的任务顺序与建议连线"></p>
