@@ -49,7 +49,7 @@ func (fonts Typefaces) SectionTab(c *ui.Context, icon *ui.SVG, label string, act
 // Prompt is the only filled message in a normal exchange.
 func (fonts Typefaces) Prompt(c *ui.Context, body, quote string, width float32) {
 	t := c.Theme()
-	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(7, 12).Radius(12).Background(t.SurfaceHover.Mix(t.Accent, .038)).Children(func() {
+	ui.Column(c).MaxWidthPercent(width).Shrink(1).Gap(5).Padding(8, 13).Radius(14).Background(t.Surface.Mix(t.Accent, .085)).InsetShadow(0, 0, 0, 1, t.Accent.Alpha(.085)).Children(func() {
 		QuoteStrip(c, quote, t.TextMuted)
 		switch {
 		case isPatch(body):

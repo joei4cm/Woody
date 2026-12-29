@@ -37,6 +37,7 @@ type cuttingRoom struct {
 	pan, pointer     ui.Point
 	zoom             float32
 	manualView       bool
+	mapOpen          bool
 	viewCenter       ui.Point
 	reveal           bool
 	linking          int // source + 1, zero when idle

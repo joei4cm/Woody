@@ -2098,5 +2098,10 @@
   "收起对比": "Cerrar comparación",
   "拖动分隔线对比": "Arrastra el separador para comparar",
   "无法对比，请检查素材和连接": "No se pudo comparar. Revisa los archivos y la conexión.",
-  "已采用": "Elegida"
+  "已采用": "Elegida",
+  "下一轮": "Siguiente turno",
+  "代码片段": "Código",
+  "文件与媒体": "Archivos y medios",
+  "点按定位，拖动平移": "Toca para centrar y arrastra para mover",
+  "画布导航": "Mapa del lienzo"
 }

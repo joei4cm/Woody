@@ -57,7 +57,9 @@ func (m *Model) flowPanel(c *ui.Context, p paint, back, panel ui.Element) {
 		bar := &m.panelSet("模块设置").Secondary
 		if size := bar.Extent(min(256, w*.27), 216, min(420, w*.4)); size > 0 {
 			ui.Column(c).Width(size).Padding(0, 0, 0, 6).Children(func() {
-				ui.Scroll(c).Key(f.selected).Grow(1).Children(func() { m.flowInspector(c, p, ids) })
+				ui.Scroll(c).Key(f.selected).Grow(1).Children(func() {
+					assets.Change(c, ui.Column(c).Padding(8).Radius(11).Background(p.elevated).Border(1, p.line), f.selected).Children(func() { m.flowInspector(c, p, ids) })
+				})
 				bar.Grip(c, locale.T(c, "模块设置"), true, -1, size, 216, min(420, w*.4), m.saveLayout)
 			})
 		}

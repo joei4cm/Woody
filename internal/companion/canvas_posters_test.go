@@ -71,6 +71,43 @@ func TestCanvasPostersUI(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	testui.Capture(t, tt, "poster-phone")
+	editor := &h.studio.activeCanvas().editor
+	saved := editor.graph.Selected
+	toggle := func(key string) {
+		t.Helper()
+		if err := tt.Click(key); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+	}
+	toggle("画布导航")
+	tile, ok := tt.Access("点按定位，拖动平移")
+	if !ok {
+		t.Fatal("no map")
+	}
+	x, y := tile.Bounds.X+20, tile.Bounds.Y+22
+	tt.FingerDown(x, y)
+	tt.FingerUp(x, y)
+	for range 4 {
+		tt.Frame()
+	}
+	if editor.plane.zoom < 1 || !editor.plane.manual || editor.graph.Selected != saved {
+		t.Fatal("navigation changed draft or failed to zoom")
+	}
+	testui.Capture(t, tt, "map-phone")
+	before := editor.plane.center
+	tt.FingerDown(x, y)
+	tt.FingerMove(x+60, y)
+	tt.Frame()
+	tt.FingerUp(x+60, y)
+	tt.Frame()
+	if before == editor.plane.center || editor.graph.Selected != saved {
+		t.Fatal("drag lost")
+	}
+	toggle("画布导航")
+	toggle("适应画布")
+
 	if int(posters.Load()) != len(tiles) || originals.Load() != 0 {
 		t.Fatal("unexpected requests", posters.Load(), originals.Load(), tt.Texts())
 	}
@@ -79,6 +116,12 @@ func TestCanvasPostersUI(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	testui.Capture(t, tt, "poster-tablet")
+	toggle("画布导航")
+	toggle("放大")
+	testui.Capture(t, tt, "map-tablet")
+	toggle("画布导航")
+	toggle("适应画布")
+
 	if err := tt.Click("节点结果 · 01"); err != nil {
 		t.Fatal(err, tt.Texts())
 	}

@@ -540,11 +540,15 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		f.readingAnchor = w.Messages[i].Anchor
 	}
 	if f.scroll.MaxY-f.scroll.Y >= 48 && height >= 490 && f.search == "" && len(w.Messages) > 0 {
-		ui.Row(c).Center().Children(func() {
-			if m.button(c, locale.T(c, "回到最新"), false, false) {
-				f.jumpToTail = true
-			}
-		})
+		rows := chatOutline(w)
+		starts := make([]int, len(rows))
+		for i, r := range rows {
+			starts[i] = r.Start
+		}
+		if assets.ReadingRail(c, &h.chatPoint, starts, true) {
+			f.jumpToTail = true
+		}
+
 	}
 	if a := h.recovery.variant; a != nil && !w.InRoom && a.Member == w.Member {
 		m.variantCard(c, h, f)

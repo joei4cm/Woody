@@ -36,6 +36,13 @@ func TestConversationOutlineUX(t *testing.T) {
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	testui.Capture(t, tt, "woody-outline")
+	tt.Type("go test")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("1 / 6") {
+		t.Fatal("wrong results", tt.Texts())
+	}
+	testui.Capture(t, tt, "search-desktop")
 	if err := tt.Click("03 · 给我一个验证命令"); err != nil {
 		t.Fatal(err)
 	}

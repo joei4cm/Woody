@@ -90,9 +90,10 @@ func (m *Model) researchPage(c *ui.Context, p paint) {
 				}
 				m.researchMessages(c, p, n, pad, w-left-right-2*pad)
 				if n.scroll.MaxY-n.scroll.Y >= 48 {
-					ui.Row(c).Center().Children(func() {
-						m.actionButton(c, p, locale.T(c, "回到最新"), iconDown, false, false, func() { n.reveal = true; n.find.open = false })
-					})
+					if assets.ReadingRail(c, &n.reading, assets.TurnStarts(len(n.turns)), false) {
+						n.reveal = true
+						n.find.open = false
+					}
 				}
 				m.researchComposer(c, p, n, pad, w-left-right, h)
 			})

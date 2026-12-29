@@ -164,6 +164,9 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 			card := assets.Control(c).Key(id).Label(label).Absolute().Left(box.X).Top(box.Y).Size(cardW, cardH).TransformOrigin(0, 0).Scale(scale, scale).Background(p.elevated).Radius(10).Shadow(0, 3, 9, 0, ui.RGBA(15, 31, 49, .09))
 			if active || d.canConnect(d.linking-1, id) || d.linking == id+1 {
 				card.Border(2, tone).Background(p.elevated.Mix(tone, .04))
+				if active {
+					card.Shadow(0, 0, 0, 4, tone.Alpha(.13))
+				}
 			} else if card.Hovered() {
 				card.Border(1, tone)
 			} else {
@@ -228,8 +231,8 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 					})
 					return
 				}
-				ui.Column(c).Size(cardW-4, cardH-4).Gap(6).Padding(9, 13).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Column(c).Size(cardW-4, cardH-4).Gap(5).Clip().Radius(8).Children(func() {
+					ui.Row(c).Height(29).Background(tone.Alpha(.075)).Padding(0, 11).AlignItems(ui.Center).Gap(6).Children(func() {
 						if done[n.index] {
 							assets.Symbol(c, iconCheck).TextColor(tone)
 						} else {
@@ -258,23 +261,33 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 							caption = tr("请连接至少两个视频")
 						}
 					}
-					if running[n.index] {
-						progress := m.director.gpu.meters[n.index-1]
-						ui.Text(c, caption).FontSize(13).SingleLine().TextColor(p.ink2).Tooltip(limited(caption, 250))
-						ui.Text(c, assets.NodeStatus(c, progress)).FontSize(12).FontFeatures("tnum").SingleLine().TextColor(tone)
-						assets.NodeTrack(c, progress)
-						return
-					}
-					ui.Text(c, caption).FontSize(13).MaxLines(2).LineHeight(1.3).Height(35).Clip().TextColor(p.ink2).Tooltip(limited(caption, 250))
-					ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, n.meta).SingleLine().Grow(1).Basis(0).FontSize(11).TextColor(tone).Tooltip(n.meta)
-						if f := d.forecast; f != nil && f.hit[id] && (!partial || path[id]) {
-							label := tr("预计复用")
-							assets.Enter(c, ui.Row(c)).Gap(4).AlignItems(ui.Center).Tooltip(label).Children(func() {
-								assets.Inline(c, iconHistory).TextColor(p.brand)
-								ui.Text(c, label).SingleLine().MaxWidth(78).FontSize(11).FontWeight(550).TextColor(p.brand)
-							})
+					ui.Column(c).Gap(3).Padding(0, 12).Children(func() {
+						if running[n.index] {
+							progress := m.director.gpu.meters[n.index-1]
+							ui.Text(c, caption).FontSize(13).SingleLine().TextColor(p.ink2).Tooltip(limited(caption, 250))
+							ui.Text(c, assets.NodeStatus(c, progress)).FontSize(12).FontFeatures("tnum").SingleLine().TextColor(tone)
+							assets.NodeTrack(c, progress)
+							return
 						}
+						ui.Text(c, caption).FontSize(13).MaxLines(2).LineHeight(1.3).Height(35).Clip().TextColor(p.ink2).Tooltip(limited(caption, 250))
+						ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+							format, detail, _ := strings.Cut(n.meta, "  ·  ")
+							if format == "PNG" || format == "MP4" || format == "FFmpeg" {
+								ui.Box(c).Radius(4).Background(tone.Alpha(.09)).Padding(1, 4).Children(func() {
+									ui.Text(c, format).FontSize(10).FontWeight(600).TextColor(tone)
+								})
+							} else {
+								detail = n.meta
+							}
+							ui.Text(c, detail).SingleLine().Grow(1).Basis(0).FontSize(11).TextColor(p.ink2).Tooltip(n.meta)
+							if f := d.forecast; f != nil && f.hit[id] && (!partial || path[id]) {
+								label := tr("预计复用")
+								assets.Enter(c, ui.Row(c)).Gap(4).AlignItems(ui.Center).Tooltip(label).Children(func() {
+									assets.Inline(c, iconHistory).TextColor(p.brand)
+									ui.Text(c, label).SingleLine().MaxWidth(78).FontSize(11).FontWeight(550).TextColor(p.brand)
+								})
+							}
+						})
 					})
 				})
 			})
@@ -282,16 +295,31 @@ func (m *Model) cutSurface(c *ui.Context, p paint, h float32) {
 				d.commentMarker(c, p, box, id, n.index)
 			}
 		}
-		if current > 0 {
-			return
+		if current < 0 {
+			for id, n := range cards {
+				if n.in {
+					m.cutPort(c, p, &cards, &boxes, id, false)
+				}
+				if n.out {
+					m.cutPort(c, p, &cards, &boxes, id, true)
+				}
+			}
 		}
-		for id, n := range cards {
-			if n.in {
-				m.cutPort(c, p, &cards, &boxes, id, false)
+		if m.director.mapOpen && d.linking == 0 {
+			mini := make(map[int]assets.MiniNode)
+			for id, n := range cards {
+				if n.kind != "" {
+					mini[id] = assets.MiniNode{Box: boxes[id], Tone: n.tone(p), Parents: n.inputs, Selected: current > 0 && running[n.index] || current < 0 && d.selected == id && !d.draft}
+				}
 			}
-			if n.out {
-				m.cutPort(c, p, &cards, &boxes, id, true)
-			}
+			assets.MiniMap(c, width, h, mini, func(dx, dy float32, snap bool) {
+				d.pan.X -= dx
+				d.pan.Y -= dy
+				d.manualView = true
+				if snap && d.zoom < 1 {
+					d.scaleView(1 - d.zoom)
+				}
+			})
 		}
 	})
 	highContrast := c.Preferences().HighContrast
@@ -356,7 +384,11 @@ func (m *Model) cutPort(c *ui.Context, p paint, cards *[cutNode + 1]cutCard, box
 	if out || len(n.inputs) > 0 || port.Hovered() {
 		fill = tone
 	}
-	port.Children(func() { ui.Box(c).Size(12, 12).Radius(6).Background(fill).Border(2, tone) })
+	port.Children(func() {
+		ui.Box(c).Size(14, 14).Center().Radius(7).Background(p.elevated).Children(func() {
+			ui.Box(c).Size(10, 10).Radius(5).Background(fill).Border(2, tone)
+		})
+	})
 	if out {
 		port.Tooltip(locale.T(c, "拖到下游模块，或点击后选择下游"))
 		if dx, dy, drag := port.Dragged(); drag && (dx != 0 || dy != 0) {
