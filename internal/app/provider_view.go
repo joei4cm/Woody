@@ -214,7 +214,8 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 				}
 				banner(c, p, tone, agentNotice(c, m.saveNotice), "")
 			}
-			if m.settingsTab != 3 {
+			// Keep the first form row aligned with search in the model catalog.
+			if m.settingsTab == 1 || m.settingsTab == 2 || m.settingsTab == 0 && m.palPane {
 				m.agentIdentity(c, p)
 			}
 			switch m.settingsTab {

@@ -155,7 +155,7 @@ func (m *Model) edit(c *ui.Context, h *host) {
 			h.details = false
 		}
 		if choice(c, tr("角色与提示词"), h.details) {
-			h.details = true
+			h.details = !h.details
 		}
 	})
 	if h.details {
