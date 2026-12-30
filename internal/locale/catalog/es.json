@@ -2107,5 +2107,10 @@
   "专注画布": "Enfocar lienzo",
   "退出专注画布": "Salir del modo de enfoque",
   "展开草稿": "Ampliar borrador",
-  "收起草稿": "Contraer borrador"
+  "收起草稿": "Contraer borrador",
+  "上一个待处理任务": "Tarea pendiente anterior",
+  "下一个待处理任务": "Siguiente tarea pendiente",
+  "只读对话": "Chat de solo lectura",
+  "工具调用": "Herramientas",
+  "确认后编辑": "Editar tras confirmar"
 }

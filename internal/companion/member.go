@@ -40,6 +40,27 @@ func (m *Model) edit(c *ui.Context, h *host) {
 			}
 		}
 	}
+	if noMemberTools(h) {
+		p.Edit = false
+	}
+	summary := func() {
+		assets.ProviderMark(c, p.Source, p.CLI, 24)
+		label := p.Model
+		if label == "" {
+			label = tr("未选择模型")
+			if p.CLI {
+				label = tr("跟随 CLI 默认值")
+			}
+		}
+		ui.Text(c, label).FontSize(13).FontWeight(550).SingleLine().Basis(0).Grow(1).Tooltip(label)
+		policy := p.ToolPolicy
+		if policy == "ask" {
+			policy = ""
+		} else if policy == "" {
+			policy = "unknown"
+		}
+		ui.Row(c).MaxWidthPercent(54).Children(func() { assets.MemberAccess(c, p.CLI, p.ACP, p.Edit, p.Disabled, policy) })
+	}
 	ui.Row(c).Padding(0, 12, 0, 4).AlignItems(ui.Center).Gap(6).Children(func() {
 		if glyph(c, back, tr("返回设置"), false, false) {
 			h.panel = ""
@@ -51,22 +72,23 @@ func (m *Model) edit(c *ui.Context, h *host) {
 				name = tr("添加成员")
 			}
 			ui.Text(c, name).FontSize(assets.LabelSize(c, 15)).FontWeight(600).SingleLine()
-			label := tr("模型 API")
-			if p.CLI {
-				label = tr("本机 CLI")
-			} else if h.source == "" {
-				label = tr("配置成员")
-			}
-			if p.Model != "" {
-				label += " · " + p.Model
+			label := strings.TrimSpace(p.Role)
+			if label == "" {
+				label = tr("通用工程成员")
 			}
 			ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 		})
+		if split && h.source != "" {
+			ui.Row(c).Basis(0).Grow(1.3).AlignItems(ui.Center).Gap(9).Padding(0, 8).Children(summary)
+		}
 		if m.button(c, tr("保存成员"), true, busy || warning != "" || h.source == "" || strings.TrimSpace(p.Name) == "") {
 			profile := *p
 			h.confirm(link.Operation{Kind: "member", Revision: h.editVersion, Profile: &profile, Target: p.ID, Mode: h.source})
 		}
 	})
+	if !split && h.source != "" {
+		ui.Row(c).Padding(5, 14, 8, 14).AlignItems(ui.Center).Gap(8).Children(summary)
+	}
 	if warning != "" {
 		ui.Column(c).Padding(4, 14).Children(func() { ui.Text(c, warning).FontSize(13).TextColor(c.Theme().Danger) })
 	}
@@ -83,9 +105,15 @@ func (m *Model) edit(c *ui.Context, h *host) {
 		card(c, func() {
 			if !p.CLI {
 				muted(c, tr("密钥由主机环境提供。开启编辑后仅可修改明确引用的文件。"))
-				memberSwitch(c, tr("允许模型编辑引用文件"), &p.Edit)
+				if noMemberTools(h) {
+					muted(c, tr("仅文本"))
+				} else {
+					memberSwitch(c, tr("允许模型编辑引用文件"), &p.Edit)
+				}
 				line(c)
-				memberSwitch(c, tr("关闭流式回复"), &p.NoStream)
+				stream := !p.NoStream
+				memberSwitch(c, tr("流式回复"), &stream)
+				p.NoStream = !stream
 				line(c)
 			}
 			memberSwitch(c, tr("暂停使用此成员"), &p.Disabled)
@@ -127,13 +155,13 @@ func (m *Model) edit(c *ui.Context, h *host) {
 			h.details = false
 		}
 		if choice(c, tr("角色与提示词"), h.details) {
-			h.details = !h.details
+			h.details = true
 		}
 	})
 	if h.details {
-		sectionBody(c, ui.Scroll(c).Grow(1).Key("member-role"), 0, role)
+		sectionBody(c, assets.Enter(c, ui.Scroll(c).Grow(1).Key("member-role")), 0, role)
 	} else {
-		sectionBody(c, ui.Scroll(c).Grow(1).Key("member-access"), 0, connection)
+		sectionBody(c, assets.Enter(c, ui.Scroll(c).Grow(1).Key("member-access")), 0, connection)
 	}
 }
 
@@ -147,16 +175,24 @@ func memberSwitch(c *ui.Context, label string, on *bool) {
 			bg = t.Accent
 		}
 		assets.Feedback(c, ui.Row(c)).Size(36, 20).Radius(10).Padding(3).Background(bg).Children(func() {
+			offset := float32(0)
 			if *on {
-				ui.Spacer(c)
+				offset = 16
 			}
-			ui.Box(c).Size(14, 14).Radius(7).Background(ui.RGB(255, 255, 255))
+			if !c.Preferences().ReduceMotion {
+				offset = row.Animate("switch", offset, assets.FeedbackTime)
+			}
+			if c.Direction() == ui.RightToLeft {
+				offset = -offset
+			}
+			ui.Box(c).Size(14, 14).Radius(7).Translate(offset, 0).Background(ui.RGB(255, 255, 255))
 		})
 	})
 }
 
 func memberSource(c *ui.Context, h *host) {
-	w, p := h.view.Work, h.editor
+	w := h.view.Work
+	p := h.editor
 	old := h.source
 	var opts []assets.SourceOption
 	for _, a := range w.Members {
@@ -174,16 +210,35 @@ func memberSource(c *ui.Context, h *host) {
 		muted(c, hint)
 	}
 	if old != h.source {
-		p.Model = ""
-		p.CLI = false
-		p.Edit = false
-		p.NoStream = false
-		for _, a := range w.Members {
-			if a.ID == h.source {
-				p.Model = a.Model
-				p.CLI = a.CLI
-				p.NoStream = a.NoStream
+		selectMemberSource(h)
+	}
+}
+
+func selectMemberSource(h *host) {
+	p := h.editor
+	p.Source = strings.TrimPrefix(h.source, "preset:")
+	p.Model, p.ToolPolicy = "", ""
+	p.CLI, p.ACP, p.Edit, p.NoStream = false, false, false, false
+	for _, a := range h.view.Work.Members {
+		if a.ID != h.source {
+			continue
+		}
+		p.Source, p.Model, p.CLI, p.ACP, p.NoStream = a.Source, a.Model, a.CLI, a.ACP, a.NoStream
+		if p.ACP {
+			p.ToolPolicy = "ask"
+			if p.ID == a.ID {
+				p.ToolPolicy = a.ToolPolicy
 			}
 		}
+		return
 	}
+}
+
+func noMemberTools(h *host) bool {
+	for _, a := range h.view.Work.Members {
+		if a.ID == h.source && a.Model == h.editor.Model {
+			return a.Controls.NoTools
+		}
+	}
+	return false
 }

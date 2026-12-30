@@ -2107,5 +2107,10 @@
   "专注画布": "Focus canvas",
   "退出专注画布": "Exit canvas focus",
   "展开草稿": "Expand draft",
-  "收起草稿": "Collapse draft"
+  "收起草稿": "Collapse draft",
+  "上一个待处理任务": "Previous pending task",
+  "下一个待处理任务": "Next pending task",
+  "只读对话": "Read-only chat",
+  "工具调用": "Tool calls",
+  "确认后编辑": "Edit after confirmation"
 }

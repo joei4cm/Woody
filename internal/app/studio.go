@@ -50,6 +50,9 @@ func (m *Model) studioPanel(c *ui.Context, p paint, r *core.Review) {
 	}
 	_, height := c.Size()
 	limit := min(240, height*.30)
+	if m.panel == "history" {
+		limit = min(226, height*.24)
+	}
 	if m.panel == "review" && m.inspection != nil && m.inspection.view.RetryID != "" {
 		limit = min(308, height*.34)
 	}
@@ -109,7 +112,13 @@ func (m *Model) studioPanel(c *ui.Context, p paint, r *core.Review) {
 						})
 					}
 				case "history":
-					ui.Text(c, locale.T(c, "工作时间线")).FontWeight(600).FontSize(13)
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						assets.Symbol(c, iconHistory).TextColor(p.brand)
+						ui.Text(c, locale.T(c, "工作时间线")).FontWeight(600).FontSize(13).Basis(0).Grow(1)
+						if glyph(c, p, iconClose, locale.T(c, "收起")+" · "+locale.T(c, "工作时间线"), locale.T(c, "收起"), false, false, true) {
+							m.panel = ""
+						}
+					})
 					assets.TaskCost(c, m.taskUsage())
 					assets.Timeline(c, m.timeline(), &m.timelineRow, false)
 				case "review":

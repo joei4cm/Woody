@@ -621,12 +621,17 @@ func (m *Model) editWorkMember(o link.Operation) error {
 		a.Transport = src.Transport
 		if o.Mode != o.Target || o.Target == "" {
 			a.Approval = ""
+			// Match desktop reuseSource. Extra flags may carry additional permissions.
+			a.CLIArgs = ""
 		}
 		a.ModelID, a.CLIModel = "", ""
 		if cli != "" {
 			a.CLIModel = p.Model
 		} else {
 			a.ModelID = p.Model
+			if p.Edit && m.controls(a, "").NoTools {
+				return changed
+			}
 			a.Route.Edit = p.Edit
 			a.Route.NoStream = p.NoStream
 		}

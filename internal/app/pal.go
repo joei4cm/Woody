@@ -53,7 +53,10 @@ func disclosure(c *ui.Context, p paint, icon *ui.SVG, name string, show *bool) {
 		if *show {
 			angle = 180
 		}
-		assets.Inline(c, iconDown).TextColor(p.ink2).TransformOrigin(.5, .5).Rotate(b.Animate("expand", angle, assets.ChangeTime))
+		if !c.Preferences().ReduceMotion {
+			angle = b.Animate("expand", angle, assets.ChangeTime)
+		}
+		assets.Inline(c, iconDown).TextColor(p.ink2).TransformOrigin(.5, .5).Rotate(angle)
 	})
 	if b.Clicked() {
 		*show = !*show
@@ -127,7 +130,7 @@ func (m *Model) reuseSource(a provider.ConfiguredAgent) {
 func (m *Model) palSource(c *ui.Context, p paint) {
 	a, err := m.editorConfig()
 	issue := m.connectionProblem(a, err)
-	ui.Column(c).Background(p.subtle).Padding(12).Radius(10).Gap(10).Children(func() {
+	ui.Column(c).Border(1, p.line).Padding(12).Radius(10).Gap(10).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			source := a.ProviderID
 			if a.ExecKind == "cli" {
@@ -135,7 +138,7 @@ func (m *Model) palSource(c *ui.Context, p paint) {
 			}
 			assets.ProviderMark(c, source, a.ExecKind == "cli", 38)
 			ui.Column(c).Gap(3).Basis(0).Grow(1).Children(func() {
-				ui.Text(c, sourceLabel(c, a)).SingleLine().Bold().FontSize(14)
+				ui.Text(c, sourceLabel(c, a)).Tooltip(sourceLabel(c, a)).SingleLine().Bold().FontSize(14)
 				note, col := locale.T(c, "已配置")+" · "+locale.T(c, "未验证"), p.ink2
 				if !m.checking && m.checkedSource == m.connectionKey() && m.checkResult != "" {
 					note, col = agentNotice(c, m.checkResult), p.green
@@ -180,21 +183,33 @@ func (m *Model) palList(c *ui.Context, p paint) {
 		ui.Column(c).Gap(4).Padding(0, 10).Children(func() {
 			n := 0
 			for _, a := range m.own {
-				if !strings.Contains(strings.ToLower(a.Name()+a.Role+sourceLabel(c, a)), strings.ToLower(m.palQuery)) {
+				if !strings.Contains(strings.ToLower(strings.Join([]string{a.Name(), a.Role, a.Specialty, strings.Join(a.Skills, " "), sourceLabel(c, a)}, " ")), strings.ToLower(m.palQuery)) {
 					continue
 				}
 				n++
-				b := assets.Control(c).Height(47).Label(a.Name()).Gap(8).AlignItems(ui.Center).Padding(0, 8).Radius(7)
+				b := assets.Control(c).Key(a.ID).Height(54).Label(a.Name()).Gap(10).AlignItems(ui.Center).Padding(0, 9).Radius(8)
 				if a.ID == m.editingID {
 					b.Background(p.active)
 				} else if b.Hovered() {
 					b.Background(p.hover)
 				}
 				b.Children(func() {
-					m.avatarBadge(c, p, a.AvatarID, a.ID, 26, avatarInitial(a.Name()), p.brand)
-					ui.Column(c).Grow(1).Gap(4).Children(func() {
-						ui.Text(c, a.Name()).Bold().SingleLine().FontSize(14)
-						ui.Text(c, sourceLabel(c, a)).TextColor(p.ink2).SingleLine().FontSize(12)
+					m.avatarBadge(c, p, a.AvatarID, a.ID, 31, avatarInitial(a.Name()), p.brand)
+					ui.Column(c).Basis(0).Grow(1).Gap(3).Children(func() {
+						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, a.Name()).FontWeight(600).SingleLine().FontSize(14).Shrink(1).Tooltip(a.Name())
+							if a.Role != "" {
+								ui.Text(c, a.Role).SingleLine().FontSize(12).TextColor(p.ink2).MaxWidthPercent(53).Tooltip(a.Role)
+							}
+						})
+						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+							provider := a.ProviderID
+							if a.ExecKind == "cli" {
+								provider = a.ExecCLI
+							}
+							assets.ProviderMark(c, provider, a.ExecKind == "cli", 16)
+							ui.Text(c, sourceLabel(c, a)).Tooltip(sourceLabel(c, a)).TextColor(p.ink2).SingleLine().Basis(0).Grow(1).FontSize(12)
+						})
 					})
 					if a.Disabled {
 						ui.Text(c, locale.T(c, "停用")).FontSize(11).TextColor(p.ink3)

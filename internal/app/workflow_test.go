@@ -16,6 +16,7 @@ import (
 	"woody/internal/core"
 	"woody/internal/discover"
 	"woody/internal/provider"
+	"woody/internal/testui"
 )
 
 func workspaceModel(t *testing.T) *Model {
@@ -139,6 +140,19 @@ func TestReviewFeedbackAndPartial(t *testing.T) {
 	wait(core.StateReviewing)
 	if m.session.Review().TestCommand != "go test ./..." {
 		t.Fatal("wrong test")
+	}
+	tt.Frame()
+	testui.Capture(t, tt, "woody-review-tests")
+	click("工作时间线")
+	tt.Frame()
+	if !tt.HasText("确认并执行") || m.feedbackOpen || m.confirmKeep || m.confirmRevert || m.decisionOpen {
+		t.Fatal("timeline changed the review", tt.Texts())
+	}
+	testui.Capture(t, tt, "woody-review-activity")
+	click("工作时间线")
+	tt.Frame()
+	if m.panel != "" {
+		t.Fatal("timeline did not close", m.panel)
 	}
 	click("func Sub(a, b int) int { return a - b }")
 	if !m.feedbackOpen || !strings.Contains(m.quote, "add.go · 差异行") || !strings.Contains(m.quote, "func Sub") {

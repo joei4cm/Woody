@@ -3,8 +3,12 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui"
+
+	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/link"
+	"woody/internal/locale"
 	"woody/internal/redact"
 )
 
@@ -51,4 +55,19 @@ func hideRoot(s, repo string) string {
 		s = strings.ReplaceAll(s, repo, "<project>")
 	}
 	return s
+}
+
+func (m *Model) pastActivity(c *ui.Context, p paint) {
+	items := m.timeline()
+	if len(items) == 0 {
+		return
+	}
+	group := ui.Column(c).Gap(4)
+	open := ui.Local(group, "past-activity", func() bool { return false })
+	group.Children(func() {
+		disclosure(c, p, iconHistory, locale.T(c, "工作时间线"), open)
+		if *open {
+			assets.Enter(c, ui.Column(c)).Children(func() { assets.Timeline(c, items, &m.timelineRow, false) })
+		}
+	})
 }

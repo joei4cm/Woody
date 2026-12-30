@@ -209,3 +209,21 @@ func BrandSeal(c *ui.Context, size float32, draw func(*ui.Context, float32)) {
 	}
 	box.Children(func() { draw(c, size) })
 }
+
+// Draw attention to approvals without looping or pulsing the consent target.
+func ApprovalMark(c *ui.Context) {
+	ui.Box(c).Size(28, 28).Radius(8).Background(c.Theme().Warning.Alpha(.11)).Center().Children(func() {
+		Symbol(c, accessKey).TextColor(c.Theme().Warning)
+	})
+}
+
+func ApprovalClock(c *ui.Context, until time.Time) {
+	color := c.Theme().TextMuted
+	if time.Until(until) <= 20*time.Second {
+		color = c.Theme().Danger
+	}
+	Feedback(c, ui.Row(c)).Gap(5).Radius(7).Padding(4, 7).AlignItems(ui.Center).Background(color.Alpha(.085)).Children(func() {
+		Inline(c, runActivity).TextColor(color)
+		TimeLeft(c, until)
+	})
+}

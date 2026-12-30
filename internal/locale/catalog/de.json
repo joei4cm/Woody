@@ -2107,5 +2107,10 @@
   "专注画布": "Leinwand fokussieren",
   "退出专注画布": "Fokusmodus verlassen",
   "展开草稿": "Entwurf vergrößern",
-  "收起草稿": "Entwurf verkleinern"
+  "收起草稿": "Entwurf verkleinern",
+  "上一个待处理任务": "Vorherige offene Aufgabe",
+  "下一个待处理任务": "Nächste offene Aufgabe",
+  "只读对话": "Chat mit Lesezugriff",
+  "工具调用": "Toolaufrufe",
+  "确认后编辑": "Ändern nach Bestätigung"
 }

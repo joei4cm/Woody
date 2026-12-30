@@ -1201,10 +1201,10 @@ type boardColumn struct {
 var boardColumns = []boardColumn{
 	{"待办", []string{"task-draft", "planning", "planned", "waiting"}, false},
 	{"进行中", []string{"running"}, false},
-	{"待验收", []string{"reviewing", "assembled", "review-findings", "review-pending"}, false},
+	{"待验收", []string{"reviewing", "assembled", "review-pending"}, false},
 	{"已保留", []string{"kept"}, true},
 	{"已收尾", []string{"reverted", "cancelled"}, true},
-	{"需关注", []string{"failed", "blocked"}, false},
+	{"需关注", []string{"failed", "blocked", "review-findings"}, false},
 }
 
 func boardColumnOf(status string) int {
@@ -2048,6 +2048,7 @@ func (m *Model) failedView(c *ui.Context, p paint) {
 			m.recoveryNote(c, p, f.UserMessage, f.WorkspaceDirty, conflict)
 			m.conflictFiles(c, p, f.ConflictFiles)
 			m.technicalDetail(c, p, f.TechnicalDetail)
+			m.pastActivity(c, p)
 		})
 	})
 	m.recoveryFooter(c, p)
@@ -2072,6 +2073,7 @@ func (m *Model) cancelledView(c *ui.Context, p paint) {
 				banner(c, p, "good", locale.T(c, "任务已取消，工作区无 Woody 残留改动"), "")
 			}
 			m.conflictFiles(c, p, can.ConflictFiles)
+			m.pastActivity(c, p)
 		})
 	})
 	m.recoveryFooter(c, p)

@@ -253,3 +253,28 @@ func TestRemoteAppearance(t *testing.T) {
 		t.Fatal("must only transmit bundled avatar IDs", got)
 	}
 }
+
+func TestRemoteMemberSourceIsolation(t *testing.T) {
+	m := workspaceModel(t)
+	a := provider.ConfiguredAgent{ID: "local", DisplayName: "Local", ExecKind: "cli", ExecCLI: "opencode", CLIArgs: "--debug", Approval: "scope"}
+	if err := m.store.Save(a); err != nil {
+		t.Fatal(err)
+	}
+	m.reloadOwn()
+	profile := link.Member{Name: "Fresh", ToolPolicy: "scope", Edit: true}
+	if err := m.editWorkMember(link.Operation{Kind: "member", Mode: "provider:local", Profile: &profile, Confirmed: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.own) != 2 {
+		t.Fatal("copy missing")
+	}
+	for _, v := range m.own {
+		if v.ID == a.ID {
+			if v.CLIArgs != a.CLIArgs || v.Approval != a.Approval {
+				t.Fatal("original policy changed")
+			}
+		} else if v.CLIArgs != "" || v.Approval != "" || v.ExecCLI != "opencode" {
+			t.Fatal("copied permission or arguments")
+		}
+	}
+}

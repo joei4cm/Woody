@@ -214,7 +214,7 @@ func (m *Model) promptPane(c *ui.Context, p paint, width float32, compact bool) 
 				}
 				banner(c, p, tone, agentNotice(c, m.saveNotice), "")
 			}
-			if m.settingsTab == 1 || m.settingsTab == 2 {
+			if m.settingsTab != 3 {
 				m.agentIdentity(c, p)
 			}
 			switch m.settingsTab {
