@@ -2107,5 +2107,10 @@
   "专注画布": "Canvas uitlichten",
   "退出专注画布": "Focusmodus sluiten",
   "展开草稿": "Concept uitvouwen",
-  "收起草稿": "Concept inklappen"
+  "收起草稿": "Concept inklappen",
+  "上一个待处理任务": "Vorige openstaande taak",
+  "下一个待处理任务": "Volgende openstaande taak",
+  "只读对话": "Alleen-lezenchat",
+  "工具调用": "Toolaanroepen",
+  "确认后编辑": "Bewerken na bevestiging"
 }

@@ -95,14 +95,18 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 		styleToolPanel(back, panel, p, min(560, max(260, width-32)))
 		panel.Padding(18).Gap(12).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				assets.Heading(c, iconUnverified).TextColor(p.amber)
+				assets.ApprovalMark(c)
 				ui.Text(c, locale.T(c, "工具审批")+" · "+req.Kind).SingleLine().Bold().FontSize(16).Grow(1).Basis(0)
-				assets.TimeLeft(c, req.until)
+				assets.ApprovalClock(c, req.until)
 			})
 			ui.Scroll(c).Key(req.id).MaxHeight(min(368, max(56, height-168))).Children(func() {
 				ui.Column(c).Gap(9).Children(func() {
 					m.permissionPositions(c, p, req)
-					ui.Text(c, req.Repo+" · "+req.Task).TextColor(p.ink2).FontSize(12).Selectable()
+					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+						assets.Inline(c, iconRepo).TextColor(p.ink2)
+						ui.Text(c, req.Repo).FontWeight(550).FontSize(13).Basis(0).Grow(1).Selectable()
+					})
+					ui.Text(c, req.Task).TextColor(p.ink2).FontSize(13).Selectable()
 					ui.Text(c, req.Title).FontSize(14).FontWeight(600).Selectable()
 					ui.Column(c).Background(p.subtle).Radius(8).Padding(10).Children(func() {
 						p.fonts.ToolInput(c, req.id, req.Kind, req.Input, false)

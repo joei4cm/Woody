@@ -2107,5 +2107,10 @@
   "专注画布": "Tập trung vào bảng vẽ",
   "退出专注画布": "Thoát chế độ tập trung",
   "展开草稿": "Mở rộng bản nháp",
-  "收起草稿": "Thu gọn bản nháp"
+  "收起草稿": "Thu gọn bản nháp",
+  "上一个待处理任务": "Tác vụ đang chờ trước",
+  "下一个待处理任务": "Tác vụ đang chờ tiếp theo",
+  "只读对话": "Trò chuyện chỉ đọc",
+  "工具调用": "Lượt gọi công cụ",
+  "确认后编辑": "Sửa sau khi xác nhận"
 }

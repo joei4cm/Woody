@@ -146,6 +146,14 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		p := link.Member{ID: id, Name: clean(m.agentDisplayName(id), 96), Source: clean(a.ProviderID, 120), Model: clean(a.ModelID, 128), Managed: a.ID != "", Disabled: a.Disabled, Reader: reader, Writer: slices.Contains(writers, id)}
 		p.CLI = cli != ""
 		_, p.ACP = discover.ACP(cli)
+		if p.ACP {
+			switch a.Approval {
+			case "scope", "deny":
+				p.ToolPolicy = a.Approval
+			case "":
+				p.ToolPolicy = "ask"
+			}
+		}
 		if cli == "codex" && reader && !a.Disabled {
 			w.Codex = m.codexModels
 		}

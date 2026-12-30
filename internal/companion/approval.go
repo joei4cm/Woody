@@ -90,24 +90,26 @@ func (m *Model) permissionCard(c *ui.Context, h *host, req *link.ToolRequest, he
 					m.returnFromApproval(h)
 				}
 			} else {
-				assets.Heading(c, localIcon).TextColor(t.Accent).Margin(0, 6)
+				ui.Box(c).Padding(0, 5).Children(func() { assets.ApprovalMark(c) })
 			}
 			ui.Text(c, locale.T(c, "工具审批")).FontSize(15).FontWeight(600).Basis(0).Grow(1).SingleLine()
-			assets.TimeLeft(c, h.permissionUntil)
+			assets.ApprovalClock(c, h.permissionUntil)
 		})
 		line(c)
 		ui.Scroll(c).Key(req.ID).Grow(1).Basis(0).Children(func() {
 			details := func() {
 				goal := h.view.Work.PermissionGoal
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Radius(7).Padding(4, 7).Background(t.SurfacePressed).Children(func() { ui.Text(c, req.Kind).FontSize(12).FontWeight(600).TextColor(t.Accent) })
+					if goal == "" {
+						ui.Text(c, h.view.Agent).FontSize(13).FontWeight(550).Basis(0).Grow(1)
+						goal = h.view.Goal
+					}
+				})
 				if goal != "" {
-					muted(c, req.Kind)
-				} else {
-					muted(c, h.view.Agent+" · "+req.Kind)
-					goal = h.view.Goal
+					ui.Text(c, goal).FontSize(assets.ReadingSize(c, 13)).LineHeight(1.45).TextColor(t.TextMuted).Selectable()
 				}
-				if goal != "" {
-					ui.Text(c, goal).FontSize(assets.ReadingSize(c, 13)).Selectable()
-				}
+				line(c)
 				ui.Text(c, req.Title).FontSize(assets.ReadingSize(c, 15)).FontWeight(600).Selectable()
 			}
 			input := func() { m.typePicker.Active.ToolInput(c, req.ID, req.Kind, req.Input, true) }

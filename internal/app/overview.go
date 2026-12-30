@@ -23,7 +23,7 @@ type projectBrief struct {
 	Goal, Acceptance, Version, Artifact, Release string
 	editing                                      bool
 	tab                                          int
-	filter                                       string
+	filter, pendingID                            string
 	note                                         string
 }
 
@@ -565,8 +565,7 @@ func (m *Model) projectStages(c *ui.Context, p paint, b *projectBrief, ready boo
 				history = slices.DeleteFunc(slices.Clone(tasks), func(t workspace.TaskRecord) bool { return t.ID == live.ID })
 			}
 			if ready && m.sessionState() != core.StateFailed {
-				if i := attentionRecord(history); i >= 0 {
-					m.attentionShortcut(c, p, history[i])
+				if i := m.pendingHistory(c, history, &b.pendingID); i >= 0 {
 					history = slices.Delete(slices.Clone(history), i, i+1)
 				}
 			}
@@ -790,46 +789,29 @@ func (m *Model) currentWork(c *ui.Context, p paint) {
 
 // Show one useful next stop even when the summary rail is hidden. Opening
 // a historical record never accepts a review, retries a job or starts work.
-func attentionRecord(tasks []workspace.TaskRecord) int {
-	review := -1
-	for i, t := range tasks {
-		switch t.Status {
-		case "failed", "blocked", "review-findings":
-			return i
-		case "reviewing", "review-pending", "assembled":
-			if review < 0 {
-				review = i
-			}
-		}
-	}
-	return review
+func pendingRecords(tasks []workspace.TaskRecord) []int {
+	return assets.PendingTasks(tasks, func(t workspace.TaskRecord) string { return t.Status })
 }
 
-func (m *Model) attentionShortcut(c *ui.Context, p paint, t workspace.TaskRecord) {
-	fg, _ := statusColors(p, t.Status)
-	icon := iconDiff
-	if t.Status == "failed" || t.Status == "blocked" {
-		icon = iconUnverified
+func (m *Model) pendingHistory(c *ui.Context, tasks []workspace.TaskRecord, choice *string) int {
+	indices := pendingRecords(tasks)
+	records := make([]assets.PendingRecord, 0, len(indices))
+	for _, i := range indices {
+		t := tasks[i]
+		records = append(records, assets.PendingRecord{ID: t.ID, Goal: t.Description, Owner: m.ownerLabel(c, t), State: t.Status, Label: locale.T(c, taskStatusLabel(t.Status)), Refs: assets.TaskRefs(t.Issue, t.Pull)})
 	}
-	btn := assets.Control(c).Key(t.ID).Radius(10).Padding(11, 13).Gap(11).AlignItems(ui.Center).Label(t.Description).Tooltip(t.Description)
-	btn.Background(p.canvas.Mix(fg, .045)).Border(1, fg.Alpha(.24))
-	if btn.Hovered() || btn.FocusWithin() {
-		btn.Background(p.canvas.Mix(fg, .09))
+	index := -1
+	if len(records) == 0 {
+		*choice = ""
+		return -1
 	}
-	btn.Children(func() {
-		assets.PressIcon(c, btn, icon).TextColor(fg)
-		ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, locale.T(c, taskStatusLabel(t.Status))).FontSize(12).TextColor(fg).FontWeight(600).SingleLine().Shrink(1)
-				ui.Text(c, m.ownerLabel(c, t)).FontSize(12).TextColor(p.ink2).SingleLine().Shrink(1)
-			})
-			ui.Text(c, t.Description).FontSize(14).FontWeight(550).MaxLines(2)
-		})
-		ui.Text(c, locale.T(c, "任务详情")).FontSize(12).TextColor(p.ink2).MaxWidthPercent(25).SingleLine()
-		assets.Inline(c, iconForward).TextColor(p.ink2)
+	ui.Column(c).Gap(6).Children(func() {
+		at, open := assets.PendingFocus(c, records, choice, false)
+		index = indices[at]
+		if open {
+			m.showRecord(tasks[index].ID)
+			m.panels().Output.Hidden = false
+		}
 	})
-	if btn.Clicked() {
-		m.showRecord(t.ID)
-		m.panels().Output.Hidden = false
-	}
+	return index
 }

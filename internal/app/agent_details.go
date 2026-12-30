@@ -75,15 +75,17 @@ func (m *Model) agentIdentity(c *ui.Context, p paint) {
 	if role == "" {
 		role = locale.T(c, "通用工程成员")
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(11).Children(func() {
+	cli := m.editExecKind == "cli"
+	_, acp := discover.ACP(m.editExecCLI)
+	ui.Row(c).AlignItems(ui.Center).Gap(11).Padding(12, 14).Radius(11).Background(p.canvas.Mix(p.brand, .048)).Children(func() {
 		m.avatarBadge(c, p, m.editAvatarID, m.editingID, 38, avatarInitial(name), p.brand)
 		ui.Column(c).Basis(0).Grow(1).Gap(3).Children(func() {
 			ui.Text(c, name).FontSize(17).FontWeight(600).SingleLine().Tooltip(name)
 			ui.Text(c, role).FontSize(12).TextColor(p.ink2).SingleLine().Tooltip(role)
 		})
-		if m.editDisabled {
-			pill(c, locale.T(c, "已停用"), p.amber, p.amberBg, p.amberBg)
-		}
+		ui.Row(c).MaxWidthPercent(49).Children(func() {
+			assets.MemberAccess(c, cli, acp, m.routeEdit.Edit, m.editDisabled, m.approval)
+		})
 
 	})
 }

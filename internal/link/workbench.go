@@ -108,6 +108,8 @@ type Workbench struct {
 }
 type Preset struct{ ID, Name string }
 type Member struct {
+	// Only the ACP policy category is shared. The client cannot set host policy.
+	ToolPolicy                                                            string `json:",omitempty"`
 	Controls                                                              modelopts.Controls
 	WindowSize                                                            int    `json:",omitempty"`
 	ACP                                                                   bool   `json:",omitempty"`

@@ -2107,5 +2107,10 @@
   "专注画布": "Isoler le canevas",
   "退出专注画布": "Quitter le mode concentration",
   "展开草稿": "Agrandir le brouillon",
-  "收起草稿": "Réduire le brouillon"
+  "收起草稿": "Réduire le brouillon",
+  "上一个待处理任务": "Tâche en attente précédente",
+  "下一个待处理任务": "Tâche en attente suivante",
+  "只读对话": "Chat en lecture seule",
+  "工具调用": "Appels d’outils",
+  "确认后编辑": "Édition après confirmation"
 }

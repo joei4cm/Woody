@@ -121,12 +121,32 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 	ui.Scroll(c).TrackScroll(h.taskScroll).Grow(1).Children(func() {
 		ui.Column(c).Padding(8, 14).Gap(3).Children(func() {
 			count := 0
-			for _, r := range w.Tasks {
-				review := r.State == "review-pending" || r.State == "review-findings" || r.State == "reviewing" || r.State == "assembled"
+			focus := -1
+			if board && len(q) == 0 && (h.taskFilter == "" || h.taskFilter == "全部") {
+				indices := assets.PendingTasks(w.Tasks, func(t link.Task) string { return t.State })
+				records := make([]assets.PendingRecord, 0, len(indices))
+				for _, i := range indices {
+					r := w.Tasks[i]
+					records = append(records, assets.PendingRecord{ID: r.ID, Goal: r.Goal, State: r.State, Owner: r.Owner, Label: locale.T(c, label(r.State)), Refs: assets.TaskRefs(r.Issue, r.Pull)})
+				}
+				pos, open := assets.PendingFocus(c, records, &h.pendingID, true)
+				if pos >= 0 {
+					focus = indices[pos]
+					count++
+					if open {
+						h.focusedTask = w.Tasks[focus].ID
+					}
+				}
+			}
+			for i, r := range w.Tasks {
+				if i == focus {
+					continue
+				}
+				review := assets.ReviewStage(r.State)
 				if !board && !review && r.State != "kept" && r.State != "reverted" {
 					continue
 				}
-				if board && h.taskFilter == "待验收" && !review {
+				if board && h.taskFilter == "待验收" && (!review || taskNeedsAttention(r)) {
 					continue
 				}
 				if board && h.taskFilter == "需关注" && !taskNeedsAttention(r) {
@@ -166,7 +186,7 @@ func (m *Model) taskHistory(c *ui.Context, h *host) {
 					case "running", "planning":
 						col = t.Accent
 					}
-					ui.Box(c).Size(7, 7).Radius(4).Background(col)
+					assets.RecordMark(c, b, r.State, col)
 					ui.Column(c).Basis(0).Grow(1).Gap(4).Children(func() {
 						ui.Text(c, r.Goal).FontSize(assets.ReadingSize(c, 14)).FontWeight(500).MaxLines(2)
 						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -253,5 +273,5 @@ func (m *Model) historyDetail(c *ui.Context, h *host, r link.Task) {
 }
 
 func taskNeedsAttention(task link.Task) bool {
-	return task.State == "failed" || task.State == "blocked"
+	return assets.NeedsAttention(task.State)
 }

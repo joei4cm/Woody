@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -153,7 +154,7 @@ func TestProjectAttention(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	testui.Capture(t, tt, "woody-attention")
-	if attentionRecord(m.taskRecords) != 2 || projectCounts(m.taskRecords)[4] != 1 {
+	if !slices.Equal(pendingRecords(m.taskRecords), []int{2, 3, 1}) || projectCounts(m.taskRecords)[4] != 1 {
 		t.Fatal("unresolved work reported as closed")
 	}
 	clickSave(t, tt, "需关注")
@@ -169,5 +170,30 @@ func TestProjectAttention(t *testing.T) {
 	clickSave(t, tt, "未完成")
 	if tt.HasText("完成登录页") || tt.HasText("旧版打包") || !tt.HasText("修复支付回调") || !tt.HasText("部署测试环境") {
 		t.Fatal("unexpected unfinished tasks", tt.Texts())
+	}
+}
+
+func TestProjectPendingSelection(t *testing.T) {
+	m := collaborationModel(t)
+	m.page = pageOverview
+	m.taskRecords = []workspace.TaskRecord{
+		{ID: "r", Status: "reviewing", Description: "Review", Pull: 26},
+		{ID: "f", Status: "review-findings", Description: "Repair", Pull: 25},
+	}
+	tt := ui.NewTester(m.View, 1152, 740)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("1 / 2") || projectCounts(m.taskRecords)[5] != 1 {
+		t.Fatal(tt.Texts())
+	}
+	clickSave(t, tt, "上一个待处理任务")
+	tt.Frame()
+	if m.brief().pendingID != "r" || m.page != pageOverview || m.session.Task() != nil {
+		t.Fatal("changed live task")
+	}
+	clickSave(t, tt, "Review")
+	if m.boardDetail != "r" || m.session.Task() != nil {
+		t.Fatal("wrong record", m.boardDetail)
 	}
 }

@@ -43,7 +43,7 @@ type desk struct {
 	readingState
 	claim                                                                     *draftClaim
 	resumeHistory, resumeRecord                                               string
-	taskFilter                                                                string
+	taskFilter, pendingID                                                     string
 	taskScroll                                                                *ui.ScrollState
 	diffView                                                                  pageView
 	workTrips                                                                 map[string]*trip
