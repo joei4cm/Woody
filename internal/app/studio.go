@@ -188,7 +188,7 @@ func (m *Model) inspector(c *ui.Context, p paint, r *core.Review) {
 				})
 			} else if can && m.loopConsent == token {
 				assets.Enter(c, ui.Column(c).Gap(5).Padding(8, 10).Radius(9).Background(p.canvas).Border(1, p.line)).Children(func() {
-					ui.Text(c, scrub(task.AgentRef.Name)+"   →   "+names).FontSize(13).FontWeight(600)
+					ui.Text(c, scrub(task.Author().Name)+"   →   "+names).FontSize(13).FontWeight(600)
 					if m.batch != nil {
 						ui.Text(c, locale.T(c, assets.OwnerNotice)).FontSize(12).TextColor(p.ink2)
 					}

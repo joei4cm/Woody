@@ -95,6 +95,9 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	sandbox           *arenaSession
+	arenaOpen         bool
+	arenaPanel        assets.ArenaPanel
 	practice          *projectRuntime
 	prefs             settingsPanel
 	habits            assets.Habits
@@ -728,8 +731,8 @@ func (m *Model) recordTask(status core.State) {
 		ID:           task.ID,
 		ProjectID:    task.ProjectID,
 		WorkgroupID:  task.WorkgroupID,
-		AssigneeKind: string(task.Assignee.Kind),
-		AssigneeID:   task.Assignee.ID,
+		AssigneeKind: string(task.Writer().Kind),
+		AssigneeID:   task.Writer().ID,
 		Description:  scrub(task.Description),
 		Status:       string(status),
 	}
@@ -776,7 +779,7 @@ func (m *Model) projectTasks() []workspace.TaskRecord {
 					return rows
 				}
 			}
-			return append([]workspace.TaskRecord{{ID: task.ID, ProjectID: task.ProjectID, WorkgroupID: task.WorkgroupID, AssigneeID: task.Assignee.ID, AssigneeKind: string(task.Assignee.Kind), Description: task.Description, Status: string(st)}}, rows...)
+			return append([]workspace.TaskRecord{{ID: task.ID, ProjectID: task.ProjectID, WorkgroupID: task.WorkgroupID, AssigneeID: task.Writer().ID, AssigneeKind: string(task.Writer().Kind), Description: task.Description, Status: string(st)}}, rows...)
 		}
 	}
 	return m.taskRecords
@@ -983,6 +986,7 @@ func (m *Model) switchThread(repo, id string) {
 	unassigned := repo == m.repoPath && !m.fixture && (m.selectedID == "" || m.selectedID == "fake")
 	m.repoPath, m.selectedID = repo, id
 	if changedProject {
+		m.closeArena()
 		m.openLearning()
 		m.loadAlerts()
 	}
@@ -1334,6 +1338,13 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 // ConfirmPlan runs the planned task.
 func (m *Model) ConfirmPlan() { m.confirmAt("", nil) }
 func (m *Model) confirmAt(phase string, admitted chan<- bool) {
+	if m.arenaLocked() {
+		if admitted != nil {
+			admitted <- false
+		}
+		return
+	}
+	m.closeArena()
 	ctx := context.Background()
 	if task := m.session.Task(); task != nil {
 		if m.meter == nil || m.meter.id != task.ID {
@@ -1389,6 +1400,10 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 
 // BackToDraft returns from planned to the draft, text kept.
 func (m *Model) BackToDraft() {
+	if m.arenaLocked() {
+		return
+	}
+	m.closeArena()
 	if err := m.session.Redraft(); err != nil {
 		return
 	}
@@ -1524,6 +1539,10 @@ func (m *Model) ResolveConflicts() {
 
 // Retry returns to the draft. The gate refuses it while conflicts remain.
 func (m *Model) Retry() {
+	if m.arenaLocked() {
+		return
+	}
+	m.closeArena()
 	if err := m.session.Redraft(); err != nil {
 		m.conflictNote = err.Error()
 		return

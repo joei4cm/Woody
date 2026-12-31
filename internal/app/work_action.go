@@ -24,6 +24,12 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
 		return errors.New("请缩短内容并移除凭据")
 	}
+	if op.Kind == "arena" {
+		if op.Arena == nil || !op.Confirmed || !device.CanReceiveDraft() {
+			return changed
+		}
+		return m.arenaAction(*op.Arena, device)
+	}
 	if op.Kind == "learning" {
 		if !device.CanReceiveDraft() || !op.Confirmed || op.Learning == nil {
 			return changed
@@ -131,6 +137,9 @@ func (m *Model) applyWork(device *link.Device, v link.Snapshot, o link.Operation
 		}
 		return changed
 	case "redraft":
+		if m.arenaLocked() {
+			return changed
+		}
 		if !o.Confirmed || m.session.ConflictGate() || !slices.Contains([]string{"planned", "failed", "cancelled", "reviewing"}, v.State) {
 			return changed
 		}

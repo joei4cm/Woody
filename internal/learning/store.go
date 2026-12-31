@@ -164,30 +164,38 @@ func expireTrials(l *Ledger, now int64) bool {
 	return changed
 }
 
-func read(dir *os.Root, name string) (Ledger, error) {
+func readChecked(dir *os.Root, name string) ([]byte, error) {
 	st, e := dir.Lstat(name)
 	if errors.Is(e, os.ErrNotExist) {
-		return Ledger{}, nil
+		return nil, nil
 	}
 	if e != nil || !st.Mode().IsRegular() || st.Size() > maxLedgerSize {
-		return Ledger{}, ErrStore
+		return nil, ErrStore
 	}
 	f, e := dir.Open(name)
 	if e != nil {
-		return Ledger{}, ErrStore
+		return nil, ErrStore
 	}
 	defer f.Close()
 	opened, e := f.Stat()
 	if e != nil || !os.SameFile(st, opened) {
-		return Ledger{}, ErrStore
+		return nil, ErrStore
 	}
 	b, e := io.ReadAll(io.LimitReader(f, maxLedgerSize+1))
 	if e != nil || len(b) > maxLedgerSize {
-		return Ledger{}, ErrStore
+		return nil, ErrStore
 	}
 	data, check, _ := bytes.Cut(b, []byte{'\n'})
 	if !bytes.Equal(check, []byte(fmt.Sprintf("%x", sha256.Sum256(data)))) {
-		return Ledger{}, ErrStore
+		return nil, ErrStore
+	}
+	return data, nil
+}
+
+func read(dir *os.Root, name string) (Ledger, error) {
+	data, e := readChecked(dir, name)
+	if e != nil || data == nil {
+		return Ledger{}, e
 	}
 	var file fileLedger
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -210,6 +218,10 @@ func publish(dir *os.Root, name string, l Ledger) error {
 	if e != nil {
 		return ErrStore
 	}
+	return publishChecked(dir, name, data)
+}
+
+func publishChecked(dir *os.Root, name string, data []byte) error {
 	data = fmt.Appendf(data, "\n%x", sha256.Sum256(data))
 	if len(data) > maxLedgerSize {
 		return ErrStore
@@ -235,6 +247,59 @@ func publish(dir *os.Root, name string, l Ledger) error {
 
 // Lock a stable sibling inode, since the ledger itself is atomically replaced.
 // A second host process fails closed instead of racing the budget check.
+func guardJournal(dir *os.Root, name string) (*os.File, error) {
+	guard := name + ".lock"
+	if st, e := dir.Lstat(guard); !errors.Is(e, os.ErrNotExist) && (e != nil || !st.Mode().IsRegular()) {
+		return nil, ErrStore
+	}
+	f, e := dir.OpenFile(guard, os.O_RDWR|os.O_CREATE, 0600)
+	if e != nil {
+		return nil, ErrStore
+	}
+
+	st, e := f.Stat()
+	path, pe := dir.Lstat(guard)
+	if e != nil || pe != nil || !path.Mode().IsRegular() || !os.SameFile(st, path) {
+		f.Close()
+		return nil, ErrStore
+	}
+	if e = lockFile(f); e != nil {
+		f.Close()
+		return nil, e
+	}
+	return f, nil
+}
+
+// WithJournal serializes a project-specific engineering journal independently
+// of the review ledger, with the same cross-process lock, checksum and atomic
+// replace. A nil argument to edit means missing. Returning nil keeps the file.
+// Do not call into the store recursively or perform network I/O from edit.
+func WithJournal(dir *os.Root, project string, edit func([]byte) ([]byte, error)) error {
+	if dir == nil || project == "" || edit == nil {
+		return ErrStore
+	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	name := fmt.Sprintf("%x.journal", sha256.Sum256([]byte(project)))
+	guard, e := guardJournal(dir, name)
+	if e != nil {
+		return e
+	}
+	defer guard.Close()
+	data, e := readChecked(dir, name)
+	if e != nil {
+		return e
+	}
+	next, e := edit(data)
+	if e != nil || next == nil {
+		return e
+	}
+	if len(next) == 0 || bytes.ContainsRune(next, '\n') {
+		return ErrStore
+	}
+	return publishChecked(dir, name, next)
+}
+
 func update(dir *os.Root, project string, fn func(*Ledger, int64) error) (Ledger, error) {
 	storeMu.Lock()
 	defer storeMu.Unlock()
@@ -242,23 +307,11 @@ func update(dir *os.Root, project string, fn func(*Ledger, int64) error) (Ledger
 		return Ledger{}, ErrStore
 	}
 	name := fileName(project)
-	guard := name + ".lock"
-	if st, e := dir.Lstat(guard); !errors.Is(e, os.ErrNotExist) && (e != nil || !st.Mode().IsRegular()) {
-		return Ledger{}, ErrStore
-	}
-	f, e := dir.OpenFile(guard, os.O_RDWR|os.O_CREATE, 0600)
+	guard, e := guardJournal(dir, name)
 	if e != nil {
-		return Ledger{}, ErrStore
-	}
-	defer f.Close()
-	st, e := f.Stat()
-	path, pe := dir.Lstat(guard)
-	if e != nil || pe != nil || !path.Mode().IsRegular() || !os.SameFile(st, path) {
-		return Ledger{}, ErrStore
-	}
-	if e = lockFile(f); e != nil {
 		return Ledger{}, e
 	}
+	defer guard.Close()
 	l, e := read(dir, name)
 	if e != nil {
 		return Ledger{}, e

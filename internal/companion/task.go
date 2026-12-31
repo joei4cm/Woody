@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/arena"
 	"woody/internal/link"
 	"woody/internal/locale"
 )
@@ -73,6 +74,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 						h.approvalBack = nil
 						h.taskScroll = nil
 					}
+					h.arenaPanel.Dismiss()
 					h.history = s
 					h.armed = ""
 				}
@@ -92,6 +94,20 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 	})
 	if h.history != "" && h.history != "当前任务" {
 		m.taskHistory(c, h)
+		return
+	}
+	if a := w.Arena; a != nil && fullAccess(h) && (h.arenaScope == a.Scope || a.Run != nil || a.Busy || a.Preview != nil) {
+		ui.Row(c).Padding(0, 14).AlignItems(ui.Center).Gap(8).Children(func() {
+			if !a.Busy && a.Run == nil && a.Preview == nil && glyph(c, back, locale.T(c, "返回"), false, false) {
+				h.arenaScope = ""
+			}
+			title(c, locale.T(c, "工程试跑"))
+		})
+		section(c, "arena"+a.Token, func() {
+			h.arenaPanel.Show(c, a, true, h.busy || h.outstanding != nil, func(action arena.Action) {
+				m.issue(h, link.Operation{Kind: "arena", Confirmed: true, Arena: &action})
+			})
+		})
 		return
 	}
 	if w.Loop == nil || !w.Loop.Active {
@@ -129,6 +145,10 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				tag(c, locale.T(c, h.taskStateLabel()), t.Accent)
 			})
 			ui.Text(c, v.Goal).LineHeight(1.4).Selectable()
+			if a := w.Arena; a != nil && fullAccess(h) && gitActionRow(c, assets.Experiment, locale.T(c, "工程试跑"), h.busy) {
+				h.armed = ""
+				h.arenaScope = a.Scope
+			}
 			if w.Borrowed && v.State == "planned" {
 				muted(c, locale.T(c, assets.LoanNotice))
 			}

@@ -152,6 +152,7 @@ func (h *host) goTo(tab int) {
 	h.chatPoint.Jump = 0
 	h.patchPoint.Jump = 0
 	if h.tab == task && tab != task {
+		h.arenaPanel.Dismiss()
 		h.resumeHistory, h.resumeRecord = "", ""
 		if h.history == "协作板" || h.history == "交付物" {
 			h.resumeHistory, h.resumeRecord = h.history, h.focusedTask

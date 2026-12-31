@@ -538,6 +538,22 @@ func (m *Model) openPending(h *host) {
 }
 
 func (h *host) taskStateLabel() string {
+	if w := h.view.Work; w != nil && w.Arena != nil {
+		a := w.Arena
+		if a.Busy {
+			return "工程试跑"
+		}
+		if a.Run != nil {
+			switch a.Run.Record.State {
+			case "passed":
+				return "测试通过"
+			case "cancelled":
+				return "已取消"
+			default:
+				return "检查失败"
+			}
+		}
+	}
 	if w := h.view.Work; w != nil && w.Loop != nil {
 		switch {
 		case w.Loop.Active && w.Loop.InspectOnly():
@@ -570,6 +586,21 @@ func (h *host) attention() bool {
 		return false
 	}
 	return h.hasApproval() || h.taskNeedsAction()
+}
+
+func (h *host) backArena() bool {
+	if h.tab != task || h.history != "" && h.history != "当前任务" || h.view.Work == nil || h.view.Work.Arena == nil {
+		return false
+	}
+	if h.arenaPanel.Dismiss() {
+		return true
+	}
+	a := h.view.Work.Arena
+	if h.arenaScope == "" || h.arenaScope != a.Scope || a.Busy || a.Preview != nil || a.Run != nil {
+		return false
+	}
+	h.arenaScope = ""
+	return true
 }
 
 // Android delivers Back and Escape together. Consume at most one level,
@@ -606,6 +637,8 @@ func (m *Model) back(c *ui.Context) {
 		h.tap = nil
 	case h.history == "GitHub":
 		m.backGitHub(h, m.split)
+	case h.backArena():
+		return
 	case h.focusedTask != "":
 		h.focusedTask = ""
 	case h.history != "":

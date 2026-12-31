@@ -64,7 +64,7 @@ func (m *Model) cycleView() *link.RepairLoop {
 }
 
 func (m *Model) canCycle(v core.LiveView) bool {
-	return !m.borrowedBatch() && !m.cycleActive() && v.State == core.StateReviewing && v.Task != nil && v.Review != nil &&
+	return !m.borrowedBatch() && !m.cycleActive() && v.State == core.StateReviewing && v.Task != nil && v.Task.TrialAgent == nil && v.Review != nil &&
 		!v.Review.Stale && v.Review.TestStatus != core.TestRunning && len(v.Review.Files) > 0 &&
 		!v.Verification.Skip && v.Review.TestCommand == v.Verification.Label() && !v.Conflict &&
 		!m.resident.shuttingDown && !m.feedbackOpen && !m.decisionOpen && !m.confirmKeep && !m.confirmRevert
@@ -92,7 +92,7 @@ func (m *Model) startCycle(id, language string, extra ...string) error {
 	}
 	l := &repairCycle{session: m.session, task: v.Task.ID, phase: v.Phase, language: locale.Tag(language), reader: reader, second: second,
 		seen: map[[32]byte]bool{sha256.Sum256([]byte(v.Review.Diff)): true},
-		view: link.RepairLoop{Pending: true, Active: true, Stage: "review", Writer: limited(scrub(v.Task.AgentRef.Name), 96), Reviewer: readerNames(reader, second)}}
+		view: link.RepairLoop{Pending: true, Active: true, Stage: "review", Writer: limited(scrub(v.Task.Author().Name), 96), Reviewer: readerNames(reader, second)}}
 	previous := m.cycle
 	m.cycle = l
 	m.panel = "review"

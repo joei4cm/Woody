@@ -1,0 +1,264 @@
+package arena
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"woody/internal/learning"
+)
+
+func journalRoot(t *testing.T) *os.Root {
+	t.Helper()
+	root, e := os.OpenRoot(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { root.Close() })
+	return root
+}
+
+func startRecord() Record {
+	return Record{ID: rand.Text(), Family: "go", State: "running", Route: rankRoute("a")}
+}
+
+func TestArenaJournalLifecycle(t *testing.T) {
+	d := journalRoot(t)
+	const project = "../../private/worktree"
+	l, e := Load(d, project)
+	if e != nil || l.Revision != 0 {
+		t.Fatal(l, e)
+	}
+	r := startRecord()
+	r.Route.Strategy, r.Route.Calls = "repair", 2
+	l, e = Reserve(d, project, l.Revision, r)
+	if e != nil || l.Revision != 1 {
+		t.Fatal(l, e)
+	}
+	reserved := l.Records[0]
+	if now := time.Now().Unix(); reserved.At <= 0 || reserved.At > now {
+		t.Fatal("untrusted reservation time")
+	}
+	if _, e = Reserve(d, project, l.Revision, startRecord()); e != ErrStale {
+		t.Fatal("overlap", e)
+	}
+	r.Calls, r.Repairs, r.State, r.Millis = 2, 1, "passed", 1000
+	for _, change := range []func(*Record){
+		func(r *Record) { r.Route.Key = strings.Repeat("b", 64) },
+		func(r *Record) { r.ID = rand.Text() },
+		func(r *Record) { r.Family = "node" },
+		func(r *Record) { r.Cost = r.Route.Limit + 1 },
+		func(r *Record) { r.Calls = 3 },
+		func(r *Record) { r.Repairs = 0 },
+		func(r *Record) { r.State = "run shell" },
+	} {
+		forged := r
+		change(&forged)
+		if _, e = Finish(d, project, forged); e != ErrStale {
+			t.Fatal("changed reservation", forged, e)
+		}
+	}
+	r.At = 1
+	l, e = Finish(d, project, r)
+	if e != nil || l.Revision != 2 || l.Records[0].At != reserved.At || l.Records[0].Cost != r.Route.Limit || !l.Records[0].Estimated {
+		t.Fatal(l, e)
+	}
+	if _, e = Finish(d, project, r); e != ErrStale {
+		t.Fatal("replayed completion")
+	}
+	if _, e = Reserve(d, project, 1, startRecord()); e != ErrStale {
+		t.Fatal("stale revision")
+	}
+	if _, e = Reserve(d, project, l.Revision, reserved); e != ErrStale {
+		t.Fatal("reused ID")
+	}
+	if l, e = Load(d, "other"); e != nil || l.Revision != 0 {
+		t.Fatal("project mix", l, e)
+	}
+	if l, e = Load(d, project); e != nil || l.Revision != 2 || l.Records[0].State != "passed" {
+		t.Fatal(l, e)
+	}
+	if s := l.samples(r.Route, "go", time.Now()); s.Passed != 1 || s.Runs != 1 || s.Repairs != 1 || !s.Estimated || s.Cost != r.Route.Limit {
+		t.Fatal(s)
+	}
+}
+
+func TestArenaJournalRollingLimits(t *testing.T) {
+	for _, tc := range []struct{ limit, count int }{{100_000, DailyCalls}, {1_000_000, 5}} {
+		d := journalRoot(t)
+		var l Ledger
+		var err error
+		for i := range tc.count {
+			r := startRecord()
+			r.Route.Limit = tc.limit
+			if _, err = Reserve(d, "project", l.Revision, r); err != nil {
+				t.Fatal(err)
+			}
+			r.State = []string{"invalid", "cancelled", "failed", "passed"}[i%4]
+			r.Calls, r.Cost = 1, 1
+			if l, err = Finish(d, "project", r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reloaded, err := Load(d, "project")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if calls, cost := reloaded.Used(time.Now()); calls != tc.count || cost != tc.limit*tc.count {
+			t.Fatal("debit changed", calls, cost)
+		}
+		if _, err = Reserve(d, "project", reloaded.Revision, startRecord()); err != ErrBudget {
+			t.Fatal("overdraft", err)
+		}
+	}
+}
+
+// Modify checksummed times without replacing process clocks or sleeping.
+func editFile(t *testing.T, d *os.Root, fn func(*Ledger)) {
+	t.Helper()
+	e := learning.WithJournal(d, "p", func(data []byte) ([]byte, error) {
+		var f fileLedger
+		if err := json.Unmarshal(data, &f); err != nil {
+			return nil, err
+		}
+		fn(&f.Ledger)
+		return json.Marshal(f)
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestArenaJournalCrashAndExpiry(t *testing.T) {
+	d := journalRoot(t)
+	r := startRecord()
+	l, e := Reserve(d, "p", 0, r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	editFile(t, d, func(l *Ledger) { l.Records[0].At -= leaseSeconds })
+	r.State, r.Calls = "passed", 1
+	if _, e = Finish(d, "p", r); e != ErrStale {
+		t.Fatal("revived stale attempt")
+	}
+	next, e := Load(d, "p")
+	if e != nil || next.Revision != l.Revision+1 || next.Records[0].State != "interrupted" {
+		t.Fatal(next, e)
+	}
+	if _, cost := next.Used(time.Now()); cost != r.Route.Limit {
+		t.Fatal("interruption erased charge")
+	}
+	again, e := Load(d, "p")
+	if e != nil || again.Revision != next.Revision {
+		t.Fatal("repeated recovery")
+	}
+	other := startRecord()
+	if _, e = Reserve(d, "p", next.Revision, other); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = Finish(d, "p", r); e != ErrStale {
+		t.Fatal("late completion")
+	}
+	editFile(t, d, func(l *Ledger) {
+		l.Revision = maxHistory
+		l.Records = nil
+		for i := range maxHistory {
+			r := startRecord()
+			r.At = time.Now().Add(-time.Duration(i+1) * 3 * time.Hour).Unix()
+			r.State = "invalid"
+			l.Records = append(l.Records, r)
+		}
+	})
+	l, e = Reserve(d, "p", maxHistory, startRecord())
+	if e != nil || len(l.Records) != maxHistory {
+		t.Fatal(len(l.Records), e)
+	}
+	if calls, _ := l.Used(time.Now()); calls != 8 {
+		t.Fatal(calls)
+	}
+}
+
+func TestArenaJournalConcurrent(t *testing.T) {
+	d := journalRoot(t)
+	other, e := os.OpenRoot(d.Name())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer other.Close()
+	errs := make(chan error, 8)
+	for i := range cap(errs) {
+		go func() {
+			_, err := Reserve([]*os.Root{d, other}[i%2], "p", 0, startRecord())
+			errs <- err
+		}()
+	}
+	granted := 0
+	for range cap(errs) {
+		if e := <-errs; e == nil {
+			granted++
+		} else if e != ErrStale {
+			t.Fatal(e)
+		}
+	}
+	if granted != 1 {
+		t.Fatal(granted)
+	}
+	l, e := Load(d, "p")
+	if e != nil || l.Revision != 1 || len(l.Records) != 1 {
+		t.Fatal(l, e)
+	}
+}
+
+func TestArenaJournalIntegrity(t *testing.T) {
+	d := journalRoot(t)
+	for _, alter := range []func(*Record){
+		func(r *Record) { r.Route.Key = "secret-token" },
+		func(r *Record) { r.Family = "/private/repo" },
+		func(r *Record) { r.ID = "user instructions" },
+		func(r *Record) { r.Route.Strategy = "rm" },
+		func(r *Record) { r.Route.Limit = 0 },
+	} {
+		r := startRecord()
+		alter(&r)
+		if _, e := Reserve(d, "p", 0, r); e != ErrStale {
+			t.Fatal(e)
+		}
+	}
+	const project = "project/at/private/path"
+	if _, e := Reserve(d, project, 0, startRecord()); e != nil {
+		t.Fatal(e)
+	}
+	files, e := filepath.Glob(filepath.Join(d.Name(), "*.journal"))
+	if e != nil || len(files) != 1 {
+		t.Fatal(files, e)
+	}
+	raw, e := os.ReadFile(files[0])
+	if e != nil || bytes.Contains(raw, []byte(project)) {
+		t.Fatal("project path persisted", e)
+	}
+	info, e := os.Stat(files[0])
+	if e != nil || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		t.Fatal("permissions", e)
+	}
+	if e = learning.WithJournal(d, "copied", func([]byte) ([]byte, error) { return bytes.SplitN(raw, []byte{'\n'}, 2)[0], nil }); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = Load(d, "copied"); e != ErrStore {
+		t.Fatal("accepted copied journal", e)
+	}
+	if e = os.WriteFile(files[0], raw[:len(raw)-1], 0600); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = Load(d, project); e != ErrStore {
+		t.Fatal("corrupt journal", e)
+	}
+	if _, e = Reserve(d, project, 0, startRecord()); e != ErrStore {
+		t.Fatal("reset corrupt budget", e)
+	}
+}

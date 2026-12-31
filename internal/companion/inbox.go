@@ -28,6 +28,9 @@ type inboxItem struct {
 
 func (h *host) taskNeedsAction() bool {
 	w := h.view.Work
+	if w != nil && w.Arena != nil && (w.Arena.Busy || w.Arena.Preview != nil || w.Arena.Run != nil) {
+		return !w.Arena.Busy
+	}
 	return h.view.CanConfirm || w != nil && (w.Conflict || w.Review != nil && (w.Loop == nil || !w.Loop.Active) || h.view.State == "blocked" || h.view.State == "failed")
 }
 

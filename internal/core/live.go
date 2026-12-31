@@ -5,6 +5,7 @@ import "woody/internal/agent"
 // LiveView is a coherent read of one phase, for projecting UI state.
 // It stays on the host. In particular never serialize the raw task or review.
 type LiveView struct {
+	Revision             bool
 	Phase                string
 	State                State
 	Cancelling, Conflict bool
@@ -18,7 +19,7 @@ type LiveView struct {
 func (s *Session) Live() LiveView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := LiveView{Phase: s.phaseID, State: s.state, Cancelling: s.cancelling, Conflict: s.conflictGate, Branch: s.repoInfo.Branch, Verification: s.verification}
+	v := LiveView{Revision: s.hasPrevious(), Phase: s.phaseID, State: s.state, Cancelling: s.cancelling, Conflict: s.conflictGate, Branch: s.repoInfo.Branch, Verification: s.verification}
 	if s.task != nil {
 		t := *s.task
 		v.Task = &t

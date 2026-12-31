@@ -18,6 +18,8 @@ import (
 )
 
 type host struct {
+	arenaPanel                     assets.ArenaPanel
+	arenaScope                     string
 	lesson                         assets.LearningPanel
 	lessonReview                   bool
 	loanPicker                     assets.Lending

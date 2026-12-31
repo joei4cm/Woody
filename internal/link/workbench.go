@@ -1,6 +1,7 @@
 package link
 
 import (
+	"woody/internal/arena"
 	"woody/internal/learning"
 	"woody/internal/modelopts"
 	"woody/internal/workflow"
@@ -56,6 +57,7 @@ type TaskUsage struct {
 }
 
 type Workbench struct {
+	Arena         *arena.View    `json:",omitempty"`
 	Learning      *learning.View `json:",omitempty"`
 	Borrowed      bool           `json:",omitempty"`
 	Studio        *StudioView    `json:",omitempty"`
@@ -178,6 +180,7 @@ type Tool struct{ Name, Description, Schema string }
 
 // The host resolves member and tool IDs from its own configuration.
 type Operation struct {
+	Arena                                                  *arena.Action        `json:",omitempty"`
 	Learning                                               *learning.Action     `json:",omitempty"`
 	Audition                                               workflow.TrialChoice `json:",omitzero"`
 	Reference                                              *ReferenceCard       `json:",omitempty"`
@@ -205,7 +208,8 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
-	"lend": "共享成员", "steer": "追加指令",
+	"arena": "工程试跑",
+	"lend":  "共享成员", "steer": "追加指令",
 	"workflow":    "工作流",
 	"learning":    "项目经验",
 	"recheckLoop": "复测并复核", "reviewLoop": "自动返修", "stopLoop": "停止返修",
