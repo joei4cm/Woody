@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"woody/internal/core"
@@ -14,6 +15,10 @@ import (
 )
 
 type inspectionRun struct {
+	project           *projectRuntime
+	skill             string
+	files             int
+	calls             atomic.Int32
 	id                string
 	retry             *inspectionRetry
 	reader            speaker
@@ -128,7 +133,7 @@ func (m *Model) reviewReport() *link.Inspection {
 	}
 	// Never mutate an already projected snapshot.
 	result := run.view
-	result.Historical = result.Historical || v.Phase != run.phase
+	result.Historical = result.Historical || v.Phase != run.phase || run.skill != m.activeMethod()
 	if result.Historical || result.RetryID != "" && !m.readersMatch(run.reader, run.second, v.Task) {
 		result.RetryID = ""
 	}
@@ -147,6 +152,7 @@ func (m *Model) inspectionRevision() any {
 func (m *Model) stopInspection() {
 	if m.inspection != nil && m.inspection.cancel != nil {
 		m.inspection.cancel()
+		m.recordInspection(m.inspection, "cancelled")
 		m.inspection, m.lastReport = m.lastReport, nil
 		return
 	}
@@ -209,7 +215,7 @@ func (m *Model) inspectReview(id, language string, extra ...string) error {
 
 func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string) error {
 	v := m.session.Live()
-	if current := m.currentInspection(); current != nil && current.Running {
+	if current := m.currentInspection(); m.trialRunning() || current != nil && current.Running {
 		return changed
 	}
 	if v.Review == nil || v.Review.Stale || v.Review.TestStatus == core.TestRunning || !m.independent(id, v.Task) {
@@ -241,10 +247,7 @@ func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string
 	if len(plan.inputs) == 0 {
 		return errors.New("没有可复核的文本差异")
 	}
-	if len(language) > 16 || strings.IndexFunc(language, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-') }) >= 0 {
-		language = ""
-	}
-	run := &inspectionRun{reader: s, second: second, round: v.Review.Round, session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff}
+	run := &inspectionRun{skill: m.activeMethod(), reader: s, second: second, round: v.Review.Round, session: m.session, task: v.Task.ID, phase: v.Phase, diff: v.Review.Diff}
 	m.launchInspection(run, cycle, inspectionRetry{plan: plan, language: language, results: make([]inspectionResult, len(plan.inputs)*(1+len(second)))})
 	return nil
 }
@@ -253,7 +256,7 @@ func (m *Model) inspect(id, language string, cycle *repairCycle, extra ...string
 // run tests or choose different providers. All inputs stay on this host.
 func (m *Model) retryInspection(id string) error {
 	report := m.currentInspection()
-	if report == nil || id == "" || report.RetryID != id || m.inspection.retry == nil || m.cycleActive() ||
+	if m.trialRunning() || report == nil || id == "" || report.RetryID != id || m.inspection.retry == nil || m.cycleActive() ||
 		m.resident.shuttingDown || m.confirmKeep || m.confirmRevert || m.decisionOpen || m.feedbackOpen {
 		return changed
 	}
@@ -282,7 +285,7 @@ func (m *Model) retryInspection(id string) error {
 			cache.results[i] = inspectionResult{}
 		}
 	}
-	run := &inspectionRun{reader: prev.reader, second: prev.second, round: prev.round, session: prev.session, task: prev.task, phase: prev.phase, diff: prev.diff}
+	run := &inspectionRun{skill: prev.skill, reader: prev.reader, second: prev.second, round: prev.round, session: prev.session, task: prev.task, phase: prev.phase, diff: prev.diff}
 	m.cycle = cycle
 	m.launchInspection(run, cycle, cache)
 	return nil
@@ -291,6 +294,10 @@ func (m *Model) retryInspection(id string) error {
 func (m *Model) launchInspection(run *inspectionRun, cycle *repairCycle, cache inspectionRetry) {
 	root := m.repoPath
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	run.project = m.practice
+	if rev := run.session.Review(); rev != nil {
+		run.files = len(rev.Files)
+	}
 	run.id, run.cancel, run.started = rand.Text(), cancel, time.Now()
 	run.view = cache.plan.progress(append([]speaker{run.reader}, run.second...), cache.results)
 	if old := m.reviewReport(); old != nil && !old.Running {
@@ -325,6 +332,11 @@ func (m *Model) launchInspection(run *inspectionRun, cycle *repairCycle, cache i
 			run.retry = &cache
 		}
 		run.view = report
+		if report.Error != "" {
+			m.recordInspection(run, "failed")
+		} else {
+			m.recordInspection(run, "done")
+		}
 		m.lastReport = nil
 		run.cancel = nil
 		if cycle == nil {

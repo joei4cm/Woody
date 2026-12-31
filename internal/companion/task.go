@@ -263,6 +263,9 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		} else if r.CanRetest && next != assets.Verify && glyph(c, reviewTest, locale.T(c, "重新验证"), false, busy) {
 			h.confirm(link.Operation{Kind: "retest"})
 		}
+		if w := h.view.Work; w != nil && w.Learning != nil && glyph(c, assets.Experiment, locale.T(c, "项目经验"), false, false) {
+			h.openLearning(true)
+		}
 		if glyph(c, reviewSave, locale.T(c, "保存审查"), false, busy) {
 			h.confirm(link.Operation{Kind: "save"})
 		}

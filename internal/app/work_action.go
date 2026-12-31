@@ -24,6 +24,12 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
 		return errors.New("请缩短内容并移除凭据")
 	}
+	if op.Kind == "learning" {
+		if !device.CanReceiveDraft() || !op.Confirmed || op.Learning == nil {
+			return changed
+		}
+		return m.applyLearning(*op.Learning, op.Mode, device)
+	}
 	if op.Kind == "steer" && op.Confirmed && device != nil && device.Full && device.Control {
 		return m.steer(op.Target, op.Text)
 	}

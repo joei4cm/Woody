@@ -14,6 +14,7 @@
 | 制作清单、日历、图片和短片 | [桌面工作流](guides/native-workflows.md) · [手机和平板接续](guides/native-workflows.md#在手机或平板接续) | [本机 ComfyUI 与任务恢复](guides/native-workflows.md#从画面描述到短片) |
 | 接入 Agent | [API、CLI、Pi 与 ACP 权限](guides/agent-runtime.md) | [订阅、成员角色和群聊](archive/gateways-and-rooms.md) |
 | 切换项目和验收 | [草稿隔离、返修与断线核对](guides/continuity-and-review.md) | [主机后台运行](devices/resident-host.md) |
+| 比较两种审查方法 | [项目经验、对照预算与技能回退](guides/project-learning.md) | [桌面端](media/workbench/woody-learning.png) · [手机](media/workbench/bullseye-learning.png) · [平板](media/workbench/tablet-learning.png) |
 | 找回任务 | [工作中心、搜索与手机待办](guides/find-tasks.md) | [保存会话、评审和回退](guides/workflow.md) |
 | 让成员分工 | [工作组与提示词](collaboration/teams.md) | [协作画布](collaboration/flow.md) · [接力与容错](collaboration/pals-and-relay.md) |
 | 交付代码 | [从 Issue 到工作树、PR 和 CI](collaboration/issue-delivery.md) | [GitHub 审查与多路复用器插件](guides/github-plugins.md) |

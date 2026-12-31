@@ -33,6 +33,9 @@ func (m *Model) studioButtons(c *ui.Context, p paint) {
 			}
 		}
 	}
+	if m.practice != nil && glyph(c, p, assets.Experiment, locale.T(c, "项目经验"), locale.T(c, "项目经验"), m.trialRunning(), false, true) {
+		m.openPreferences(settingsLearning)
+	}
 	label := locale.T(c, "并排差异")
 	if glyph(c, p, iconLayout, label, label, m.sideBySide, false, true) {
 		m.sideBySide = !m.sideBySide

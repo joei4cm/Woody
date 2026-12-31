@@ -302,6 +302,19 @@
       "usage": "Unified diff panel & file stats"
     },
     {
+      "name": "experiment",
+      "file": "svg/mono/experiment.svg",
+      "mode": "mono",
+      "category": "git",
+      "keywords": [
+        "experiment",
+        "compare",
+        "learning",
+        "review"
+      ],
+      "usage": "Compare project review methods"
+    },
+    {
       "name": "test-flask",
       "file": "svg/mono/test-flask.svg",
       "mode": "mono",

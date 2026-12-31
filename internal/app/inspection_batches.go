@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"woody/internal/agent"
 	"woody/internal/app/assets"
 	"woody/internal/core"
 	"woody/internal/link"
@@ -194,7 +193,8 @@ func (p inspectionPlan) review(ctx context.Context, root, language string, run *
 				in := p.inputs[i/len(readers)]
 				result := inspectionResult{problem: "复核失败，请检查成员连接"}
 				if ctx.Err() == nil {
-					reply, err := readReply(ctx, s.cli, s.bin, s.cfg, agent.InspectionPrompt+"\nLanguage: "+language, in.text, nil)
+					run.calls.Add(1)
+					reply, err := readReply(ctx, s.cli, s.bin, s.cfg, reviewInstructions(run.skill, language), in.text, nil)
 					if err == nil && ctx.Err() == nil {
 						rows, err := in.parse(reply.Text, root)
 						if err != nil {
