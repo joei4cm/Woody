@@ -89,7 +89,7 @@ func (in inspectInput) parse(text, root string) ([]link.Finding, error) {
 }
 
 func (m *Model) independent(id string, task *core.Task) bool {
-	if task == nil || id == "" || id == "fake" || id == task.AgentRef.ID || id == "provider:"+task.AgentRef.ID || id == m.selectedID || id == task.Assignee.ID {
+	if task == nil || id == "" || id == "fake" || id == task.AgentRef.ID || id == "provider:"+task.AgentRef.ID || id == m.selectedID || id == task.Assignee.ID || id == task.Writer().ID || id == task.Author().ID {
 		return false
 	}
 	for _, p := range m.parts {

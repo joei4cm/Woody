@@ -437,7 +437,7 @@ func (h *Host) handle(token, op string, pair pairing, cmd Command, gh GitHubRequ
 				if !device.Full || h.WorkAction == nil {
 					return 403, nil
 				}
-				if (cmd.Op.Kind == "workflow" || cmd.Op.Kind == "learning") && ticket == nil {
+				if (cmd.Op.Kind == "workflow" || cmd.Op.Kind == "learning" || cmd.Op.Kind == "arena") && ticket == nil {
 					return 409, nil
 				}
 				label, ok := Actions[cmd.Op.Kind]

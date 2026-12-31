@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/arena"
 	"woody/internal/core"
 	"woody/internal/link"
 	"woody/internal/locale"
@@ -26,6 +27,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 	if m.demo != demoNone {
 		st, task = m.demoTask()
 	}
+	trial := m.demo == demoNone && st == core.StatePlanned && m.arenaLocked()
 	editable := canCompose(st) && !m.session.ConflictGate() && m.demo == demoNone
 	m.subHeader(c, p, false, func() {
 		assets.Symbol(c, iconDM).TextColor(p.brand)
@@ -34,7 +36,9 @@ func (m *Model) composer(c *ui.Context, p paint) {
 			title = wg.Name
 		}
 		ui.Text(c, title).Bold().SingleLine().Grow(1)
-		if task != nil {
+		if trial {
+			pill(c, locale.T(c, "工程试跑"), p.brand, p.subtle, p.subtle)
+		} else if task != nil {
 			statusPill(c, p, string(st))
 		}
 	})
@@ -47,12 +51,31 @@ func (m *Model) composer(c *ui.Context, p paint) {
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					assets.Symbol(c, iconAgentLocal).TextColor(p.brand)
-					ui.Text(c, task.AgentRef.Name).FontSize(13).Bold().SingleLine().Grow(1)
+					name := task.Author().Name
+					if trial && m.sandbox.plan != nil {
+						name = m.sandbox.plan.selected.cfg.Name()
+					}
+					ui.Text(c, name).FontSize(13).Bold().SingleLine().Grow(1)
 					ui.Text(c, locale.T(c, "执行成员")).FontSize(11).TextColor(p.ink3)
 				})
 				phase := map[core.State]string{
 					core.StatePlanning: locale.T(c, "正在整理执行步骤。"), core.StatePlanned: locale.T(c, "计划已就绪。请核对步骤，确认后开始执行。"), core.StateRunning: locale.T(c, "正在执行计划，可以随时取消。"), core.StateReviewing: locale.T(c, "执行结束。请检查文件差异和测试结果。"), core.StateCancelled: locale.T(c, "任务已停止。"), core.StateFailed: locale.T(c, "任务未完成，请查看恢复说明。"),
 				}[st]
+				if trial {
+					s := m.sandbox
+					switch {
+					case s.cancel != nil:
+						phase = locale.T(c, "检查中…")
+					case s.run != nil && s.run.Record.State == "cancelled":
+						phase = locale.T(c, "已取消")
+					case s.run != nil && s.run.After == "":
+						phase = locale.T(c, "检查失败")
+					case s.run != nil:
+						phase = locale.T(c, "通过率") + "  ·  " + s.run.Before + " → " + s.run.After
+					default:
+						phase = locale.T(c, "等待确认")
+					}
+				}
 				if phase != "" {
 					ui.Text(c, phase).TextColor(p.ink2).FontSize(13)
 				}
@@ -371,10 +394,41 @@ func (m *Model) hero(c *ui.Context, p paint, title, caption string) {
 	})
 }
 
+func (m *Model) arenaPage(c *ui.Context, p paint, w *arena.View) {
+	m.subHeader(c, p, false, func() {
+		if !m.arenaLocked() && glyph(c, p, iconBack, locale.T(c, "返回"), locale.T(c, "返回"), false, false, true) {
+			m.arenaOpen = false
+		}
+		assets.Symbol(c, assets.Experiment).TextColor(p.brand)
+		ui.Text(c, locale.T(c, "工程试跑")).Bold().Grow(1)
+	})
+	ui.Scroll(c.Key(w.Token)).Grow(1).Children(func() {
+		assets.Enter(c, ui.Column(c)).Padding(14, 16).Gap(9).Children(func() {
+			m.arenaPanel.Show(c, w, false, false, func(a arena.Action) {
+				if e := m.arenaAction(a, nil); e != nil && m.sandbox != nil {
+					m.sandbox.problem = e.Error()
+				}
+			})
+		})
+	})
+}
 func (m *Model) plan(c *ui.Context, p paint, steps []string) {
+	if m.demo == demoNone && (m.arenaOpen || m.arenaLocked()) {
+		if v := m.arenaView(); v != nil {
+			m.arenaPage(c, p, v)
+			return
+		}
+	}
 	m.subHeader(c, p, false, func() {
 		assets.Symbol(c, iconPlan).TextColor(p.brand)
 		ui.Text(c, locale.T(c, "执行计划")).Bold().Grow(1)
+		if m.demo == demoNone && m.arenaEligible(m.session.Live()) {
+			m.actionButton(c, p, locale.T(c, "工程试跑"), assets.Experiment, false, false, func() {
+				if m.arenaView() != nil {
+					m.arenaOpen = true
+				}
+			})
+		}
 		pill(c, locale.T(c, "等待确认"), p.amber, p.amberBg, p.amberBg)
 	})
 	ui.Scroll(c).Grow(1).Children(func() {

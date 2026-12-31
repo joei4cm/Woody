@@ -58,6 +58,7 @@ type hostPanel struct {
 // requests that arrived before a project switch but have not been admitted.
 func (m *Model) stopSharing() { m.endSharing(false) }
 func (m *Model) endSharing(preserve bool) {
+	m.revokeArena(nil)
 	if m.practice != nil && m.practice.owner != nil {
 		m.discardTrial()
 	}
@@ -106,6 +107,7 @@ func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.resident.shuttingDown = true
+	m.closeArena()
 	m.discardTrial()
 	m.stopComputer()
 	m.stopDirector()
@@ -146,6 +148,7 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	m.sharing.pulls = map[*link.Device]*pullPanel{}
 	h.GitHub = m.deviceGitHub
 	h.OnRevoke = func(d *link.Device) {
+		m.revokeArena(d)
 		if m.practice != nil && m.practice.owner == d {
 			m.discardTrial()
 		}
@@ -183,7 +186,7 @@ func (m *Model) projectView() (link.Snapshot, string) {
 			v.Notice = "正在停止并检查工作区"
 		}
 	case core.StatePlanned:
-		v.CanConfirm = true
+		v.CanConfirm = !m.arenaLocked()
 	case core.StateReviewing:
 		v.Notice = "请在主机验收或回退"
 	}
@@ -195,7 +198,7 @@ func (m *Model) projectView() (link.Snapshot, string) {
 	if t := live.Task; t != nil && live.State != core.StateTaskDraft && live.State != core.StateRepoOpen {
 		v.Goal = limited(scrub(t.Description), 6000)
 		if !v.CanPlan {
-			v.Agent = limited(scrub(t.AgentRef.Name), 96)
+			v.Agent = limited(scrub(t.Author().Name), 96)
 			v.Verification = limited(scrub(testLabel(live.Verification)), 300)
 		}
 		if v.CanConfirm && (len(t.Description) > 6000 || len(t.Steps) > 48 || len(t.Source.ContextRefs) > 32 || len([]rune(testLabel(live.Verification))) > 300) {

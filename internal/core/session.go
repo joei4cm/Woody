@@ -491,7 +491,7 @@ func (s *Session) Confirm(ctx context.Context) error {
 // confirmation cannot start another plan, even if it has the same task ID.
 // started runs after the transition and before any agent work.
 func (s *Session) ConfirmAt(ctx context.Context, phase string, started func()) error {
-	return s.confirm(ctx, phase, "", started)
+	return s.confirm(ctx, phase, "", started, nil)
 }
 
 // RepairAt claims only this exact reviewed phase. There is no public planned
@@ -500,10 +500,25 @@ func (s *Session) RepairAt(ctx context.Context, phase, evidence string, started 
 	if phase == "" || evidence == "" || len(evidence) > 48000 {
 		return ErrState
 	}
-	return s.confirm(ctx, phase, evidence, started)
+	return s.confirm(ctx, phase, evidence, started, nil)
 }
 
-func (s *Session) confirm(ctx context.Context, phase, evidence string, started func()) error {
+// A verified publication owns this phase only. Never replace the user's
+// default agent or give the proposed model a live tool session.
+type publication struct {
+	base  string
+	ref   AgentRef
+	patch agent.Agent
+}
+
+func (s *Session) PublishAt(ctx context.Context, phase, base string, ref AgentRef, patch agent.Agent) error {
+	if phase == "" || base == "" || patch == nil || ref.ID == "" {
+		return ErrState
+	}
+	return s.confirm(ctx, phase, "", nil, &publication{base, ref, patch})
+}
+
+func (s *Session) confirm(ctx context.Context, phase, evidence string, started func(), pub *publication) error {
 	s.mu.Lock()
 	if s.task == nil || (phase != "" && phase != s.phaseID) {
 		s.mu.Unlock()
@@ -511,7 +526,7 @@ func (s *Session) confirm(ctx context.Context, phase, evidence string, started f
 	}
 	var base baseline.Baseline
 	if evidence != "" {
-		if ctx.Err() != nil || s.verification.Skip || len(s.history)+1 >= maxReviewRounds || s.agent == nil || s.agentRef.ID != s.task.AgentRef.ID {
+		if ctx.Err() != nil || s.verification.Skip || len(s.history)+1 >= maxReviewRounds || s.agent == nil || s.task.TrialAgent != nil || s.agentRef.ID != s.task.AgentRef.ID {
 			s.mu.Unlock()
 			return ErrState
 		}
@@ -543,6 +558,13 @@ func (s *Session) confirm(ctx context.Context, phase, evidence string, started f
 			return errors.New("工作区已变更，请返回审查并核对后再执行")
 		}
 	}
+	if pub != nil {
+		if pub.base != base.ID || s.hasPrevious() || s.conflictGate || s.verification.Skip || ctx.Err() != nil {
+			s.mu.Unlock()
+			return ErrState
+		}
+		s.task.TrialAgent = &pub.ref
+	}
 	s.base = base
 	s.task.BaselineID = base.ID
 	verification, instructions := s.verification, s.instructions
@@ -556,6 +578,9 @@ func (s *Session) confirm(ctx context.Context, phase, evidence string, started f
 	task := *s.task
 	repo := s.repo
 	worker := s.agent
+	if pub != nil {
+		worker = pub.patch
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	s.runCancel = cancel
 	s.traceLost = false

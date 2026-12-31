@@ -43,6 +43,7 @@ func (s *Session) Revise(feedback string) error {
 // Caller holds mu. Automated evidence stays out of the original user goal.
 func (s *Session) stageRevision(feedback string) {
 	s.history = append(s.history, checkpoint{s.base, *s.exitSnap, *s.task, *s.review, s.instructions})
+	s.task.TrialAgent = nil
 	if feedback != "" {
 		s.task.Description += "\n\n审查反馈 · " + feedback
 	}

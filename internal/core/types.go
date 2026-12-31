@@ -195,9 +195,26 @@ type Task struct {
 	Steps       []string  `json:"steps"`
 	BaselineID  string    `json:"baseline_id"`
 	AgentRef    AgentRef  `json:"agent_ref"`
+	TrialAgent  *AgentRef `json:"trial_agent,omitempty"`
 	Source      Source    `json:"source"`
 	Handoff     *Handoff  `json:"handoff,omitempty"`
 	Writeback   Writeback `json:"writeback"`
+}
+
+// Author is the writer of this round. A trial never changes the original
+// session binding used for recovery or a later, manually approved revision.
+func (t Task) Author() AgentRef {
+	if t.TrialAgent != nil {
+		return *t.TrialAgent
+	}
+	return t.AgentRef
+}
+
+func (t Task) Writer() Assignee {
+	if t.TrialAgent != nil {
+		return Assignee{Kind: AssigneeAgent, ID: "provider:" + t.TrialAgent.ID}
+	}
+	return t.Assignee
 }
 
 // Event is one named record. Data holds the fields the acceptance table
