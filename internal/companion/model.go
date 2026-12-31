@@ -18,6 +18,8 @@ import (
 )
 
 type host struct {
+	lesson                         assets.LearningPanel
+	lessonReview                   bool
 	loanPicker                     assets.Lending
 	guidance                       assets.Guidance
 	shelf                          assets.Shelf

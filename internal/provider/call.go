@@ -119,16 +119,30 @@ func Generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	return generate(ctx, a, system, user, tools, delta, false, nil)
 }
 func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string), workspace bool, image []byte) (CallResult, error) {
+	return generateRequest(ctx, a, system, user, tools, delta, workspace, image, nil)
+}
+
+// A non-nil token identifies a pre-validated, frozen, non-streaming probe.
+// In particular, no metadata request may consume an extra trial call.
+func generateRequest(ctx context.Context, a ConfiguredAgent, system, user string, tools bool, delta func(string), workspace bool, image []byte, probeToken *string) (CallResult, error) {
 	var result CallResult
 	result.workspace = workspace
-	if err := a.Ready(); err != nil {
-		return result, err
+	probe := probeToken != nil
+	if !probe {
+		if err := a.Ready(); err != nil {
+			return result, err
+		}
 	}
 	if tools && !a.Route.Edit {
 		return result, errors.New("此成员未启用文件工具")
 	}
 	r := a.Connection()
-	token := os.Getenv(r.KeyEnv)
+	var token string
+	if probe {
+		token = *probeToken
+	} else {
+		token = os.Getenv(r.KeyEnv)
+	}
 	rd := redact.New([]string{token}, r.Base)
 	if utf8.RuneCountInString(system+user) > r.Context-r.MaxOutput {
 		return result, errors.New("超过上下文限制，请缩短消息或引用")
@@ -168,6 +182,10 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
 	if err != nil {
 		return result, errors.New("接口地址无效")
+	}
+	if probe {
+		// Do not make a charged POST replayable.
+		req.GetBody = nil
 	}
 	req.Header.Set("Content-Type", "application/json")
 	authorize(req, r, token)
@@ -214,8 +232,13 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		}
 		return nil
 	}
-	body := io.LimitReader(resp.Body, 8<<20)
-	if native && stream || strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+	limit := int64(8 << 20)
+	if probe {
+		// Reject oversized replies even when the prefix is valid JSON.
+		limit = probeResponseBytes + 1
+	}
+	body := io.LimitReader(resp.Body, limit)
+	if native && stream || !probe && strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
 		sc := bufio.NewScanner(body)
 		sc.Buffer(make([]byte, 4096), 2<<20)
 		ended := false
@@ -246,7 +269,7 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		}
 	} else {
 		raw, err := io.ReadAll(body)
-		if err != nil {
+		if err != nil || probe && len(raw) > probeResponseBytes {
 			return result, agent.Unavailable.Wrap(errors.New("读取响应失败"))
 		}
 		if err = parse(raw); native && err == nil {
@@ -254,6 +277,9 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 		} else if err != nil && err != io.EOF {
 			return CallResult{}, err
 		}
+	}
+	if probe && (len(result.Actions) > 0 || result.Usage.Output > r.MaxOutput) {
+		return CallResult{}, errors.New("响应格式无法识别，请检查接口协议")
 	}
 	if !tools && len(result.Edits) > 0 {
 		return CallResult{}, errors.New("只读请求不允许工具调用")
@@ -270,7 +296,7 @@ func generate(ctx context.Context, a ConfiguredAgent, system, user string, tools
 	result.Model = a.ModelID
 	result.Endpoint = r.Protocol
 	result.DurationMs = time.Since(start).Milliseconds()
-	if result.Usage.Window == 0 {
+	if !probe && result.Usage.Window == 0 {
 		result.Usage.Window = localWindow(ctx, a)
 	}
 	u := &result.Usage

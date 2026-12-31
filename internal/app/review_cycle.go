@@ -72,7 +72,7 @@ func (m *Model) canCycle(v core.LiveView) bool {
 
 func (m *Model) startCycle(id, language string, extra ...string) error {
 	v := m.session.Live()
-	if !m.canCycle(v) || !m.independent(id, v.Task) {
+	if m.trialRunning() || !m.canCycle(v) || !m.independent(id, v.Task) {
 		return changed
 	}
 	reader, ok := m.readSpeaker(id)
@@ -97,7 +97,7 @@ func (m *Model) startCycle(id, language string, extra ...string) error {
 	m.cycle = l
 	m.panel = "review"
 	m.reader = id
-	if report != nil && !report.Historical && reflect.DeepEqual(second, m.inspection.second) && report.Error == "" && len(report.Findings) > 0 && l.sameReader(m.inspection.reader) {
+	if report != nil && m.inspection.skill == m.activeMethod() && !report.Historical && reflect.DeepEqual(second, m.inspection.second) && report.Error == "" && len(report.Findings) > 0 && l.sameReader(m.inspection.reader) {
 		m.afterInspection(l, m.inspection)
 		return nil
 	}
@@ -181,16 +181,25 @@ func (m *Model) handleReport(l *repairCycle, run *inspectionRun, v core.LiveView
 		l.view.Round++
 		l.view.Stage = "edit"
 		m.inspection = nil
-		ctx, cancel := context.WithCancel(context.Background())
+		parent := context.Background()
+		if m.meter != nil && m.meter.id == l.task {
+			parent = m.meter.context()
+		}
+		ctx, cancel := context.WithCancel(parent)
+		finishExecution := m.beginExecution()
 		l.cancel = cancel
 		go func() {
 			defer cancel()
-			err := l.session.RepairAt(ctx, run.phase, evidence, m.poke)
+			started := false
+			err := l.session.RepairAt(ctx, run.phase, evidence, func() { started = true; m.poke() })
 			m.mu.Lock()
 			defer m.poke()
 			defer m.mu.Unlock()
 			if l != m.cycle || !l.view.Active {
 				return
+			}
+			if started {
+				finishExecution()
 			}
 			l.cancel = nil
 			m.afterRepair(l, v.Review.Round, err)
@@ -283,7 +292,7 @@ func (m *Model) finishCycle(l *repairCycle, reason string) {
 // budget. A fresh identity also fences callbacks from a cancelled reader.
 func (m *Model) recheckLoop() error {
 	p := m.cycleView()
-	if p == nil || !p.CanRecheck {
+	if m.trialRunning() || p == nil || !p.CanRecheck {
 		return changed
 	}
 	next := *m.cycle
@@ -296,6 +305,7 @@ func (m *Model) recheckLoop() error {
 	l.view.Active, l.view.CheckOnly = true, true
 	l.view.Stage, l.view.Reason = "test", ""
 	ctx, cancel := context.WithCancel(context.Background())
+
 	l.cancel = cancel
 	if run := m.inspection; run != nil && run.session == l.session && run.phase == l.phase && !run.view.Running {
 		l.session.RecordInspection(run.phase, run.view.Name, run.started, run.finished, run.view.Error != "")

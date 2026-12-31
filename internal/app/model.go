@@ -95,6 +95,7 @@ type promptRun struct {
 // Model is everything the view reads. Mutations happen on the UI goroutine
 // except where a method says otherwise.
 type Model struct {
+	practice          *projectRuntime
 	prefs             settingsPanel
 	habits            assets.Habits
 	meter             *runMeter
@@ -712,6 +713,7 @@ func (m *Model) assignmentForSubmit() (string, string, core.Assignee) {
 }
 
 func (m *Model) recordTask(status core.State) {
+	m.recordVerdict(status)
 	if status == core.StateKept || status == core.StateReverted || status == core.StateTaskDraft {
 		m.retireReview()
 	}
@@ -981,6 +983,7 @@ func (m *Model) switchThread(repo, id string) {
 	unassigned := repo == m.repoPath && !m.fixture && (m.selectedID == "" || m.selectedID == "fake")
 	m.repoPath, m.selectedID = repo, id
 	if changedProject {
+		m.openLearning()
 		m.loadAlerts()
 	}
 	m.draft = m.thread().draft
@@ -1338,6 +1341,7 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 		}
 		ctx = m.meter.context()
 	}
+	finishExecution := m.beginExecution()
 	go func() {
 		ran := false
 		err := m.session.ConfirmAt(ctx, phase, func() {
@@ -1358,6 +1362,9 @@ func (m *Model) confirmAt(phase string, admitted chan<- bool) {
 		m.noteAuth()
 		m.mu.Lock()
 		st, _ := m.session.State()
+		if ran {
+			finishExecution()
+		}
 		m.recordTask(st)
 		if ran {
 			switch st {

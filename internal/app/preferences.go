@@ -7,6 +7,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/discover"
+	"woody/internal/learning"
 	"woody/internal/locale"
 	"woody/internal/provider"
 )
@@ -16,10 +17,12 @@ const (
 	settingsCLI
 	settingsAPI
 	settingsApps
+	settingsLearning
 	settingsVersion
 )
 
 type settingsPanel struct {
+	lesson   assets.LearningPanel
 	open     bool
 	section  int
 	query    string
@@ -37,6 +40,7 @@ func (m *Model) openPreferences(section int) {
 
 func (m *Model) settingsSection(section int) {
 	d := &m.prefs
+	d.lesson = assets.LearningPanel{}
 	d.section, d.query, d.notice = section, "", ""
 	if section == settingsCLI && len(m.agents) == 0 && !m.fixture {
 		m.ScanAgents()
@@ -95,6 +99,7 @@ func (m *Model) preferencesDialog(c *ui.Context, p paint) {
 		{"本机 CLI", iconAgentLocal},
 		{"模型 API", iconKey},
 		{"桌面应用", iconPanels},
+		{"项目经验", assets.Experiment},
 		{"关于与更新", iconRetry},
 	}
 	ui.DialogBase(c, &d.open, func(bg, panel ui.Element) {
@@ -215,6 +220,13 @@ func (m *Model) settingsContent(c *ui.Context, p paint) {
 		note(tr(d.notice))
 	}
 	switch d.section {
+	case settingsLearning:
+		d.lesson.Show(c, m.learningView(), false, m.learningBusy(), func(a learning.Action) {
+			d.notice = ""
+			if err := m.learningAction(a, c.Locale()); err != nil {
+				d.notice = err.Error()
+			}
+		})
 	case settingsHome:
 		m.connectionChoices(c, p)
 		ui.Box(c).Height(1).Margin(7, 0).Background(p.line)

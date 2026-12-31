@@ -6,9 +6,17 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"woody/internal/app/assets"
+	"woody/internal/learning"
 	"woody/internal/link"
 	"woody/internal/locale"
 )
+
+func (h *host) openLearning(review bool) {
+	h.goTo(settings)
+	h.lesson = assets.LearningPanel{}
+	h.lessonReview = review
+	h.panel = "learning"
+}
 
 var alertIcon = assets.Icon("history")
 
@@ -19,6 +27,22 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		return
 	}
 	section(c, "config"+h.panel, func() {
+		if h.panel == "learning" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if glyph(c, back, locale.T(c, "返回"), false, false) {
+					h.panel = ""
+					if h.lessonReview {
+						h.goTo(task)
+					}
+					return
+				}
+				title(c, locale.T(c, "项目经验"))
+			})
+			h.lesson.Show(c, w.Learning, true, h.busy || h.outstanding != nil, func(a learning.Action) {
+				m.issue(h, link.Operation{Kind: "learning", Confirmed: true, Learning: &a, Mode: c.Locale()})
+			})
+			return
+		}
 		if h.panel == "receipt" {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if glyph(c, back, locale.T(c, "返回"), false, false) {
@@ -158,6 +182,12 @@ func (m *Model) settingsPage(c *ui.Context, h *host) {
 		})
 		if entry.Clicked() {
 			h.panel = "alerts"
+		}
+		if w.Learning != nil {
+			line(c)
+			if gitActionRow(c, assets.Experiment, locale.T(c, "项目经验"), false) {
+				h.openLearning(false)
+			}
 		}
 		if len(m.hosts) > 1 || w.Cluster != nil {
 			line(c)

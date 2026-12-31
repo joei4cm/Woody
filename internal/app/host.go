@@ -58,6 +58,9 @@ type hostPanel struct {
 // requests that arrived before a project switch but have not been admitted.
 func (m *Model) stopSharing() { m.endSharing(false) }
 func (m *Model) endSharing(preserve bool) {
+	if m.practice != nil && m.practice.owner != nil {
+		m.discardTrial()
+	}
 	if m.director.repair.device != nil {
 		m.director.repair.stop()
 	}
@@ -103,6 +106,7 @@ func (m *Model) CloseSharing() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.resident.shuttingDown = true
+	m.discardTrial()
 	m.stopComputer()
 	m.stopDirector()
 	m.stopCycle()
@@ -141,7 +145,12 @@ func (m *Model) listen(port string, key ed25519.PrivateKey) {
 	h.CanvasSync = m.syncLive
 	m.sharing.pulls = map[*link.Device]*pullPanel{}
 	h.GitHub = m.deviceGitHub
-	h.OnRevoke = m.closeDeviceGitHub
+	h.OnRevoke = func(d *link.Device) {
+		if m.practice != nil && m.practice.owner == d {
+			m.discardTrial()
+		}
+		m.closeDeviceGitHub(d)
+	}
 	m.sharing.host = h
 	m.sharing.problem = ""
 }

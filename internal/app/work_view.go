@@ -320,5 +320,6 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 			w.Problem = "工具请求过长，请在主机核对"
 		}
 	}
+	w.Learning = m.learningView()
 	return w
 }
