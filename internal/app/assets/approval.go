@@ -111,6 +111,10 @@ func (fonts Typefaces) ToolInput(c *ui.Context, id, kind, input string, touch bo
 	raw := func() {
 		fonts.Monospace(ui.Text(c, input).Direction(ui.LeftToRight)).FontSize(fonts.CodeSize(c, 13)).Selectable()
 	}
+	if kind == "diff" && strings.HasPrefix(input, "diff --git ") {
+		fonts.Patch(c, input)
+		return
+	}
 	if kind != "edit" {
 		raw()
 		return

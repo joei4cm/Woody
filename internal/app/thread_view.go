@@ -22,7 +22,7 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 		ui.Row(c).Gap(2).Children(func() {
 			for i, label := range []string{locale.T(c, "执行"), locale.T(c, "询问"), locale.T(c, "规划")} {
 				mode := composeMode(i)
-				if mode == executeMode && textOnly {
+				if mode == executeMode && textOnly && !m.loanAvailable() {
 					continue
 				}
 				b := assets.Control(c).Label(label).Center().Gap(4).Height(24).Padding(0, 7).Radius(6).Disabled(m.waiting != nil)
@@ -39,6 +39,15 @@ func (m *Model) editorTools(c *ui.Context, p paint) {
 				}
 			}
 		})
+		if m.usingLoan() {
+			ui.Box(c).Grow(1)
+			if glyph(c, p, iconTest, locale.T(c, "项目测试"), locale.T(c, "项目测试"), false, m.waiting != nil, true) {
+				m.editVerify = m.verify
+				m.verifyError = ""
+				m.testsOpen = true
+			}
+			return
+		}
 		if !m.modelInComposer(c) {
 			ui.Box(c).Grow(1)
 		} else {
@@ -84,7 +93,7 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 		})
 	}
 	cfg, cli := m.selection()
-	if cli == "" && !cfg.Route.Edit && t.mode == executeMode {
+	if cli == "" && !cfg.Route.Edit && t.mode == executeMode && !m.loanAvailable() {
 		t.mode = askMode
 	}
 	if _, ok := m.activeWorkgroup(); ok && t.mode == executeMode {
@@ -118,7 +127,7 @@ func (m *Model) composeContext(c *ui.Context, p paint) {
 			m.actionButton(c, p, locale.T(c, "查看存档"), iconDiff, false, m.waiting != nil, func() { m.openSaves(true) })
 		})
 	}
-	if _, ok := m.activeWorkgroup(); cfg.Route.Edit && t.mode == executeMode && (!ok || !m.dispatchWorkgroup) {
+	if _, ok := m.activeWorkgroup(); cfg.Route.Edit && t.mode == executeMode && !m.usingLoan() && (!ok || !m.dispatchWorkgroup) {
 		hint := locale.T(c, "文件工具 · 仅可修改 @ 引用的现有文本文件，每个不超过 16 KiB。")
 		if cli == "" && cfg.Route.Engine == "" {
 			hint = locale.T(c, "引用上下文") + "  ·  @ / " + locale.T(c, "编码范围")

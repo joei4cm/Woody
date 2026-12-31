@@ -25,6 +25,7 @@ import (
 	"woody/internal/discover"
 	"woody/internal/extensions/mux"
 	"woody/internal/fakeagent"
+	"woody/internal/link"
 	"woody/internal/locale"
 	"woody/internal/modelopts"
 	"woody/internal/perf"
@@ -1273,6 +1274,12 @@ func (m *Model) startTask(batch *team.Batch, text, extra string, refs []core.Con
 	if batch != nil {
 		m.journalBatch(batch, 0, "")
 		batch.Leader = worker
+		if len(batch.Jobs) == 1 {
+			if pj, ok := batch.Jobs[0].Worker.(*poolJob); ok && strings.HasPrefix(pj.policy, link.Borrow) {
+				ref = core.AgentRef{ID: pj.policy, Name: batch.Jobs[0].Name, Kind: "remote"}
+				batch.Leader = nil
+			}
+		}
 		worker = batch
 	}
 	m.session.SetAgent(worker, ref)

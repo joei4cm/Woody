@@ -346,7 +346,7 @@ func minDeadline(a, b time.Time) time.Time {
 // and undo gates. Only the initiating grant sees a live dispatch ticket.
 func (m *Model) delegate(device *link.Device, j *team.Job, node, peer string) error {
 	j.Scope = strings.TrimRight(j.Scope, "/")
-	if device == nil || !device.Full || node != link.Pool && !nodeKey.MatchString(node) || node == m.sharing.node || peer == "" || len(peer) > 180 || len(j.Goal) > 8500 || len(j.Scope) > 512 || !filepath.IsLocal(j.Scope) || sensitivePath(j.Scope) || strings.ContainsAny(j.Scope, "\n\r\x00") || scrub(j.Goal+j.Scope+peer) != j.Goal+j.Scope+peer || j.Worker == nil {
+	if device == nil || !device.Full || node != link.Pool && !nodeKey.MatchString(node) || node == m.sharing.node || peer == "" || len(peer) > 180 || len(j.Goal) > 8500 || len(j.Scope) > 512 || !filepath.IsLocal(j.Scope) || sensitivePath(j.Scope) || strings.ContainsAny(j.Scope, "\n\r\x00") || scrub(j.Goal+j.Scope+peer) != j.Goal+j.Scope+peer || j.Worker == nil && !(node == link.Pool && strings.HasPrefix(peer, link.Borrow)) {
 		return changed
 	}
 	if node == link.Pool {

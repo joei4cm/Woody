@@ -64,7 +64,7 @@ func (m *Model) cycleView() *link.RepairLoop {
 }
 
 func (m *Model) canCycle(v core.LiveView) bool {
-	return !m.cycleActive() && v.State == core.StateReviewing && v.Task != nil && v.Review != nil &&
+	return !m.borrowedBatch() && !m.cycleActive() && v.State == core.StateReviewing && v.Task != nil && v.Review != nil &&
 		!v.Review.Stale && v.Review.TestStatus != core.TestRunning && len(v.Review.Files) > 0 &&
 		!v.Verification.Skip && v.Review.TestCommand == v.Verification.Label() && !v.Conflict &&
 		!m.resident.shuttingDown && !m.feedbackOpen && !m.decisionOpen && !m.confirmKeep && !m.confirmRevert

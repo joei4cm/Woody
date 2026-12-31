@@ -71,6 +71,7 @@ func (m *Model) rotateDraft() {
 }
 
 type thread struct {
+	borrowed, borrowPath   string
 	room                   assets.DraftRoom
 	outline                assets.Outline
 	input                  *mediaInput

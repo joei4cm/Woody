@@ -44,6 +44,9 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 				info.Writers = append(info.Writers, link.Preset{ID: id, Name: limited(scrub(m.relayName(id)), 100)})
 			}
 		}
+		if q.ID == "loan-v1" {
+			info.Loan = m.loan(t)
+		}
 		m.mu.Unlock()
 		info.Compatible = q.Base == "" || team.HasBase(ctx, repo, q.Base) && (q.Repo == "git" || forge.SameRepository(ctx, repo, q.Repo))
 		return link.Reply{Info: &info}, nil
@@ -79,6 +82,12 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 	}
 	if r != nil && time.Now().After(r.Until) {
 		return link.Reply{State: "closed"}, nil
+	}
+	if q.Op == "borrow" || q.Op == "receipt" {
+		return m.serveLoan(p, t, q, r)
+	}
+	if r != nil && r.Job.Mode == "loan" {
+		return link.Reply{}, changed
 	}
 	if q.Op == "claim" {
 		if q.Job == nil || q.Job.ID != q.ID {
@@ -185,7 +194,7 @@ func (m *Model) servePeer(ctx context.Context, p *pool, from string, q link.Quer
 // execution. A coordinator signature cannot authorize a second CLI launch.
 func (p *pool) retry(id string) error {
 	r := p.inbox[id]
-	if r == nil || r.Result.State != "interrupted" || time.Now().After(r.Until) || time.Now().After(p.Links[r.From].Until) {
+	if r == nil || r.Job.Mode == "loan" || r.Result.State != "interrupted" || time.Now().After(r.Until) || time.Now().After(p.Links[r.From].Until) {
 		return changed
 	}
 	r.Result.State = "queued"

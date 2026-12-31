@@ -18,6 +18,9 @@ func hasPool(w *link.Workbench) bool {
 }
 func (m *Model) routeValid(h *host, node, peer string) bool {
 	if node == link.Pool {
+		if strings.HasPrefix(peer, link.Borrow) {
+			return loanName(h, peer) != ""
+		}
 		return hasPool(h.view.Work) && peer != ""
 	}
 	return peer != "" && m.destination(node) != nil
@@ -113,6 +116,7 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 			})
 		}
 		activities(c, x)
+		m.loanGuidance(c, h, x)
 		for _, n := range x.Nodes {
 			card(c, func() {
 				state := locale.T(c, "离线")
@@ -132,6 +136,19 @@ func (m *Model) poolPage(c *ui.Context, h *host) {
 				})
 				if n.Platform != "" {
 					muted(c, strings.Join([]string{n.Project, n.Platform, fmt.Sprintf(locale.T(c, "%d 名成员"), len(n.Writers))}, "  ·  "))
+				}
+				if n.Incoming {
+					var options []link.Preset
+					for _, a := range w.Members {
+						if a.Lendable {
+							options = append(options, link.Preset{ID: a.ID, Name: a.Name})
+						}
+					}
+					h.loanPicker.Pick(c, n, options, true, func(id string) {
+						h.confirm(link.Operation{Kind: "lend", Node: n.Node, Target: n.Lending, Peer: id, Text: n.Name})
+					})
+				} else if n.Loan != nil {
+					ui.Text(c, locale.T(c, "远端成员")+"  ·  "+n.Loan.Name).FontSize(13).TextColor(c.Theme().Accent)
 				}
 				for _, a := range n.Writers {
 					ui.Text(c, a.Name).SingleLine().FontSize(13)
@@ -185,6 +202,9 @@ func activities(c *ui.Context, x *link.Cluster) {
 	if x.Warning != "" {
 		muted(c, locale.T(c, x.Warning))
 	}
+	if len(x.Tasks) > 0 && !slices.ContainsFunc(x.Tasks, func(a link.Activity) bool { return a.Round == 0 || a.State != "running" && a.State != "offline" }) {
+		return
+	}
 	if len(x.Tasks) == 0 && x.Bytes == 0 {
 		return
 	}
@@ -199,6 +219,9 @@ func activities(c *ui.Context, x *link.Cluster) {
 			muted(c, byteLabel(int(x.Bytes))+" / 512 MiB")
 		})
 		for i, a := range x.Tasks {
+			if a.Round > 0 && (a.State == "running" || a.State == "offline") {
+				continue
+			}
 			state := locale.T(c, label(a.State))
 			if a.State == "transfer" && a.Size > 0 {
 				state = fmt.Sprintf("%d%%", a.Sent*100/a.Size)
@@ -213,4 +236,33 @@ func activities(c *ui.Context, x *link.Cluster) {
 			})
 		}
 	})
+}
+
+func loanName(h *host, peer string) string {
+	if w := h.view.Work; hasPool(w) {
+		for _, n := range w.Cluster.Nodes {
+			if a := n.Loan; !n.Incoming && n.Online && a != nil && peer == link.Borrow+n.Node+"/"+a.ID {
+				return a.Name + " @ " + n.Name
+			}
+		}
+	}
+	return ""
+}
+func loanSummary(c *ui.Context, h *host, peer string) {
+	name := loanName(h, peer)
+	if name == "" {
+		muted(c, locale.T(c, "离线"))
+		return
+	}
+	assets.Change(c, ui.Text(c, name+" → "+hostIdentity(h)), peer).FontSize(13).FontWeight(550).TextColor(c.Theme().Accent)
+	muted(c, locale.T(c, assets.LoanNotice))
+}
+func (m *Model) loanGuidance(c *ui.Context, h *host, x *link.Cluster) {
+	h.guidance.Show(c, x.Tasks, true, h.busy || h.outstanding != nil, func(a link.Activity, text string) {
+		m.issue(h, link.Operation{Kind: "steer", Target: a.Steering, Text: text, Path: a.ID, Confirmed: true})
+	})
+}
+
+func hasLoan(w *link.Workbench) bool {
+	return hasPool(w) && slices.ContainsFunc(w.Cluster.Nodes, func(n link.Machine) bool { return !n.Incoming && n.Online && n.Loan != nil })
 }

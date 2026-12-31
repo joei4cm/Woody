@@ -23,8 +23,10 @@ var iconDevices = assets.Icon("devices")
 var iconResident = assets.Icon("monitor")
 
 type hostPanel struct {
-	live    liveSpace
-	studios map[*link.Device]*deviceStudio
+	loanPicker assets.Lending
+	guidance   assets.Guidance
+	live       liveSpace
+	studios    map[*link.Device]*deviceStudio
 	directPanel
 	networks                    []link.Network
 	serveHelp, adFailed, qrTail bool
@@ -452,8 +454,25 @@ func (m *Model) hostDialog(c *ui.Context, p paint) {
 							ui.Text(c, trustLabel(c, n.Until)).FontSize(12)
 							m.actionButton(c, p, locale.T(c, "撤销"), nil, false, false, func() { _ = m.unlink(pool, n.Node) })
 						})
+						if n.Incoming {
+							var options []link.Preset
+							for _, id := range m.loanIDs() {
+								if s, ok := m.loanSpeaker(id); ok {
+									options = append(options, link.Preset{ID: id, Name: s.name})
+								}
+							}
+							d.loanPicker.Pick(c, n, options, false, func(id string) {
+								if e := m.lend(n.Node, n.Lending, id); e != nil {
+									d.problem = e.Error()
+								}
+							})
+						} else if n.Loan != nil {
+							ui.Text(c, locale.T(c, "远端成员")+"  ·  "+n.Loan.Name).FontSize(12).TextColor(p.brand)
+						}
+
 					}
 					if len(v.Tasks) > 0 {
+						m.loanGuidance(c, v.Tasks)
 						ui.Text(c, fmt.Sprintf("%s · %.1f / 512 MiB", locale.T(c, "后台任务"), float64(v.Bytes)/(1<<20))).FontSize(13)
 						for _, a := range v.Tasks {
 							if a.Retry {
