@@ -41,8 +41,13 @@ func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 			m.actionButton(c, p, locale.T(c, "上一轮"), nil, false, locked, func() { m.openDecision("回到上一轮") })
 		}
 		m.actionButton(c, p, locale.T(c, "局部处理"), nil, false, locked || m.roundOnly, func() { m.openDecision("") })
-		m.actionButton(c, p, locale.T(c, "继续修改"), iconDM, false, locked, func() { m.openFeedback("") })
+		if !m.borrowedBatch() {
+			m.actionButton(c, p, locale.T(c, "继续修改"), iconDM, false, locked, func() { m.openFeedback("") })
+		}
 	})
+	if m.borrowedBatch() {
+		ui.Text(c, locale.T(c, assets.NewLoanPlan)).Padding(4, 14).TextColor(p.ink2).FontSize(12)
+	}
 	if rev.Notice != "" {
 		ui.Text(c, rev.Notice).Padding(4, 14).TextColor(p.amber).FontSize(12)
 	}
@@ -51,6 +56,10 @@ func (m *Model) reviewBar(c *ui.Context, p paint, rev *core.Review) {
 	}
 }
 func (m *Model) openFeedback(quote string) {
+	if m.borrowedBatch() {
+		m.actionError = assets.NewLoanPlan
+		return
+	}
 	m.feedbackOpen = true
 	m.quote = quote
 	m.includeLog = false
@@ -78,6 +87,10 @@ func (m *Model) openDecision(d string) {
 }
 func reviewExcerpt(log, root string) string { return limited(reviewPatch(log, "", root), 5000) }
 func (m *Model) followUp(rev *core.Review, excerpt string) {
+	if m.borrowedBatch() {
+		m.actionError = assets.NewLoanPlan
+		return
+	}
 	text := strings.TrimSpace(m.feedback)
 	if text == "" {
 		m.actionError = "请填写修改意见"

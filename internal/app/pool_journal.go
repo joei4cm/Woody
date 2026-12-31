@@ -21,8 +21,9 @@ import (
 )
 
 type checkpoint struct {
-	Role                                                                 deps.Role `json:",omitempty"`
-	Sent, Size                                                           int       `json:"-"`
+	Remote                                                               *borrowState `json:",omitempty"`
+	Role                                                                 deps.Role    `json:",omitempty"`
+	Sent, Size                                                           int          `json:"-"`
 	Member, Name, Goal, Scope, Policy, State, Route, Note, Repo, Binding string
 	After                                                                []int
 	Dispatch                                                             link.Dispatch
@@ -63,6 +64,9 @@ func (m *Model) poolJob(j *team.Job, policy, repo string) error {
 	p := m.sharing.pool
 	if p == nil || len(policy) > 256 {
 		return changed
+	}
+	if strings.HasPrefix(policy, link.Borrow) {
+		return m.borrowJob(j, policy, repo)
 	}
 	valid := false
 	for _, v := range p.machines() {
@@ -106,6 +110,10 @@ func (m *Model) journalBatch(b *team.Batch, issue int, account string) {
 			w.log = l
 			w.index = i
 			c.Policy = w.policy
+			if strings.HasPrefix(w.policy, link.Borrow) {
+				node, _, _ := strings.Cut(strings.TrimPrefix(w.policy, link.Borrow), "/")
+				c.Remote = &borrowState{Epoch: p.Links[node].Epoch, Until: p.Links[node].Until}
+			}
 			c.Repo = w.repo
 		}
 		// An interactive dispatch always requires its original device.
@@ -159,6 +167,10 @@ func (l *journal) Begin(q agent.Request, head string) error {
 func (l *journal) Start(i int) (*team.Checkpoint, error) {
 	l.m.mu.Lock()
 	c := l.Jobs[i]
+	if c.Remote != nil && c.Dispatch.ID != "" && !l.live(c) {
+		l.m.mu.Unlock()
+		return nil, changed
+	}
 	if c.State == "ready" {
 		l.m.mu.Unlock()
 		b, e := l.p.store.Get(c.Artifact)
@@ -185,6 +197,9 @@ func (l *journal) Save(i int, c team.Checkpoint) error {
 	l.m.mu.Lock()
 	defer l.m.mu.Unlock()
 	r := &l.Jobs[i]
+	if r.Remote != nil && !l.live(*r) {
+		return changed
+	}
 	r.State = "ready"
 	r.Artifact = a
 	r.Note = c.Note
@@ -226,6 +241,14 @@ func (l *journal) activities() []link.Activity {
 		name := l.p.Links[d.Node].Name
 		if name == "" {
 			name = j.Name
+		}
+		if r := j.Remote; r != nil {
+			a := link.Activity{ID: d.ID, Name: j.Name, Scope: j.Scope, State: state, Round: len(r.Calls), Delivered: r.Delivered, Pending: len(r.Notes) - r.Delivered}
+			if state == "running" && !r.Frozen && len(r.Notes) < maxNotes && len(r.Calls) < maxCalls && l.State == "running" {
+				a.Steering = r.Cursor
+			}
+			out = append(out, a)
+			continue
 		}
 		out = append(out, link.Activity{ID: d.ID, Name: name, State: state, Member: d.Member, Scope: j.Scope, Sent: j.Sent, Size: max(j.Size, j.Artifact.Size)})
 	}

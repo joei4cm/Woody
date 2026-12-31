@@ -55,6 +55,7 @@ type TaskUsage struct {
 }
 
 type Workbench struct {
+	Borrowed      bool           `json:",omitempty"`
 	Studio        *StudioView    `json:",omitempty"`
 	TaskUsage     *TaskUsage     `json:",omitempty"`
 	ReplySummary  string         `json:",omitempty"`
@@ -108,6 +109,7 @@ type Workbench struct {
 }
 type Preset struct{ ID, Name string }
 type Member struct {
+	Lendable bool `json:",omitempty"`
 	// Only the ACP policy category is shared. The client cannot set host policy.
 	ToolPolicy                                                            string `json:",omitempty"`
 	Controls                                                              modelopts.Controls
@@ -200,6 +202,7 @@ type Operation struct {
 }
 
 var Actions = map[string]string{
+	"lend": "共享成员", "steer": "追加指令",
 	"workflow":    "工作流",
 	"recheckLoop": "复测并复核", "reviewLoop": "自动返修", "stopLoop": "停止返修",
 	"retryInspection": "重试失败批次", "inspectReview": "独立复核", "stopInspection": "停止复核",

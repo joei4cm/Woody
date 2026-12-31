@@ -1462,6 +1462,9 @@ func (m *Model) runProgress(c *ui.Context, p paint) {
 }
 
 func (m *Model) runningView(c *ui.Context, p paint) {
+	if !m.sharing.open && m.sharing.pool != nil && m.sharing.pool.queue != nil {
+		m.loanGuidance(c, m.sharing.pool.queue.activities())
+	}
 	m.subHeader(c, p, false, func() {
 		statusDot(c, p.amberDot)
 		ui.Text(c, locale.T(c, "正在执行")).Bold()

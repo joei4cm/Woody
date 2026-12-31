@@ -84,6 +84,17 @@ type Journal interface {
 	Seal() error
 	Finish(bool)
 }
+
+// Remote grants can expire during review or while project tests run.
+type grantChecker interface{ CheckLoans(context.Context) error }
+
+func (b *Batch) checkGrants(ctx context.Context) error {
+	if g, ok := b.Journal.(grantChecker); ok {
+		return g.CheckLoans(ctx)
+	}
+	return nil
+}
+
 type Batch struct {
 	reviewBase    revision
 	reviewTask    string
@@ -374,6 +385,9 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 	// Tests and publishing can have external side effects. Never replay
 	// those automatically after a crash.
 	if b.Journal != nil {
+		if err = b.checkGrants(ctx); err != nil {
+			return agent.Result{}, err
+		}
 		if err = b.Journal.Seal(); err != nil {
 			return agent.Result{}, err
 		}
@@ -438,6 +452,9 @@ func (b *Batch) Run(ctx context.Context, req agent.Request, emit func(agent.Step
 	}
 	if b.RequirePass && (result.TestExit == nil || *result.TestExit != 0 || agent.NoTests(result.OutputTail)) {
 		return result, nil
+	}
+	if err = b.checkGrants(ctx); err != nil {
+		return agent.Result{}, err
 	}
 	step(publish, "started")
 	if err := deliver(ctx, req, checkout, base, changes); err != nil {

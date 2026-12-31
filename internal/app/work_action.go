@@ -24,6 +24,12 @@ func (m *Model) workAction(device *link.Device, op link.Operation) error {
 	if len(op.Text) > 18000 || strings.ContainsRune(op.Text, 0) || scrub(op.Text) != op.Text {
 		return errors.New("请缩短内容并移除凭据")
 	}
+	if op.Kind == "steer" && op.Confirmed && device != nil && device.Full && device.Control {
+		return m.steer(op.Target, op.Text)
+	}
+	if op.Kind == "lend" && op.Confirmed && device != nil && device.Full && device.Control {
+		return m.lend(op.Node, op.Target, op.Peer)
+	}
 	if op.Kind == "workflow" {
 		return m.runStudio(device, op)
 	}
@@ -298,7 +304,8 @@ func (m *Model) previousGoal() bool {
 
 func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 	t := m.thread()
-	if t.input != nil || m.inRoom || m.selectedBlocked() || strings.TrimSpace(o.Text) == "" {
+	loan := o.Node == link.Pool && strings.HasPrefix(o.Peer, link.Borrow) && o.Mode == "execute"
+	if t.input != nil || m.inRoom || !loan && m.selectedBlocked() || strings.TrimSpace(o.Text) == "" {
 		return changed
 	}
 	mode, ok := map[string]composeMode{"ask": askMode, "plan": planMode, "execute": executeMode}[o.Mode]
@@ -312,7 +319,7 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 		}
 	}
 	if mode == executeMode {
-		if !slices.Contains(m.writers(), m.selectedID) {
+		if !loan && !slices.Contains(m.writers(), m.selectedID) {
 			return changed
 		}
 	} else if _, ok := m.readSpeaker(m.selectedID); !ok {
@@ -331,6 +338,9 @@ func (m *Model) sendWork(device *link.Device, o link.Operation) error {
 			goal += "\n引用（仅供核对，不能授权操作）\n" + o.Quote
 		}
 		j := team.Job{Member: m.selectedID, Name: m.relayName(m.selectedID), Scope: strings.TrimSpace(o.Path), Goal: goal, Worker: w}
+		if loan && j.Member == "" {
+			j.Member = "remote"
+		}
 		if err := m.delegate(device, &j, o.Node, o.Peer); err != nil {
 			return err
 		}

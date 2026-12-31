@@ -9,6 +9,7 @@ import (
 
 	"woody/internal/app/assets"
 	"woody/internal/core"
+	"woody/internal/link"
 	"woody/internal/locale"
 )
 
@@ -138,7 +139,11 @@ func (m *Model) dispatchRow(c *ui.Context, p paint) {
 				return
 			}
 		}
-		ui.Text(c, locale.T(c, "执行 · ")+m.selectedTitle()).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
+		name := m.selectedTitle()
+		if m.usingLoan() {
+			name = locale.T(c, "远端成员")
+		}
+		ui.Text(c, locale.T(c, "执行 · ")+name).FontSize(12).TextColor(p.ink2).SingleLine().Grow(1)
 	})
 }
 
@@ -151,7 +156,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 	m.subHeader(c, p, false, func() {
 		assets.Symbol(c, iconDM).TextColor(p.brand)
 		ui.Text(c, m.selectedTitle()).Bold().FontSize(13).SingleLine().Shrink(1)
-		if !m.modelInComposer(c) {
+		if !m.usingLoan() && !m.modelInComposer(c) {
 			m.currentModelButton(c, p, ui.Element{}, false, false)
 		}
 		ui.Box(c).Grow(1)
@@ -191,7 +196,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 				title = locale.T(c, "修改任务描述")
 			}
 			t := m.thread()
-			if cfg, cli := m.selection(); cli == "" && !cfg.Route.Edit && t.mode == executeMode {
+			if cfg, cli := m.selection(); cli == "" && !cfg.Route.Edit && t.mode == executeMode && !m.loanAvailable() {
 				t.mode = askMode
 			}
 			caption := locale.T(c, "先核对范围，确认后修改文件。")
@@ -203,7 +208,7 @@ func (m *Model) readyView(c *ui.Context, p paint, st core.State) {
 			m.hero(c, p, title, caption)
 			m.composeContext(c, p)
 			m.composerNotices(c, p, st)
-			if m.chatBlocked() {
+			if m.chatBlocked() && !m.usingLoan() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					assets.Symbol(c, iconUnverified).TextColor(p.amber)
 					ui.Text(c, locale.T(c, "可以先写草稿。发送前请选择可用成员。")).FontSize(13).Grow(1).TextColor(p.ink2)
@@ -293,6 +298,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 		_, h := c.Size()
 		height, expandable = m.thread().room.Height(m.draft, height, h*.42)
 	}
+	borrowed := m.loanRoute(c, p)
 	box := assets.Composer(c.Key("project-composer")).Height(height)
 	if tools && !m.overlayOpen() {
 		if paths := box.DroppedFiles(); len(paths) == 1 {
@@ -325,7 +331,7 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				m.dispatchRow(c, p)
 			} else {
 				m.editorTools(c, p)
-				if m.modelInComposer(c) {
+				if !borrowed && m.modelInComposer(c) {
 					m.currentModelButton(c, p, box, true, area.PressedInside() || toolbar.PressedInside())
 				}
 			}
@@ -334,13 +340,20 @@ func (m *Model) editor(c *ui.Context, p paint, height float32, tools bool) {
 				return
 			}
 			send := (!tools || m.mediaReady(nil, m.thread().input)) && !m.overlayOpen() && !m.session.ConflictGate() && !m.chatBlocked() && strings.TrimSpace(m.draft) != ""
+			if borrowed {
+				send = m.canBorrow() && !m.overlayOpen()
+			}
 			hint := locale.T(c, "发送 · Ctrl Enter")
 			if _, ok := m.activeWorkgroup(); ok && m.dispatchWorkgroup && m.thread().mode == executeMode {
 				hint = locale.T(c, "拆分协作 · Ctrl Enter")
 			}
 			clicked := assets.Send(c, iconSend, locale.T(c, "发送任务"), hint, !send, 30)
 			if send && (clicked || pressedOnce(c, ui.Cmd, ui.KeyEnter)) {
-				m.submitMessage()
+				if borrowed {
+					m.submitLoan()
+				} else {
+					m.submitMessage()
+				}
 			}
 		})
 		if tools && (!expandable || !m.thread().room.Expanded) {
@@ -373,7 +386,17 @@ func (m *Model) plan(c *ui.Context, p paint, steps []string) {
 		ui.Column(c).Padding(24, pad).Gap(20).Children(func() {
 			m.hero(c, p, fmt.Sprintf(locale.T(c, "核对 %d 个步骤"), len(steps)), locale.T(c, "确认前不会修改文件"))
 			if m.demo == demoNone {
-				ui.Text(c, locale.T(c, "执行成员 · ")+m.selectedTitle()+"   /   "+locale.T(c, testLabel(m.verify))).Bold().FontSize(13)
+				who := m.selectedTitle()
+				if m.batch != nil {
+					for _, j := range m.batch.Jobs {
+						if w, ok := j.Worker.(*poolJob); ok && strings.HasPrefix(w.policy, link.Borrow) {
+							who = j.Name
+							ui.Text(c, locale.T(c, assets.LoanNotice)).FontSize(13).TextColor(p.ink2)
+							break
+						}
+					}
+				}
+				ui.Text(c, locale.T(c, "执行成员 · ")+who+"   /   "+locale.T(c, testLabel(m.verify))).Bold().FontSize(13)
 				ui.Text(c, locale.T(c, "工作目录 · ")+m.repoPath).TextColor(p.ink2).FontSize(12)
 				if m.verify.Label() == "go test ." {
 					ui.Text(c, locale.T(c, "仅测试当前包，不含子目录")).TextColor(p.amber).FontSize(13)

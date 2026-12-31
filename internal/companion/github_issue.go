@@ -14,6 +14,9 @@ func (m *Model) gitIssue(c *ui.Context, h *host) {
 	v := g.view
 	if v.Busy {
 		activities(c, h.view.Work.Cluster)
+		if x := h.view.Work.Cluster; x != nil {
+			m.loanGuidance(c, h, x)
+		}
 	}
 	f := g.form()
 	if g.tab == "link" {

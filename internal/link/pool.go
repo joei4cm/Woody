@@ -15,14 +15,23 @@ import (
 // the interactive, device-mediated protocol.
 const Pool = "pool"
 const Auto = "auto"
+const Borrow = "borrow:"
+
+// A capability identifies a specific grant and member configuration, never
+// a portable credential. Requests also require the paired project's key.
+type Loan struct{ ID, Name string }
 
 type Machine struct {
+	Loan                                *Loan  `json:",omitempty"`
+	Lending                             string `json:",omitempty"`
 	Node, Name, Platform, Project       string
 	Online, Ready, Compatible, Incoming bool
 	Writers                             []Preset
 	Until                               time.Time
 }
 type Activity struct {
+	Round, Pending, Delivered      int    `json:",omitempty"`
+	Steering                       string `json:",omitempty"`
 	Retry                          bool   `json:",omitempty"`
 	Goal                           string `json:",omitempty"`
 	ID, Name, State, Member, Scope string
@@ -40,6 +49,7 @@ type Query struct {
 	Block              *Chunk    `json:",omitempty"`
 }
 type Reply struct {
+	Text   string `json:",omitempty"`
 	State  string
 	Info   *Machine    `json:",omitempty"`
 	Result *PeerResult `json:",omitempty"`

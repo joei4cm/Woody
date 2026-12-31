@@ -241,6 +241,12 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 			name := locale.T(c, "离线")
 			if f.route.Node == link.Pool {
 				name = locale.T(c, "协作主机")
+				if strings.HasPrefix(f.route.Peer, link.Borrow) {
+					name = loanName(h, f.route.Peer)
+					if name == "" {
+						name = locale.T(c, "离线")
+					}
+				}
 			}
 			if dst := m.destination(f.route.Node); dst != nil {
 				name = peerName(dst, f.route.Peer)
@@ -304,7 +310,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 		} else if compact && showPalette && glyph(c, palette, locale.T(c, "主题"), false, false) {
 			m.open = true
 		}
-		if showRoute && (!compact || width >= 365 || f.route.Node != "") {
+		if showRoute && (!compact || width >= 365 || f.route.Node != "" || hasLoan(w)) {
 			if glyph(c, devices, locale.T(c, "执行主机"), f.options == "route" || f.route.Node != "", false) {
 				f.toggleOptions("route")
 			}
@@ -498,6 +504,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 				switch {
 				case w.InRoom:
 					muted(c, locale.T(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。"))
+				case !w.CanChat && !w.CanWrite && hasLoan(w):
+					muted(c, locale.T(c, "执行主机")+" → "+locale.T(c, "远端成员"))
 				case !w.CanChat && !w.CanWrite:
 					muted(c, locale.T(c, "从会话列表选择可用成员，或在设置中配置成员。"))
 				default:
@@ -733,7 +741,7 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					}
 					disabled = tooLong || h.busy || strings.TrimSpace(f.text) == "" || peer.Disabled || f.attachment != ""
 					if f.mode == "execute" {
-						disabled = disabled || !peer.Writer && !(f.route.Node == link.Pool && m.routeValid(h, f.route.Node, f.route.Peer)) || !w.CanWrite || w.HasDraft || strings.TrimSpace(f.path) == ""
+						disabled = disabled || !peer.Writer && !(f.route.Node == link.Pool && m.routeValid(h, f.route.Node, f.route.Peer)) || !w.CanWrite && !(f.route.Node == link.Pool && strings.HasPrefix(f.route.Peer, link.Borrow)) || w.HasDraft || strings.TrimSpace(f.path) == ""
 					} else {
 						disabled = disabled || !peer.Reader || f.path != "" || f.consult != nil && !f.consult.done()
 					}
@@ -802,7 +810,7 @@ func composeTools(c *ui.Context, w *link.Workbench, f *compose, width float32, i
 	slot := max(48, budget/3)
 	icons := map[string]*ui.SVG{"execute": play, "ask": dm, "plan": checks, "all": people, "ideas": nodes, "host": localIcon}
 	for _, mode := range modes {
-		if !w.InRoom && ((mode[0] == "execute" && !w.CanWrite) || (mode[0] != "execute" && !w.CanChat)) {
+		if !w.InRoom && ((mode[0] == "execute" && !w.CanWrite && !hasLoan(w)) || (mode[0] != "execute" && !w.CanChat)) {
 			continue
 		}
 		active := f.mode == mode[0]

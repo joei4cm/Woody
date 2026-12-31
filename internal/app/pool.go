@@ -19,8 +19,9 @@ import (
 // This grant belongs to two projects, not to a phone. Only an explicit
 // full-access action on each host creates it. Pairing alone never links two hosts.
 type trust struct {
-	Node, Name, Endpoint string
-	Until                time.Time
+	Lending, Grant, Binding, Epoch string `json:",omitempty"`
+	Node, Name, Endpoint           string
+	Until                          time.Time
 }
 type config struct {
 	Paused    bool `json:",omitempty"`
@@ -189,6 +190,7 @@ func (m *Model) poolAction(d *link.Device, q link.GitHubRequest) error {
 			return changed
 		}
 		t.Endpoint = address
+		t.Epoch = rand.Text()
 	}
 	var err error
 	p, err = m.ensurePool()
@@ -262,7 +264,7 @@ func (m *Model) discoverPool(p *pool) {
 	}
 }
 func (m *Model) probe(p *pool, t trust) {
-	v, e := link.Direct(p.ctx, t.Endpoint, t.Node, p.Key, link.Query{Op: "probe"})
+	v, e := link.Direct(p.ctx, t.Endpoint, t.Node, p.Key, link.Query{Op: "probe", ID: "loan-v1"})
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.sharing.pool != p || p.Links[t.Node] != t {
@@ -273,6 +275,9 @@ func (m *Model) probe(p *pool, t trust) {
 	info.Ready = false
 	if e == nil && v.Info != nil && v.Info.Node == t.Node && len(v.Info.Writers) <= 32 {
 		info = *v.Info
+		if a := info.Loan; a != nil && (!peerKey.MatchString(a.ID) || len(a.Name) > 160 || scrub(a.Name) != a.Name || strings.ContainsAny(a.Name, "\n\r")) {
+			info.Loan = nil
+		}
 		info.Online = true
 	}
 	p.status[t.Node] = info
@@ -288,6 +293,7 @@ func (p *pool) machines() []link.Machine {
 		v.Node = k
 		v.Until = t.Until
 		v.Incoming = t.Endpoint == ""
+		v.Lending = t.Lending
 		if p.reserved[k] != "" {
 			v.Ready = false
 		}
@@ -318,7 +324,7 @@ func (p *pool) activities() []link.Activity {
 		if (r.Result.State == "running" || r.Result.State == "interrupted") && time.Now().Before(r.Until) && time.Now().Before(p.Links[r.From].Until) {
 			a := link.Activity{ID: r.Job.ID, Name: p.Links[r.From].Name, Scope: r.Job.Scope, Member: r.Job.Member, State: r.Result.State}
 			if r.Result.State == "interrupted" {
-				a.Retry = true
+				a.Retry = r.Job.Mode != "loan"
 				a.Goal = limited(r.Job.Goal, 500)
 			}
 			tasks = append(tasks, a)

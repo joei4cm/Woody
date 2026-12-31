@@ -24,6 +24,9 @@ func (m *Model) workRevision(v link.Snapshot) string {
 	hash := hmac.New(sha256.New, m.sharing.revisionKey)
 	enc := json.NewEncoder(hash)
 	_ = enc.Encode([]any{m.sharing.serial, v.Version, m.currentProjectID, m.currentWorkgroupID, m.inRoom, m.own, m.workgroups, m.verify, m.waiting != nil, m.session.ConflictGate(), t.model, t.options, t.source, len(t.turns), t.attachments, t.proposal, m.draft, m.session.Review(), m.inspectionRevision(), m.cycleView()})
+	if p := m.sharing.pool; p != nil {
+		_ = enc.Encode(p.Links)
+	}
 	if m.inRoom {
 		r := m.groupRoom()
 		_ = enc.Encode([]any{len(r.posts), r.posts[max(0, len(r.posts)-1):], r.draft, r.quote})
@@ -43,6 +46,7 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 	}
 	t := m.thread()
 	w := &link.Workbench{SupportsPositions: true, Node: m.sharing.node, GitHub: true, Scene: m.appearance.landscape().ID, SkipTests: m.verify.Skip, Revision: m.workRevision(v), Member: m.selectedID, Group: m.currentWorkgroupID, InRoom: m.inRoom, Ready: m.canSwitchRepo(), Waiting: m.waiting != nil, Conflict: m.session.ConflictGate(), HasDraft: t.input != nil || m.draft != "" && !m.previousGoal(), SavedChat: t.savedChat, SavedReview: t.savedReview}
+	w.Borrowed = m.borrowedBatch()
 	cfg, cli := m.selection()
 	w.CanCode = cfg.Route.Edit && cli == "" && cfg.Route.Engine == "" && !w.InRoom
 	if w.CanCode {
@@ -144,6 +148,9 @@ func (m *Model) workView(v link.Snapshot) *link.Workbench {
 		a, cli := m.binding(id)
 		_, reader := m.readSpeaker(id)
 		p := link.Member{ID: id, Name: clean(m.agentDisplayName(id), 96), Source: clean(a.ProviderID, 120), Model: clean(a.ModelID, 128), Managed: a.ID != "", Disabled: a.Disabled, Reader: reader, Writer: slices.Contains(writers, id)}
+		if reader {
+			_, p.Lendable = m.loanSpeaker(id)
+		}
 		p.CLI = cli != ""
 		_, p.ACP = discover.ACP(cli)
 		if p.ACP {

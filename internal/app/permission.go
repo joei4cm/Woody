@@ -102,11 +102,15 @@ func (m *Model) permissionDialog(c *ui.Context, p paint) {
 			ui.Scroll(c).Key(req.id).MaxHeight(min(368, max(56, height-168))).Children(func() {
 				ui.Column(c).Gap(9).Children(func() {
 					m.permissionPositions(c, p, req)
-					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-						assets.Inline(c, iconRepo).TextColor(p.ink2)
-						ui.Text(c, req.Repo).FontWeight(550).FontSize(13).Basis(0).Grow(1).Selectable()
-					})
-					ui.Text(c, req.Task).TextColor(p.ink2).FontSize(13).Selectable()
+					if req.Kind == "diff" {
+						ui.Text(c, locale.T(c, "在临时 Git 副本中执行，核对原项目后写回。")).FontSize(13).TextColor(p.ink2)
+					} else {
+						ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+							assets.Inline(c, iconRepo).TextColor(p.ink2)
+							ui.Text(c, req.Repo).FontWeight(550).FontSize(13).Basis(0).Grow(1).Selectable()
+						})
+						ui.Text(c, req.Task).TextColor(p.ink2).FontSize(13).Selectable()
+					}
 					ui.Text(c, req.Title).FontSize(14).FontWeight(600).Selectable()
 					ui.Column(c).Background(p.subtle).Radius(8).Padding(10).Children(func() {
 						p.fonts.ToolInput(c, req.id, req.Kind, req.Input, false)

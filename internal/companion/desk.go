@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -286,6 +287,10 @@ func (h *host) completed(o link.Operation, f *compose) {
 			}
 		}
 		h.studio.note = ""
+	case "steer":
+		if h.guidance[o.Path] == o.Text {
+			delete(h.guidance, o.Path)
+		}
 	case "allowOnce":
 		h.notice = "已允许一次"
 	case "denyOnce":
@@ -818,7 +823,17 @@ func (m *Model) confirmSheet(c *ui.Context, h *host, o *link.Operation) {
 					}
 					muted(c, name)
 					ui.Text(c, req.Kind+" · "+req.Title).FontWeight(600)
-					m.typePicker.Active.Monospace(ui.Text(c, req.Input)).FontSize(m.typePicker.Active.CodeSize(c, 13)).Selectable()
+					m.typePicker.Active.ToolInput(c, req.ID, req.Kind, req.Input, true)
+					return
+				}
+				if o.Kind == "lend" {
+					ui.Text(c, o.Text+" · "+fmt.Sprintf("%.8s", o.Node)).FontWeight(600)
+					if o.Peer == "" {
+						ui.Text(c, locale.T(c, "停止共享"))
+					} else {
+						ui.Text(c, findMember(h.view.Work, o.Peer).Name)
+						muted(c, locale.T(c, assets.LendingNotice))
+					}
 					return
 				}
 				if o.Kind == "takeDraft" {

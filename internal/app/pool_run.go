@@ -126,6 +126,9 @@ func (w *poolJob) Run(parent context.Context, q agent.Request, _ func(agent.Step
 	if w.log == nil {
 		return none, changed
 	}
+	if strings.HasPrefix(w.policy, link.Borrow) {
+		return w.borrow(parent, q)
+	}
 	l := w.log
 	p := l.p
 	m := l.m

@@ -110,6 +110,7 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		}
 		if w.Cluster != nil && (v.State == "running" || w.Cluster.Warning != "") {
 			activities(c, w.Cluster)
+			m.loanGuidance(c, h, w.Cluster)
 		}
 		if v.Goal == "" && w.Review == nil {
 			title(c, locale.T(c, "准备开始"))
@@ -128,6 +129,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 				tag(c, locale.T(c, h.taskStateLabel()), t.Accent)
 			})
 			ui.Text(c, v.Goal).LineHeight(1.4).Selectable()
+			if w.Borrowed && v.State == "planned" {
+				muted(c, locale.T(c, assets.LoanNotice))
+			}
 			m.liveSteps(c, h)
 			if v.Verification != "" {
 				muted(c, locale.T(c, "验证 · ")+v.Verification)
@@ -410,6 +414,10 @@ func (m *Model) review(c *ui.Context, h *host, r *link.Review) {
 		h.confirm(link.Operation{Kind: "redraft"})
 	}
 	line(c)
+	if h.view.Work.Borrowed {
+		muted(c, locale.T(c, assets.NewLoanPlan))
+		return
+	}
 	if h.changes.citation != "" {
 		ui.Row(c).Padding(0, 4, 0, 10).Gap(6).Radius(8).AlignItems(ui.Center).Background(t.Surface).Children(func() {
 			assets.Inline(c, quote).TextColor(t.Accent)

@@ -18,6 +18,8 @@ import (
 )
 
 type host struct {
+	loanPicker                     assets.Lending
+	guidance                       assets.Guidance
 	shelf                          assets.Shelf
 	outstanding                    *writeRecord
 	receiptFloor                   uint64

@@ -62,12 +62,20 @@ func (m *Model) destinationPicker(c *ui.Context, h *host, j *link.Assignment, re
 			if n.Incoming {
 				continue
 			}
+			if a := n.Loan; a != nil && n.Online {
+				ids = append(ids, link.Borrow+n.Node+"/"+a.ID)
+				names = append(names, locale.T(c, "远端成员")+" · "+a.Name+" @ "+n.Name)
+			}
 			for _, a := range n.Writers {
 				ids = append(ids, n.Node+"/"+a.ID)
 				names = append(names, n.Name+" · "+a.Name)
 			}
 		}
 		pick(c, &j.Peer, ids, names, locale.T(c, "离线"))
+		if strings.HasPrefix(j.Peer, link.Borrow) {
+			loanSummary(c, h, j.Peer)
+			return
+		}
 		muted(c, locale.T(c, "确认计划后自动派发、接收并验证。验收由你决定。"))
 		return
 	}
@@ -152,6 +160,10 @@ func (m *Model) contact(src, dst *host, t *trip, d *link.Dispatch, action string
 
 func (m *Model) dispatchCard(c *ui.Context, h *host, i int, j link.Assignment) {
 	if j.Node == link.Pool {
+		if strings.HasPrefix(j.Peer, link.Borrow) {
+			loanSummary(c, h, j.Peer)
+			return
+		}
 		muted(c, locale.T(c, "确认计划后自动派发、接收并验证。验收由你决定。"))
 		return
 	}
