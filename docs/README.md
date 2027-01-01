@@ -18,6 +18,7 @@
 | 对比执行引擎与自动选路 | [Agent 竞技场、工程试跑与预算](guides/isolated-engineering.md) | [桌面挑战](media/workbench/woody-arena-duel.png) · [手机画像](media/workbench/bullseye-arena-profile.png) · [平板对比](media/workbench/tablet-arena-duel.png) |
 | 比较两种审查方法 | [项目经验、对照预算与技能回退](guides/project-learning.md) | [桌面端](media/workbench/woody-learning.png) · [手机](media/workbench/bullseye-learning.png) · [平板](media/workbench/tablet-learning.png) |
 | 找回任务 | [工作中心、搜索与手机待办](guides/find-tasks.md) | [保存会话、评审和回退](guides/workflow.md) |
+| 按项目记忆安排并行工作 | [智能分工与范围确认](collaboration/flow.md#用项目记忆安排分工) | [桌面](media/collaboration/proposal-desktop.png) · [手机](media/collaboration/proposal-phone.png) · [平板](media/collaboration/proposal-tablet.png) |
 | 让成员分工 | [工作组与提示词](collaboration/teams.md) | [协作画布](collaboration/flow.md) · [接力与容错](collaboration/pals-and-relay.md) |
 | 交付代码 | [从 Issue 到工作树、PR 和 CI](collaboration/issue-delivery.md) | [GitHub 审查与多路复用器插件](guides/github-plugins.md) |
 | 接入手机或平板 | [配对、权限与客户端构建](devices/devices.md) | [锁屏通知](devices/mobile-push.md) |

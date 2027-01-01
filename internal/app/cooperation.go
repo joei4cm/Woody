@@ -16,9 +16,11 @@ import (
 )
 
 type cooperation struct {
-	flow        flowDraft
-	showSteps   bool
-	flowPreview string
+	proposalGoal string
+	proposal     assets.Proposal
+	flow         flowDraft
+	showSteps    bool
+	flowPreview  string
 	relayPlan
 	roomTeam, independentRun bool
 	teamOpen                 bool
@@ -53,6 +55,7 @@ func (m *Model) openTeamFor(goal string, group bool) {
 		return
 	}
 	m.flow = flowDraft{}
+	m.proposal = assets.Proposal{}
 	wasGroup := m.roomTeam
 	m.roomTeam = group
 	m.relayPlan = relayPlan{}
@@ -151,10 +154,14 @@ func (m *Model) planTeamFor(device *link.Device, parts []link.Part) {
 		m.teamError = err.Error()
 		return
 	}
+	practice := m.practiceKeys(b)
 	b.Update = func(id string, i int, member, status, note string) {
 		m.mu.Lock()
 		if t := m.session.Task(); t != nil && t.ID == id && m.batch == b && i < len(m.parts) {
 			m.parts[i].Member = member
+			if status == "assembled" {
+				m.parts[i].PracticeKey = practice[i][member]
+			}
 			m.parts[i].Status, m.parts[i].Note = status, scrub(note)
 		}
 		m.mu.Unlock()
@@ -231,20 +238,34 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			assets.Symbol(c, iconBoard).TextColor(p.brand)
 			ui.Text(c, locale.T(c, "拆分协作 · ")+wg.Name).Bold().FontSize(18).Grow(1).SingleLine()
-			if tab(c, p, iconFlow, locale.T(c, "协作画布"), false) {
+			if tab(c, p, iconPlan, locale.T(c, "智能分工"), m.proposal.Open) {
+				m.proposalGoal = m.goal
+				m.proposal.Open = !m.proposal.Open
+			}
+			if !m.proposal.Open && tab(c, p, iconFlow, locale.T(c, "协作画布"), false) {
 				m.openFlow()
 			}
-			if tab(c, p, iconBoard, locale.T(c, "手动分工"), !m.relay) && m.relay {
-				m.relay = false
-				m.teamError = ""
-				m.splitGoal()
+			if tab(c, p, iconBoard, locale.T(c, "手动分工"), !m.relay && !m.proposal.Open) {
+				m.proposal.Open = false
+				if m.relay {
+					m.relay = false
+					m.teamError = ""
+					m.splitGoal()
+				}
 			}
-			if tab(c, p, iconRelay, locale.T(c, "自动接力"), m.relay) && !m.relay {
-				m.autoRoute()
+			if tab(c, p, iconRelay, locale.T(c, "自动接力"), m.relay && !m.proposal.Open) {
+				m.proposal.Open = false
+				if !m.relay {
+					m.autoRoute()
+				}
 			}
 		})
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			priorGoal := strings.TrimSpace(m.goal)
+			if m.proposal.Open {
+				ui.TextArea(c, &m.proposalGoal).Height(64).Grow(1).Placeholder(locale.T(c, "每行一项，@文件 限定范围，→ 表示下一阶段。"))
+				return
+			}
 			area := ui.TextArea(c, &m.goal).Height(64).Grow(1)
 			if m.relay {
 				area.Placeholder(locale.T(c, "输入工程目标，每行一个实现步骤"))
@@ -263,6 +284,19 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 			area.Placeholder(locale.T(c, "填写总目标，每行一个子任务"))
 			m.actionButton(c, p, locale.T(c, "按行拆分"), iconPlan, false, false, func() { m.teamError = ""; m.splitGoal() })
 		})
+		if m.proposal.Open {
+			_, h := c.Size()
+			var draft []link.Part
+			ui.Scroll(c).MaxHeight(max(130, min(455, h-265))).Children(func() {
+				assets.Enter(c, ui.Column(c).Gap(9)).Children(func() { draft = m.proposal.Preview(c, m.proposalGoal, m.projectCrew(), false) })
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locale.T(c, "本地预览，不调用模型")).TextColor(p.ink2).FontSize(12).Grow(1)
+				m.actionButton(c, p, locale.T(c, "返回"), nil, false, false, func() { m.proposal.Open = false })
+				m.actionButton(c, p, locale.T(c, "在画布中编辑"), iconFlow, true, len(draft) == 0, func() { m.goal = m.proposalGoal; m.importProposal(draft) })
+			})
+			return
+		}
 		if m.relay {
 			m.relayForm(c, p, ids)
 			return
