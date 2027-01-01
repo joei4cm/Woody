@@ -14,6 +14,7 @@
 | 制作清单、日历、图片和短片 | [桌面工作流](guides/native-workflows.md) · [手机和平板接续](guides/native-workflows.md#在手机或平板接续) | [本机 ComfyUI 与任务恢复](guides/native-workflows.md#从画面描述到短片) |
 | 接入 Agent | [API、CLI、Pi 与 ACP 权限](guides/agent-runtime.md) | [订阅、成员角色和群聊](archive/gateways-and-rooms.md) |
 | 切换项目和验收 | [草稿隔离、返修与断线核对](guides/continuity-and-review.md) | [主机后台运行](devices/resident-host.md) |
+| 自主试跑与独立复核 | [工具、授权和送审条件](guides/isolated-engineering.md#自主试跑) | [桌面交付](media/workbench/woody-autonomous.png) · [手机时间线](media/workbench/bullseye-autonomous-timeline.png) · [平板复核](media/workbench/tablet-autonomous-review.png) |
 | 对比执行引擎与自动选路 | [Agent 竞技场、工程试跑与预算](guides/isolated-engineering.md) | [桌面挑战](media/workbench/woody-arena-duel.png) · [手机画像](media/workbench/bullseye-arena-profile.png) · [平板对比](media/workbench/tablet-arena-duel.png) |
 | 比较两种审查方法 | [项目经验、对照预算与技能回退](guides/project-learning.md) | [桌面端](media/workbench/woody-learning.png) · [手机](media/workbench/bullseye-learning.png) · [平板](media/workbench/tablet-learning.png) |
 | 找回任务 | [工作中心、搜索与手机待办](guides/find-tasks.md) | [保存会话、评审和回退](guides/workflow.md) |

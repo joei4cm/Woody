@@ -2187,5 +2187,19 @@
   "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Keep the first result and try another route on the same files. Confirmation reserves a separate budget.",
   "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "The engine runs in its own offline container without access to subscriptions or host credentials. Woody forwards one budgeted request per attempt to the selected API.",
   "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "The isolated engine could not complete this request. Check the host image or use the direct API.",
-  "从 Woody 源码根目录运行复制的构建命令。": "Run the copied build command from the root of the Woody source tree."
+  "从 Woody 源码根目录运行复制的构建命令。": "Run the copied build command from the root of the Woody source tree.",
+  "自主试跑": "Autonomous trial",
+  "检索源码": "Search code",
+  "读取源码": "Read code",
+  "复核评分": "Review score",
+  "自主检索、修改所选文件并自测，不开放终端。": "The agent can search and edit selected files and run tests. No terminal access.",
+  "仅接收任务、差异和测试计数。测试通过、复核同意且评分至少 %d 分方可送审。": "Receives only the task, diff and test counts. Submission requires passing tests, approval and a score of at least %d.",
+  "自主试跑将通过率权重的 20% 分配给复核评分。": "In autonomous trials, 20% of the pass-rate weight goes to the review score.",
+  "所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。": "The agent may receive the contents of selected files. Tests run offline in a container. Calls may incur charges. Reserved quota is non-refundable.",
+  "请另选一位使用不同模型或地址的复核成员。": "Choose another reviewer with a different model or endpoint.",
+  "自主执行次数已用尽，未通过测试。": "The agent ran out of turns before tests passed.",
+  "工具请求无效或超出授权范围。": "Invalid or out-of-scope tool request.",
+  "未收到有效的独立复核结果。": "No valid independent review was received.",
+  "复核未通过，请检查反馈。": "Review declined. Check the feedback.",
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Select up to 12 source files, 24 KB each and 96 KB in total."
 }

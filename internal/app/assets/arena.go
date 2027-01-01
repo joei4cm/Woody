@@ -23,6 +23,8 @@ var (
 // this device and a single revision. Never infer approval from a host update.
 type ArenaPanel struct {
 	scope, token, pending                string
+	reviewer                             string
+	timeline                             bool
 	query, member, strategy, mode, image string
 	selected                             []string
 	expanded, editImage, rationale       bool
@@ -34,8 +36,8 @@ type ArenaPanel struct {
 
 // Dismiss clears device-local decisions without resetting the shared run.
 func (p *ArenaPanel) Dismiss() bool {
-	open := p.pending != "" || p.rationale || p.profileOpen || p.help
-	p.pending, p.rationale, p.profileOpen, p.help = "", false, false, false
+	open := p.pending != "" || p.rationale || p.profileOpen || p.help || p.timeline
+	p.pending, p.rationale, p.profileOpen, p.help, p.timeline = "", false, false, false, false
 	return open
 }
 
@@ -64,11 +66,11 @@ func (p *ArenaPanel) Show(c *ui.Context, v *arena.View, touch, busy bool, act fu
 	}
 	if v.Rival != nil && !p.challenging {
 		// Leave choice open to a different route on the same frozen task.
-		p.member, p.strategy, p.harness = "", "", ""
+		p.member, p.strategy, p.harness, p.reviewer = "", "", "", ""
 	}
 	p.challenging = v.Rival != nil
 	if p.token != v.Token {
-		p.token, p.pending, p.rationale, p.profileOpen, p.help = v.Token, "", false, false, false
+		p.token, p.pending, p.rationale, p.profileOpen, p.help, p.timeline = v.Token, "", false, false, false, false
 	}
 	uiKit.busy = uiKit.busy || v.Token == ""
 	stage := "setup"
@@ -129,7 +131,7 @@ func (u arenaUI) stop() {
 func (u arenaUI) command(kind string) {
 	u.ArenaPanel.pending = ""
 	if !u.busy {
-		u.dispatch(arena.Action{Token: u.view.Token, Kind: kind})
+		u.dispatch(arena.Action{Token: u.view.Token, Kind: kind, AllowAutonomous: u.view.Autonomous && (kind == "run" || kind == "apply")})
 	}
 }
 func arenaUSD(n int) string {
@@ -147,6 +149,8 @@ func (u arenaUI) strategyName(s string) string {
 		return u.tr("单次修改")
 	case "repair":
 		return u.tr("自动返修")
+	case "autonomous":
+		return u.tr("自主试跑")
 	default:
 		return u.tr("自动")
 	}
@@ -253,7 +257,14 @@ func (u arenaUI) setup() {
 		}
 	}
 	limit := arenaUSD(min(arena.ModeLimit(u.mode), arena.DailyCost-v.UsedCost))
-	noCredit := v.UsedCalls >= arena.DailyCalls || v.UsedCost >= arena.DailyCost || u.strategy == "repair" && v.UsedCalls+2 > arena.DailyCalls
+	calls := 1
+	if u.strategy == "repair" {
+		calls = 2
+	}
+	if u.strategy == "autonomous" || v.Rival != nil && len(v.RivalFiles) > 4 {
+		calls = arena.AgentTurns + 1
+	}
+	noCredit := v.UsedCalls+calls > arena.DailyCalls || v.UsedCost >= arena.DailyCost
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if v.UsedCost >= arena.DailyCost {
 			ui.Text(c, u.tr("额度耗尽")).FontSize(LabelSize(c, 13)).Grow(1).Basis(0).TextColor(c.Theme().Danger)
@@ -262,11 +273,14 @@ func (u arenaUI) setup() {
 		} else {
 			Change(c, ui.Text(c, u.tr("预估上限")+"  "+limit), u.mode).Grow(1).Basis(0).FontSize(LabelSize(c, 13)).FontWeight(550).TextColor(c.Theme().Accent)
 		}
-		missing := v.Rival == nil && (len(u.selected) == 0 || strings.TrimSpace(u.image) == "")
+		missing := v.Rival == nil && (len(u.selected) == 0 || len(u.selected) > u.fileLimit() || strings.TrimSpace(u.image) == "")
 		if u.button(u.tr("预览"), arenaStart, true, u.busy || !canPreview || noCredit || missing) {
-			a := arena.Action{Token: v.Token, Kind: "preview", Harness: u.harness, Member: u.member, Strategy: u.strategy, Mode: u.mode}
+			a := arena.Action{Token: v.Token, Kind: "preview", AllowAutonomous: v.Autonomous, Harness: u.harness, Member: u.member, Strategy: u.strategy, Mode: u.mode}
 			if v.Rival == nil {
 				a.Image, a.Files = strings.TrimSpace(u.image), slices.Clone(u.selected)
+			}
+			if u.strategy == "autonomous" && !u.fixedReviewer() {
+				a.Reviewer = u.reviewer
 			}
 			u.dispatch(a)
 		}
@@ -318,7 +332,17 @@ func (u arenaUI) workspace() {
 
 func (u arenaUI) files() {
 	c, v := u.c, u.view
-	u.headline(arenaTargets, u.tr("发送范围"), fmt.Sprintf("%d / 4  ·  24 KB", len(u.selected)))
+	maxFiles, kb := u.fileLimit(), 24
+	if maxFiles > 4 {
+		kb = 96
+	}
+	u.headline(arenaTargets, u.tr("发送范围"), fmt.Sprintf("%d / %d  ·  %d KB", len(u.selected), maxFiles, kb))
+	if maxFiles > 4 {
+		u.note(u.tr("自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。"))
+	}
+	if len(u.selected) > maxFiles {
+		u.problem("请选择最多 4 个授权范围内的普通源码文件，合计不超过 24 KB。")
+	}
 	ui.Column(c).Gap(2).Children(func() {
 		for i, path := range u.selected {
 			if u.fileRow(path, true) {
@@ -327,7 +351,7 @@ func (u arenaUI) files() {
 				return
 			}
 		}
-		if len(u.selected) == 4 {
+		if len(u.selected) >= maxFiles {
 			return
 		}
 		if len(u.selected) > 0 && !u.expanded {
@@ -512,6 +536,13 @@ func (u arenaUI) explain(p *arena.Preview) {
 			})
 		}
 		u.note(u.tr("参考近 30 天同类试跑。优先通过率，返修、耗时和成本越低越好。"))
+		if p.Choice.Route.Strategy == "autonomous" || slices.ContainsFunc(p.Alternatives, func(alt arena.Choice) bool { return alt.Route.Strategy == "autonomous" }) {
+			u.note(u.tr("自主试跑将通过率权重的 20% 分配给复核评分。"))
+		}
+		if p.Choice.Route.Strategy == "autonomous" {
+			u.history(p.Choice.Stats)
+			u.qualityHistory(p.Choice.Stats)
+		}
 		for i, alt := range p.Alternatives {
 			id := slices.IndexFunc(u.view.Members, func(m arena.Candidate) bool { return m.ID == alt.Route.Key })
 			if id < 0 {
@@ -523,6 +554,10 @@ func (u arenaUI) explain(p *arena.Preview) {
 				ui.Text(c, u.tr("预估上限")+"  "+arenaUSD(alt.Route.Limit)).FontSize(LabelSize(c, 12)).MaxWidthPercent(60)
 			})
 			u.route(u.view.Members[id].Name, alt.Route, u.view.MemberHarness[alt.Route.Key])
+			if alt.Route.Strategy == "autonomous" {
+				u.reviewerName(alt.Route.Reviewer)
+				u.qualityHistory(alt.Stats)
+			}
 			if alt.Stats.Runs == 0 {
 				u.note("n = 0")
 			} else {
@@ -536,7 +571,12 @@ func (u arenaUI) review(p *arena.Preview) {
 	c, v := u.c, u.view
 	r := p.Choice.Route
 	u.route(p.Name, r, p.Harness)
-	u.history(p.Choice.Stats)
+	autonomous := r.Strategy == "autonomous"
+	if autonomous {
+		u.permissions(p)
+	} else {
+		u.history(p.Choice.Stats)
+	}
 	if v.TaskKind != "" && p.Choice.Stats.Runs > 0 {
 		u.match(p.Choice.Stats.Matching, p.Choice.Stats.Runs, "")
 	}
@@ -555,12 +595,18 @@ func (u arenaUI) review(p *arena.Preview) {
 	ui.Box(c).Height(1).Background(c.Theme().Border)
 	if p.Harness != "" {
 		ui.Text(c, "CLI  ·  "+p.HarnessImage).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12)).TextColor(c.Theme().TextMuted)
-		u.note(u.tr("引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。"))
+		if !autonomous {
+			u.note(u.tr("引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。"))
+		}
 	}
 	ui.Text(c, "Docker  ·  "+p.Image+"  ·  "+p.Test).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12)).TextColor(c.Theme().TextMuted)
 	u.headline(arenaShield, u.tr("预估上限")+"  ·  "+u.calls(r.Calls), arenaUSD(r.Limit)+"  ·  5 min")
 	u.note(fmt.Sprintf("32 KB × %d  ·  %s 2048 tokens × %d", r.Calls, u.tr("输出上限"), r.Calls))
-	u.note(u.tr("任务和所列文件全文会发给该模型，可能收费。项目测试在离线容器内运行，额度预留后不退。"))
+	if autonomous {
+		u.note(u.tr("所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。"))
+	} else {
+		u.note(u.tr("任务和所列文件全文会发给该模型，可能收费。项目测试在离线容器内运行，额度预留后不退。"))
+	}
 	u.quota()
 	if v.Busy {
 		u.preparing()
@@ -570,7 +616,7 @@ func (u arenaUI) review(p *arena.Preview) {
 		if u.button(u.tr("返回修改"), nil, false, u.busy) {
 			u.command("reset")
 		}
-		if u.button(u.tr("确认执行"), arenaStart, true, u.busy || !v.Ready || r.Calls < 1 || v.UsedCalls+r.Calls > arena.DailyCalls || v.UsedCost+r.Limit > arena.DailyCost) {
+		if u.button(u.tr("确认执行"), arenaStart, true, u.busy || !v.Ready || autonomous && (!v.Autonomous || p.Reviewer == "" || r.Reviewer == "" || r.Reviewer == r.Key || r.Calls != arena.AgentTurns+1) || r.Calls < 1 || v.UsedCalls+r.Calls > arena.DailyCalls || v.UsedCost+r.Limit > arena.DailyCost) {
 			u.command("run")
 		}
 	})
@@ -581,6 +627,10 @@ func (u arenaUI) outcome(run *arena.Run) {
 	r := run.Record
 	if r.State == "running" {
 		u.route(run.Name, r.Route, r.Harness)
+		if r.Route.Strategy == "autonomous" {
+			u.agentProgress(run)
+			return
+		}
 		steps := []string{"baseline", "generate", "test", "repair", "retest"}
 		stage := max(0, slices.Index(steps, run.Stage))
 		total := 3
@@ -613,7 +663,11 @@ func (u arenaUI) outcome(run *arena.Run) {
 		u.headline(arenaShield, u.tr("当前结果"), "")
 	}
 	u.runSummary(run)
-	if run.Problem != "" && run.Problem != v.Problem {
+	if r.Route.Strategy == "autonomous" {
+		u.agentResult(run)
+	}
+	feedbackVisible := r.Reviewed && len(run.Findings) > 0 && run.Problem == "复核未通过，请检查反馈。"
+	if run.Problem != "" && run.Problem != v.Problem && !feedbackVisible {
 		u.problem(run.Problem)
 	}
 	if run.Diff != "" {
@@ -626,6 +680,9 @@ func (u arenaUI) outcome(run *arena.Run) {
 	}
 	p := u.ArenaPanel
 	allowed := r.State == "passed" && run.Diff != "" && v.Ready
+	if r.Route.Strategy == "autonomous" {
+		allowed = allowed && v.Autonomous && run.Reviewer != "" && r.Route.Reviewer != "" && r.Route.Reviewer != r.Route.Key && approved(r)
+	}
 	if p.pending == "apply" && !allowed {
 		p.pending = ""
 	}
@@ -653,14 +710,21 @@ func (u arenaUI) outcome(run *arena.Run) {
 		})
 		return
 	}
-	if v.TaskKind != "" && v.Rival == nil && (r.State == "passed" || r.State == "failed") {
-		ui.Row(c).Justify(ui.End).Children(func() {
-			if u.button(u.tr("同题挑战"), Experiment, false, u.busy || !v.Ready || v.UsedCalls >= arena.DailyCalls || v.UsedCost >= arena.DailyCost) {
-				u.command("challenge")
-			}
-		})
+	challenge := v.TaskKind != "" && v.Rival == nil && (r.State == "passed" || r.State == "failed")
+	challengeButton := func() {
+		if u.button(u.tr("同题挑战"), Experiment, false, u.busy || !v.Ready || v.UsedCalls >= arena.DailyCalls || v.UsedCost >= arena.DailyCost) {
+			u.command("challenge")
+		}
+	}
+	separate := allowed && !u.wide
+	if challenge && separate {
+		ui.Row(c).Justify(ui.End).Children(challengeButton)
 	}
 	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		if challenge && !separate {
+			challengeButton()
+			ui.Box(c).Grow(1)
+		}
 		if u.button(u.tr("返回修改"), nil, false, u.busy) {
 			if allowed || v.Rival != nil {
 				p.pending = "reset"
@@ -689,6 +753,17 @@ func (u arenaUI) runSummary(run *arena.Run) {
 	case "interrupted":
 		title, ink = u.tr("已中断"), c.Theme().TextMuted
 	}
+	if r.Route.Strategy == "autonomous" && r.State == "passed" && !r.Reviewed {
+		title, ink = u.tr("待复核"), c.Theme().Warning
+	}
+	if r.Route.Strategy == "autonomous" && r.Reviewed {
+		if r.State == "passed" && approved(r) {
+			title = u.tr("独立复核") + " · " + u.tr("通过")
+		} else if r.State == "failed" || r.State == "passed" {
+			title, ink = u.tr("独立复核")+" · "+u.tr("请求修改"), c.Theme().Danger
+		}
+		title += fmt.Sprintf("  %d / 100", r.Quality)
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, title).TextColor(ink).FontWeight(600).FontSize(LabelSize(c, 14)).Grow(1).Basis(0)
 		u.note(u.calls(r.Calls))
@@ -701,7 +776,6 @@ func (u arenaUI) runSummary(run *arena.Run) {
 		test = run.Before + " → " + test
 	}
 	u.metrics(test, fmt.Sprint(r.Repairs), fmt.Sprintf("%.1f s", float64(r.Millis)/1000), withEstimate(r.Cost, r.Estimated))
-
 }
 
 func (u arenaUI) rivalSetup() {

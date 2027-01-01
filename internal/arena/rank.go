@@ -1,6 +1,7 @@
 package arena
 
 import (
+	"cmp"
 	"math"
 	"regexp"
 	"slices"
@@ -28,9 +29,20 @@ func ModeLimit(mode string) int {
 var routeKey = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (r Route) valid() bool {
-	return routeKey.MatchString(r.Key) && r.Limit > 0 && r.Limit <= ModeLimit("quality") &&
-		(r.Strategy == "direct" && r.Calls == 1 || r.Strategy == "repair" && r.Calls == 2)
+	if !routeKey.MatchString(r.Key) || r.Limit <= 0 || r.Limit > ModeLimit("quality") {
+		return false
+	}
+	if r.Strategy == "autonomous" {
+		return r.Calls == AgentTurns+1 && routeKey.MatchString(r.Reviewer) && r.Reviewer != r.Key
+	}
+	return r.Reviewer == "" && (r.Strategy == "direct" && r.Calls == 1 || r.Strategy == "repair" && r.Calls == 2)
 }
+
+// Cohorts track both identities. Changing the evaluator must not silently
+// transfer a previous reviewer's successful verdicts to the new pairing.
+type cohort struct{ key, strategy, reviewer string }
+
+func (r Route) cohort() cohort { return cohort{r.Key, r.Strategy, r.Reviewer} }
 
 func validFamily(f string) bool { return f == "go" || f == "python" || f == "node" }
 
@@ -88,7 +100,7 @@ func prefer(a, b Route) bool {
 	if a.ViaCLI != b.ViaCLI {
 		return !a.ViaCLI
 	}
-	return a.Key < b.Key
+	return cmp.Or(cmp.Compare(a.Key, b.Key), cmp.Compare(a.Reviewer, b.Reviewer)) < 0
 }
 
 func (l Ledger) samples(route Route, family string, now time.Time) Stats {
@@ -102,7 +114,7 @@ func (l Ledger) samples(route Route, family string, now time.Time) Stats {
 func (l Ledger) assess(route Route, family, kind, mode string, now time.Time) (Stats, float64) {
 	var all, matching Stats
 	for _, r := range l.Records {
-		if !r.comparable(family, now) || r.Route.Key != route.Key || r.Route.Strategy != route.Strategy {
+		if r.Route.cohort() != route.cohort() || !r.comparable(family, now) {
 			continue
 		}
 		all.observe(r)
@@ -120,13 +132,23 @@ func (l Ledger) assess(route Route, family, kind, mode string, now time.Time) (S
 }
 
 func (r Record) comparable(family string, now time.Time) bool {
-	return r.Family == family && r.validTags() && (r.State == "passed" || r.State == "failed") && r.At > now.Add(-historyWindow).Unix() && r.At <= now.Unix()
+	return r.Family == family && (r.State == "passed" || r.State == "failed") &&
+		r.At > now.Add(-historyWindow).Unix() && r.At <= now.Unix() &&
+		r.Route.valid() && r.validTags() && r.validReview()
 }
 
 func (s *Stats) observe(r Record) {
 	s.Runs++
 	if r.State == "passed" {
 		s.Passed++
+	}
+	s.Tools += r.Tools
+	if r.Reviewed {
+		s.Reviewed++
+		s.Quality += r.Quality
+		if r.Approved {
+			s.Approved++
+		}
 	}
 	s.Repairs += r.Repairs
 	s.Millis += r.Millis
@@ -151,11 +173,30 @@ func (s Stats) weightedScore(all Stats, route Route, mode string) float64 {
 	blend := func(match, total int) float64 { return float64(match) + float64(total-match)*weight }
 	n := blend(s.Runs, all.Runs) + 1
 	pass := (blend(s.Passed, all.Passed) + 1) / (n + 1)
-	repair := (blend(s.Repairs, all.Repairs) + 0.5*float64(route.Calls-1)) / n
+	// Autonomous exploration and review calls are not repairs. Normalize
+	// follow-up edit batches to the same 0..1 range as single-retry runs.
+	maxRepairs := route.Calls - 1
+	if route.Strategy == "autonomous" {
+		maxRepairs = AgentTurns - 1
+	}
+	var repair float64
+	if maxRepairs > 0 {
+		repair = (blend(s.Repairs, all.Repairs)/float64(maxRepairs) + 0.5) / n
+	}
 	latency := min(1, (blend(s.Millis, all.Millis)+60_000*float64(route.Calls))/(n*300_000))
 	spend := min(1, (blend(s.Cost, all.Cost)+float64(route.Limit))/(n*float64(ModeLimit(mode))))
 	w := Weights(mode)
-	return pass * (float64(w[0]) + float64(w[1])*(1-repair) + float64(w[2])*(1-latency) + float64(w[3])*(1-spend)) / 100
+	delivery := float64(w[0])
+	if route.Strategy == "autonomous" {
+		// One fifth of the delivery component reflects reviewed quality.
+		// A neutral prior of one no-deduction sample keeps sparse evidence
+		// from dominating. Missing reviews are not zero-quality reviews;
+		// failing to deliver already counts against the pass probability.
+		reviews := blend(s.Reviewed, all.Reviewed)
+		quality := (blend(s.Quality, all.Quality)/100 + 1) / (reviews + 1)
+		delivery *= 0.8 + 0.2*quality
+	}
+	return pass * (delivery + float64(w[1])*(1-repair) + float64(w[2])*(1-latency) + float64(w[3])*(1-spend)) / 100
 }
 
 // Weights are percentages in display order: pass, repair, duration, price.

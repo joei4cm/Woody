@@ -2187,5 +2187,19 @@
   "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Conservez le premier résultat et essayez une autre voie sur les mêmes fichiers. Un budget distinct sera réservé après confirmation.",
   "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Le moteur est isolé dans un conteneur hors ligne, sans accès aux abonnements ni aux identifiants de l’hôte. Woody transmet une seule requête par tentative à l’API choisie dans la limite du budget.",
   "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Le moteur isolé n’a pas abouti. Vérifiez l’image de l’hôte ou utilisez l’API directe.",
-  "从 Woody 源码根目录运行复制的构建命令。": "Exécutez la commande de compilation copiée à la racine du dépôt Woody."
+  "从 Woody 源码根目录运行复制的构建命令。": "Exécutez la commande de compilation copiée à la racine du dépôt Woody.",
+  "自主试跑": "Essai autonome",
+  "检索源码": "Rechercher dans le code",
+  "读取源码": "Lire le code",
+  "复核评分": "Note de revue",
+  "自主检索、修改所选文件并自测，不开放终端。": "L’agent peut rechercher et modifier les fichiers choisis et tester le code. Aucun accès au terminal.",
+  "仅接收任务、差异和测试计数。测试通过、复核同意且评分至少 %d 分方可送审。": "Seuls la tâche, le diff et le décompte des tests sont transmis. Envoi après réussite des tests, approbation et note d’au moins %d points.",
+  "自主试跑将通过率权重的 20% 分配给复核评分。": "En mode autonome, 20% du poids du taux de réussite revient à la note de revue.",
+  "所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。": "L’agent peut recevoir le contenu des fichiers choisis. Les tests se font dans un conteneur hors ligne. Les appels peuvent être payants. Le quota réservé est non remboursable.",
+  "请另选一位使用不同模型或地址的复核成员。": "Choisissez un autre réviseur avec un modèle ou une adresse différente.",
+  "自主执行次数已用尽，未通过测试。": "Nombre de tours épuisé avant la réussite des tests.",
+  "工具请求无效或超出授权范围。": "Requête d’outil invalide ou hors périmètre.",
+  "未收到有效的独立复核结果。": "Aucune revue indépendante valide reçue.",
+  "复核未通过，请检查反馈。": "Revue refusée. Consultez les remarques.",
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Sélectionnez jusqu’à 12 fichiers source de 24 Ko chacun et 96 Ko au total."
 }

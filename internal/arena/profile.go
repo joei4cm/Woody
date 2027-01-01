@@ -52,25 +52,27 @@ func (l Ledger) Profiles(members []Candidate, family, taskKind string, now time.
 	for _, m := range members {
 		names[m.ID] = m.Name
 	}
-	type group struct{ key, strategy string }
-	indices := map[group]int{}
+	indices := map[cohort]int{}
 	var out []Profile
 	for _, r := range l.Records {
-		if !r.comparable(family, now) || !r.Route.valid() {
+		if !r.comparable(family, now) {
 			continue
 		}
 		name, ok := names[r.Route.Key]
 		if !ok {
 			continue
 		}
-		k := group{r.Route.Key, r.Route.Strategy}
+		k := r.Route.cohort()
+		if _, available := names[k.reviewer]; k.reviewer != "" && !available {
+			continue
+		}
 		i, ok := indices[k]
 		if !ok {
 			stats, _ := l.assess(r.Route, family, taskKind, "balanced", now)
 			i = len(out)
 			indices[k] = i
 			out = append(out, Profile{
-				Key: k.key, Name: name, Harness: r.Harness, Strategy: k.strategy,
+				Key: k.key, Reviewer: k.reviewer, Name: name, Harness: r.Harness, Strategy: k.strategy,
 				Stats: stats, Matching: stats.Matching, Confidence: confidence(stats.Matching),
 				Strongest: l.strongest(r.Route, family, now),
 			})
@@ -84,7 +86,7 @@ func (l Ledger) Profiles(members []Candidate, family, taskKind string, now time.
 		slices.Reverse(out[i].Recent)
 	}
 	slices.SortFunc(out, func(a, b Profile) int {
-		return cmp.Or(cmp.Compare(b.Stats.Score, a.Stats.Score), cmp.Compare(b.Matching, a.Matching), cmp.Compare(b.Stats.Runs, a.Stats.Runs), cmp.Compare(a.Key, b.Key), cmp.Compare(a.Strategy, b.Strategy))
+		return cmp.Or(cmp.Compare(b.Stats.Score, a.Stats.Score), cmp.Compare(b.Matching, a.Matching), cmp.Compare(b.Stats.Runs, a.Stats.Runs), cmp.Compare(a.Key, b.Key), cmp.Compare(a.Strategy, b.Strategy), cmp.Compare(a.Reviewer, b.Reviewer))
 	})
 	return out
 }
@@ -108,7 +110,7 @@ func (l Ledger) strongest(route Route, family string, now time.Time) string {
 	for _, kind := range []string{"fix", "feature", "refactor"} {
 		var s Stats
 		for _, r := range l.Records {
-			if r.TaskKind == kind && r.Route.Key == route.Key && r.Route.Strategy == route.Strategy && r.comparable(family, now) {
+			if r.TaskKind == kind && r.Route.cohort() == route.cohort() && r.comparable(family, now) {
 				s.observe(r)
 			}
 		}

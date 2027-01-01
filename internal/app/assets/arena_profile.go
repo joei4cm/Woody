@@ -72,7 +72,18 @@ func (u arenaUI) choices() bool {
 		u.pick(u.tr("执行引擎"), engines, labels, &u.harness)
 	}
 	strategy := func() {
-		u.pick(u.tr("运行方式"), []string{"", "direct", "repair"}, []string{u.tr("自动"), u.strategyName("direct"), u.strategyName("repair")}, &u.strategy)
+		choices := []string{"", "direct", "repair"}
+		if v.Autonomous {
+			choices = append(choices, "autonomous")
+			if v.Rival != nil && len(v.RivalFiles) > 4 {
+				choices = []string{"autonomous"}
+			}
+		}
+		labels := make([]string, len(choices))
+		for i, value := range choices {
+			labels[i] = u.strategyName(value)
+		}
+		u.pick(u.tr("运行方式"), choices, labels, &u.strategy)
 	}
 	available := false
 	member := func() {
@@ -110,6 +121,9 @@ func (u arenaUI) choices() bool {
 	if v.Rival != nil && v.Rival.Record.Route.Key != "" && v.Rival.Record.Route.Key == u.member && v.Rival.Record.Route.Strategy == u.strategy {
 		u.note(u.tr("保留原结果，换一条路线试跑相同文件。确认后另计预算。"))
 		return false
+	}
+	if u.strategy == "autonomous" {
+		return u.selectReviewer() && available
 	}
 	return available
 }
@@ -260,6 +274,10 @@ func (u arenaUI) profile(p arena.Profile) {
 		})
 		n := float64(s.Runs)
 		u.metrics(fmt.Sprintf("%.0f%%", 100*float64(s.Passed)/n), fmt.Sprintf("%.1f", float64(s.Repairs)/n), fmt.Sprintf("%.1f s", float64(s.Millis)/1000/n), withEstimate((s.Cost+s.Runs-1)/s.Runs, s.Estimated))
+		if p.Strategy == "autonomous" {
+			u.qualityHistory(s)
+			u.reviewerName(p.Reviewer)
+		}
 		u.match(p.Matching, s.Runs, p.Confidence)
 		present := slices.ContainsFunc(v.Members, func(m arena.Candidate) bool { return m.ID == p.Key && explicitEngine(v.MemberHarness[p.Key]) == engine })
 		if v.Rival != nil && v.Rival.Record.Route.Key == p.Key && v.Rival.Record.Route.Strategy == p.Strategy {
@@ -271,8 +289,11 @@ func (u arenaUI) profile(p arena.Profile) {
 			} else {
 				ui.Box(c).Grow(1)
 			}
+			if p.Strategy == "autonomous" {
+				present = present && v.Autonomous && p.Reviewer != "" && (!u.fixedReviewer() || v.Rival.Record.Route.Reviewer == p.Reviewer)
+			}
 			if u.button(u.tr("使用此方案"), arenaCheck, false, !present || u.busy) {
-				u.harness, u.member, u.strategy = engine, p.Key, p.Strategy
+				u.harness, u.member, u.strategy, u.reviewer = engine, p.Key, p.Strategy, p.Reviewer
 				u.profileOpen = false
 			}
 		})

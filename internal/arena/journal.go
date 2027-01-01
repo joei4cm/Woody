@@ -33,8 +33,32 @@ type fileLedger struct {
 	Ledger  Ledger
 }
 
+// Only parsed, independent reviews can supply a score. Cancelled or invalid
+// runs may have partial evidence but are never used for automatic selection.
+func (r Record) validReview() bool {
+	if r.Route.Strategy != "autonomous" {
+		return r.Route.Reviewer == "" && !r.Reviewed && !r.Approved && r.Quality == 0 && r.Tools == 0
+	}
+	if !validKind(r.TaskKind) || r.Route.ViaCLI != (r.Harness != "") {
+		return false
+	}
+	turns := r.Calls
+	if r.Reviewed {
+		turns--
+		if r.Tools == 0 || r.Quality < 0 || r.Quality > 100 || r.Approved && r.Quality < MinQuality {
+			return false
+		}
+	} else if r.Approved || r.Quality != 0 || (r.State == "failed" && r.Calls > AgentTurns) {
+		return false
+	}
+	if r.Tools < 0 || r.Tools > min(turns, AgentTurns) || r.Repairs > max(0, r.Tools-1) {
+		return false
+	}
+	return (r.State != "passed" || r.Approved) && (r.State != "failed" || !r.Approved)
+}
+
 func (r Record) valid() bool {
-	if !r.validTags() || !runID.MatchString(r.ID) || !validFamily(r.Family) || !r.Route.valid() || r.At <= 0 ||
+	if !r.validTags() || !r.validReview() || !runID.MatchString(r.ID) || !validFamily(r.Family) || !r.Route.valid() || r.At <= 0 ||
 		min(r.Cost, r.Calls, r.Repairs, r.Millis) < 0 || r.Cost > r.Route.Limit || r.Calls > r.Route.Calls ||
 		r.Repairs > max(0, r.Calls-1) || r.Millis > leaseSeconds*1000 {
 		return false
@@ -43,7 +67,7 @@ func (r Record) valid() bool {
 	case "running", "interrupted":
 		return r.Cost == 0 && r.Calls == 0 && r.Millis == 0 && !r.Estimated
 	case "passed", "failed":
-		return r.Cost > 0 && r.Calls > 0 && r.Repairs == r.Calls-1
+		return r.Cost > 0 && r.Calls > 0 && (r.Route.Strategy == "autonomous" || r.Repairs == r.Calls-1)
 	case "cancelled", "invalid":
 		return true
 	}
@@ -68,6 +92,14 @@ func (l Ledger) valid() bool {
 			return false
 		}
 		engines[r.Route.Key] = r.Harness
+		// Reviewers are direct API members. A key already bound to a CLI
+		// must never appear as a reviewer, in either chronological order.
+		if key := r.Route.Reviewer; key != "" {
+			if engines[key] != "" {
+				return false
+			}
+			engines[key] = ""
+		}
 		seen[r.ID] = true
 	}
 	calls, cost := l.Used(time.Unix(l.Records[0].At, 0))
