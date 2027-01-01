@@ -157,7 +157,7 @@ func approved(r arena.Record) bool {
 
 func (u arenaUI) agentResult(run *arena.Run) {
 	c, t := u.c, u.c.Theme()
-	if run.Reviewer != "" && u.pending != "revise" {
+	if run.Reviewer != "" && !u.revising() {
 		u.note(u.tr("独立复核") + " · " + run.Reviewer)
 	}
 	if len(run.Findings) > 0 {
@@ -174,7 +174,7 @@ func (u arenaUI) agentResult(run *arena.Run) {
 	if run.Prior != nil {
 		u.revisionChanges(run)
 	}
-	if len(run.Events) == 0 || u.pending == "revise" {
+	if len(run.Events) == 0 || u.revising() {
 		return
 	}
 	label := u.tr("工作时间线")
@@ -251,62 +251,6 @@ func (u arenaUI) timelineRows(events []arena.Event, live bool) {
 			})
 		}
 	})
-}
-
-// The confirmation is local to this device and consumed on any token change.
-// Send no editable fields. The host reconstructs the original scope.
-func (u arenaUI) returnForReview(run *arena.Run) bool {
-	c, v, r := u.c, u.view, run.Record
-	if !v.Autonomous || !v.Ready || v.Busy || v.RevisionLimit <= 0 || v.Preview == nil || !r.Reviewed || r.Approved || r.State != "failed" || run.Prior != nil || run.Reviewer == "" || run.Diff == "" || u.pending != "" && u.pending != "revise" {
-		return false
-	}
-	const calls = arena.RevisionTurns + 1
-	blocked := v.UsedCalls+calls > arena.DailyCalls || v.UsedCost+v.RevisionLimit > arena.DailyCost || v.RevisionLimit > arena.ModeLimit(v.Preview.Mode)
-	if blocked {
-		u.pending = ""
-		u.note(u.tr("当前预算或模型窗口无法容纳这次试跑。"))
-		u.quota()
-		return false
-	}
-	if u.pending != "revise" {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, u.calls(calls)+"  ·  ≤ "+arenaUSD(v.RevisionLimit)).FontSize(LabelSize(c, 12)).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Grow(1).Basis(0)
-			if u.button(u.tr("按意见返修"), arenaEdit, true, u.busy) {
-				u.pending = "revise"
-			}
-		})
-		return false
-	}
-	Enter(c, ui.Column(c).Padding(11).Radius(10).Gap(7).Border(1, c.Theme().Border)).Children(func() {
-		u.headline(arenaEdit, u.tr("本次返修"), "≤ "+arenaUSD(v.RevisionLimit)+"  ·  5 min")
-		ui.Text(c, u.tr("原执行成员将收到复核意见，修改后自动复测并交回原复核员。")).FontSize(LabelSize(c, 13))
-		u.headline(arenaExplore, u.tr("执行成员"), u.calls(arena.RevisionTurns))
-		u.note(u.engineName(explicitEngine(r.Harness)) + " · " + run.Name)
-		if run.HarnessImage != "" {
-			u.note(run.HarnessImage)
-		}
-		u.headline(arenaShield, u.tr("独立复核"), u.calls(1))
-		u.note(run.Reviewer)
-		ui.Box(c).Height(1).Background(c.Theme().Border)
-		u.headline(arenaTargets, u.tr("发送范围"), "")
-		u.note("Docker  ·  " + v.Preview.Image + "  ·  " + v.Test)
-		ui.Text(c, v.Goal).FontSize(LabelSize(c, 13))
-		for _, path := range v.Preview.Files {
-			(Typefaces{}).Monospace(ui.Text(c, path)).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12))
-		}
-		u.note(u.tr("所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。"))
-		u.quota()
-		ui.Row(c).Gap(7).Justify(ui.End).Children(func() {
-			if u.button(u.tr("取消"), nil, false, false) {
-				u.pending = ""
-				return
-			}
-			if u.button(u.tr("确认执行"), arenaStart, true, u.busy) {
-				u.command("revise")
-			}
-		})
-	})
-	return true
 }
 
 func (u arenaUI) revisionChanges(run *arena.Run) {

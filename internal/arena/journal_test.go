@@ -453,3 +453,74 @@ func TestArenaReturnReservation(t *testing.T) {
 		t.Fatal("replayed cancelled revision", e)
 	}
 }
+
+func TestArenaRelayJournal(t *testing.T) {
+	d := journalRoot(t)
+	first := agentReservation()
+	if _, err := Reserve(d, "p", 0, first); err != nil {
+		t.Fatal(err)
+	}
+	first.Calls, first.Tools, first.Cost, first.State = 6, 5, 1000, "failed"
+	first.Reviewed, first.Quality = true, 80
+	l, err := Finish(d, "p", first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer := agentReservation()
+	offer.Route.RevisionOf = first.ID
+	offer.Route.Calls = RevisionTurns + 1
+	offer.Route.Limit /= 2
+	offer.RelayFrom = first.Route.Key
+	offer.Route.Key = rankRoute("c").Key
+	offer.Harness = "opencode"
+	for _, mutate := range []func(*Record){
+		func(r *Record) { r.RelayFrom = "" },
+		func(r *Record) { r.RelayFrom = rankRoute("d").Key },
+		func(r *Record) { r.Route.Key = first.Route.Key },
+		func(r *Record) { r.Route.Key = first.Route.Reviewer },
+		func(r *Record) { r.Route.Reviewer = rankRoute("d").Key },
+		func(r *Record) { r.Route.Limit = first.Route.Limit + 1 },
+		func(r *Record) { r.Route.RevisionOf = ""; r.Route.Calls = AgentTurns + 1 },
+	} {
+		bad := offer
+		mutate(&bad)
+		if _, e := Reserve(d, "p", l.Revision, bad); e != ErrStale {
+			t.Fatal("accepted altered offer", bad, e)
+		}
+	}
+	if _, e := Reserve(d, "p", l.Revision, offer); e != nil {
+		t.Fatal(e)
+	}
+	offer.State, offer.Calls, offer.Cost, offer.Tools = "passed", 3, 800, 2
+	offer.Reviewed, offer.Approved, offer.Quality = true, true, 86
+	bad := offer
+	bad.RelayFrom = rankRoute("e").Key
+	if _, e := Finish(d, "p", bad); e != ErrStale {
+		t.Fatal("changed original executor", e)
+	}
+	if _, e := Finish(d, "p", offer); e != nil {
+		t.Fatal(e)
+	}
+	l, err = Load(d, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, wins := l.RevisionOutcomes(offer.Route, "go", "fix", time.Now()); n != 1 || wins != 1 {
+		t.Fatal(n, wins)
+	}
+	if n, _ := l.RevisionOutcomes(offer.Route, "go", "feature", time.Now()); n != 0 {
+		t.Fatal("unrelated evidence")
+	}
+	if _, ok := l.Choose([]Route{offer.Route}, "go", "balanced", time.Now()); ok {
+		t.Fatal("unauthorized relay")
+	}
+	next := agentReservation()
+	next.Route.RevisionOf, next.Route.Calls = first.ID, RevisionTurns+1
+	if _, e := Reserve(d, "p", l.Revision, next); e != ErrStale {
+		t.Fatal("original agent repeated a relay", e)
+	}
+	l.Records[0].RelayFrom = ""
+	if l.valid() {
+		t.Fatal("tampered journal")
+	}
+}

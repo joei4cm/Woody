@@ -2207,5 +2207,19 @@
   "返修通过": "Lần sửa đạt yêu cầu",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "Tác nhân ban đầu sẽ nhận góp ý. Woody chạy lại kiểm thử và gửi thay đổi cho cùng người đánh giá.",
   "构建失败，尚未运行测试。": "Biên dịch thất bại. Chưa chạy kiểm thử.",
-  "测试数量减少，已暂停送审。": "Số kiểm thử đã chạy giảm. Đã chặn gửi."
+  "测试数量减少，已暂停送审。": "Số kiểm thử đã chạy giảm. Đã chặn gửi.",
+  "换人接力": "Bàn giao",
+  "接力首选": "Ưu tiên giao",
+  "暂无同类返修记录": "Chưa có lần sửa tương tự",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "Tác nhân mới nhận nhiệm vụ, góp ý ban đầu và phiên bản đề xuất của các tệp đã chọn. Woody kiểm thử lại các thay đổi rồi gửi cho người đánh giá ban đầu.",
+  "唯一可用方案": "Lựa chọn khả dụng duy nhất",
+  "同分优先": "Khi bằng điểm",
+  "预留更低": "Dự trữ thấp hơn",
+  "调用更少": "Ít lượt gọi hơn",
+  "固定顺序": "Thứ tự cố định",
+  "领先": "Dẫn trước",
+  "落后": "Kém hơn",
+  "得分构成": "Chi tiết điểm",
+  "超出限制": "Vượt giới hạn",
+  "可用方案": "Lựa chọn khả dụng"
 }

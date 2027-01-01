@@ -2207,5 +2207,19 @@
   "返修通过": "Revisions passed",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "The original agent receives the feedback. Woody retests the changes and sends them to the same reviewer.",
   "构建失败，尚未运行测试。": "Build failed. Tests did not run.",
-  "测试数量减少，已暂停送审。": "Fewer tests ran. Submission is blocked."
+  "测试数量减少，已暂停送审。": "Fewer tests ran. Submission is blocked.",
+  "换人接力": "Hand off",
+  "接力首选": "Top handoff",
+  "暂无同类返修记录": "No similar revisions yet",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "The new agent receives the task, initial feedback and candidate versions of the selected files. Woody retests the changes and sends them to the original reviewer.",
+  "唯一可用方案": "Only eligible option",
+  "同分优先": "Tie-break",
+  "预留更低": "Lower reservation",
+  "调用更少": "Fewer calls",
+  "固定顺序": "Stable order",
+  "领先": "Ahead by",
+  "落后": "Behind by",
+  "得分构成": "Score breakdown",
+  "超出限制": "Over limit",
+  "可用方案": "Eligible options"
 }

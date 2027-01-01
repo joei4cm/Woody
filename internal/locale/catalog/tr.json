@@ -2207,5 +2207,19 @@
   "返修通过": "Onaylanan düzeltmeler",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "İlk temsilci geri bildirimi alır. Woody değişiklikleri yeniden test edip aynı inceleyiciye gönderir.",
   "构建失败，尚未运行测试。": "Derleme başarısız. Testler çalışmadı.",
-  "测试数量减少，已暂停送审。": "Daha az test çalıştı. Gönderim engellendi."
+  "测试数量减少，已暂停送审。": "Daha az test çalıştı. Gönderim engellendi.",
+  "换人接力": "Devret",
+  "接力首选": "İlk tercih",
+  "暂无同类返修记录": "Benzer düzeltme yok",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "Yeni temsilci görevi, ilk geri bildirimi ve seçilen dosyaların önerilen sürümlerini alır. Woody değişiklikleri yeniden test edip ilk inceleyiciye gönderir.",
+  "唯一可用方案": "Tek uygun seçenek",
+  "同分优先": "Eşitlikte öncelik",
+  "预留更低": "Daha az rezerv",
+  "调用更少": "Daha az çağrı",
+  "固定顺序": "Sabit sıra",
+  "领先": "Önde",
+  "落后": "Geride",
+  "得分构成": "Puan dağılımı",
+  "超出限制": "Sınır aşıldı",
+  "可用方案": "Uygun seçenekler"
 }

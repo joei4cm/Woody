@@ -2207,5 +2207,19 @@
   "返修通过": "Perbaikan lolos",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "Agen awal menerima masukan. Woody menguji ulang perubahan dan mengirimnya ke peninjau yang sama.",
   "构建失败，尚未运行测试。": "Kompilasi gagal. Pengujian belum berjalan.",
-  "测试数量减少，已暂停送审。": "Jumlah pengujian berkurang. Pengajuan diblokir."
+  "测试数量减少，已暂停送审。": "Jumlah pengujian berkurang. Pengajuan diblokir.",
+  "换人接力": "Alihkan",
+  "接力首选": "Pilihan utama",
+  "暂无同类返修记录": "Belum ada perbaikan serupa",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "Agen baru menerima tugas, masukan awal, dan versi usulan berkas yang dipilih. Woody menguji ulang perubahan lalu mengirimnya ke peninjau semula.",
+  "唯一可用方案": "Satu-satunya opsi yang memenuhi syarat",
+  "同分优先": "Jika seri",
+  "预留更低": "Cadangan lebih rendah",
+  "调用更少": "Lebih sedikit panggilan",
+  "固定顺序": "Urutan tetap",
+  "领先": "Unggul",
+  "落后": "Tertinggal",
+  "得分构成": "Rincian skor",
+  "超出限制": "Melebihi batas",
+  "可用方案": "Opsi yang memenuhi syarat"
 }

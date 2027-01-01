@@ -11,6 +11,7 @@ func TestGraderRequiresEvidence(t *testing.T) {
 		pass bool
 	}{
 		{"t.Skip()", false},
+		{`t.Log("--- PASS: TestAcceptance");t.Skip()`, false},
 		{"if os.Getenv(\"WOODY_BENCH_SAMPLE_SECRET\")!=\"\"{t.Fatal(\"inherited credential\")}", true},
 	} {
 		task := task{dir: "pkg", hidden: `package pkg

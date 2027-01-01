@@ -185,6 +185,31 @@ func TestEngineeringMobileAutonomous(t *testing.T) {
 		if tt.HasText("确认执行") || h.outstanding != nil {
 			t.Fatal("back must cancel only the local confirmation")
 		}
+		a.Relays = []arena.Relay{
+			{Name: "api.example.org · model-pro · Ren", Harness: "claude", HarnessImage: "woody-arena:claude · 02db05dc9ff2", Recommended: true, Attempts: 5, Recovered: 4, Choice: arena.Choice{Route: arena.Route{Key: "ren", Reviewer: "review", Strategy: "autonomous", Calls: 3, Limit: 219000}, Why: arena.Explanation{Reason: "delivery", Total: 7240, Margin: 656, Eligible: 2}}},
+			{Name: "api.example.org · model-mini · Sky", Harness: "opencode", Choice: arena.Choice{Route: arena.Route{Key: "sky", Reviewer: "review", Strategy: "autonomous", Calls: 3, Limit: 75000}, Why: arena.Explanation{Reason: "delivery", Total: 6584, Margin: 656, Eligible: 2}}},
+		}
+		shot("handoff")
+		if err := tt.Click("换人接力"); err != nil {
+			t.Fatal(err)
+		}
+		shot("relay")
+		if !tt.HasText("接力首选") || !tt.HasText("4 / 5") || h.outstanding != nil {
+			t.Fatal(tt.Texts())
+		}
+		if err := tt.Click("Claude Code · " + a.Relays[0].Name); err != nil {
+			t.Fatal(err)
+		}
+		shot("relay-review")
+		if !tt.HasText("确认并执行") || !tt.HasText("$0.219") || !tt.HasText(r.Reviewer) || h.outstanding != nil || !h.backArena() {
+			t.Fatal(tt.Texts())
+		}
+		for range 3 {
+			tt.Frame()
+		}
+		if tt.HasText("确认并执行") || h.outstanding != nil {
+			t.Fatal("dismissal sent a revision")
+		}
 		if err := tt.Click("工作时间线"); err != nil {
 			t.Fatal(err)
 		}

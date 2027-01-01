@@ -19,6 +19,8 @@ type Route struct {
 	Calls, Limit  int    // max calls, worst-case micro-USD
 }
 type Record struct {
+	// RelayFrom binds an explicit change of executor to its original route.
+	RelayFrom                    string `json:",omitempty"`
 	Tools                        int    `json:",omitempty"`
 	Reviewed                     bool   `json:",omitempty"`
 	Quality                      int    `json:",omitempty"`
@@ -39,6 +41,7 @@ type Stats struct {
 	Score                               int // 0-100
 }
 type Choice struct {
+	Why   Explanation
 	Route Route
 	Stats Stats
 }
@@ -80,6 +83,7 @@ type Event struct {
 
 // PriorReview is ephemeral. The ledger keeps only the two linked records.
 type PriorReview struct {
+	Name, Harness                         string
 	Quality, Calls, Repairs, Cost, Millis int
 	Estimated                             bool
 	Findings                              []string
@@ -94,9 +98,19 @@ type Run struct {
 	Record                                    Record
 	Stage, Name, Before, After, Diff, Problem string
 }
+
+// Relay is an offer, never a debit. Its route key binds the exact executor,
+// provider, model and optional isolated CLI digest.
+type Relay struct {
+	Choice                      Choice
+	Name, Harness, HarnessImage string
+	Recommended                 bool
+	Attempts, Recovered         int
+}
 type View struct {
-	RevisionLimit              int  `json:",omitempty"`
-	Autonomous                 bool // host supports the autonomous protocol
+	Relays                     []Relay `json:",omitempty"`
+	RevisionLimit              int     `json:",omitempty"`
+	Autonomous                 bool    // host supports the autonomous protocol
 	Rival                      *Run
 	RivalImage                 string
 	RivalFiles                 []string

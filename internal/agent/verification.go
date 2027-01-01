@@ -73,12 +73,26 @@ func (b *tailBuffer) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+type verifierKey struct{}
+
+// WithIsolatedVerifier lets an embedding runner require an isolated test
+// backend. A failed backend never falls back to running candidate code locally.
+func WithIsolatedVerifier(ctx context.Context, run func(context.Context, string, Verification) (int, string, error)) context.Context {
+	return context.WithValue(ctx, verifierKey{}, run)
+}
+
 // Verify uses direct argv, without shell expansion. A missing test program is
 // a failed check; it must not turn successful code edits into an agent failure.
 func (v Verification) Verify(ctx context.Context, repo string) (int, string, error) {
 	dir, err := v.Dir(repo)
 	if err != nil {
 		return 1, err.Error(), nil
+	}
+	if run, ok := ctx.Value(verifierKey{}).(func(context.Context, string, Verification) (int, string, error)); ok {
+		if run == nil {
+			return 1, "", errors.New("missing isolated verifier")
+		}
+		return run(ctx, dir, v)
 	}
 	commands := strings.Split(v.Label(), " && ")
 	if len(commands) == 1 {

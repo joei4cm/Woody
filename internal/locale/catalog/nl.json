@@ -2207,5 +2207,19 @@
   "返修通过": "Goedgekeurde correcties",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "De oorspronkelijke agent krijgt de feedback. Woody test de wijzigingen opnieuw en stuurt ze naar dezelfde beoordelaar.",
   "构建失败，尚未运行测试。": "Build mislukt. Geen tests uitgevoerd.",
-  "测试数量减少，已暂停送审。": "Er zijn minder tests uitgevoerd. Indienen is geblokkeerd."
+  "测试数量减少，已暂停送审。": "Er zijn minder tests uitgevoerd. Indienen is geblokkeerd.",
+  "换人接力": "Overdragen",
+  "接力首选": "Beste overdracht",
+  "暂无同类返修记录": "Geen vergelijkbare correcties",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "De nieuwe agent ontvangt de taak, de eerste feedback en de voorgestelde versies van de gekozen bestanden. Woody test de wijzigingen opnieuw en stuurt ze naar de oorspronkelijke beoordelaar.",
+  "唯一可用方案": "Enige geschikte optie",
+  "同分优先": "Bij gelijke stand",
+  "预留更低": "Lagere reservering",
+  "调用更少": "Minder aanroepen",
+  "固定顺序": "Vaste volgorde",
+  "领先": "Voorsprong",
+  "落后": "Achterstand",
+  "得分构成": "Scoreopbouw",
+  "超出限制": "Limiet overschreden",
+  "可用方案": "Geschikte opties"
 }

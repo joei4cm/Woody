@@ -257,7 +257,7 @@ func (u arenaUI) match(matching, total int, confidence string) {
 func (u arenaUI) profile(p arena.Profile) {
 	c, v, t := u.c, u.view, u.c.Theme()
 	s := p.Stats
-	if s.Runs == 0 {
+	if s.Runs == 0 && p.Revisions == 0 {
 		return
 	}
 	engine := explicitEngine(p.Harness)
@@ -268,6 +268,11 @@ func (u arenaUI) profile(p arena.Profile) {
 			ui.Text(c, u.strategyName(p.Strategy)).TextColor(t.Accent).FontSize(LabelSize(c, 12)).MaxWidthPercent(45)
 		})
 		ui.Text(c, p.Name).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12)).TextColor(t.TextMuted)
+		if s.Runs == 0 {
+			u.headline(arenaExplore, u.tr("返修通过"), fmt.Sprintf("%d / %d", p.Recovered, p.Revisions))
+			u.reviewerName(p.Reviewer)
+			return
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, fmt.Sprintf("%d / 100   ·   n = %d", s.Score, s.Runs)).Direction(ui.LeftToRight).Grow(1).Basis(0).FontFeatures("tnum").FontWeight(550).FontSize(LabelSize(c, 12))
 			u.recent(p.Recent)

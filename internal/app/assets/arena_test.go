@@ -341,9 +341,28 @@ func checkArenaTargets(t *testing.T, v *arena.View, p *arena.Preview, r *arena.R
 		if v.Autonomous {
 			v.RevisionLimit = 310000
 			r.Record.State, r.Record.Approved = "failed", false
+			v.Relays = relayFixture()
 			frame()
+			check(ui.RoleButton, "换人接力")
 			check(ui.RoleButton, "按意见返修")
+			panel.pending = "relay"
+			frame()
+			for _, opt := range v.Relays {
+				name := map[string]string{"claude": "Claude Code", "opencode": "OpenCode"}[opt.Harness] + " · " + opt.Name
+				b, ok := tt.AccessByRole(ui.RoleButton, name)
+				q := b.Bounds
+				if !ok || b.Offscreen || q.H < 47.9 || q.W < 47.9 || q.X < 0 || q.X+q.W > 312.5 {
+					t.Errorf("%s %s %+v", tag, name, q)
+				}
+			}
 			panel.pending = "revise"
+			panel.recipient = relayRecipient(v.Relays[0])
+			frame()
+			check(ui.RoleButton, "确认并执行")
+			check(ui.RoleButton, "取消")
+			v.Relays = nil
+			panel.pending = "revise"
+			panel.recipient = arenaRecipient{name: r.Name, harness: r.Record.Harness, image: r.HarnessImage, reviewer: r.Record.Route.Reviewer, limit: v.RevisionLimit}
 			frame()
 			check(ui.RoleButton, "确认执行")
 			check(ui.RoleButton, "取消")

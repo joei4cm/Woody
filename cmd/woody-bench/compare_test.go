@@ -35,6 +35,8 @@ func TestCompare(t *testing.T) {
 	}
 	for _, edit := range []func(*report){
 		func(r *report) { r.Passed = 2 },
+		func(r *report) { r.SandboxImage = "sha256:" + strings.Repeat("a", 64) },
+		func(r *report) { r.SandboxImage = "untrusted" },
 		func(r *report) { r.Revision = "other" },
 		func(r *report) { r.Results = []score{a} },
 		func(r *report) { r.Results = []score{b, b}; r.Passed = 0 },

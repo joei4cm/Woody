@@ -145,6 +145,7 @@ func (m *Model) arenaView() *arena.View {
 		out.Run = &r
 		if out.Ready && !out.Busy && r.Record.State == "failed" && r.Record.Reviewed && !r.Record.Approved && r.Record.Route.RevisionOf == "" && s.plan != nil && len(s.plan.rejected) > 0 {
 			out.RevisionLimit = arena.RevisionTurns*s.plan.selected.grant() + s.plan.reviewer.grant()
+			out.Relays = s.relays(members, now)
 		}
 	}
 	return out
@@ -247,15 +248,16 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 		if s.plan == nil || s.run != nil || !m.arenaCurrent(s) {
 			return changed
 		}
-		return m.checkArena(s, d, "run", 0)
+		return m.checkArena(s, d, nil, false)
 	case "revise":
-		if !a.AllowAutonomous || w.RevisionLimit <= 0 || a.Mode != "" || a.Harness != "" || a.Image != "" || a.Member != "" || a.Strategy != "" || a.Reviewer != "" || len(a.Files) > 0 || !m.arenaCurrent(s) {
+		if !a.AllowAutonomous || w.RevisionLimit <= 0 || a.Mode != "" || a.Harness != "" || a.Image != "" || a.Strategy != "" || a.Reviewer != "" || len(a.Files) > 0 || !m.arenaCurrent(s) {
 			return changed
 		}
-		if w.UsedCalls+arena.RevisionTurns+1 > arena.DailyCalls || w.UsedCost+w.RevisionLimit > arena.DailyCost || w.RevisionLimit > arena.ModeLimit(s.plan.preview.Mode) {
-			return arena.ErrBudget
+		next, err := s.revision(w, a.Member, m.arenaMembers())
+		if err != nil {
+			return err
 		}
-		return m.checkArena(s, d, "revise", w.RevisionLimit)
+		return m.checkArena(s, d, next, false)
 	case "apply":
 		if s.run == nil || s.run.Record.State != "passed" || len(s.edits) == 0 || !m.arenaCurrent(s) {
 			return changed
@@ -263,7 +265,7 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 		if s.run.Record.Route.RevisionOf != "" && (!s.run.Record.Approved || !s.run.Record.Reviewed || s.run.Amendment == "") {
 			return changed
 		}
-		return m.checkArena(s, d, "apply", 0)
+		return m.checkArena(s, d, nil, true)
 	}
 	return changed
 }
@@ -323,7 +325,7 @@ func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.Contex
 		if !drv.Current(ctx) {
 			return errors.New(badHarness)
 		}
-		label = drv.Tag() + " · " + strings.TrimPrefix(drv.Digest, "sha256:")[:12]
+		label = arenaDriverLabel(drv)
 	}
 	p.preview = arena.Preview{Reviewer: p.reviewer.candidate.Name, Harness: drv.ID, HarnessImage: label, Name: p.selected.candidate.Name, Test: testLabel(p.check), Image: a.Image + " · " + strings.TrimPrefix(image, "sha256:")[:12], Family: family, Mode: a.Mode, Alternatives: ranked[1:], Files: slices.Clone(a.Files), Choice: choice}
 	return nil
@@ -331,7 +333,7 @@ func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.Contex
 
 // Repository scans can take seconds. Invalidate the current confirmation
 // immediately and keep both the UI and the device lock free while scanning.
-func (m *Model) checkArena(s *arenaSession, d *link.Device, kind string, limit int) error {
+func (m *Model) checkArena(s *arenaSession, d *link.Device, next *arenaPlan, apply bool) error {
 	ctx, cancel := arenaContext(d, 30*time.Second)
 	s.owner, s.cancel, s.version = d, cancel, rand.Text()
 	root := m.repoPath
@@ -339,15 +341,10 @@ func (m *Model) checkArena(s *arenaSession, d *link.Device, kind string, limit i
 	old := s.plan
 	go func() {
 		defer cancel()
-		var next arenaPlan
 		valid := false
-		if kind == "revise" {
-			// Build a new test tree without changing the published view or the rejected candidate.
-			next = *old
-			next.previous = s.run
-			route := &next.preview.Choice.Route
-			route.RevisionOf, route.Limit, route.Calls = s.run.Record.ID, limit, arena.RevisionTurns+1
-			next.preview.Alternatives = nil
+		drv := old.selected.driver
+		if next != nil {
+			drv = next.selected.driver
 			valid = next.snapshot(ctx, root, next.preview.Files, refs, true) == nil && next.head == old.head && next.base.ID == old.base.ID && next.snapshotID == old.snapshotID
 			if valid {
 				image, e := arena.InspectImage(ctx, next.imageTag)
@@ -356,8 +353,7 @@ func (m *Model) checkArena(s *arenaSession, d *link.Device, kind string, limit i
 		} else {
 			valid = old.unchanged(ctx, root)
 		}
-		drv := s.plan.selected.driver
-		engineChanged := valid && kind != "apply" && drv.ID != "" && !drv.Current(ctx)
+		engineChanged := valid && !apply && drv.ID != "" && !drv.Current(ctx)
 		m.mu.Lock()
 		defer m.poke()
 		defer m.mu.Unlock()
@@ -378,14 +374,14 @@ func (m *Model) checkArena(s *arenaSession, d *link.Device, kind string, limit i
 			return
 		}
 		var err error
-		if kind == "apply" {
+		if apply {
 			err = m.publishArena(s, d)
 		} else {
-			if kind == "revise" {
-				s.plan = &next
+			if next != nil {
+				s.plan = next
 			}
 			err = m.runArena(s, d)
-			if err != nil && kind == "revise" {
+			if err != nil && next != nil {
 				s.plan = old
 			}
 		}
@@ -420,6 +416,9 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 	}
 	project := m.practice.root
 	r := arena.Record{TaskKind: p.kind, Harness: p.selected.driver.ID, ID: rand.Text(), Family: p.preview.Family, State: "running", Route: p.preview.Choice.Route}
+	if p.previous != nil && p.previous.Record.Route.Key != r.Route.Key {
+		r.RelayFrom = p.previous.Record.Route.Key
+	}
 	l, e := arena.Reserve(dir, project, s.ledger.Revision, r)
 	if e != nil {
 		s.plan = nil
@@ -445,7 +444,7 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 	run := arena.Run{Reviewer: p.preview.Reviewer, HarnessImage: p.preview.HarnessImage, Name: p.preview.Name, Stage: "baseline", Record: l.Records[0]}
 	if old := p.previous; old != nil {
 		rec := old.Record
-		run.Prior = &arena.PriorReview{Quality: rec.Quality, Calls: rec.Calls, Cost: rec.Cost, Repairs: rec.Repairs, Millis: rec.Millis, Estimated: rec.Estimated, Findings: old.Findings}
+		run.Prior = &arena.PriorReview{Name: old.Name, Harness: rec.Harness, Quality: rec.Quality, Calls: rec.Calls, Cost: rec.Cost, Repairs: rec.Repairs, Millis: rec.Millis, Estimated: rec.Estimated, Findings: old.Findings}
 	}
 	initial := run
 	s.run = &initial
@@ -499,6 +498,7 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 			p.rejected = nil
 		}
 		p.previous = nil
+		p.changedFiles = nil
 	}()
 	return nil
 }

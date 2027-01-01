@@ -2207,5 +2207,19 @@
   "返修通过": "Nachbesserungen bestanden",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "Der ursprüngliche Agent erhält das Feedback. Woody testet die Änderungen erneut und legt sie derselben Prüfinstanz vor.",
   "构建失败，尚未运行测试。": "Build fehlgeschlagen. Keine Tests ausgeführt.",
-  "测试数量减少，已暂停送审。": "Weniger Tests ausgeführt. Einreichung gesperrt."
+  "测试数量减少，已暂停送审。": "Weniger Tests ausgeführt. Einreichung gesperrt.",
+  "换人接力": "Übergeben",
+  "接力首选": "Beste Übergabe",
+  "暂无同类返修记录": "Keine ähnlichen Nachbesserungen",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "Der neue Agent erhält die Aufgabe, das erste Feedback und die vorgeschlagenen Fassungen der gewählten Dateien. Woody testet die Änderungen erneut und sendet sie an die ursprüngliche Prüfinstanz.",
+  "唯一可用方案": "Einzige zulässige Option",
+  "同分优先": "Bei Gleichstand",
+  "预留更低": "Geringere Reservierung",
+  "调用更少": "Weniger Aufrufe",
+  "固定顺序": "Feste Reihenfolge",
+  "领先": "Vorsprung",
+  "落后": "Rückstand",
+  "得分构成": "Punkteverteilung",
+  "超出限制": "Limit überschritten",
+  "可用方案": "Zulässige Optionen"
 }
