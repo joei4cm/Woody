@@ -13,6 +13,30 @@ import (
 // Native kqueue / ReadDirectoryChangesW events wake a coalesced sampler.
 // A final independent snapshot is mandatory even if notifications coalesce.
 func Watch(repo string, fp *Footprint, stop <-chan struct{}, started ...func()) bool {
+	observeExit := func() {
+		if cur, err := CaptureBaseline(repo); err == nil {
+			fp.Observe(cur)
+		} else {
+			fp.NoteOverflow()
+		}
+	}
+	signalReady := func() {
+		if len(started) > 0 && started[0] != nil {
+			started[0]()
+		}
+	}
+	// Unlike inotify, these backends never count individual writes. Their
+	// only use here is waking the intermediate step sampler. Portable and
+	// verified publishers disable that sampler before starting the watch.
+	// Opening kqueue watches on their short-lived staging files can race
+	// atomic rename and incorrectly mark the entire publication as overflow.
+	// Reconcile the exact published bytes against a fresh final scan instead.
+	if !fp.NeedsStepSample() {
+		signalReady()
+		<-stop
+		observeExit()
+		return true
+	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return false
@@ -40,16 +64,8 @@ func Watch(repo string, fp *Footprint, stop <-chan struct{}, started ...func()) 
 	if add(repo) != nil {
 		return false
 	}
-	if len(started) > 0 && started[0] != nil {
-		started[0]()
-	}
-	defer func() {
-		if cur, err := CaptureBaseline(repo); err == nil {
-			fp.Observe(cur)
-		} else {
-			fp.NoteOverflow()
-		}
-	}()
+	signalReady()
+	defer observeExit()
 	var wake <-chan time.Time
 	for {
 		select {

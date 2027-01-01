@@ -87,8 +87,8 @@ func TestPortableRoundTrip(t *testing.T) {
 				t.Fatalf("missing review %+v", s.Failure())
 			}
 			must(s.Revert())
-			if read(path, "source") != "dirty" {
-				t.Fatal("lost dirty version")
+			if got := read(path, "source"); got != "dirty" || s.Failure() != nil {
+				t.Fatalf("dirty version not restored: got %q, failure=%+v, preserved=%v", got, s.Failure(), s.RevertPreservedFiles())
 			}
 		}
 		if _, e := os.Stat(filepath.Join(path, "pkg/new.go")); !os.IsNotExist(e) {

@@ -141,3 +141,59 @@ func TestReviewLateStepDoesNotClaimExternalEdit(t *testing.T) {
 		t.Fatal("lost external edit", err)
 	}
 }
+
+// A publisher can replace a dirty file atomically while another user edit
+// lands before the final scan. Only the exact published version is ours.
+func TestPublishedSnapshot(t *testing.T) {
+	for _, concurrent := range []bool{false, true} {
+		root := t.TempDir()
+		path := filepath.Join(root, "source")
+		write := func(path, content string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(path, "dirty")
+		base, err := CaptureBaseline(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp := NewFootprint(base)
+		fp.SetStepAttribution(false)
+		fp.Observe(base)
+		stop := make(chan struct{})
+		if !Watch(root, fp, stop, func() {
+			defer close(stop)
+			fp.SetChildTracing(true)
+			stage := filepath.Join(root, ".woody-temp")
+			write(stage, "approved")
+			if err := os.Rename(stage, path); err != nil {
+				t.Fatal(err)
+			}
+			fp.Published("source", []byte("approved"), true)
+			fp.NoteAgentWrite("source")
+			write(filepath.Join(root, "notes"), "keep")
+			if concurrent {
+				write(path, "external")
+			}
+		}) {
+			t.Fatal("watch unavailable")
+		}
+		fp.Reconcile()
+		exit := fp.Exit()
+		rep, err := RestoreKeeping(root, base, &exit, fp.Clashes())
+		if err != nil || rep.Restored == concurrent {
+			t.Fatal(err, rep)
+		}
+		want := "dirty"
+		if concurrent {
+			want = "external"
+		}
+		for name, expected := range map[string]string{"source": want, "notes": "keep"} {
+			if b, e := os.ReadFile(filepath.Join(root, name)); e != nil || string(b) != expected {
+				t.Fatal(name, string(b), e)
+			}
+		}
+	}
+}
