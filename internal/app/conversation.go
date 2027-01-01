@@ -53,7 +53,7 @@ func (m *Model) composer(c *ui.Context, p paint) {
 					assets.Symbol(c, iconAgentLocal).TextColor(p.brand)
 					name := task.Author().Name
 					if trial && m.sandbox.plan != nil {
-						name = m.sandbox.plan.selected.cfg.Name()
+						name = m.sandbox.plan.selected.label()
 					}
 					ui.Text(c, name).FontSize(13).Bold().SingleLine().Grow(1)
 					ui.Text(c, locale.T(c, "执行成员")).FontSize(11).TextColor(p.ink3)

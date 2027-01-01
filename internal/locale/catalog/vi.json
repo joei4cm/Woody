@@ -2170,5 +2170,22 @@
   "推荐依据": "Lý do đề xuất",
   "评分权重": "Trọng số đánh giá",
   "参考近 30 天同类试跑。优先通过率，返修、耗时和成本越低越好。": "Dựa trên các lần thử tương tự trong 30 ngày qua. Ưu tiên tỷ lệ đạt. Càng ít lần sửa, thời gian và chi phí càng tốt.",
-  "备选方案": "Phương án khác"
+  "备选方案": "Phương án khác",
+  "新功能": "Tính năng mới",
+  "常规任务": "Tác vụ chung",
+  "直连 API": "API trực tiếp",
+  "启用隔离引擎": "Bật công cụ cách ly",
+  "项目能力画像": "Hiệu suất dự án",
+  "可信度": "Độ tin cậy",
+  "擅长": "Thế mạnh",
+  "同题挑战": "So sánh lần chạy",
+  "切换结果": "Đổi kết quả",
+  "返回原结果": "Kết quả gốc",
+  "放弃两次试跑的修改？": "Bỏ thay đổi của cả hai lần chạy?",
+  "在主机预装可信的本地 Docker 镜像。Woody 在规划新任务后自动检测，使用已定价的直连 API 成员提供模型。": "Cài sẵn ảnh Docker đáng tin cậy trên máy chủ. Woody tự phát hiện sau khi lập kế hoạch tác vụ mới. Thành viên API trực tiếp đã đặt đơn giá cung cấp mô hình.",
+  "近 30 天同类项目测试，按均衡模式排序。标记从左到右显示最近 8 次结果。": "Các lần chạy tương tự trong 30 ngày, xếp theo chế độ cân bằng. Tám kết quả gần nhất hiển thị từ trái sang phải.",
+  "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Giữ kết quả gốc và thử cách khác trên cùng tệp. Xác nhận để dành ngân sách riêng.",
+  "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Công cụ chạy trong vùng chứa ngoại tuyến riêng, không truy cập gói đăng ký hoặc thông tin xác thực máy chủ. Mỗi lần thử, Woody chuyển một yêu cầu đến API đã chọn trong hạn mức.",
+  "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Công cụ cách ly không hoàn tất yêu cầu. Hãy kiểm tra ảnh trên máy chủ hoặc dùng API trực tiếp.",
+  "从 Woody 源码根目录运行复制的构建命令。": "Chạy lệnh dựng đã sao chép từ thư mục gốc của mã nguồn Woody."
 }

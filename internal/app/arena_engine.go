@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/url"
 	"os"
@@ -35,21 +36,23 @@ const (
 	noArenaRoute  = "当前预算或模型窗口无法容纳这次试跑。"
 	badArenaImage = "请在主机启动本地 Docker，并准备包含测试工具的 Linux 镜像。"
 	badArenaTest  = "无法在隔离环境中确认测试结果，请检查镜像、依赖和测试命令。"
+	badHarness    = "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。"
 	badArenaPatch = "未得到安全、可定位的修改，工作区未改动。"
 )
 
 type arenaMember struct {
+	driver    arena.Driver
 	candidate arena.Candidate
 	cfg       provider.ConfiguredAgent
 }
 type arenaPlan struct {
-	base                      baseline.Baseline
-	files                     map[string][]byte
-	sources                   map[string]string
-	goal, role, imageID, head string
-	check                     agent.Verification
-	selected                  arenaMember
-	preview                   arena.Preview
+	base                                                  baseline.Baseline
+	files                                                 map[string][]byte
+	sources                                               map[string]string
+	goal, role, imageID, head, snapshotID, imageTag, kind string
+	check                                                 agent.Verification
+	selected                                              arenaMember
+	preview                                               arena.Preview
 }
 
 func arenaFamily(v agent.Verification) string {
@@ -101,6 +104,21 @@ func arenaSource(name, family string, refs []core.ContextRef) bool {
 	return !scoped
 }
 
+func (m arenaMember) label() string {
+	var brand string
+	switch m.driver.ID {
+	case "codex":
+		brand = "Codex"
+	case "claude":
+		brand = "Claude Code"
+	case "opencode":
+		brand = "OpenCode"
+	default:
+		return m.cfg.Name()
+	}
+	return brand + " · " + m.cfg.Name()
+}
+
 func (m *Model) arenaMembers() []arenaMember {
 	var out []arenaMember
 	for _, a := range m.own {
@@ -126,7 +144,17 @@ func (m *Model) arenaMembers() []arenaMember {
 			continue
 		}
 		id := fmt.Sprintf("%x", sha256.Sum256(data))
-		out = append(out, arenaMember{arena.Candidate{ID: id, Name: scrub(u.Host + " · " + cfg.ModelID + " · " + limited(cfg.Name(), 48))}, cfg})
+		name := scrub(u.Host + " · " + cfg.ModelID + " · " + limited(cfg.Name(), 48))
+		out = append(out, arenaMember{candidate: arena.Candidate{ID: id, Name: name}, cfg: cfg})
+		if m.sandbox != nil {
+			for _, drv := range m.sandbox.drivers {
+				if !drv.Supports(cfg.ModelID) {
+					continue
+				}
+				key := fmt.Sprintf("%x", sha256.Sum256([]byte(id+"|"+drv.ID+"|"+drv.Digest)))
+				out = append(out, arenaMember{driver: drv, candidate: arena.Candidate{ID: key, Name: name}, cfg: cfg})
+			}
+		}
 	}
 	return out
 }
@@ -184,6 +212,9 @@ func (p *arenaPlan) snapshot(ctx context.Context, root string, paths []string, r
 		}
 		p.files[name] = f.Content
 	}
+	// Also pin the set of files admitted by Git's ignore rules.
+	names, _ := json.Marshal(slices.Sorted(maps.Keys(p.files)))
+	p.snapshotID = fmt.Sprintf("%x", sha256.Sum256(names))
 	p.base = base
 	p.sources = make(map[string]string)
 	size := 0
@@ -211,19 +242,41 @@ func (p *arenaPlan) request(src map[string]string, role, before, after string) s
 	return string(b)
 }
 
-func (p *arenaPlan) fits(r provider.Route, input string) bool {
-	n := len(engineerPrompt) + len(input)
+// The harness may propose coding conventions, never a grant or a model.
+func (p *arenaPlan) instructions() string {
+	var focus string
+	switch p.kind {
+	case "fix":
+		focus = "从可复现的失败条件定位根因，检查相邻路径，避免只对样例打补丁。"
+	case "feature":
+		focus = "先满足可验证的验收条件，同时保留旧调用者的行为和默认值。"
+	case "refactor":
+		focus = "保持外部行为、异常边界和资源释放顺序，不做无关格式调整。"
+	default:
+		focus = "不要猜测未提供的依赖和文件。"
+	}
+	return focus + "\n" + engineerPrompt
+}
+func (p *arenaPlan) fits(m arenaMember, input string) bool {
+	r := m.cfg.Route
+	n := len(p.instructions()) + len(input)
+	if m.driver.ID != "" {
+		n += driverOverhead
+	}
 	return n <= arenaInput && n <= r.Context-min(r.MaxOutput, arenaOutput) && scrub(input) == input
 }
 
 func (p *arenaPlan) routes(members []arenaMember, a arena.Action) []arena.Route {
 	var routes []arena.Route
 	for _, m := range members {
+		if a.Harness != "" && !(a.Harness == "api" && m.driver.ID == "") && a.Harness != m.driver.ID {
+			continue
+		}
 		if a.Member != "" && a.Member != m.candidate.ID {
 			continue
 		}
 		r := m.cfg.Route
-		if !p.fits(r, p.request(p.sources, profile(m), "00000000/00000000", "")) {
+		if !p.fits(m, p.request(p.sources, profile(m), "00000000/00000000", "")) {
 			continue
 		}
 		// Conservative planning envelope: one input token per UTF-8 byte,
@@ -236,7 +289,7 @@ func (p *arenaPlan) routes(members []arenaMember, a arena.Action) []arena.Route 
 			if a.Strategy != "" && a.Strategy != strategy {
 				continue
 			}
-			routes = append(routes, arena.Route{Key: m.candidate.ID, Strategy: strategy, Calls: i + 1, Limit: (i + 1) * int(unit)})
+			routes = append(routes, arena.Route{ViaCLI: m.driver.ID != "", Key: m.candidate.ID, Strategy: strategy, Calls: i + 1, Limit: (i + 1) * int(unit)})
 		}
 	}
 	return routes
@@ -329,24 +382,18 @@ func (p *arenaPlan) execute(ctx context.Context, probe provider.ProbeCall, run a
 	src := p.sources
 	for attempt := 0; attempt < r.Route.Calls; attempt++ {
 		input := p.request(src, p.role, run.Before, run.After)
-		if !p.fits(p.selected.cfg.Route, input) {
+		if !p.fits(p.selected, input) {
 			return fail(noArenaRoute)
 		}
 		run.Stage = []string{"generate", "repair"}[attempt]
 		if !progress(run) {
 			return fail("审查已变化，请重新核对")
 		}
-		r.Calls++
-		r.Repairs = attempt
-		result, e := probe(ctx, engineerPrompt, input)
-		limit := r.Route.Limit / r.Route.Calls
-		cost, est := trialCost(result.Usage, limit)
-		r.Cost += min(cost, limit)
-		r.Estimated = r.Estimated || est || cost > limit
-		if e != nil || cost > limit {
-			return fail("复核失败，请检查成员连接")
+		text, e := p.generate(ctx, probe, input, &run, progress)
+		if e != nil {
+			return fail(e.Error())
 		}
-		src, e = arenaEdits(result.Text, src)
+		src, e = arenaEdits(text, src)
 		if e != nil {
 			return fail(badArenaPatch)
 		}

@@ -2170,5 +2170,22 @@
   "推荐依据": "Perché questa scelta?",
   "评分权重": "Pesi del punteggio",
   "参考近 30 天同类试跑。优先通过率，返修、耗时和成本越低越好。": "Prove simili degli ultimi 30 giorni. Priorità al tasso di successo. Si preferiscono meno correzioni, tempi e costi inferiori.",
-  "备选方案": "Alternativa"
+  "备选方案": "Alternativa",
+  "新功能": "Nuova funzione",
+  "常规任务": "Attività generica",
+  "直连 API": "API diretta",
+  "启用隔离引擎": "Abilita motori isolati",
+  "项目能力画像": "Prestazioni del progetto",
+  "可信度": "Affidabilità",
+  "擅长": "Punto forte",
+  "同题挑战": "Confronta prove",
+  "切换结果": "Cambia risultato",
+  "返回原结果": "Primo risultato",
+  "放弃两次试跑的修改？": "Scartare le modifiche di entrambe le prove?",
+  "在主机预装可信的本地 Docker 镜像。Woody 在规划新任务后自动检测，使用已定价的直连 API 成员提供模型。": "Installa immagini Docker attendibili sull’host. Woody le rileva dopo aver pianificato una nuova attività. Un agente API diretto con tariffe impostate fornisce il modello.",
+  "近 30 天同类项目测试，按均衡模式排序。标记从左到右显示最近 8 次结果。": "Prove simili degli ultimi 30 giorni in modalità bilanciata. Gli ultimi otto risultati si leggono da sinistra a destra.",
+  "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Mantieni il primo risultato e prova un altro percorso sugli stessi file. La conferma riserva un budget separato.",
+  "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Il motore opera in un contenitore offline dedicato senza accesso ad abbonamenti o credenziali dell’host. Woody inoltra una richiesta per tentativo all’API scelta entro il budget.",
+  "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Il motore isolato non ha completato la richiesta. Controlla l’immagine dell’host o usa l’API diretta.",
+  "从 Woody 源码根目录运行复制的构建命令。": "Esegui il comando di compilazione copiato dalla radice del repository di Woody."
 }

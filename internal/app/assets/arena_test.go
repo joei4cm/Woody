@@ -266,6 +266,11 @@ func TestArenaSelectionAndBudget(t *testing.T) {
 func TestArenaTargets(t *testing.T) {
 	v, p, r := arenaFixture()
 	v.Goal = strings.Repeat("Very-long-target ", 4)
+	v.TaskKind = "feature"
+	v.Harnesses = []string{"codex", "opencode", "claude"}
+	p.Harness = "claude"
+	p.HarnessImage = "woody-arena:claude"
+
 	var panel ArenaPanel
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Padding(16).Children(func() { panel.Show(c, v, true, false, func(a arena.Action) { t.Fatal(a) }) })
@@ -292,6 +297,9 @@ func TestArenaTargets(t *testing.T) {
 		for _, s := range []string{"省钱", "均衡", "质量"} {
 			check(ui.RoleRadio, s)
 		}
+		check(ui.RoleButton, "项目能力画像")
+		check(ui.RolePopUpButton, "执行引擎")
+		check(ui.RoleButton, "启用隔离引擎")
 		check(ui.RolePopUpButton, "执行成员")
 		check(ui.RolePopUpButton, "运行方式")
 		check(ui.RoleCheckBox, v.Files[0])
@@ -311,5 +319,152 @@ func TestArenaTargets(t *testing.T) {
 		frame()
 		check(ui.RoleButton, "执行本次代码修改")
 		panel.pending = ""
+	}
+}
+
+func TestArenaHarness(t *testing.T) {
+	for _, touch := range []bool{false, true} {
+		v, p, r := arenaFixture()
+		v.TaskKind = "fix"
+		v.Harnesses = []string{"codex", "claude", "opencode"}
+		v.MemberHarness = map[string]string{"C": "codex", "D": "claude", "E": "opencode"}
+		v.Members = append(v.Members, arena.Candidate{ID: "C", Name: v.Members[0].Name}, arena.Candidate{ID: "D", Name: "api.example.org · Kaori · model-mini"}, arena.Candidate{ID: "E", Name: v.Members[0].Name})
+		v.Profiles = []arena.Profile{
+			{Key: "C", Name: v.Members[1].Name, Harness: "codex", Strategy: "repair", Matching: 6, Confidence: "medium", Strongest: "fix", Stats: p.Choice.Stats, Recent: []bool{true, true, false, true, true, true, true, true}},
+			{Key: "D", Name: v.Members[2].Name, Harness: "claude", Strategy: "direct", Matching: 2, Confidence: "low", Strongest: "feature", Stats: arena.Stats{Runs: 6, Passed: 4, Millis: 60000, Cost: 270000, Score: 64}, Recent: []bool{false, true, true, false, true, true}},
+		}
+		var panel ArenaPanel
+		var actions []arena.Action
+		width, height, device := 588, 830, "woody"
+		if touch {
+			width, height, device = 374, 875, "bullseye"
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(Theme(Scenes[1].Tokens(touch), touch, c.Preferences(), 4))
+			ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
+				ui.Scroll(c.Key(v.Token)).Grow(1).Children(func() {
+					ui.Column(c).Padding(12).Radius(12).Background(c.Theme().Surface).Gap(9).Children(func() {
+						ui.Text(c, "工程试跑").FontWeight(600).FontSize(15)
+						panel.Show(c, v, touch, false, func(a arena.Action) { actions = append(actions, a) })
+					})
+				})
+			})
+		}, width, height)
+		tt.SetLocale("zh-Hans")
+		if touch {
+			tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+		}
+		frame := func() { tt.Frame(); tt.Frame(); tt.Frame() }
+		click := func(label string) {
+			t.Helper()
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err, tt.Texts())
+			}
+			frame()
+		}
+		expect := func(kind string) {
+			t.Helper()
+			if len(actions) != 1 || actions[0].Kind != kind || actions[0].Token != v.Token {
+				t.Fatalf("want %s, got %+v", kind, actions)
+			}
+			actions = nil
+		}
+		shot := func(name string) {
+			frame()
+			tt.Advance(ChangeTime * 2)
+			frame()
+			testui.Capture(t, tt, device+"-"+name)
+		}
+		shot("harness")
+		v.Harnesses = v.Harnesses[1:]
+		click("启用隔离引擎")
+		click("复制命令 · Codex")
+		if tt.Clipboard() != "docker build --build-arg HARNESS=codex -t woody-arena:codex scripts/arena" || !tt.HasText("已复制") || len(actions) != 0 {
+			t.Fatal(tt.Clipboard(), tt.Texts())
+		}
+		v.Harnesses = append([]string{"codex"}, v.Harnesses...)
+		if !tt.HasText("woody-arena:opencode") || !tt.HasText("woody-arena:claude") {
+			t.Fatal(tt.Texts())
+		}
+		click("启用隔离引擎")
+		click("项目能力画像")
+		shot("profiles")
+		if !tt.HasText("Codex") || !tt.HasText("Claude Code") || !tt.HasText("可信度") || !tt.HasText("88%") {
+			t.Fatal(tt.Texts())
+		}
+		click("使用此方案")
+		if panel.harness != "codex" || panel.member != "C" || panel.strategy != "repair" || len(actions) != 0 || panel.profileOpen {
+			t.Fatal(panel, actions)
+		}
+		click(v.Files[0])
+		click("预览")
+		if len(actions) != 1 || actions[0].Harness != "codex" || actions[0].Member != "C" || actions[0].Strategy != "repair" {
+			t.Fatal(actions)
+		}
+		expect("preview")
+		p.Harness, p.HarnessImage = "codex", "woody-arena:codex · a80258057992"
+		p.Choice.Stats.Matching = 6
+		v.Preview, v.Token = p, "2"
+		shot("harness-preview")
+		if !tt.HasText(p.HarnessImage) || !tt.HasText("订阅") {
+			t.Fatal(tt.Texts())
+		}
+		r.Record.State, r.Record.Harness, r.After, r.Diff = "passed", "codex", "8/8", "- old\n+ primary"
+		r.Record.Route.Key = "C"
+		v.Preview, v.Run, v.Token = nil, r, "3"
+		frame()
+		click("同题挑战")
+		expect("challenge")
+		v.Rival, v.RivalFiles, v.RivalImage, v.Run, v.Token = r, v.Files[:1], p.Image, nil, "4"
+		shot("challenge")
+		if panel.member != "" || panel.harness != "" || tt.HasText("输入项目内相对路径") {
+			t.Fatal(panel, tt.Texts())
+		}
+		v.Ready = false
+		frame()
+		click("返回原结果")
+		expect("recall")
+		v.Ready = true
+		frame()
+		click("预览")
+		if len(actions) != 1 || actions[0].Image != "" || actions[0].Files != nil {
+			t.Fatal(actions)
+		}
+		expect("preview")
+		duel := *p
+		duel.Harness, duel.HarnessImage, duel.Name = "claude", "woody-arena:claude", v.Members[2].Name
+		v.Preview, v.Token = &duel, "4.1"
+		frame()
+		click("返回修改")
+		expect("reset")
+		v.Preview = nil
+		v.Run = &arena.Run{Name: v.Members[2].Name, Before: "7/8", After: "7/8", Diff: "- old\n+ secondary", Record: arena.Record{State: "failed", Harness: "claude", Route: arena.Route{Key: "D", Strategy: "direct", Calls: 1}, Calls: 1, Cost: 31000, Millis: 11000}}
+		v.Token = "5"
+		shot("compare")
+		if tt.HasText("送交审查") || tt.HasText("primary") || !tt.HasText("secondary") {
+			t.Fatal(tt.Texts())
+		}
+		click("返回修改")
+		if !tt.HasText("放弃两次试跑的修改？") || len(actions) > 0 {
+			t.Fatal(tt.Texts(), actions)
+		}
+		click("取消")
+		click("切换结果")
+		expect("swap")
+		// A rejected swap cannot change the local selection or reveal the other diff.
+		v.Problem = "主机状态已更新，请重新核对"
+		frame()
+		if tt.HasText("primary") || !tt.HasText("secondary") || tt.HasText("送交审查") {
+			t.Fatal(tt.Texts())
+		}
+		v.Problem = ""
+		v.Run, v.Rival, v.Token = v.Rival, v.Run, "6"
+		frame()
+		if !tt.HasText("送交审查") || !tt.HasText("primary") || tt.HasText("secondary") {
+			t.Fatal(tt.Texts())
+		}
+		click("送交审查")
+		click("执行本次代码修改")
+		expect("apply")
 	}
 }
