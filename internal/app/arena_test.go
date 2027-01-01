@@ -61,6 +61,19 @@ rm) ;;
 *) exit 7;;
 esac
 `
+	if os.Getenv("WOODY_STUB_DRIVERS") == "yes" {
+		script = strings.Replace(script, "image) echo", `image) case "$5" in woody-arena:*) echo "sha256:$id linux 0 [\"$5\"]";exit 0;;esac; echo`, 1)
+		driverID := strings.Repeat("a", 64)
+		script = strings.Replace(script, "create) echo", `create) case "$*" in *python3*) echo `+driverID+`;exit 0;;esac; echo`, 1)
+		script = strings.Replace(script, "start)", `start)
+ if [ "$4" = "`+driverID+`" ]; then
+ exec python3 -c 'import json
+req=json.loads(input())
+assert req["harness"] in ("codex","claude","opencode")
+print(json.dumps(dict(prompt=req["prompt"],system="You are an offline worker.")),flush=True)
+print(json.dumps(dict(result=json.loads(input())["text"])),flush=True)'
+ fi`, 1)
+	}
 	// Docker client receives no PATH in its environment.
 	if err := os.WriteFile(filepath.Join(temp, "docker"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
@@ -85,10 +98,10 @@ func arenaFixture(t *testing.T) (*Model, link.Client, string, *atomic.Int32) {
 		b, _ := io.ReadAll(r.Body)
 		n := calls.Add(1)
 		old, next := "a - b", "a * b"
-		if n > 1 {
+		if n == 2 {
 			old, next = "a * b", "a + b"
 		}
-		if !bytes.Contains(b, []byte(old)) || !bytes.Contains(b, []byte("repair Add")) || bytes.Contains(b, []byte("do-not")) || bytes.Contains(b, []byte("TestAdd")) || bytes.Contains(b, []byte("tools")) || bytes.Contains(b, []byte("NO_SHARE")) {
+		if !bytes.Contains(b, []byte(old)) || !bytes.Contains(b, []byte("repair Add")) || bytes.Contains(b, []byte("do-not")) || bytes.Contains(b, []byte("TestAdd")) || bytes.Contains(b, []byte(`"tools":`)) || bytes.Contains(b, []byte("NO_SHARE")) {
 			t.Error("invalid model input")
 		}
 		payload, _ := json.Marshal(fmt.Sprintf(`{"edits":[{"path":"add.go","old":%q,"new":%q}]}`, old, next))
@@ -130,10 +143,10 @@ func TestEngineeringRepair(t *testing.T) {
 	m, c, img, calls := arenaFixture(t)
 	ro := grantWork(t, m, false)
 	v := fetchWork(t, c).Work
-	if v.Arena == nil || !v.Arena.Ready || len(v.Arena.Members) != 2 {
+	if v.Arena == nil || !v.Arena.Ready || len(v.Arena.Members) != 2*(len(v.Arena.Harnesses)+1) {
 		t.Fatalf("bad projection %+v", v.Arena)
 	}
-	a := arena.Action{Token: v.Arena.Token, Kind: "preview", Files: []string{"add.go"}, Mode: "economy", Image: img, Strategy: "repair"}
+	a := arena.Action{Token: v.Arena.Token, Kind: "preview", Harness: "api", Files: []string{"add.go"}, Mode: "economy", Image: img, Strategy: "repair"}
 	cmd := link.Command{Op: &link.Operation{Revision: v.Revision, Kind: "arena", Arena: &a, Confirmed: true}}
 	if c.Send(t.Context(), cmd) == nil {
 		t.Fatal("missing ticket")
@@ -382,5 +395,123 @@ func TestEngineeringChangedBeforeApply(t *testing.T) {
 	w = send(arena.Action{Kind: "preview", Image: img, Mode: "balanced", Files: []string{"add.go"}})
 	if w.Preview == nil || w.Preview.Choice.Stats.Passed != 1 || w.Preview.Choice.Route.Strategy != "repair" || len(w.Preview.Alternatives) != 2 || calls.Load() != 2 {
 		t.Fatalf("history did not route next run: %+v", w.Preview)
+	}
+}
+
+// With WOODY_TEST_DRIVERS=1 and WOODY_TEST_IMAGE this runs both real CLI
+// containers and four or five real test containers. Neither gets an API key.
+func TestEngineeringChallenge(t *testing.T) {
+	live := os.Getenv("WOODY_TEST_DRIVERS") == "1" && os.Getenv("WOODY_TEST_IMAGE") != ""
+	if !live {
+		t.Setenv("WOODY_TEST_IMAGE", "")
+		t.Setenv("WOODY_STUB_DRIVERS", "yes")
+	}
+	m, c, img, calls := arenaFixture(t)
+	waitFor(t, func() bool {
+		_ = fetchWork(t, c)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.sandbox != nil && m.sandbox.scanned
+	})
+	v := fetchWork(t, c).Work.Arena
+	if len(v.Harnesses) != 3 || len(v.Members) != 8 || v.TaskKind != "fix" {
+		t.Fatalf("wrong local drivers: %v (%d members)", v.Harnesses, len(v.Members))
+	}
+	var seq uint64
+	step := func(a arena.Action) *arena.View {
+		t.Helper()
+		w := fetchWork(t, c).Work
+		a.Token = w.Arena.Token
+		seq++
+		cmd := link.Command{Op: &link.Operation{Revision: w.Revision, Kind: "arena", Arena: &a, Confirmed: true}, Ticket: &link.WriteTicket{Sequence: seq, ID: rand.Text()}}
+		err := c.Send(t.Context(), cmd)
+		if err != nil {
+			t.Fatal(a.Kind, err)
+		}
+		return waitArena(t, c)
+	}
+	a := arena.Action{Kind: "preview", Mode: "economy", Files: []string{"add.go"}, Image: img}
+	// The default tie breaker avoids a CLI cold start. Explicit engine filters
+	// cannot be bypassed by stale or fabricated member IDs.
+	v = step(a)
+	if v.Preview == nil || v.Preview.Harness != "" {
+		t.Fatal("unexpected cold route")
+	}
+	a.Member = v.Preview.Choice.Route.Key
+	step(arena.Action{Kind: "reset"})
+	a.Harness = "codex"
+	v = step(a)
+	if v.Preview != nil || calls.Load() != 0 {
+		t.Fatal("mismatched driver and provider admitted")
+	}
+	a.Member, a.Strategy = "", "repair"
+	v = step(a)
+	if v.Preview == nil || v.Preview.Harness != "codex" || v.Preview.HarnessImage == "" || calls.Load() != 0 {
+		t.Fatalf("%+v %v", v.Preview, v.Problem)
+	}
+	v = step(arena.Action{Kind: "run"})
+	if v.Run == nil || v.Run.Record.State != "passed" || v.Run.Record.Harness != "codex" || len(v.Profiles) != 1 || v.Profiles[0].Matching != 1 || calls.Load() != 2 {
+		t.Fatalf("%+v %v", v.Run, v.Problem)
+	}
+	first := v.Run.Record.ID
+	v = step(arena.Action{Kind: "challenge"})
+	if v.Run != nil || v.Rival == nil || fetchWork(t, c).CanConfirm {
+		t.Fatal("unlocked planned task")
+	}
+	v = step(a)
+	if v.Preview != nil || v.Problem == "" {
+		t.Fatal("same exact route admitted")
+	}
+	v = step(arena.Action{Kind: "recall"})
+	if v.Run == nil || v.Run.Record.ID != first || v.Rival != nil || calls.Load() != 2 {
+		t.Fatal("recall reran first route")
+	}
+	step(arena.Action{Kind: "challenge"})
+	a.Harness, a.Strategy = "claude", "direct"
+	a.Files, a.Image = []string{"add_test.go"}, "do-not-run-this"
+	v = step(a)
+	if v.Preview == nil || v.Preview.Harness != "claude" || v.Preview.Files[0] != "add.go" || !strings.HasPrefix(v.Preview.Image, img) || v.UsedCalls != 2 || calls.Load() != 2 {
+		t.Fatalf("%+v %v", v.Preview, v.Problem)
+	}
+	step(arena.Action{Kind: "reset"})
+	v = step(a)
+	if v.Rival == nil || v.Preview == nil {
+		t.Fatal("lost rival on editing")
+	}
+	v = step(arena.Action{Kind: "run"})
+	if v.Run == nil || v.Run.Record.State != "failed" || v.Run.Record.Harness != "claude" || v.Rival == nil || v.Rival.Record.ID != first || len(v.Profiles) != 2 || v.UsedCalls != 3 || calls.Load() != 3 {
+		t.Fatalf("%+v %v", v.Run, v.Problem)
+	}
+	tt := ui.NewTester(m.View, 1250, 810)
+	tt.SetLocale("zh-Hans")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for range 3 {
+		tt.Frame()
+	}
+	testui.Capture(t, tt, "woody-arena-duel")
+	stale := arena.Action{Kind: "apply", Token: v.Token}
+	m.mu.Lock()
+	err := m.arenaAction(stale, nil)
+	m.mu.Unlock()
+	if err == nil {
+		t.Fatal("approved failed challenger")
+	}
+	v = step(arena.Action{Kind: "swap"})
+	if v.Run.Record.ID != first || v.Rival.Record.Harness != "claude" || calls.Load() != 3 {
+		t.Fatal("results not swappable")
+	}
+	m.mu.Lock()
+	expired := m.arenaAction(stale, nil)
+	err = m.arenaAction(arena.Action{Kind: "apply", Token: v.Token}, nil)
+	m.mu.Unlock()
+	if expired == nil || err != nil {
+		t.Fatal("stale approval", expired, err)
+	}
+	waitFor(t, func() bool { return m.sessionState() == core.StateReviewing })
+	if !strings.Contains(m.session.Task().Author().Name, "Codex") {
+		t.Fatal("missing driver attribution")
+	}
+	if b, _ := os.ReadFile(filepath.Join(m.repoPath, "add.go")); !strings.Contains(string(b), "a + b") || calls.Load() != 3 {
+		t.Fatal("wrong patch published")
 	}
 }

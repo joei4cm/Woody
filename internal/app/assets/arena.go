@@ -27,12 +27,15 @@ type ArenaPanel struct {
 	selected                             []string
 	expanded, editImage, rationale       bool
 	more                                 int
+	harness, copiedBuild                 string
+	profileOpen, help, challenging       bool
+	profileLimit                         int
 }
 
 // Dismiss clears device-local decisions without resetting the shared run.
 func (p *ArenaPanel) Dismiss() bool {
-	open := p.pending != "" || p.rationale
-	p.pending, p.rationale = "", false
+	open := p.pending != "" || p.rationale || p.profileOpen || p.help
+	p.pending, p.rationale, p.profileOpen, p.help = "", false, false, false
 	return open
 }
 
@@ -59,14 +62,19 @@ func (p *ArenaPanel) Show(c *ui.Context, v *arena.View, touch, busy bool, act fu
 	if p.scope != scope {
 		*p = ArenaPanel{scope: scope, mode: "balanced", image: defaultArenaImage(v.Test)}
 	}
+	if v.Rival != nil && !p.challenging {
+		// Leave choice open to a different route on the same frozen task.
+		p.member, p.strategy, p.harness = "", "", ""
+	}
+	p.challenging = v.Rival != nil
 	if p.token != v.Token {
-		p.token, p.pending, p.rationale = v.Token, "", false
+		p.token, p.pending, p.rationale, p.profileOpen, p.help = v.Token, "", false, false, false
 	}
 	uiKit.busy = uiKit.busy || v.Token == ""
 	stage := "setup"
 	switch {
 	case v.Run != nil:
-		stage = "run." + v.Run.Record.State
+		stage = "run." + v.Run.Record.State + "." + v.Run.Record.ID
 	case v.Preview != nil:
 		stage = "preview"
 	case v.Busy:
@@ -78,6 +86,9 @@ func (p *ArenaPanel) Show(c *ui.Context, v *arena.View, touch, busy bool, act fu
 	body.Children(func() {
 		if v.Problem != "" {
 			u.problem(v.Problem)
+		}
+		if v.Rival != nil && v.Run == nil && !v.Busy {
+			u.rivalSetup()
 		}
 		switch {
 		case v.Run != nil:
@@ -157,6 +168,9 @@ func (u arenaUI) pick(label string, values, labels []string, selected *string) {
 			b.Border(1, t.Accent)
 		}
 		b.Children(func() {
+			if selected == &u.harness {
+				u.engineMark(values[i], 18)
+			}
 			ui.Text(c, name).Grow(1).Basis(0).SingleLine().FontSize(LabelSize(c, 13))
 			Inline(c, dropdown).TextColor(t.TextMuted)
 		})
@@ -170,6 +184,9 @@ func (u arenaUI) pick(label string, values, labels []string, selected *string) {
 						item.Background(t.Surface.Mix(t.Accent, .13))
 					}
 					item.Children(func() {
+						if selected == &u.harness {
+							u.engineMark(value, 20)
+						}
 						ui.Text(c, labels[j]).Grow(1).Basis(0).FontSize(LabelSize(c, 13))
 						if value == *selected {
 							Inline(c, arenaCheck).TextColor(t.Accent)
@@ -212,6 +229,7 @@ func (u arenaUI) setup() {
 			ui.Text(c, v.Goal).MaxLines(2).Tooltip(v.Goal).FontWeight(600).FontSize(LabelSize(c, 13)).Grow(1).Basis(0)
 		})
 	}
+	u.profiles()
 	ui.Row(c).Gap(5).Children(func() {
 		for _, mode := range []string{"economy", "balanced", "quality"} {
 			if u.choice(u.modeName(mode), u.mode == mode, nil) {
@@ -219,18 +237,21 @@ func (u arenaUI) setup() {
 			}
 		}
 	})
-	names, ids := []string{u.tr("自动分配")}, []string{""}
-	for i, a := range v.Members {
-		names = append(names, fmt.Sprintf("%02d  %s", i+1, a.Name))
-		ids = append(ids, a.ID)
+	canPreview := u.choices()
+	if v.TaskKind != "" {
+		u.engineHelp()
 	}
-	ui.Row(c).Gap(8).Children(func() {
-		u.pick(u.tr("执行成员"), ids, names, &u.member)
-		u.pick(u.tr("运行方式"), []string{"", "direct", "repair"}, []string{u.tr("自动"), u.strategyName("direct"), u.strategyName("repair")}, &u.strategy)
-	})
-	u.workspace()
-	ui.Box(c).Height(1).Background(c.Theme().Border)
-	u.files()
+	if v.Rival == nil {
+		u.workspace()
+		ui.Box(c).Height(1).Background(c.Theme().Border)
+		u.files()
+	} else {
+		ui.Text(c, "Docker  ·  "+v.RivalImage+"  ·  "+v.Test).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12)).TextColor(c.Theme().TextMuted)
+		u.headline(arenaTargets, u.tr("发送范围"), "")
+		for _, path := range v.RivalFiles {
+			(Typefaces{}).Monospace(ui.Text(c, path)).FontSize(LabelSize(c, 12)).Direction(ui.LeftToRight)
+		}
+	}
 	limit := arenaUSD(min(arena.ModeLimit(u.mode), arena.DailyCost-v.UsedCost))
 	noCredit := v.UsedCalls >= arena.DailyCalls || v.UsedCost >= arena.DailyCost || u.strategy == "repair" && v.UsedCalls+2 > arena.DailyCalls
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -241,8 +262,13 @@ func (u arenaUI) setup() {
 		} else {
 			Change(c, ui.Text(c, u.tr("预估上限")+"  "+limit), u.mode).Grow(1).Basis(0).FontSize(LabelSize(c, 13)).FontWeight(550).TextColor(c.Theme().Accent)
 		}
-		if u.button(u.tr("预览"), arenaStart, true, u.busy || noCredit || len(u.selected) == 0 || strings.TrimSpace(u.image) == "") {
-			u.dispatch(arena.Action{Token: v.Token, Kind: "preview", Member: u.member, Strategy: u.strategy, Mode: u.mode, Image: strings.TrimSpace(u.image), Files: slices.Clone(u.selected)})
+		missing := v.Rival == nil && (len(u.selected) == 0 || strings.TrimSpace(u.image) == "")
+		if u.button(u.tr("预览"), arenaStart, true, u.busy || !canPreview || noCredit || missing) {
+			a := arena.Action{Token: v.Token, Kind: "preview", Harness: u.harness, Member: u.member, Strategy: u.strategy, Mode: u.mode}
+			if v.Rival == nil {
+				a.Image, a.Files = strings.TrimSpace(u.image), slices.Clone(u.selected)
+			}
+			u.dispatch(a)
 		}
 	})
 	u.quota()
@@ -381,10 +407,17 @@ func (u arenaUI) quota() {
 	ui.Text(u.c, fmt.Sprintf("24 h  ·  %s  %s / %d    ·    %s / %s", u.tr("已用"), u.calls(v.UsedCalls), arena.DailyCalls, arenaUSD(v.UsedCost), arenaUSD(arena.DailyCost))).FontSize(LabelSize(u.c, 12)).FontFeatures("tnum").TextColor(u.c.Theme().TextMuted)
 }
 
-func (u arenaUI) route(name string, r arena.Route) {
+func (u arenaUI) route(name string, r arena.Route, harness string) {
 	c := u.c
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		Symbol(c, learnAgent).TextColor(c.Theme().Accent)
+		if harness != "" || u.view.TaskKind != "" {
+			u.engineMark(explicitEngine(harness), 22)
+		} else {
+			Symbol(c, learnAgent).TextColor(c.Theme().Accent)
+		}
+		if harness != "" || u.view.TaskKind != "" {
+			name = u.engineName(explicitEngine(harness)) + " · " + name
+		}
 		ui.Text(c, name).FontWeight(600).FontSize(LabelSize(c, 14)).Direction(ui.LeftToRight).Grow(1).Basis(0)
 		ui.Text(c, u.strategyName(r.Strategy)).FontSize(LabelSize(c, 12)).TextColor(c.Theme().Accent).MaxWidthPercent(36).FontWeight(550)
 	})
@@ -489,7 +522,7 @@ func (u arenaUI) explain(p *arena.Preview) {
 				ui.Text(c, fmt.Sprintf("%s %d", u.tr("备选方案"), i+1)).FontSize(LabelSize(c, 12)).Grow(1).Basis(0).TextColor(t.TextMuted)
 				ui.Text(c, u.tr("预估上限")+"  "+arenaUSD(alt.Route.Limit)).FontSize(LabelSize(c, 12)).MaxWidthPercent(60)
 			})
-			u.route(u.view.Members[id].Name, alt.Route)
+			u.route(u.view.Members[id].Name, alt.Route, u.view.MemberHarness[alt.Route.Key])
 			if alt.Stats.Runs == 0 {
 				u.note("n = 0")
 			} else {
@@ -502,13 +535,16 @@ func (u arenaUI) explain(p *arena.Preview) {
 func (u arenaUI) review(p *arena.Preview) {
 	c, v := u.c, u.view
 	r := p.Choice.Route
-	u.route(p.Name, r)
+	u.route(p.Name, r, p.Harness)
 	u.history(p.Choice.Stats)
+	if v.TaskKind != "" && p.Choice.Stats.Runs > 0 {
+		u.match(p.Choice.Stats.Matching, p.Choice.Stats.Runs, "")
+	}
 	u.explain(p)
 	u.headline(arenaTargets, u.tr("发送范围"), "")
 	// Restate the recipient next to the disclosure after comparing routes.
 	if u.rationale && len(p.Alternatives) > 0 {
-		u.route(p.Name, p.Choice.Route)
+		u.route(p.Name, p.Choice.Route, p.Harness)
 	}
 	ui.Text(c, v.Goal).FontSize(LabelSize(c, 13))
 	ui.Column(c).Gap(3).Direction(ui.LeftToRight).Children(func() {
@@ -517,6 +553,10 @@ func (u arenaUI) review(p *arena.Preview) {
 		}
 	})
 	ui.Box(c).Height(1).Background(c.Theme().Border)
+	if p.Harness != "" {
+		ui.Text(c, "CLI  ·  "+p.HarnessImage).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12)).TextColor(c.Theme().TextMuted)
+		u.note(u.tr("引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。"))
+	}
 	ui.Text(c, "Docker  ·  "+p.Image+"  ·  "+p.Test).Direction(ui.LeftToRight).FontSize(LabelSize(c, 12)).TextColor(c.Theme().TextMuted)
 	u.headline(arenaShield, u.tr("预估上限")+"  ·  "+u.calls(r.Calls), arenaUSD(r.Limit)+"  ·  5 min")
 	u.note(fmt.Sprintf("32 KB × %d  ·  %s 2048 tokens × %d", r.Calls, u.tr("输出上限"), r.Calls))
@@ -539,8 +579,8 @@ func (u arenaUI) review(p *arena.Preview) {
 func (u arenaUI) outcome(run *arena.Run) {
 	c, v := u.c, u.view
 	r := run.Record
-	u.route(run.Name, r.Route)
 	if r.State == "running" {
+		u.route(run.Name, r.Route, r.Harness)
 		steps := []string{"baseline", "generate", "test", "repair", "retest"}
 		stage := max(0, slices.Index(steps, run.Stage))
 		total := 3
@@ -559,6 +599,86 @@ func (u arenaUI) outcome(run *arena.Run) {
 		}
 		u.stop()
 		return
+	}
+	if v.Rival != nil {
+		Enter(c, ui.Column(c).Gap(7).Padding(10).Radius(10).Border(1, c.Theme().Border)).Children(func() {
+			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, u.tr("备选方案")).FontWeight(550).Grow(1).Basis(0).FontSize(LabelSize(c, 13))
+				if u.button(u.tr("切换结果"), learnAgent, false, u.busy || v.Busy || u.pending != "") {
+					u.command("swap")
+				}
+			})
+			u.runSummary(v.Rival)
+		})
+		u.headline(arenaShield, u.tr("当前结果"), "")
+	}
+	u.runSummary(run)
+	if run.Problem != "" && run.Problem != v.Problem {
+		u.problem(run.Problem)
+	}
+	if run.Diff != "" {
+		u.headline(arenaTargets, u.tr("文件变更"), "")
+		(Typefaces{}).Patch(c, run.Diff)
+	}
+	if v.Busy {
+		u.preparing()
+		return
+	}
+	p := u.ArenaPanel
+	allowed := r.State == "passed" && run.Diff != "" && v.Ready
+	if p.pending == "apply" && !allowed {
+		p.pending = ""
+	}
+	if p.pending != "" {
+		Enter(c, ui.Column(c).Padding(9).Radius(9).Gap(6).Background(c.Theme().SurfaceHover)).Children(func() {
+			label, description := u.tr("执行本次代码修改"), u.tr("写入工作区并进入审查，仍需手动验收。")
+			if p.pending == "reset" {
+				label, description = u.tr("确认移除"), u.tr("放弃本次试跑的修改？")
+				if v.Rival != nil {
+					description = u.tr("放弃两次试跑的修改？")
+				}
+			} else if v.Rival != nil {
+				u.route(run.Name, r.Route, r.Harness)
+			}
+			ui.Text(c, description).FontSize(LabelSize(c, 13))
+			ui.Row(c).Gap(7).Justify(ui.End).Children(func() {
+				if u.button(u.tr("取消"), nil, false, false) {
+					p.pending = ""
+					return
+				}
+				if u.button(label, arenaCheck, true, u.busy) {
+					u.command(p.pending)
+				}
+			})
+		})
+		return
+	}
+	if v.TaskKind != "" && v.Rival == nil && (r.State == "passed" || r.State == "failed") {
+		ui.Row(c).Justify(ui.End).Children(func() {
+			if u.button(u.tr("同题挑战"), Experiment, false, u.busy || !v.Ready || v.UsedCalls >= arena.DailyCalls || v.UsedCost >= arena.DailyCost) {
+				u.command("challenge")
+			}
+		})
+	}
+	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		if u.button(u.tr("返回修改"), nil, false, u.busy) {
+			if allowed || v.Rival != nil {
+				p.pending = "reset"
+			} else {
+				u.command("reset")
+			}
+		}
+		if allowed && u.button(u.tr("送交审查"), arenaShield, true, u.busy) {
+			p.pending = "apply"
+		}
+	})
+}
+
+func (u arenaUI) runSummary(run *arena.Run) {
+	c, r := u.c, run.Record
+	u.route(run.Name, r.Route, r.Harness)
+	if run.HarnessImage != "" {
+		u.note("CLI  ·  " + run.HarnessImage)
 	}
 	title, ink := u.tr("检查失败"), c.Theme().Danger
 	switch r.State {
@@ -581,51 +701,17 @@ func (u arenaUI) outcome(run *arena.Run) {
 		test = run.Before + " → " + test
 	}
 	u.metrics(test, fmt.Sprint(r.Repairs), fmt.Sprintf("%.1f s", float64(r.Millis)/1000), withEstimate(r.Cost, r.Estimated))
-	if run.Problem != "" && run.Problem != v.Problem {
-		u.problem(run.Problem)
-	}
-	if run.Diff != "" {
-		u.headline(arenaTargets, u.tr("文件变更"), "")
-		(Typefaces{}).Patch(c, run.Diff)
-	}
-	if v.Busy {
-		u.preparing()
-		return
-	}
-	p := u.ArenaPanel
-	allowed := r.State == "passed" && run.Diff != "" && v.Ready
-	if p.pending == "apply" && !allowed {
-		p.pending = ""
-	}
-	if p.pending != "" {
-		Enter(c, ui.Column(c).Padding(9).Radius(9).Gap(6).Background(c.Theme().SurfaceHover)).Children(func() {
-			label, description := u.tr("执行本次代码修改"), u.tr("写入工作区并进入审查，仍需手动验收。")
-			if p.pending == "reset" {
-				label, description = u.tr("确认移除"), u.tr("放弃本次试跑的修改？")
-			}
-			ui.Text(c, description).FontSize(LabelSize(c, 13))
-			ui.Row(c).Gap(7).Justify(ui.End).Children(func() {
-				if u.button(u.tr("取消"), nil, false, false) {
-					p.pending = ""
-					return
-				}
-				if u.button(label, arenaCheck, true, u.busy) {
-					u.command(p.pending)
-				}
-			})
-		})
-		return
-	}
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if u.button(u.tr("返回修改"), nil, false, u.busy) {
-			if allowed {
-				p.pending = "reset"
-			} else {
-				u.command("reset")
-			}
-		}
-		if allowed && u.button(u.tr("送交审查"), arenaShield, true, u.busy) {
-			p.pending = "apply"
+
+}
+
+func (u arenaUI) rivalSetup() {
+	c, v := u.c, u.view
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, u.tr("同题挑战")).FontWeight(600).FontSize(LabelSize(c, 13)).Grow(1).Basis(0)
+		if u.button(u.tr("返回原结果"), nil, false, u.busy) {
+			u.command("recall")
 		}
 	})
+	u.note(u.tr("保留原结果，换一条路线试跑相同文件。确认后另计预算。"))
+	u.note(u.engineName(explicitEngine(v.Rival.Record.Harness)) + " · " + v.Rival.Name + " · " + u.strategyName(v.Rival.Record.Route.Strategy))
 }

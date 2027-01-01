@@ -34,7 +34,7 @@ type fileLedger struct {
 }
 
 func (r Record) valid() bool {
-	if !runID.MatchString(r.ID) || !validFamily(r.Family) || !r.Route.valid() || r.At <= 0 ||
+	if !r.validTags() || !runID.MatchString(r.ID) || !validFamily(r.Family) || !r.Route.valid() || r.At <= 0 ||
 		min(r.Cost, r.Calls, r.Repairs, r.Millis) < 0 || r.Cost > r.Route.Limit || r.Calls > r.Route.Calls ||
 		r.Repairs > max(0, r.Calls-1) || r.Millis > leaseSeconds*1000 {
 		return false
@@ -58,10 +58,16 @@ func (l Ledger) valid() bool {
 		return false
 	}
 	seen := map[string]bool{}
+	engines := map[string]string{}
 	for i, r := range l.Records {
 		if !r.valid() || seen[r.ID] || i > 0 && (r.State == "running" || r.At > l.Records[i-1].At) {
 			return false
 		}
+		// Each route key commits to one engine, including its image digest.
+		if engine, ok := engines[r.Route.Key]; ok && engine != r.Harness {
+			return false
+		}
+		engines[r.Route.Key] = r.Harness
 		seen[r.ID] = true
 	}
 	calls, cost := l.Used(time.Unix(l.Records[0].At, 0))
@@ -134,7 +140,8 @@ func Finish(dir *os.Root, project string, r Record) (Ledger, error) {
 			return ErrStale
 		}
 		old := l.Records[0]
-		if old.State != "running" || r.State == "running" || r.State == "interrupted" || old.ID != r.ID || old.Family != r.Family || old.Route != r.Route {
+		if old.State != "running" || r.State == "running" || r.State == "interrupted" || old.ID != r.ID || old.Family != r.Family ||
+			old.Harness != r.Harness || old.TaskKind != r.TaskKind || old.Route != r.Route {
 			return ErrStale
 		}
 		r.At = old.At

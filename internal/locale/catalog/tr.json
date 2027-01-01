@@ -2170,5 +2170,22 @@
   "推荐依据": "Önerinin nedeni",
   "评分权重": "Puan ağırlıkları",
   "参考近 30 天同类试跑。优先通过率，返修、耗时和成本越低越好。": "Son 30 gündeki benzer denemeler esas alınır. Başarı oranı önceliklidir. Daha az düzeltme, kısa süre ve düşük maliyet tercih edilir.",
-  "备选方案": "Alternatif"
+  "备选方案": "Alternatif",
+  "新功能": "Yeni özellik",
+  "常规任务": "Genel görev",
+  "直连 API": "Doğrudan API",
+  "启用隔离引擎": "Yalıtılmış motorları etkinleştir",
+  "项目能力画像": "Proje performansı",
+  "可信度": "Güven",
+  "擅长": "Güçlü yön",
+  "同题挑战": "Denemeleri karşılaştır",
+  "切换结果": "Sonucu değiştir",
+  "返回原结果": "İlk sonuç",
+  "放弃两次试跑的修改？": "Her iki denemenin değişiklikleri silinsin mi?",
+  "在主机预装可信的本地 Docker 镜像。Woody 在规划新任务后自动检测，使用已定价的直连 API 成员提供模型。": "Ana makineye güvenilir Docker imajlarını yükleyin. Woody yeni görev planlandığında bunları algılar. Modeli fiyatları belirlenmiş bir doğrudan API ajanı sağlar.",
+  "近 30 天同类项目测试，按均衡模式排序。标记从左到右显示最近 8 次结果。": "Son 30 gündeki benzer denemeler dengeli modda sıralanır. Son sekiz sonuç soldan sağa gösterilir.",
+  "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "İlk sonucu koruyun ve aynı dosyalarda farklı bir rota deneyin. Onayla birlikte ayrı bütçe ayrılır.",
+  "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Motor, aboneliklere veya ana makine kimlik bilgilerine erişimi olmayan çevrimdışı bir kapsayıcıda çalışır. Woody her denemede seçilen API’ye bütçe dahilinde tek istek iletir.",
+  "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Yalıtılmış motor isteği tamamlayamadı. Ana makinedeki imajı kontrol edin veya doğrudan API kullanın.",
+  "从 Woody 源码根目录运行复制的构建命令。": "Kopyalanan derleme komutunu Woody kaynak kodunun kök dizininde çalıştırın."
 }

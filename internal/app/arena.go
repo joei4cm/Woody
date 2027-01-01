@@ -25,20 +25,23 @@ import (
 // One host-owned decision per planned task. The version changes at every
 // transition, but remains stable across progress frames and reconnects.
 type arenaSession struct {
-	phase, scope, version, binding, problem string
-	candidates                              []string
-	ledger                                  arena.Ledger
-	plan                                    *arenaPlan
-	run                                     *arena.Run
-	edits                                   []team.Edit
-	owner                                   *link.Device
-	cancel                                  context.CancelFunc
-	applying                                bool
+	drivers                                       []arena.Driver
+	scanning, scanned                             bool
+	rival                                         *arenaResult
+	phase, scope, version, binding, problem, kind string
+	candidates                                    []string
+	ledger                                        arena.Ledger
+	plan                                          *arenaPlan
+	run                                           *arena.Run
+	edits                                         []team.Edit
+	owner                                         *link.Device
+	cancel                                        context.CancelFunc
+	applying                                      bool
 }
 
 func (m *Model) arenaLocked() bool {
 	s := m.sandbox
-	return s != nil && (s.cancel != nil || s.plan != nil || s.run != nil)
+	return s != nil && (s.cancel != nil || s.plan != nil || s.run != nil || s.rival != nil)
 }
 func (m *Model) closeArena() {
 	if s := m.sandbox; s != nil && s.cancel != nil {
@@ -72,7 +75,7 @@ func (m *Model) arenaView() *arena.View {
 	}
 	if m.sandbox == nil || m.sandbox.phase != v.Phase {
 		m.closeArena()
-		s := &arenaSession{phase: v.Phase, scope: rand.Text(), version: rand.Text()}
+		s := &arenaSession{kind: arena.Classify(limited(v.Task.Description, 6000)), phase: v.Phase, scope: rand.Text(), version: rand.Text()}
 		m.sandbox = s
 		if dir, e := m.privateRoot("engineering", false); e == nil {
 			s.ledger, e = arena.Load(dir, m.practice.root)
@@ -98,9 +101,26 @@ func (m *Model) arenaView() *arena.View {
 	members := m.arenaMembers()
 	binding := m.arenaBinding(v, members)
 	out := &arena.View{Scope: s.scope, Token: fmt.Sprintf("%x", sha256.Sum256([]byte(s.version+binding))), Goal: limited(scrub(v.Task.Description), 6000), Test: scrub(testLabel(v.Verification)), Problem: s.problem, Files: s.candidates, Busy: s.cancel != nil}
-	out.UsedCalls, out.UsedCost = s.ledger.Used(time.Now())
+	now := time.Now()
+	out.UsedCalls, out.UsedCost = s.ledger.Used(now)
+	out.TaskKind = s.kind
+	if len(members) > 0 && !m.arenaLocked() && !s.scanned && !s.scanning && arena.SupportsVerification(v.Verification) {
+		m.scanDrivers(s)
+	}
+	out.MemberHarness = map[string]string{}
+	for _, d := range s.drivers {
+		out.Harnesses = append(out.Harnesses, d.ID)
+	}
 	for _, member := range members {
 		out.Members = append(out.Members, member.candidate)
+		out.MemberHarness[member.candidate.ID] = member.driver.ID
+	}
+	out.Profiles = s.ledger.Profiles(out.Members, arenaFamily(v.Verification), out.TaskKind, now)
+	if s.rival != nil {
+		r := *s.rival.run
+		out.Rival = &r
+		out.RivalImage = s.rival.plan.preview.Image
+		out.RivalFiles = s.rival.plan.preview.Files
 	}
 	switch {
 	case s.problem == invalidLedger || s.problem == "执行前工作区已变化，请重新核对":
@@ -156,9 +176,16 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 		return changed
 	}
 	if a.Kind == "reset" && s.problem != invalidLedger {
-		s.version, s.binding, s.problem = rand.Text(), "", ""
+		s.version, s.problem = rand.Text(), ""
+		if s.rival == nil || s.run != nil {
+			s.rival = nil
+			s.binding = ""
+		}
 		s.plan, s.run, s.edits, s.owner = nil, nil, nil, nil
 		return nil
+	}
+	if a.Kind == "recall" || a.Kind == "swap" || a.Kind == "challenge" {
+		return s.compare(a.Kind, w.Ready)
 	}
 	if !w.Ready {
 		return changed
@@ -166,7 +193,12 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 	v := m.session.Live()
 	switch a.Kind {
 	case "preview":
-		if m.arenaLocked() || len(a.Files) == 0 || len(a.Files) > 4 || arena.ModeLimit(a.Mode) == 0 || len(a.Image) > 200 || scrub(a.Image) != a.Image {
+		rival := s.rival
+		if rival != nil {
+			a.Image = rival.plan.imageTag
+			a.Files = rival.plan.preview.Files
+		}
+		if s.run != nil || s.plan != nil || len(a.Files) == 0 || len(a.Files) > 4 || arena.ModeLimit(a.Mode) == 0 || len(a.Image) > 200 || scrub(a.Image) != a.Image {
 			return changed
 		}
 		members := m.arenaMembers()
@@ -175,10 +207,10 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 		ctx, cancel := arenaContext(d, 30*time.Second)
 		s.cancel = cancel
 		root, ledger := m.repoPath, s.ledger
-		p := &arenaPlan{goal: w.Goal, check: v.Verification}
+		p := &arenaPlan{goal: w.Goal, check: v.Verification, kind: w.TaskKind, imageTag: a.Image}
 		go func() {
 			defer cancel()
-			err := p.prepare(ctx, root, v.Task.Source.ContextRefs, members, a, ledger)
+			err := p.prepare(ctx, root, v.Task.Source.ContextRefs, members, a, ledger, rival)
 			m.mu.Lock()
 			defer m.poke()
 			defer m.mu.Unlock()
@@ -189,7 +221,9 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 			s.cancel = nil
 			s.version = rand.Text()
 			if err != nil || !valid || ctx.Err() != nil {
-				s.binding = ""
+				if s.rival == nil {
+					s.binding = ""
+				}
 				s.owner = nil
 				s.problem = "主机状态已更新，请重新核对"
 				if err != nil {
@@ -217,12 +251,24 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 	return changed
 }
 
-func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.ContextRef, members []arenaMember, a arena.Action, l arena.Ledger) error {
+func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.ContextRef, members []arenaMember, a arena.Action, l arena.Ledger, rival *arenaResult) error {
 	if err := p.snapshot(ctx, root, a.Files, refs); err != nil {
 		return err
 	}
 	family := arenaFamily(p.check)
-	ranked := l.Shortlist(p.routes(members, a), family, a.Mode, time.Now())
+	routes := p.routes(members, a)
+	if rival != nil {
+		old := rival.plan
+		if p.head != old.head || p.base.ID != old.base.ID || p.snapshotID != old.snapshotID || p.check != old.check {
+			return changed
+		}
+		// Both checks now refer to the same immutable host baseline.
+		p.base = old.base
+		routes = slices.DeleteFunc(routes, func(r arena.Route) bool {
+			return r.Key == old.preview.Choice.Route.Key && r.Strategy == old.preview.Choice.Route.Strategy
+		})
+	}
+	ranked := l.RankFor(routes, family, p.kind, a.Mode, time.Now())
 	if len(ranked) == 0 {
 		return errors.New(noArenaRoute)
 	}
@@ -238,8 +284,19 @@ func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.Contex
 	if err != nil {
 		return errors.New(badArenaImage)
 	}
+	if rival != nil && rival.plan.imageID != image {
+		return changed
+	}
 	p.imageID = image
-	p.preview = arena.Preview{Name: p.selected.candidate.Name, Test: testLabel(p.check), Image: a.Image + " · " + strings.TrimPrefix(image, "sha256:")[:12], Family: family, Mode: a.Mode, Alternatives: ranked[1:], Files: slices.Clone(a.Files), Choice: choice}
+	drv := p.selected.driver
+	var label string
+	if drv.ID != "" {
+		if !drv.Current(ctx) {
+			return errors.New(badHarness)
+		}
+		label = drv.Tag() + " · " + strings.TrimPrefix(drv.Digest, "sha256:")[:12]
+	}
+	p.preview = arena.Preview{Harness: drv.ID, HarnessImage: label, Name: p.selected.candidate.Name, Test: testLabel(p.check), Image: a.Image + " · " + strings.TrimPrefix(image, "sha256:")[:12], Family: family, Mode: a.Mode, Alternatives: ranked[1:], Files: slices.Clone(a.Files), Choice: choice}
 	return nil
 }
 
@@ -252,6 +309,8 @@ func (m *Model) checkArena(s *arenaSession, d *link.Device, apply bool) error {
 	go func() {
 		defer cancel()
 		valid := s.plan.unchanged(ctx, root)
+		drv := s.plan.selected.driver
+		engineChanged := valid && !apply && drv.ID != "" && !drv.Current(ctx)
 		m.mu.Lock()
 		defer m.poke()
 		defer m.mu.Unlock()
@@ -260,6 +319,10 @@ func (m *Model) checkArena(s *arenaSession, d *link.Device, apply bool) error {
 		}
 		s.cancel = nil
 		s.version = rand.Text()
+		if engineChanged {
+			s.problem = badHarness
+			return
+		}
 		if !valid || ctx.Err() != nil || !m.arenaCurrent(s) {
 			s.problem = "执行前工作区已变化，请重新核对"
 			if ctx.Err() != nil {
@@ -284,7 +347,6 @@ func (m *Model) checkArena(s *arenaSession, d *link.Device, apply bool) error {
 // cancellation or delayed response can refund an admitted operation.
 func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 	p := s.plan
-
 	probe, err := provider.PrepareProbe(p.selected.cfg, arenaOutput)
 	if err != nil || !m.arenaCurrent(s) {
 		return changed
@@ -294,16 +356,19 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 		return errors.New(invalidLedger)
 	}
 	project := m.practice.root
-	r := arena.Record{ID: rand.Text(), Family: p.preview.Family, State: "running", Route: p.preview.Choice.Route}
+	r := arena.Record{TaskKind: p.kind, Harness: p.selected.driver.ID, ID: rand.Text(), Family: p.preview.Family, State: "running", Route: p.preview.Choice.Route}
 	l, e := arena.Reserve(dir, project, s.ledger.Revision, r)
 	if e != nil {
 		s.plan = nil
-		s.binding = ""
+		if s.rival == nil {
+			s.binding = ""
+		}
 		s.version = rand.Text()
 		s.ledger, err = arena.Load(dir, project)
 		dir.Close()
 		if err != nil {
 			s.problem = invalidLedger
+			s.rival = nil
 		} else {
 			s.problem = "主机状态已更新，请重新核对"
 		}
@@ -314,7 +379,7 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 	ctx, cancel := arenaContext(d, 5*time.Minute)
 	s.cancel, s.owner, s.version = cancel, d, rand.Text()
 	s.problem = ""
-	run := arena.Run{Name: p.preview.Name, Stage: "baseline", Record: l.Records[0]}
+	run := arena.Run{HarnessImage: p.preview.HarnessImage, Name: p.preview.Name, Stage: "baseline", Record: l.Records[0]}
 	initial := run
 	s.run = &initial
 	go func() {
@@ -348,6 +413,7 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 		s.version = rand.Text()
 		if err != nil {
 			s.problem = invalidLedger
+			s.rival = nil
 			s.edits = nil
 			s.run = nil
 			s.plan = nil
@@ -382,9 +448,8 @@ func (p *verifiedPatch) Run(ctx context.Context, q agent.Request, emit func(agen
 }
 
 func (m *Model) publishArena(s *arenaSession, d *link.Device) error {
-
 	cfg := s.plan.selected.cfg
-	ref := core.AgentRef{Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: cfg.Name(), ProviderID: cfg.ProviderID, ModelID: cfg.ModelID}
+	ref := core.AgentRef{Kind: core.AgentWoodyProvider, ID: cfg.ID, Name: s.plan.selected.label(), ProviderID: cfg.ProviderID, ModelID: cfg.ModelID}
 	patch := &verifiedPatch{s.plan, s.edits, s.run.Before + " → " + s.run.After}
 	ctx, cancel := arenaContext(d, time.Minute)
 	s.cancel, s.owner, s.applying = cancel, d, true

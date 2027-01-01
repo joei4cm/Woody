@@ -170,18 +170,22 @@ cd "./$1"
 shift
 exec "$@" </dev/null`
 
-func sandboxArgs(name, image, dir string, argv []string) []string {
-	args := []string{"create", "--rm", "--pull=never", "--no-healthcheck", "--name", name, "--interactive",
+func containerArgs(name, image string) []string {
+	return []string{"create", "--rm", "--pull=never", "--no-healthcheck", "--name", name, "--interactive",
 		"--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only",
 		"--user=65534:65534", "--workdir=/tmp", "--tmpfs=/tmp:rw,nosuid,nodev,exec,size=512m,mode=1777",
 		"--log-driver=none", "--pids-limit=96", "--memory=1536m", "--memory-swap=1536m", "--cpus=2",
 		// Independent limits also apply on rootless engines without cgroups.
 		"--ulimit=nproc=96:96", "--ulimit=cpu=70:70",
 		"--ulimit=fsize=134217728:134217728", "--ulimit=nofile=512:512", "--ulimit=core=0:0",
-		"--entrypoint=/bin/sh", image, "-ec", `exec env -i PATH="$PATH" "$@"`, "woody",
+		"--entrypoint=/bin/sh", image, "-ec", `exec env -i PATH="$PATH" "$@"`, "woody"}
+}
+
+func sandboxArgs(name, image, dir string, argv []string) []string {
+	args := append(containerArgs(name, image),
 		"HOME=/tmp/home", "TMPDIR=/tmp", "GOPROXY=off", "GOSUMDB=off", "GOTOOLCHAIN=local", "GOENV=off", "GOMAXPROCS=2", "GOMEMLIMIT=512MiB", "GOCACHE=/tmp/cache", "GOPATH=/tmp/go", "CGO_ENABLED=0",
 		"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1", "PYTHONDONTWRITEBYTECODE=1",
-		"timeout", "-s", "KILL", "75", "/bin/sh", "-ec", sandboxScript, "woody", dir}
+		"timeout", "-s", "KILL", "75", "/bin/sh", "-ec", sandboxScript, "woody", dir)
 	return append(args, argv...)
 }
 

@@ -2170,5 +2170,22 @@
   "推荐依据": "Waarom deze keuze?",
   "评分权重": "Weging",
   "参考近 30 天同类试跑。优先通过率，返修、耗时和成本越低越好。": "Vergelijkbare tests van de afgelopen 30 dagen. Succes telt het zwaarst. Minder herstel, tijd en kosten zijn beter.",
-  "备选方案": "Alternatief"
+  "备选方案": "Alternatief",
+  "新功能": "Nieuwe functie",
+  "常规任务": "Algemene taak",
+  "直连 API": "Directe API",
+  "启用隔离引擎": "Geïsoleerde engines inschakelen",
+  "项目能力画像": "Projectprestaties",
+  "可信度": "Zekerheid",
+  "擅长": "Sterk in",
+  "同题挑战": "Proeven vergelijken",
+  "切换结果": "Resultaat wisselen",
+  "返回原结果": "Eerste resultaat",
+  "放弃两次试跑的修改？": "Wijzigingen van beide proeven verwerpen?",
+  "在主机预装可信的本地 Docker 镜像。Woody 在规划新任务后自动检测，使用已定价的直连 API 成员提供模型。": "Installeer vertrouwde Docker-images op de host. Woody detecteert ze na het plannen van een nieuwe taak. Een directe API-agent met ingestelde tarieven levert het model.",
+  "近 30 天同类项目测试，按均衡模式排序。标记从左到右显示最近 8 次结果。": "Vergelijkbare proeven van de afgelopen 30 dagen, gebalanceerd gerangschikt. De laatste acht resultaten staan van links naar rechts.",
+  "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Behoud het eerste resultaat en probeer een andere route met dezelfde bestanden. Bevestigen reserveert een apart budget.",
+  "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "De engine draait in een eigen offline container zonder toegang tot abonnementen of hostgegevens. Woody stuurt per poging één verzoek binnen het budget naar de gekozen API.",
+  "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "De geïsoleerde engine kon het verzoek niet voltooien. Controleer de hostimage of gebruik de directe API.",
+  "从 Woody 源码根目录运行复制的构建命令。": "Voer de gekopieerde buildopdracht uit in de hoofdmap van de Woody-broncode."
 }

@@ -51,6 +51,10 @@ func (l Ledger) Used(now time.Time) (calls, cost int) {
 // strategy and account configuration must all be comparable. The maximum
 // debit for this request may differ as the input size varies.
 func (l Ledger) Choose(routes []Route, family, mode string, now time.Time) (Choice, bool) {
+	return l.choose(routes, family, "", mode, now)
+}
+
+func (l Ledger) choose(routes []Route, family, kind, mode string, now time.Time) (Choice, bool) {
 	cap := ModeLimit(mode)
 	if !validFamily(family) || cap == 0 {
 		return Choice{}, false
@@ -62,12 +66,10 @@ func (l Ledger) Choose(routes []Route, family, mode string, now time.Time) (Choi
 		if !route.valid() || route.Limit > cap || calls+route.Calls > DailyCalls || cost+route.Limit > DailyCost {
 			continue
 		}
-		stats := l.samples(route, family, now)
-		score := stats.score(route, mode)
+		stats, score := l.assess(route, family, kind, mode, now)
 		if score < bestScore || (score == bestScore && !prefer(route, best.Route)) {
 			continue
 		}
-		stats.Score = int(math.Round(100 * score))
 		bestScore = score
 		best = Choice{Route: route, Stats: stats}
 	}
@@ -83,27 +85,53 @@ func prefer(a, b Route) bool {
 	if a.Calls != b.Calls {
 		return a.Calls < b.Calls
 	}
+	if a.ViaCLI != b.ViaCLI {
+		return !a.ViaCLI
+	}
 	return a.Key < b.Key
 }
 
 func (l Ledger) samples(route Route, family string, now time.Time) Stats {
-	var s Stats
-	cutoff := now.Add(-historyWindow).Unix()
+	stats, _ := l.assess(route, family, "", "balanced", now)
+	stats.Score = 0
+	return stats
+}
+
+// assess reports raw totals for the UI, keeping task-specific shrinkage out
+// of the sample count. Empty kind selects the original family-wide policy.
+func (l Ledger) assess(route Route, family, kind, mode string, now time.Time) (Stats, float64) {
+	var all, matching Stats
 	for _, r := range l.Records {
-		if r.Family != family || r.Route.Key != route.Key || r.Route.Strategy != route.Strategy ||
-			r.State != "passed" && r.State != "failed" || r.At <= cutoff || r.At > now.Unix() {
+		if !r.comparable(family, now) || r.Route.Key != route.Key || r.Route.Strategy != route.Strategy {
 			continue
 		}
-		s.Runs++
-		if r.State == "passed" {
-			s.Passed++
+		all.observe(r)
+		if r.TaskKind == kind {
+			matching.observe(r)
 		}
-		s.Repairs += r.Repairs
-		s.Millis += r.Millis
-		s.Cost += r.Cost
-		s.Estimated = s.Estimated || r.Estimated
 	}
-	return s
+	score := all.score(route, mode)
+	if kind != "" {
+		all.Matching = matching.Runs
+		score = matching.weightedScore(all, route, mode)
+	}
+	all.Score = int(math.Round(100 * score))
+	return all, score
+}
+
+func (r Record) comparable(family string, now time.Time) bool {
+	return r.Family == family && r.validTags() && (r.State == "passed" || r.State == "failed") && r.At > now.Add(-historyWindow).Unix() && r.At <= now.Unix()
+}
+
+func (s *Stats) observe(r Record) {
+	s.Runs++
+	if r.State == "passed" {
+		s.Passed++
+	}
+	s.Repairs += r.Repairs
+	s.Millis += r.Millis
+	s.Cost += r.Cost
+	s.Estimated = s.Estimated || r.Estimated
 }
 
 // A uniform Beta(1,1) prior prevents one lucky pass from looking certain.
@@ -112,11 +140,20 @@ func (l Ledger) samples(route Route, family string, now time.Time) Stats {
 // commitment without probing other providers. Lower utility on failure is
 // independent of how quickly or cheaply a failing test terminated.
 func (s Stats) score(route Route, mode string) float64 {
-	n := float64(s.Runs + 1)
-	pass := float64(s.Passed+1) / (n + 1)
-	repair := (float64(s.Repairs) + 0.5*float64(route.Calls-1)) / n
-	latency := min(1, (float64(s.Millis)+60_000*float64(route.Calls))/(n*300_000))
-	spend := min(1, (float64(s.Cost)+float64(route.Limit))/(n*float64(ModeLimit(mode))))
+	return s.weightedScore(s, route, mode)
+}
+
+// Borrow no more than one trial in total from other task kinds (including
+// older unclassified runs), and at most half a trial per observation. A
+// long unrelated history cannot drown out task-specific successes or failures.
+func (s Stats) weightedScore(all Stats, route Route, mode string) float64 {
+	weight := 1 / float64(max(2, all.Runs-s.Runs))
+	blend := func(match, total int) float64 { return float64(match) + float64(total-match)*weight }
+	n := blend(s.Runs, all.Runs) + 1
+	pass := (blend(s.Passed, all.Passed) + 1) / (n + 1)
+	repair := (blend(s.Repairs, all.Repairs) + 0.5*float64(route.Calls-1)) / n
+	latency := min(1, (blend(s.Millis, all.Millis)+60_000*float64(route.Calls))/(n*300_000))
+	spend := min(1, (blend(s.Cost, all.Cost)+float64(route.Limit))/(n*float64(ModeLimit(mode))))
 	w := Weights(mode)
 	return pass * (float64(w[0]) + float64(w[1])*(1-repair) + float64(w[2])*(1-latency) + float64(w[3])*(1-spend)) / 100
 }
@@ -136,10 +173,23 @@ func Weights(mode string) [4]int {
 // Shortlist compares the same frozen set of admissible routes at one instant.
 // Only the first entry is ever reserved. Alternatives do not trigger probes.
 func (l Ledger) Shortlist(routes []Route, family, mode string, now time.Time) []Choice {
+	return l.rank(routes, family, "", mode, now)
+}
+
+// RankFor is the automatic routing entry point. Task classification may
+// influence ranking, but cannot make a route eligible or increase its cap.
+func (l Ledger) RankFor(routes []Route, family, taskKind, mode string, now time.Time) []Choice {
+	if !validKind(taskKind) {
+		return nil
+	}
+	return l.rank(routes, family, taskKind, mode, now)
+}
+
+func (l Ledger) rank(routes []Route, family, kind, mode string, now time.Time) []Choice {
 	remaining := slices.Clone(routes)
 	var out []Choice
 	for len(out) < 3 {
-		choice, ok := l.Choose(remaining, family, mode, now)
+		choice, ok := l.choose(remaining, family, kind, mode, now)
 		if !ok {
 			break
 		}

@@ -96,9 +96,9 @@ func (m *Model) taskPage(c *ui.Context, h *host) {
 		m.taskHistory(c, h)
 		return
 	}
-	if a := w.Arena; a != nil && fullAccess(h) && (h.arenaScope == a.Scope || a.Run != nil || a.Busy || a.Preview != nil) {
+	if a := w.Arena; a != nil && fullAccess(h) && (h.arenaScope == a.Scope || a.Run != nil || a.Rival != nil || a.Busy || a.Preview != nil) {
 		ui.Row(c).Padding(0, 14).AlignItems(ui.Center).Gap(8).Children(func() {
-			if !a.Busy && a.Run == nil && a.Preview == nil && glyph(c, back, locale.T(c, "返回"), false, false) {
+			if !a.Busy && a.Rival == nil && a.Run == nil && a.Preview == nil && glyph(c, back, locale.T(c, "返回"), false, false) {
 				h.arenaScope = ""
 			}
 			title(c, locale.T(c, "工程试跑"))

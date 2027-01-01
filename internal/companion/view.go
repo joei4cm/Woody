@@ -596,7 +596,7 @@ func (h *host) backArena() bool {
 		return true
 	}
 	a := h.view.Work.Arena
-	if h.arenaScope == "" || h.arenaScope != a.Scope || a.Busy || a.Preview != nil || a.Run != nil {
+	if h.arenaScope == "" || h.arenaScope != a.Scope || a.Busy || a.Preview != nil || a.Run != nil || a.Rival != nil {
 		return false
 	}
 	h.arenaScope = ""
