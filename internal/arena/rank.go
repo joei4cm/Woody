@@ -33,9 +33,16 @@ func (r Route) valid() bool {
 		return false
 	}
 	if r.Strategy == "autonomous" {
-		return r.Calls == AgentTurns+1 && routeKey.MatchString(r.Reviewer) && r.Reviewer != r.Key
+		turns := AgentTurns
+		if r.RevisionOf != "" {
+			if !runID.MatchString(r.RevisionOf) {
+				return false
+			}
+			turns = RevisionTurns
+		}
+		return r.Calls == turns+1 && routeKey.MatchString(r.Reviewer) && r.Reviewer != r.Key
 	}
-	return r.Reviewer == "" && (r.Strategy == "direct" && r.Calls == 1 || r.Strategy == "repair" && r.Calls == 2)
+	return r.RevisionOf == "" && r.Reviewer == "" && (r.Strategy == "direct" && r.Calls == 1 || r.Strategy == "repair" && r.Calls == 2)
 }
 
 // Cohorts track both identities. Changing the evaluator must not silently
@@ -75,7 +82,7 @@ func (l Ledger) choose(routes []Route, family, kind, mode string, now time.Time)
 	var best Choice
 	bestScore := -1.0
 	for _, route := range routes {
-		if !route.valid() || route.Limit > cap || calls+route.Calls > DailyCalls || cost+route.Limit > DailyCost {
+		if route.RevisionOf != "" || !route.valid() || route.Limit > cap || calls+route.Calls > DailyCalls || cost+route.Limit > DailyCost {
 			continue
 		}
 		stats, score := l.assess(route, family, kind, mode, now)
@@ -132,6 +139,11 @@ func (l Ledger) assess(route Route, family, kind, mode string, now time.Time) (S
 }
 
 func (r Record) comparable(family string, now time.Time) bool {
+	// Extra feedback makes revisions ineligible as independent routing evidence.
+	return r.Route.RevisionOf == "" && r.finished(family, now)
+}
+
+func (r Record) finished(family string, now time.Time) bool {
 	return r.Family == family && (r.State == "passed" || r.State == "failed") &&
 		r.At > now.Add(-historyWindow).Unix() && r.At <= now.Unix() &&
 		r.Route.valid() && r.validTags() && r.validReview()

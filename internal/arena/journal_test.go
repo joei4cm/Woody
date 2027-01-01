@@ -401,3 +401,55 @@ func TestArenaLegacyActionWire(t *testing.T) {
 		t.Fatal(string(body), e)
 	}
 }
+
+func TestArenaReturnReservation(t *testing.T) {
+	d := journalRoot(t)
+	first := agentReservation()
+	if _, err := Reserve(d, "p", 0, first); err != nil {
+		t.Fatal(err)
+	}
+	first.State, first.Calls, first.Tools, first.Cost = "failed", 4, 3, 700
+	first.Reviewed, first.Quality = true, 68
+	l, err := Finish(d, "p", first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := agentReservation()
+	next.Route.RevisionOf = first.ID
+	next.Route.Calls = RevisionTurns + 1
+	next.Route.Limit /= 2
+	if _, ok := l.Choose([]Route{next.Route}, "go", "balanced", time.Now()); ok {
+		t.Fatal("automatic revision")
+	}
+	for _, alter := range []func(*Record){
+		func(r *Record) { r.Route.RevisionOf = rand.Text() },
+		func(r *Record) { r.Route.Calls++ },
+		func(r *Record) { r.Route.Reviewer = rankRoute("e").Key },
+		func(r *Record) { r.Route.Key = rankRoute("e").Key },
+		func(r *Record) { r.Route.Limit = first.Route.Limit + 1 },
+		func(r *Record) { r.TaskKind = "feature" },
+		func(r *Record) { r.Family = "node" },
+		func(r *Record) { r.Harness = "claude" },
+	} {
+		bad := next
+		alter(&bad)
+		if _, e := Reserve(d, "p", l.Revision, bad); e != ErrStale {
+			t.Fatal("accepted mismatched follow-up", bad, e)
+		}
+	}
+	if _, e := Reserve(d, "p", l.Revision, next); e != nil {
+		t.Fatal(e)
+	}
+	next.State = "cancelled"
+	l, err = Finish(d, "p", next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls, cost := l.Used(time.Now()); calls != 9 || cost != 150000 {
+		t.Fatal(calls, cost)
+	}
+	next.ID, next.State = rand.Text(), "running"
+	if _, e := Reserve(d, "p", l.Revision, next); e != ErrStale {
+		t.Fatal("replayed cancelled revision", e)
+	}
+}

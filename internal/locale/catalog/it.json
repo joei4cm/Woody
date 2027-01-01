@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Richiesta di strumento non valida o non autorizzata.",
   "未收到有效的独立复核结果。": "Nessuna revisione indipendente valida ricevuta.",
   "复核未通过，请检查反馈。": "Revisione respinta. Controlla i commenti.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Seleziona fino a 12 file sorgente, massimo 24 KB ciascuno e 96 KB totali."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Seleziona fino a 12 file sorgente, massimo 24 KB ciascuno e 96 KB totali.",
+  "按意见返修": "Correggi in base al parere",
+  "本次返修": "Questa correzione",
+  "返修通过": "Correzioni approvate",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "L’agente iniziale riceve i commenti. Woody ripete i test e invia le modifiche allo stesso revisore.",
+  "构建失败，尚未运行测试。": "Compilazione non riuscita. Test non eseguiti.",
+  "测试数量减少，已暂停送审。": "Sono stati eseguiti meno test. Invio bloccato."
 }

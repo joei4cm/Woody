@@ -541,9 +541,20 @@ func (h *host) taskStateLabel() string {
 	if w := h.view.Work; w != nil && w.Arena != nil {
 		a := w.Arena
 		if a.Busy {
+			if a.Run != nil && a.Run.Record.State == "running" {
+				if a.Run.Stage == "review" {
+					return "独立复核"
+				}
+				if a.Run.Prior != nil {
+					return "复测并复核"
+				}
+			}
 			return "工程试跑"
 		}
 		if a.Run != nil {
+			if a.Run.Record.State == "failed" && a.Run.Record.Reviewed && !a.Run.Record.Approved {
+				return "请求修改"
+			}
 			switch a.Run.Record.State {
 			case "passed":
 				return "测试通过"

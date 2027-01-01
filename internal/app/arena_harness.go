@@ -104,7 +104,7 @@ func (s *arenaSession) compare(kind string, ready bool) error {
 	current := &arenaResult{s.plan, s.run, s.edits}
 	switch kind {
 	case "challenge":
-		if !ready || s.rival != nil || s.plan == nil || s.run == nil || (s.run.Record.State != "passed" && s.run.Record.State != "failed") {
+		if !ready || s.rival != nil || s.plan == nil || s.run == nil || s.run.Prior != nil || (s.run.Record.State != "passed" && s.run.Record.State != "failed") {
 			return changed
 		}
 		s.rival = current

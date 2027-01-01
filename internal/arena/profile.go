@@ -82,6 +82,17 @@ func (l Ledger) Profiles(members []Candidate, family, taskKind string, now time.
 			out[i].Recent = append(out[i].Recent, r.State == "passed")
 		}
 	}
+	for _, r := range l.Records {
+		if r.Route.RevisionOf == "" || !r.finished(family, now) {
+			continue
+		}
+		if i, ok := indices[r.Route.cohort()]; ok {
+			out[i].Revisions++
+			if r.State == "passed" {
+				out[i].Recovered++
+			}
+		}
+	}
 	for i := range out {
 		slices.Reverse(out[i].Recent)
 	}

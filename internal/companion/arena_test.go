@@ -166,9 +166,24 @@ func TestEngineeringMobileAutonomous(t *testing.T) {
 		r.Findings = []string{"upload/client.go 直接采用缓存的偏移量，未检查远端文件是否已经更换。"}
 		r.Diff = "--- a/upload/client.go\n+++ b/upload/client.go\n@@ -16 +16 @@\n-\treturn start(0)\n+\treturn start(offset)\n"
 		r.Problem = "复核未通过，请检查反馈。"
+		a.RevisionLimit, a.UsedCalls, a.UsedCost = 310000, 6, 710000
+		a.Preview = &arena.Preview{Mode: "balanced", Image: "golang:1.27 · 581a566fbf52", Files: []string{"upload/client.go"}, Name: r.Name, Reviewer: r.Reviewer, Choice: arena.Choice{Route: r.Record.Route}}
 		shot("review")
-		if tt.HasText("送交审查") || !tt.HasText("63 / 100") || !tt.HasText(r.Findings[0]) || !h.taskNeedsAction() {
+		if h.taskStateLabel() != "请求修改" || tt.HasText("送交审查") || !tt.HasText("63 / 100") || !tt.HasText(r.Findings[0]) || !h.taskNeedsAction() {
 			t.Fatal(tt.Texts())
+		}
+		if err := tt.Click("按意见返修"); err != nil {
+			t.Fatal(err)
+		}
+		shot("return")
+		if !tt.HasText("确认执行") || !tt.HasText("$0.31") || h.outstanding != nil || !h.backArena() {
+			t.Fatal(tt.Texts())
+		}
+		for range 3 {
+			tt.Frame()
+		}
+		if tt.HasText("确认执行") || h.outstanding != nil {
+			t.Fatal("back must cancel only the local confirmation")
 		}
 		if err := tt.Click("工作时间线"); err != nil {
 			t.Fatal(err)

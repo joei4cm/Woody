@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Invalid or out-of-scope tool request.",
   "未收到有效的独立复核结果。": "No valid independent review was received.",
   "复核未通过，请检查反馈。": "Review declined. Check the feedback.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Select up to 12 source files, 24 KB each and 96 KB in total."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Select up to 12 source files, 24 KB each and 96 KB in total.",
+  "按意见返修": "Revise from feedback",
+  "本次返修": "This revision",
+  "返修通过": "Revisions passed",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "The original agent receives the feedback. Woody retests the changes and sends them to the same reviewer.",
+  "构建失败，尚未运行测试。": "Build failed. Tests did not run.",
+  "测试数量减少，已暂停送审。": "Fewer tests ran. Submission is blocked."
 }

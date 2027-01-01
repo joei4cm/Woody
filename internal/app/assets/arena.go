@@ -24,7 +24,7 @@ var (
 type ArenaPanel struct {
 	scope, token, pending                string
 	reviewer                             string
-	timeline                             bool
+	timeline, delta                      bool
 	query, member, strategy, mode, image string
 	selected                             []string
 	expanded, editImage, rationale       bool
@@ -36,7 +36,8 @@ type ArenaPanel struct {
 
 // Dismiss clears device-local decisions without resetting the shared run.
 func (p *ArenaPanel) Dismiss() bool {
-	open := p.pending != "" || p.rationale || p.profileOpen || p.help || p.timeline
+	open := p.pending != "" || p.rationale || p.profileOpen || p.help || p.timeline || p.delta
+	p.delta = false
 	p.pending, p.rationale, p.profileOpen, p.help, p.timeline = "", false, false, false, false
 	return open
 }
@@ -70,6 +71,7 @@ func (p *ArenaPanel) Show(c *ui.Context, v *arena.View, touch, busy bool, act fu
 	}
 	p.challenging = v.Rival != nil
 	if p.token != v.Token {
+		p.delta = false
 		p.token, p.pending, p.rationale, p.profileOpen, p.help, p.timeline = v.Token, "", false, false, false, false
 	}
 	uiKit.busy = uiKit.busy || v.Token == ""
@@ -131,7 +133,7 @@ func (u arenaUI) stop() {
 func (u arenaUI) command(kind string) {
 	u.ArenaPanel.pending = ""
 	if !u.busy {
-		u.dispatch(arena.Action{Token: u.view.Token, Kind: kind, AllowAutonomous: u.view.Autonomous && (kind == "run" || kind == "apply")})
+		u.dispatch(arena.Action{Token: u.view.Token, Kind: kind, AllowAutonomous: u.view.Autonomous && (kind == "run" || kind == "revise" || kind == "apply")})
 	}
 }
 func arenaUSD(n int) string {
@@ -650,7 +652,7 @@ func (u arenaUI) outcome(run *arena.Run) {
 		u.stop()
 		return
 	}
-	if v.Rival != nil {
+	if v.Rival != nil && u.pending != "revise" {
 		Enter(c, ui.Column(c).Gap(7).Padding(10).Radius(10).Border(1, c.Theme().Border)).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, u.tr("备选方案")).FontWeight(550).Grow(1).Basis(0).FontSize(LabelSize(c, 13))
@@ -662,9 +664,16 @@ func (u arenaUI) outcome(run *arena.Run) {
 		})
 		u.headline(arenaShield, u.tr("当前结果"), "")
 	}
-	u.runSummary(run)
+	if u.pending == "revise" {
+		u.headline(arenaShield, u.tr("请求修改"), fmt.Sprintf("%d / 100", r.Quality))
+	} else {
+		u.runSummary(run)
+	}
 	if r.Route.Strategy == "autonomous" {
 		u.agentResult(run)
+		if u.returnForReview(run) {
+			return
+		}
 	}
 	feedbackVisible := r.Reviewed && len(run.Findings) > 0 && run.Problem == "复核未通过，请检查反馈。"
 	if run.Problem != "" && run.Problem != v.Problem && !feedbackVisible {
@@ -681,12 +690,12 @@ func (u arenaUI) outcome(run *arena.Run) {
 	p := u.ArenaPanel
 	allowed := r.State == "passed" && run.Diff != "" && v.Ready
 	if r.Route.Strategy == "autonomous" {
-		allowed = allowed && v.Autonomous && run.Reviewer != "" && r.Route.Reviewer != "" && r.Route.Reviewer != r.Route.Key && approved(r)
+		allowed = allowed && (r.Route.RevisionOf == "" || run.Prior != nil && run.Amendment != "") && v.Autonomous && run.Reviewer != "" && r.Route.Reviewer != "" && r.Route.Reviewer != r.Route.Key && approved(r)
 	}
 	if p.pending == "apply" && !allowed {
 		p.pending = ""
 	}
-	if p.pending != "" {
+	if p.pending == "apply" || p.pending == "reset" {
 		Enter(c, ui.Column(c).Padding(9).Radius(9).Gap(6).Background(c.Theme().SurfaceHover)).Children(func() {
 			label, description := u.tr("执行本次代码修改"), u.tr("写入工作区并进入审查，仍需手动验收。")
 			if p.pending == "reset" {
@@ -710,7 +719,7 @@ func (u arenaUI) outcome(run *arena.Run) {
 		})
 		return
 	}
-	challenge := v.TaskKind != "" && v.Rival == nil && (r.State == "passed" || r.State == "failed")
+	challenge := run.Prior == nil && v.TaskKind != "" && v.Rival == nil && (r.State == "passed" || r.State == "failed")
 	challengeButton := func() {
 		if u.button(u.tr("同题挑战"), Experiment, false, u.busy || !v.Ready || v.UsedCalls >= arena.DailyCalls || v.UsedCost >= arena.DailyCost) {
 			u.command("challenge")
@@ -740,6 +749,16 @@ func (u arenaUI) outcome(run *arena.Run) {
 
 func (u arenaUI) runSummary(run *arena.Run) {
 	c, r := u.c, run.Record
+	if old := run.Prior; old != nil {
+		r.Calls += old.Calls
+		r.Cost += old.Cost
+		r.Millis += old.Millis
+		r.Repairs += old.Repairs
+		if run.Amendment != "" {
+			r.Repairs++
+		}
+		r.Estimated = r.Estimated || old.Estimated
+	}
 	u.route(run.Name, r.Route, r.Harness)
 	if run.HarnessImage != "" {
 		u.note("CLI  ·  " + run.HarnessImage)
@@ -762,7 +781,11 @@ func (u arenaUI) runSummary(run *arena.Run) {
 		} else if r.State == "failed" || r.State == "passed" {
 			title, ink = u.tr("独立复核")+" · "+u.tr("请求修改"), c.Theme().Danger
 		}
-		title += fmt.Sprintf("  %d / 100", r.Quality)
+		if old := run.Prior; old != nil {
+			title += fmt.Sprintf("  %d → %d / 100", old.Quality, r.Quality)
+		} else {
+			title += fmt.Sprintf("  %d / 100", r.Quality)
+		}
 	}
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, title).TextColor(ink).FontWeight(600).FontSize(LabelSize(c, 14)).Grow(1).Basis(0)

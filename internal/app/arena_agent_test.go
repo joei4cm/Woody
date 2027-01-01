@@ -29,15 +29,27 @@ func TestEngineeringAutonomous(t *testing.T) {
 	live := os.Getenv("WOODY_TEST_DRIVERS") == "1" && os.Getenv("WOODY_TEST_IMAGE") != ""
 	if live {
 		for _, engine := range []string{"codex", "claude", "opencode"} {
-			t.Run(engine, func(t *testing.T) { engineeringAgentTask(t, engine) })
+			t.Run(engine, func(t *testing.T) { engineeringAgentTask(t, engine, "") })
 		}
 		return
 	}
 	t.Setenv("WOODY_TEST_IMAGE", "")
-	engineeringAgentTask(t, "api")
+	engineeringAgentTask(t, "api", "")
 }
 
-func engineeringAgentTask(t *testing.T, engine string) {
+func TestEngineeringReviewReturn(t *testing.T) {
+	if os.Getenv("WOODY_TEST_DRIVERS") == "1" && os.Getenv("WOODY_TEST_IMAGE") != "" {
+		engineeringAgentTask(t, "codex", "pass")
+		return
+	}
+	t.Setenv("WOODY_TEST_IMAGE", "")
+	for _, scenario := range []string{"pass", "changed", "regression", "veto"} {
+		t.Run(scenario, func(t *testing.T) { engineeringAgentTask(t, "api", scenario) })
+	}
+}
+
+func engineeringAgentTask(t *testing.T, engine, scenario string) {
+	revise := scenario != ""
 	live := engine != "api"
 	m, c, img, _ := arenaFixture(t)
 	var executor, judge atomic.Int32
@@ -52,6 +64,12 @@ func engineeringAgentTask(t *testing.T, engine string) {
 		`{"tool":"test"}`,
 		`{"tool":"edit","edits":[{"path":"add.go","old":"a * b","new":"a + b"}]}`,
 	}
+	if revise {
+		actions = append(actions, `{"tool":"read","path":"add.go"}`, `{"tool":"edit","edits":[{"path":"add.go","old":"func Add","new":"// Add returns the sum of two integers.\nfunc Add"}]}`)
+	}
+	if scenario == "regression" {
+		actions[6] = `{"tool":"edit","edits":[{"path":"add.go","old":"a + b","new":"a * b"}]}`
+	}
 	serve := func(review bool) string {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(r.Body)
@@ -64,7 +82,15 @@ func engineeringAgentTask(t *testing.T, engine string) {
 				if !bytes.Contains(b, []byte("higher-cost")) || !bytes.Contains(b, []byte("a + b")) || !bytes.Contains(b, []byte("1/1")) || bytes.Contains(b, []byte("a * b")) || bytes.Contains(b, []byte("History")) {
 					t.Error("incomplete or unblinded review")
 				}
-				if judge.Add(1) == 1 {
+				attempt := judge.Add(1)
+				if revise && attempt == 1 {
+					send(w, `{"quality":63,"approve":false,"findings":["Add 缺少导出函数说明，请补充。"]}`)
+					return
+				}
+				if revise && (bytes.Contains(b, []byte("缺少导出")) || !bytes.Contains(b, []byte("returns the sum"))) {
+					t.Error("second review was biased or incomplete")
+				}
+				if attempt == 1 || revise && scenario != "veto" {
 					send(w, `{"quality":92,"approve":true,"findings":["Add 已恢复加法，原先失败的用例通过。"]}`)
 				} else {
 					send(w, `{"quality":95,"approve":false,"findings":["需要复查边界行为。"]}`)
@@ -74,6 +100,9 @@ func engineeringAgentTask(t *testing.T, engine string) {
 			n := int(executor.Add(1)-1) % len(actions)
 			if !bytes.Contains(b, []byte("worker")) || !bytes.Contains(b, []byte("repair Add")) || n == 0 && bytes.Contains(b, []byte("a - b")) || n == 2 && !bytes.Contains(b, []byte("a - b")) || n == 4 && !bytes.Contains(b, []byte("Passed=false")) {
 				t.Errorf("turn %d did not receive expected context", n)
+			}
+			if n >= 5 && (!bytes.Contains(b, []byte("缺少导出")) || n == 6 && !bytes.Contains(b, []byte("a + b"))) {
+				t.Error("lost rejection context")
 			}
 			send(w, actions[n])
 		}))
@@ -141,20 +170,85 @@ func engineeringAgentTask(t *testing.T, engine string) {
 		t.Fatal("legacy approval admitted")
 	}
 	v = step(arena.Action{Kind: "run"})
-	if v.Run == nil || v.Run.Record.State != "passed" || !v.Run.Record.Approved || v.Run.Record.Quality != 92 || v.Run.Record.Tools != 5 || v.Run.Record.Repairs != 1 || v.UsedCalls != 6 || executor.Load() != 5 || judge.Load() != 1 || len(v.Profiles) != 1 || v.Profiles[0].Stats.Quality != 92 {
+	if revise {
+		if v.Run == nil || v.Run.Record.State != "failed" || v.RevisionLimit != 2*36608+394240 || v.Run.Record.Approved || v.UsedCalls != 6 {
+			t.Fatalf("rejection %+v %s", v.Run, v.Problem)
+		}
+		prior := v.Run.Record.ID
+		m.mu.Lock()
+		for _, a := range []arena.Action{{Kind: "apply", Token: v.Token, AllowAutonomous: true}, {Kind: "revise", Token: v.Token}, {Kind: "revise", Token: v.Token, AllowAutonomous: true, Files: []string{"other.go"}}} {
+			if m.arenaAction(a, nil) == nil {
+				t.Error("accepted invalid action", a)
+			}
+		}
+		m.mu.Unlock()
+		if scenario == "changed" {
+			if err := os.WriteFile(filepath.Join(m.repoPath, "add.go"), []byte("package tiny\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		oldToken := v.Token
+		v = step(arena.Action{Kind: "revise"})
+		if scenario == "changed" {
+			if v.Run == nil || v.Run.Record.ID != prior || v.UsedCalls != 6 || v.Ready || v.RevisionLimit != 0 || executor.Load() != 5 || judge.Load() != 1 {
+				t.Fatal("changed snapshot admitted", v)
+			}
+			return
+		}
+		if scenario == "regression" || scenario == "veto" {
+			reviewed := scenario == "veto"
+			if v.Run == nil || v.Run.Record.State != "failed" || v.Run.Record.Reviewed != reviewed || v.Run.Record.Approved || v.UsedCalls != 9 || v.RevisionLimit != 0 || (judge.Load() == 2) != reviewed || v.Profiles[0].Recovered != 0 {
+				t.Fatal("failed revision advanced", v.Run)
+			}
+			m.mu.Lock()
+			for _, kind := range []string{"revise", "apply", "challenge"} {
+				if m.arenaAction(arena.Action{Kind: kind, Token: v.Token, AllowAutonomous: true}, nil) == nil {
+					t.Error("accepted after failure", kind)
+				}
+			}
+			m.mu.Unlock()
+			return
+		}
+		if v.Run == nil || v.Run.Prior == nil || v.Run.Prior.Quality != 63 || v.Run.Record.Route.RevisionOf != prior || v.Run.Record.Quality != 92 || v.Run.Record.State != "passed" || v.Run.Record.Calls != 3 || v.UsedCalls != 9 || v.RevisionLimit != 0 || executor.Load() != 7 || judge.Load() != 2 || !strings.Contains(v.Run.Amendment, "returns the sum") || strings.Contains(v.Run.Amendment, "a - b") || !strings.Contains(v.Run.Diff, "a - b") {
+			t.Fatalf("revision %+v %s worker=%d judge=%d", v.Run, v.Problem, executor.Load(), judge.Load())
+		}
+		if len(v.Profiles) != 1 || v.Profiles[0].Recovered != 1 || v.Profiles[0].Revisions != 1 || v.Profiles[0].Stats.Runs != 1 || v.Profiles[0].Stats.Passed != 0 {
+			t.Fatalf("biased profile %+v", v.Profiles)
+		}
+		m.mu.Lock()
+		for _, token := range []string{oldToken, v.Token} {
+			if m.arenaAction(arena.Action{Kind: "revise", Token: token, AllowAutonomous: true}, nil) == nil {
+				t.Error("repeated revision")
+			}
+		}
+		m.mu.Unlock()
+	} else if v.Run == nil || v.Run.Record.State != "passed" || !v.Run.Record.Approved || v.Run.Record.Quality != 92 || v.Run.Record.Tools != 5 || v.Run.Record.Repairs != 1 || v.UsedCalls != 6 || executor.Load() != 5 || judge.Load() != 1 || len(v.Profiles) != 1 || v.Profiles[0].Stats.Quality != 92 {
 		t.Fatalf("run %+v %v worker=%d judge=%d", v.Run, v.Problem, executor.Load(), judge.Load())
 	}
 	if b, _ := os.ReadFile(filepath.Join(m.repoPath, "add.go")); !bytes.Contains(b, []byte("a - b")) {
 		t.Fatal("trial wrote to checkout")
 	}
-	if live {
+	if live || revise {
 		tt := ui.NewTester(m.View, 1280, 890)
 		tt.SetLocale("zh-Hans")
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		for range 3 {
 			tt.Frame()
 		}
-		testui.Capture(t, tt, "woody-autonomous-"+engine)
+		if revise {
+			if !tt.HasText("63 → 92") || !tt.HasText("本次返修") || tt.HasText("同题挑战") {
+				t.Fatal(tt.Texts())
+			}
+			if err := tt.Click("本次返修"); err != nil {
+				t.Fatal(err)
+			}
+			for range 3 {
+				tt.Frame()
+			}
+			testui.Capture(t, tt, "woody-revision-"+engine)
+		} else {
+			testui.Capture(t, tt, "woody-autonomous-"+engine)
+		}
 	} else {
 		step(arena.Action{Kind: "reset"})
 		v = step(preview)
@@ -166,6 +260,9 @@ func engineeringAgentTask(t *testing.T, engine string) {
 			t.Fatal("review did not veto passing patch", v.Run)
 		}
 		m.mu.Lock()
+		if m.arenaAction(arena.Action{Kind: "revise", Token: v.Token, AllowAutonomous: true}, nil) != arena.ErrBudget {
+			t.Error("over-budget revision")
+		}
 		err := m.arenaAction(arena.Action{Kind: "apply", Token: v.Token}, nil)
 		m.mu.Unlock()
 		if err == nil {
@@ -180,7 +277,7 @@ func engineeringAgentTask(t *testing.T, engine string) {
 	}
 	step(arena.Action{Kind: "apply"})
 	waitFor(t, func() bool { return m.sessionState() == core.StateReviewing })
-	if b, _ := os.ReadFile(filepath.Join(m.repoPath, "add.go")); !bytes.Contains(b, []byte("a + b")) {
+	if b, _ := os.ReadFile(filepath.Join(m.repoPath, "add.go")); !bytes.Contains(b, []byte("a + b")) || revise && !bytes.Contains(b, []byte("returns the sum")) {
 		t.Fatal("wrong patch published")
 	}
 }
@@ -218,6 +315,23 @@ func TestEngineeringAgentScope(t *testing.T) {
 	if _, _, e := w.perform(ctx, arena.ToolAction{Tool: "read", Path: "two.go"}); e == nil || w.seen["two.go"] {
 		t.Fatal("read after cancellation")
 	}
+}
+
+func TestEngineeringReviewStopReasons(t *testing.T) {
+	w := agentWork{}
+	check := func(reason string) {
+		t.Helper()
+		if e := w.assess(t.Context(), nil); e == nil || e.Error() != reason {
+			t.Fatal(e, reason)
+		}
+	}
+	check(badArenaPatch)
+	w.edits = []team.Edit{{Path: "a.go"}}
+	w.run.After = "0/0"
+	check(buildBlocked)
+	w.run.After = "1/1"
+	w.reduced = true
+	check(fewerTests)
 }
 
 func TestEngineeringAgentRoutes(t *testing.T) {
