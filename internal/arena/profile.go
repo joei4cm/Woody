@@ -86,11 +86,22 @@ func (l Ledger) Profiles(members []Candidate, family, taskKind string, now time.
 		if r.Route.RevisionOf == "" || !r.finished(family, now) {
 			continue
 		}
-		if i, ok := indices[r.Route.cohort()]; ok {
-			out[i].Revisions++
-			if r.State == "passed" {
-				out[i].Recovered++
+		k := r.Route.cohort()
+		i, ok := indices[k]
+		if !ok {
+			// A specialist may have only assisted other agents. This cannot
+			// manufacture a first-attempt score or an independent success.
+			name, active := names[k.key]
+			if _, available := names[k.reviewer]; !active || !available {
+				continue
 			}
+			i = len(out)
+			indices[k] = i
+			out = append(out, Profile{Key: k.key, Reviewer: k.reviewer, Name: name, Harness: r.Harness, Strategy: k.strategy, Confidence: confidence(0)})
+		}
+		out[i].Revisions++
+		if r.State == "passed" {
+			out[i].Recovered++
 		}
 	}
 	for i := range out {
@@ -136,4 +147,18 @@ func (l Ledger) strongest(route Route, family string, now time.Time) string {
 		}
 	}
 	return best
+}
+
+// RevisionOutcomes reports actual, comparable outcomes without the first-run
+// prior used for ranking. Cancelled and interrupted work is never a loss.
+func (l Ledger) RevisionOutcomes(route Route, family, kind string, now time.Time) (attempts, recovered int) {
+	for _, r := range l.Records {
+		if r.Route.RevisionOf != "" && r.Route.cohort() == route.cohort() && r.TaskKind == kind && r.finished(family, now) {
+			attempts++
+			if r.State == "passed" {
+				recovered++
+			}
+		}
+	}
+	return
 }

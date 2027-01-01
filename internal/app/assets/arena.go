@@ -23,6 +23,7 @@ var (
 // this device and a single revision. Never infer approval from a host update.
 type ArenaPanel struct {
 	scope, token, pending                string
+	recipient                            arenaRecipient
 	reviewer                             string
 	timeline, delta                      bool
 	query, member, strategy, mode, image string
@@ -38,6 +39,7 @@ type ArenaPanel struct {
 func (p *ArenaPanel) Dismiss() bool {
 	open := p.pending != "" || p.rationale || p.profileOpen || p.help || p.timeline || p.delta
 	p.delta = false
+	p.recipient = arenaRecipient{}
 	p.pending, p.rationale, p.profileOpen, p.help, p.timeline = "", false, false, false, false
 	return open
 }
@@ -72,6 +74,7 @@ func (p *ArenaPanel) Show(c *ui.Context, v *arena.View, touch, busy bool, act fu
 	p.challenging = v.Rival != nil
 	if p.token != v.Token {
 		p.delta = false
+		p.recipient = arenaRecipient{}
 		p.token, p.pending, p.rationale, p.profileOpen, p.help, p.timeline = v.Token, "", false, false, false, false
 	}
 	uiKit.busy = uiKit.busy || v.Token == ""
@@ -484,7 +487,11 @@ func (u arenaUI) history(s arena.Stats) {
 		u.note("n = 0  ·  " + u.tr("暂无同类试跑记录，按预算和所选偏好推荐。"))
 		return
 	}
-	u.headline(learnHistory, u.tr("同类试跑均值")+fmt.Sprintf("  ·  n = %d", s.Runs), fmt.Sprintf("%d / 100", s.Score))
+	score := ""
+	if u.view.Preview == nil || u.view.Preview.Choice.Why.Reason == "" {
+		score = fmt.Sprintf("%d / 100", s.Score)
+	}
+	u.headline(learnHistory, u.tr("同类试跑均值")+fmt.Sprintf("  ·  n = %d", s.Runs), score)
 	n := float64(s.Runs)
 	u.metrics(fmt.Sprintf("%.0f%%", 100*float64(s.Passed)/n), fmt.Sprintf("%.1f", float64(s.Repairs)/n), fmt.Sprintf("%.1f s", float64(s.Millis)/1000/n), withEstimate((s.Cost+s.Runs-1)/s.Runs, s.Estimated))
 }
@@ -519,6 +526,10 @@ func (u arenaUI) explain(p *arena.Preview) {
 		return
 	}
 	Enter(c, ui.Column(c).Gap(8).Padding(10).Radius(9).Border(1, t.Border)).Children(func() {
+		if p.Choice.Why.Reason != "" {
+			u.ranking(p)
+			return
+		}
 		u.note(u.tr("评分权重"))
 		weights := arena.Weights(p.Mode)
 		cols := 2
@@ -580,7 +591,7 @@ func (u arenaUI) review(p *arena.Preview) {
 		u.history(p.Choice.Stats)
 	}
 	if v.TaskKind != "" && p.Choice.Stats.Runs > 0 {
-		u.match(p.Choice.Stats.Matching, p.Choice.Stats.Runs, "")
+		u.match(p.Choice.Stats.Matching, p.Choice.Stats.Runs, p.Choice.Why.Confidence)
 	}
 	u.explain(p)
 	u.headline(arenaTargets, u.tr("发送范围"), "")
@@ -628,6 +639,7 @@ func (u arenaUI) outcome(run *arena.Run) {
 	c, v := u.c, u.view
 	r := run.Record
 	if r.State == "running" {
+		u.relayOrigin(run)
 		u.route(run.Name, r.Route, r.Harness)
 		if r.Route.Strategy == "autonomous" {
 			u.agentProgress(run)
@@ -652,7 +664,7 @@ func (u arenaUI) outcome(run *arena.Run) {
 		u.stop()
 		return
 	}
-	if v.Rival != nil && u.pending != "revise" {
+	if v.Rival != nil && !u.revising() {
 		Enter(c, ui.Column(c).Gap(7).Padding(10).Radius(10).Border(1, c.Theme().Border)).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, u.tr("备选方案")).FontWeight(550).Grow(1).Basis(0).FontSize(LabelSize(c, 13))
@@ -664,7 +676,7 @@ func (u arenaUI) outcome(run *arena.Run) {
 		})
 		u.headline(arenaShield, u.tr("当前结果"), "")
 	}
-	if u.pending == "revise" {
+	if u.revising() {
 		u.headline(arenaShield, u.tr("请求修改"), fmt.Sprintf("%d / 100", r.Quality))
 	} else {
 		u.runSummary(run)
@@ -759,6 +771,7 @@ func (u arenaUI) runSummary(run *arena.Run) {
 		}
 		r.Estimated = r.Estimated || old.Estimated
 	}
+	u.relayOrigin(run)
 	u.route(run.Name, r.Route, r.Harness)
 	if run.HarnessImage != "" {
 		u.note("CLI  ·  " + run.HarnessImage)

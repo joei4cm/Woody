@@ -2207,5 +2207,19 @@
   "返修通过": "Correcciones aprobadas",
   "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "El agente original recibe los comentarios. Woody repite las pruebas y envía los cambios al mismo revisor.",
   "构建失败，尚未运行测试。": "Falló la compilación. No se ejecutaron pruebas.",
-  "测试数量减少，已暂停送审。": "Se ejecutaron menos pruebas. Envío bloqueado."
+  "测试数量减少，已暂停送审。": "Se ejecutaron menos pruebas. Envío bloqueado.",
+  "换人接力": "Delegar",
+  "接力首选": "Mejor relevo",
+  "暂无同类返修记录": "Sin correcciones similares",
+  "新成员将收到任务、首轮反馈及所选文件的候选版本。修改后自动复测，由原复核员重评。": "El nuevo agente recibe la tarea, los comentarios iniciales y las versiones propuestas de los archivos seleccionados. Woody repite las pruebas y envía los cambios al revisor original.",
+  "唯一可用方案": "Única opción válida",
+  "同分优先": "Desempate",
+  "预留更低": "Menor reserva",
+  "调用更少": "Menos llamadas",
+  "固定顺序": "Orden fijo",
+  "领先": "Ventaja de",
+  "落后": "Desventaja de",
+  "得分构成": "Desglose de puntos",
+  "超出限制": "Límite superado",
+  "可用方案": "Opciones válidas"
 }

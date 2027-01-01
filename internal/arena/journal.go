@@ -36,6 +36,9 @@ type fileLedger struct {
 // Only parsed, independent reviews can supply a score. Cancelled or invalid
 // runs may have partial evidence but are never used for automatic selection.
 func (r Record) validReview() bool {
+	if r.RelayFrom != "" && (r.Route.RevisionOf == "" || !routeKey.MatchString(r.RelayFrom) || r.RelayFrom == r.Route.Key || r.RelayFrom == r.Route.Reviewer) {
+		return false
+	}
 	if r.Route.Strategy != "autonomous" {
 		return r.Route.Reviewer == "" && !r.Reviewed && !r.Approved && r.Quality == 0 && r.Tools == 0
 	}
@@ -82,10 +85,24 @@ func (l Ledger) valid() bool {
 		return false
 	}
 	seen := map[string]bool{}
+	children := map[string]Record{}
 	engines := map[string]string{}
 	for i, r := range l.Records {
 		if !r.valid() || seen[r.ID] || i > 0 && (r.State == "running" || r.At > l.Records[i-1].At) {
 			return false
+		}
+		// The parent may already have aged out of a full bounded journal.
+		if child, ok := children[r.ID]; ok {
+			if !r.acceptsRevision(child) {
+				return false
+			}
+			delete(children, r.ID)
+		}
+		if id := r.Route.RevisionOf; id != "" {
+			if _, ok := children[id]; ok || seen[id] || id == r.ID {
+				return false
+			}
+			children[id] = r
 		}
 		// Each route key commits to one engine, including its image digest.
 		if engine, ok := engines[r.Route.Key]; ok && engine != r.Harness {
@@ -103,7 +120,7 @@ func (l Ledger) valid() bool {
 		seen[r.ID] = true
 	}
 	calls, cost := l.Used(time.Unix(l.Records[0].At, 0))
-	return calls <= DailyCalls && cost <= DailyCost
+	return (len(children) == 0 || len(l.Records) == maxHistory) && calls <= DailyCalls && cost <= DailyCost
 }
 
 // Holding the same cross-process lock for validation, recovery, debit and
@@ -147,6 +164,20 @@ func journal(dir *os.Root, project string, edit func(*Ledger, int64) error) (Led
 
 func Load(dir *os.Root, project string) (Ledger, error) { return journal(dir, project, nil) }
 
+// A change of executor is explicit. It cannot also change the judge,
+// subject, verification family or maximum financial exposure.
+func (old Record) acceptsRevision(r Record) bool {
+	if old.State != "failed" || !old.Reviewed || old.Approved || old.Route.RevisionOf != "" ||
+		old.Family != r.Family || old.TaskKind != r.TaskKind || old.Route.Limit < r.Route.Limit ||
+		old.Route.Strategy != "autonomous" || old.Route.Reviewer != r.Route.Reviewer {
+		return false
+	}
+	if r.RelayFrom != "" {
+		return r.RelayFrom == old.Route.Key && old.Route.Key != r.Route.Key
+	}
+	return old.Harness == r.Harness && old.Route.Key == r.Route.Key
+}
+
 // Only a rejected, independently reviewed candidate can be returned, once.
 // Cancellation and interruption still consume this opportunity.
 func (l Ledger) canRevise(r Record) bool {
@@ -157,9 +188,7 @@ func (l Ledger) canRevise(r Record) bool {
 			return false
 		}
 		if old.ID == id {
-			found = old.State == "failed" && old.Reviewed && !old.Approved && old.Route.RevisionOf == "" &&
-				old.Family == r.Family && old.TaskKind == r.TaskKind && old.Harness == r.Harness &&
-				old.Route.cohort() == r.Route.cohort() && old.Route.Limit >= r.Route.Limit
+			found = old.acceptsRevision(r)
 		}
 	}
 	return found
@@ -194,7 +223,7 @@ func Finish(dir *os.Root, project string, r Record) (Ledger, error) {
 		}
 		old := l.Records[0]
 		if old.State != "running" || r.State == "running" || r.State == "interrupted" || old.ID != r.ID || old.Family != r.Family ||
-			old.Harness != r.Harness || old.TaskKind != r.TaskKind || old.Route != r.Route {
+			old.RelayFrom != r.RelayFrom || old.Harness != r.Harness || old.TaskKind != r.TaskKind || old.Route != r.Route {
 			return ErrStale
 		}
 		r.At = old.At

@@ -7,6 +7,7 @@ type task struct {
 	sources                        []string
 	jobs                           []change
 	mutation                       *change
+	probe                          string // second, independent hidden suite exercising the inter-file contract
 }
 type change struct{ file, old, new string }
 
@@ -71,5 +72,6 @@ func TestAcceptance(t *testing.T){
  v.Command="  go test . ";if v.Label()!="go test ."{t.Fatal("saved override")};v.Skip=true;if v.Label()!=""{t.Fatal("skip")}
 }`,
 		},
+		relayCase(), catalogCase(),
 	}
 }

@@ -46,6 +46,8 @@ type arenaMember struct {
 	cfg       provider.ConfiguredAgent
 }
 type arenaPlan struct {
+	offers                                                *relayOffers
+	changedFiles                                          []string
 	rejected                                              map[string]string
 	previous                                              *arena.Run
 	base                                                  baseline.Baseline
@@ -157,6 +159,26 @@ func (m *Model) arenaMembers() []arenaMember {
 				out = append(out, arenaMember{driver: drv, candidate: arena.Candidate{ID: key, Name: name}, cfg: cfg})
 			}
 		}
+	}
+	// Distinguish otherwise identical display names without disclosing
+	// raw configuration IDs. Keep all CLI mirrors of one member consistent.
+	labels := make(map[string]string)
+	suffix := make(map[string]string)
+	for _, member := range out {
+		if member.driver.ID != "" {
+			continue
+		}
+		name, id := member.candidate.Name, member.cfg.ID
+		if first, ok := labels[name]; ok && first != id {
+			for _, key := range []string{first, id} {
+				suffix[key] = fmt.Sprintf(" · %x", sha256.Sum256([]byte(key)))[:12]
+			}
+		} else {
+			labels[name] = id
+		}
+	}
+	for i := range out {
+		out[i].candidate.Name += suffix[out[i].cfg.ID]
 	}
 	return out
 }

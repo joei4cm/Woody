@@ -48,8 +48,20 @@ func TestEngineeringReviewReturn(t *testing.T) {
 	}
 }
 
+func TestEngineeringAgentRelay(t *testing.T) {
+	if os.Getenv("WOODY_TEST_DRIVERS") == "1" && os.Getenv("WOODY_TEST_IMAGE") != "" {
+		engineeringAgentTask(t, "codex", "relay")
+		return
+	}
+	t.Setenv("WOODY_TEST_IMAGE", "")
+	for _, scenario := range []string{"relay", "relay-rotated", "relay-stale"} {
+		t.Run(scenario, func(t *testing.T) { engineeringAgentTask(t, "api", scenario) })
+	}
+}
+
 func engineeringAgentTask(t *testing.T, engine, scenario string) {
 	revise := scenario != ""
+	relay := strings.HasPrefix(scenario, "relay")
 	live := engine != "api"
 	m, c, img, _ := arenaFixture(t)
 	var executor, judge atomic.Int32
@@ -70,7 +82,7 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 	if scenario == "regression" {
 		actions[6] = `{"tool":"edit","edits":[{"path":"add.go","old":"a + b","new":"a * b"}]}`
 	}
-	serve := func(review bool) string {
+	serve := func(review, receiving bool) string {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(r.Body)
 			for _, bad := range []string{"do-not-share", "NO_SHARE", "TestAdd", "add_test.go", `"tools":`} {
@@ -98,6 +110,21 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 				return
 			}
 			n := int(executor.Add(1)-1) % len(actions)
+			if receiving != (relay && n >= 5) {
+				t.Error("wrong recipient", n)
+			}
+			if receiving {
+				for _, want := range []string{"successor-worker", "ChangedFiles", "Verified", "1/1", "add.go", "接替", "边界检查"} {
+					if !bytes.Contains(b, []byte(want)) {
+						t.Error("missing relay context", want)
+					}
+				}
+				for _, bad := range []string{"higher-cost", "a * b", "a - b", "JudgeSecret", "initial specialty", "63/100"} {
+					if bytes.Contains(b, []byte(bad)) {
+						t.Error("leaked first attempt", bad)
+					}
+				}
+			}
 			if !bytes.Contains(b, []byte("worker")) || !bytes.Contains(b, []byte("repair Add")) || n == 0 && bytes.Contains(b, []byte("a - b")) || n == 2 && !bytes.Contains(b, []byte("a - b")) || n == 4 && !bytes.Contains(b, []byte("Passed=false")) {
 				t.Errorf("turn %d did not receive expected context", n)
 			}
@@ -109,11 +136,26 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 		t.Cleanup(s.Close)
 		return s.URL
 	}
-	a, b := serve(false), serve(true)
+	a, b := serve(false, false), serve(true, false)
+	var target string
+	if relay {
+		target = serve(false, true)
+	}
 	m.mu.Lock()
 	m.own[2].Route.Base = a
 	m.own[0].Route.Base = b
 	m.own[0].DisplayName = "Reviewer"
+	if relay {
+		m.own[2].Specialty = "initial specialty"
+		receiver := m.own[2]
+		receiver.ID, receiver.ModelID, receiver.DisplayName = "sage", "successor-worker", "Sage"
+		receiver.Specialty = "边界检查"
+		receiver.Route.Base = target
+		receiver.Route.InputRate = 2
+		tooMuch := receiver
+		tooMuch.ID, tooMuch.ModelID, tooMuch.Route.InputRate = "expensive", "expensive-worker", 40
+		m.own = append(m.own, receiver, tooMuch)
+	}
 	m.mu.Unlock()
 	waitFor(t, func() bool {
 		_ = fetchWork(t, c)
@@ -144,7 +186,7 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 		}
 		if strings.Contains(member.Name, "higher-cost") {
 			judgeID = member.ID
-		} else {
+		} else if strings.Contains(member.Name, "· worker ·") {
 			workerID = member.ID
 		}
 	}
@@ -188,8 +230,39 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 			}
 		}
 		oldToken := v.Token
-		v = step(arena.Action{Kind: "revise"})
-		if scenario == "changed" {
+		revision := arena.Action{Kind: "revise"}
+		if relay {
+			if len(v.Relays) != 1 || !v.Relays[0].Recommended || !strings.Contains(v.Relays[0].Name, "Sage") || v.Relays[0].Choice.Route.Limit != 2*69120+394240 || v.Relays[0].Choice.Route.Reviewer != judgeID || v.Relays[0].Choice.Why.Eligible != 1 || executor.Load() != 5 {
+				t.Fatalf("relay options %+v", v.Relays)
+			}
+			revision.Member = v.Relays[0].Choice.Route.Key
+			m.mu.Lock()
+			for _, bad := range []string{v.Run.Record.Route.Key, judgeID, "missing"} {
+				if m.arenaAction(arena.Action{Kind: "revise", AllowAutonomous: true, Member: bad, Token: oldToken}, nil) == nil {
+					t.Error("unlisted relay accepted")
+				}
+			}
+			if scenario == "relay-rotated" {
+				m.own[3].Route.InputRate = 3
+				if m.arenaAction(arena.Action{Kind: "revise", AllowAutonomous: true, Member: revision.Member, Token: oldToken}, nil) == nil {
+					t.Error("accepted a new tariff without consent")
+				}
+				view := m.arenaView()
+				m.mu.Unlock()
+				if view.Ready || len(view.Relays) != 0 || view.UsedCalls != 6 || executor.Load() != 5 {
+					t.Fatal("candidate was not invalidated")
+				}
+				return
+			}
+			m.mu.Unlock()
+			if scenario == "relay-stale" {
+				if err := os.WriteFile(filepath.Join(m.repoPath, "add.go"), []byte("package tiny\n"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		v = step(revision)
+		if scenario == "changed" || scenario == "relay-stale" {
 			if v.Run == nil || v.Run.Record.ID != prior || v.UsedCalls != 6 || v.Ready || v.RevisionLimit != 0 || executor.Load() != 5 || judge.Load() != 1 {
 				t.Fatal("changed snapshot admitted", v)
 			}
@@ -212,7 +285,14 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 		if v.Run == nil || v.Run.Prior == nil || v.Run.Prior.Quality != 63 || v.Run.Record.Route.RevisionOf != prior || v.Run.Record.Quality != 92 || v.Run.Record.State != "passed" || v.Run.Record.Calls != 3 || v.UsedCalls != 9 || v.RevisionLimit != 0 || executor.Load() != 7 || judge.Load() != 2 || !strings.Contains(v.Run.Amendment, "returns the sum") || strings.Contains(v.Run.Amendment, "a - b") || !strings.Contains(v.Run.Diff, "a - b") {
 			t.Fatalf("revision %+v %s worker=%d judge=%d", v.Run, v.Problem, executor.Load(), judge.Load())
 		}
-		if len(v.Profiles) != 1 || v.Profiles[0].Recovered != 1 || v.Profiles[0].Revisions != 1 || v.Profiles[0].Stats.Runs != 1 || v.Profiles[0].Stats.Passed != 0 {
+		if relay {
+			if !strings.Contains(v.Run.Prior.Name, "Kai") || !strings.Contains(v.Run.Name, "Sage") || v.Run.Record.Route.Key != revision.Member || v.Run.Record.RelayFrom == "" || v.Run.Record.Route.Reviewer != judgeID || len(v.Relays) != 0 || v.UsedCost != 5*36608+2*394240+2*69120 {
+				t.Fatalf("relay settlement %+v", v)
+			}
+			if len(v.Profiles) != 2 || v.Profiles[0].Stats.Runs != 1 || v.Profiles[0].Recovered != 0 || v.Profiles[1].Key != revision.Member || v.Profiles[1].Stats.Runs != 0 || v.Profiles[1].Recovered != 1 {
+				t.Fatalf("cross-agent attribution %+v", v.Profiles)
+			}
+		} else if len(v.Profiles) != 1 || v.Profiles[0].Recovered != 1 || v.Profiles[0].Revisions != 1 || v.Profiles[0].Stats.Runs != 1 || v.Profiles[0].Stats.Passed != 0 {
 			t.Fatalf("biased profile %+v", v.Profiles)
 		}
 		m.mu.Lock()
@@ -245,7 +325,11 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 			for range 3 {
 				tt.Frame()
 			}
-			testui.Capture(t, tt, "woody-revision-"+engine)
+			if relay {
+				testui.Capture(t, tt, "woody-relay-"+engine)
+			} else {
+				testui.Capture(t, tt, "woody-revision-"+engine)
+			}
 		} else {
 			testui.Capture(t, tt, "woody-autonomous-"+engine)
 		}
@@ -277,6 +361,9 @@ func engineeringAgentTask(t *testing.T, engine, scenario string) {
 	}
 	step(arena.Action{Kind: "apply"})
 	waitFor(t, func() bool { return m.sessionState() == core.StateReviewing })
+	if task := m.session.Live().Task; relay && (task.Author().ID != "sage" || task.AgentRef.ID != "fake") {
+		t.Fatal("publication not attributed to successor")
+	}
 	if b, _ := os.ReadFile(filepath.Join(m.repoPath, "add.go")); !bytes.Contains(b, []byte("a + b")) || revise && !bytes.Contains(b, []byte("returns the sum")) {
 		t.Fatal("wrong patch published")
 	}
