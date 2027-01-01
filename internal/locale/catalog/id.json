@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Permintaan alat tidak valid atau di luar izin.",
   "未收到有效的独立复核结果。": "Tidak ada tinjauan independen yang valid.",
   "复核未通过，请检查反馈。": "Tinjauan ditolak. Periksa masukan.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Pilih hingga 12 berkas sumber, maksimal 24 KB per berkas dan total 96 KB."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Pilih hingga 12 berkas sumber, maksimal 24 KB per berkas dan total 96 KB.",
+  "按意见返修": "Perbaiki sesuai ulasan",
+  "本次返修": "Perbaikan ini",
+  "返修通过": "Perbaikan lolos",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "Agen awal menerima masukan. Woody menguji ulang perubahan dan mengirimnya ke peninjau yang sama.",
+  "构建失败，尚未运行测试。": "Kompilasi gagal. Pengujian belum berjalan.",
+  "测试数量减少，已暂停送审。": "Jumlah pengujian berkurang. Pengajuan diblokir."
 }

@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Yêu cầu công cụ không hợp lệ hoặc vượt quyền.",
   "未收到有效的独立复核结果。": "Chưa nhận được kết quả đánh giá độc lập hợp lệ.",
   "复核未通过，请检查反馈。": "Không được duyệt. Hãy xem phản hồi.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Chọn tối đa 12 tệp nguồn, mỗi tệp tối đa 24 KB và tổng cộng 96 KB."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Chọn tối đa 12 tệp nguồn, mỗi tệp tối đa 24 KB và tổng cộng 96 KB.",
+  "按意见返修": "Sửa theo góp ý",
+  "本次返修": "Lần sửa này",
+  "返修通过": "Lần sửa đạt yêu cầu",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "Tác nhân ban đầu sẽ nhận góp ý. Woody chạy lại kiểm thử và gửi thay đổi cho cùng người đánh giá.",
+  "构建失败，尚未运行测试。": "Biên dịch thất bại. Chưa chạy kiểm thử.",
+  "测试数量减少，已暂停送审。": "Số kiểm thử đã chạy giảm. Đã chặn gửi."
 }

@@ -338,6 +338,18 @@ func checkArenaTargets(t *testing.T, v *arena.View, p *arena.Preview, r *arena.R
 		frame()
 		check(ui.RoleButton, "执行本次代码修改")
 		panel.pending = ""
+		if v.Autonomous {
+			v.RevisionLimit = 310000
+			r.Record.State, r.Record.Approved = "failed", false
+			frame()
+			check(ui.RoleButton, "按意见返修")
+			panel.pending = "revise"
+			frame()
+			check(ui.RoleButton, "确认执行")
+			check(ui.RoleButton, "取消")
+			panel.pending = ""
+			v.RevisionLimit = 0
+		}
 	}
 }
 
@@ -653,6 +665,53 @@ func TestArenaAutonomousControls(t *testing.T) {
 		if len(actions) != 4 || actions[3].Kind != "apply" || !actions[3].AllowAutonomous {
 			t.Fatal(actions)
 		}
+		v.Token, v.RevisionLimit, v.UsedCalls = "reject", 310000, 6
+		r.Record.State, r.Record.Approved, r.Record.Quality = "failed", false, 63
+		r.Findings = []string{"upload/client.go 需要校验偏移量，避免越界重试。"}
+		capture("declined")
+		click("按意见返修")
+		capture("return")
+		if len(actions) != 4 || !tt.HasText("$0.31") || !tt.HasText(r.Reviewer) || !tt.HasText(p.Files[0]) {
+			t.Fatal(actions, tt.Texts())
+		}
+		v.Token = "other"
+		frame()
+		if panel.pending != "" || tt.HasText("确认执行") {
+			t.Fatal("stale confirmation")
+		}
+		v.UsedCalls = 10
+		frame()
+		if tt.HasText("按意见返修") {
+			t.Fatal("over quota")
+		}
+		v.UsedCalls = 6
+		frame()
+		click("按意见返修")
+		click("取消")
+		click("按意见返修")
+		click("确认执行")
+		if len(actions) != 5 || !reflect.DeepEqual(actions[4], arena.Action{Kind: "revise", Token: v.Token, AllowAutonomous: true}) {
+			t.Fatal(actions)
+		}
+		actions = actions[:4]
+		v.Token, v.RevisionLimit, v.UsedCalls = "revised", 0, 9
+		r.Record.State, r.Record.Approved, r.Record.Quality, r.Record.Calls = "passed", true, 93, 3
+		r.Record.Tools = 2
+		r.Events = []arena.Event{{Kind: "baseline", Detail: "7/8"}, {Kind: "read", Detail: "upload/client.go"}, {Kind: "edit", Detail: "upload/client.go"}, {Kind: "retest", Detail: "8/8"}, {Kind: "verdict", Detail: "93/100"}}
+		r.Prior = &arena.PriorReview{Quality: 63, Calls: 6, Cost: 250000, Millis: 18200, Findings: r.Findings}
+		r.Findings = []string{"已在重试前校验偏移量，越界时返回错误。"}
+		r.Amendment = "+ if !valid(offset) { return errOffset }"
+		r.Diff = "- return upload(0)\n" + r.Amendment + "\n+ return upload(offset)"
+		frame()
+		click("本次返修")
+		capture("revised")
+		if !tt.HasText("63 → 93") || !tt.HasText(r.Prior.Findings[0]) || !tt.HasText("9 次调用") || tt.HasText("同题挑战") {
+			t.Fatal(tt.Texts())
+		}
+		if !panel.Dismiss() || panel.delta {
+			t.Fatal("revision disclosure did not close")
+		}
+		r.Prior = nil
 		v.Token, v.Preview, v.Run = "5", nil, nil
 		panel.selected = make([]string, 12)
 		for i := range panel.selected {

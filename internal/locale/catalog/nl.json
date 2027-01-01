@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Ongeldig of niet toegestaan gereedschapsverzoek.",
   "未收到有效的独立复核结果。": "Geen geldige onafhankelijke beoordeling ontvangen.",
   "复核未通过，请检查反馈。": "Beoordeling afgewezen. Bekijk de feedback.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Selecteer maximaal 12 bronbestanden van elk 24 KB en in totaal 96 KB."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Selecteer maximaal 12 bronbestanden van elk 24 KB en in totaal 96 KB.",
+  "按意见返修": "Feedback verwerken",
+  "本次返修": "Deze correctie",
+  "返修通过": "Goedgekeurde correcties",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "De oorspronkelijke agent krijgt de feedback. Woody test de wijzigingen opnieuw en stuurt ze naar dezelfde beoordelaar.",
+  "构建失败，尚未运行测试。": "Build mislukt. Geen tests uitgevoerd.",
+  "测试数量减少，已暂停送审。": "Er zijn minder tests uitgevoerd. Indienen is geblokkeerd."
 }

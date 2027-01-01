@@ -4,13 +4,15 @@ package arena
 // Autonomous runs reserve all executor turns and one separate reviewer
 // request together, even when the agent finishes early.
 const (
-	AgentTurns = 5
-	MinQuality = 70
+	AgentTurns    = 5
+	RevisionTurns = 2
+	MinQuality    = 70
 )
 
 // All amounts are integer micro-USD. Keys identify frozen member + model + endpoint
 // configurations. They never contain raw provider, task or repository data.
 type Route struct {
+	RevisionOf    string `json:",omitempty"`
 	ViaCLI        bool   `json:",omitempty"` // prefer the simpler execution path when otherwise tied
 	Key, Strategy string // sha256 lowercase hex, then direct, repair or autonomous
 	Reviewer      string `json:",omitempty"` // independent reviewer route key, autonomous only
@@ -51,6 +53,7 @@ type Candidate struct {
 // Profile is a host-computed projection. Names come from current members,
 // never from the private journal. Recent is oldest first, up to eight trials.
 type Profile struct {
+	Revisions, Recovered         int
 	Reviewer                     string // reviewer route key
 	Key, Name, Harness, Strategy string
 	Strongest, Confidence        string
@@ -75,8 +78,16 @@ type Event struct {
 	Millis       int
 }
 
+// PriorReview is ephemeral. The ledger keeps only the two linked records.
+type PriorReview struct {
+	Quality, Calls, Repairs, Cost, Millis int
+	Estimated                             bool
+	Findings                              []string
+}
 type Run struct {
-	Reviewer                                  string // display name
+	Prior                                     *PriorReview `json:",omitempty"`
+	Amendment                                 string       `json:",omitempty"`
+	Reviewer                                  string       // display name
 	Findings                                  []string
 	Events                                    []Event
 	HarnessImage                              string
@@ -84,6 +95,7 @@ type Run struct {
 	Stage, Name, Before, After, Diff, Problem string
 }
 type View struct {
+	RevisionLimit              int  `json:",omitempty"`
 	Autonomous                 bool // host supports the autonomous protocol
 	Rival                      *Run
 	RivalImage                 string

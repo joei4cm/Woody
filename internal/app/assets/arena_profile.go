@@ -276,6 +276,9 @@ func (u arenaUI) profile(p arena.Profile) {
 		u.metrics(fmt.Sprintf("%.0f%%", 100*float64(s.Passed)/n), fmt.Sprintf("%.1f", float64(s.Repairs)/n), fmt.Sprintf("%.1f s", float64(s.Millis)/1000/n), withEstimate((s.Cost+s.Runs-1)/s.Runs, s.Estimated))
 		if p.Strategy == "autonomous" {
 			u.qualityHistory(s)
+			if p.Revisions > 0 {
+				u.note(fmt.Sprintf("%s  %d / %d", u.tr("返修通过"), p.Recovered, p.Revisions))
+			}
 			u.reviewerName(p.Reviewer)
 		}
 		u.match(p.Matching, s.Runs, p.Confidence)

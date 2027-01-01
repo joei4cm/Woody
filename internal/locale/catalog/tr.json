@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Araç isteği geçersiz veya izin kapsamı dışında.",
   "未收到有效的独立复核结果。": "Geçerli bir bağımsız inceleme sonucu alınamadı.",
   "复核未通过，请检查反馈。": "İnceleme reddedildi. Geri bildirimi okuyun.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Dosya başına 24 KB ve toplam 96 KB olmak üzere en fazla 12 kaynak dosya seçin."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Dosya başına 24 KB ve toplam 96 KB olmak üzere en fazla 12 kaynak dosya seçin.",
+  "按意见返修": "Geri bildirimle düzelt",
+  "本次返修": "Bu düzeltme",
+  "返修通过": "Onaylanan düzeltmeler",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "İlk temsilci geri bildirimi alır. Woody değişiklikleri yeniden test edip aynı inceleyiciye gönderir.",
+  "构建失败，尚未运行测试。": "Derleme başarısız. Testler çalışmadı.",
+  "测试数量减少，已暂停送审。": "Daha az test çalıştı. Gönderim engellendi."
 }

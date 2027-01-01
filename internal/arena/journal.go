@@ -48,10 +48,10 @@ func (r Record) validReview() bool {
 		if r.Tools == 0 || r.Quality < 0 || r.Quality > 100 || r.Approved && r.Quality < MinQuality {
 			return false
 		}
-	} else if r.Approved || r.Quality != 0 || (r.State == "failed" && r.Calls > AgentTurns) {
+	} else if r.Approved || r.Quality != 0 || (r.State == "failed" && r.Calls >= r.Route.Calls) {
 		return false
 	}
-	if r.Tools < 0 || r.Tools > min(turns, AgentTurns) || r.Repairs > max(0, r.Tools-1) {
+	if r.Tools < 0 || r.Tools > min(turns, r.Route.Calls-1) || r.Repairs > max(0, r.Tools-1) {
 		return false
 	}
 	return (r.State != "passed" || r.Approved) && (r.State != "failed" || !r.Approved)
@@ -147,12 +147,33 @@ func journal(dir *os.Root, project string, edit func(*Ledger, int64) error) (Led
 
 func Load(dir *os.Root, project string) (Ledger, error) { return journal(dir, project, nil) }
 
+// Only a rejected, independently reviewed candidate can be returned, once.
+// Cancellation and interruption still consume this opportunity.
+func (l Ledger) canRevise(r Record) bool {
+	id := r.Route.RevisionOf
+	found := false
+	for _, old := range l.Records {
+		if old.Route.RevisionOf == id {
+			return false
+		}
+		if old.ID == id {
+			found = old.State == "failed" && old.Reviewed && !old.Approved && old.Route.RevisionOf == "" &&
+				old.Family == r.Family && old.TaskKind == r.TaskKind && old.Harness == r.Harness &&
+				old.Route.cohort() == r.Route.cohort() && old.Route.Limit >= r.Route.Limit
+		}
+	}
+	return found
+}
+
 // Reserve stamps the start time and commits the full debit before a sandbox
 // or model is invoked. A clock rollback cannot reorder or evict live quotas.
 func Reserve(dir *os.Root, project string, rev uint64, r Record) (Ledger, error) {
 	return journal(dir, project, func(l *Ledger, now int64) error {
 		r.At = now
 		if rev != l.Revision || r.State != "running" || !r.valid() || slices.ContainsFunc(l.Records, func(old Record) bool { return old.ID == r.ID || old.State == "running" || old.At > now }) {
+			return ErrStale
+		}
+		if r.Route.RevisionOf != "" && !l.canRevise(r) {
 			return ErrStale
 		}
 		calls, cost := l.Used(time.Unix(now, 0))

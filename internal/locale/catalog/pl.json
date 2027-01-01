@@ -2201,5 +2201,11 @@
   "工具请求无效或超出授权范围。": "Żądanie narzędzia jest błędne lub wykracza poza uprawnienia.",
   "未收到有效的独立复核结果。": "Nie otrzymano prawidłowej niezależnej recenzji.",
   "复核未通过，请检查反馈。": "Recenzent odrzucił zmiany. Sprawdź uwagi.",
-  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Wybierz do 12 plików źródłowych po 24 KB, łącznie do 96 KB."
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Wybierz do 12 plików źródłowych po 24 KB, łącznie do 96 KB.",
+  "按意见返修": "Popraw według uwag",
+  "本次返修": "Ta poprawka",
+  "返修通过": "Zatwierdzone poprawki",
+  "原执行成员将收到复核意见，修改后自动复测并交回原复核员。": "Pierwotny agent otrzyma uwagi. Woody ponownie przetestuje zmiany i przekaże je temu samemu recenzentowi.",
+  "构建失败，尚未运行测试。": "Kompilacja nie powiodła się. Testów nie uruchomiono.",
+  "测试数量减少，已暂停送审。": "Uruchomiono mniej testów. Wysyłanie zablokowane."
 }

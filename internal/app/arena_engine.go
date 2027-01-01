@@ -46,6 +46,8 @@ type arenaMember struct {
 	cfg       provider.ConfiguredAgent
 }
 type arenaPlan struct {
+	rejected                                              map[string]string
+	previous                                              *arena.Run
 	base                                                  baseline.Baseline
 	files                                                 map[string][]byte
 	sources                                               map[string]string
@@ -392,13 +394,18 @@ func arenaEdits(reply string, src map[string]string) (map[string]string, error) 
 }
 
 func (p *arenaPlan) changes(src map[string]string) ([]team.Edit, string, error) {
+	return p.changesFrom(p.sources, src)
+}
+
+func (p *arenaPlan) changesFrom(original, src map[string]string) ([]team.Edit, string, error) {
 	before, after := baseline.Baseline{Files: map[string]baseline.File{}}, baseline.Baseline{Files: map[string]baseline.File{}}
 	var edits []team.Edit
 	for name, text := range src {
-		if text == p.sources[name] {
+		if text == original[name] {
 			continue
 		}
 		f := p.base.Files[name]
+		f.Content = []byte(original[name])
 		before.Files[name] = f
 		edits = append(edits, team.Edit{Path: name, Before: f.Content, After: []byte(text)})
 		f.Content = []byte(text)
