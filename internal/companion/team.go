@@ -18,6 +18,8 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	width, _ := viewport(c)
 	split := wide && width >= 932 && len(h.parts) > 0 && h.panel != "group" && slices.ContainsFunc(w.Groups, func(g link.Group) bool { return g.ID == w.Group })
 	showActions := false
+	var draft []link.Part
+	preview := h.proposal.Open && len(h.parts) == 0 && len(w.Crew) > 0
 	content := func() {
 		if h.panel == "group" {
 			title(c, locale.T(c, "新建工作组"))
@@ -49,7 +51,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			})
 			return
 		}
-		if !wide {
+		if !wide && !preview {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				title(c, locale.T(c, "协作空间"))
 				ui.Box(c).Grow(1)
@@ -64,7 +66,7 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			if g.ID == w.Group {
 				active = &g
 			}
-			if !wide && rowItem(c, g.Name, fmt.Sprintf(locale.T(c, "%d 位成员 · 进入讨论"), len(g.Members)), w.Group == g.ID, !w.Ready || h.busy) {
+			if !wide && !preview && rowItem(c, g.Name, fmt.Sprintf(locale.T(c, "%d 位成员 · 进入讨论"), len(g.Members)), w.Group == g.ID, !w.Ready || h.busy) {
 				m.issue(h, link.Operation{Kind: "room", Target: g.ID})
 			}
 		}
@@ -94,22 +96,33 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 			})
 			return
 		}
-		if !wide {
+		if !wide && !preview {
 			line(c)
 		}
 		showActions = true
 		overview := func() {
-			title(c, active.Name+locale.T(c, " · 模块分工"))
+			if preview {
+				title(c, locale.T(c, "智能分工")+" · "+active.Name)
+			} else {
+				title(c, active.Name+locale.T(c, " · 模块分工"))
+			}
 			if goal := strings.TrimSpace(h.view.Goal); goal != "" && h.goal == "" && len(h.parts) == 0 {
 				if m.button(c, locale.T(c, "复用任务"), false, h.busy) {
 					h.goal = goal
 				}
 			}
 			ui.TextArea(c, &h.goal).Height(80).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
+			if preview {
+				assets.Enter(c, ui.Column(c).Gap(10)).Children(func() { draft = h.proposal.Preview(c, h.goal, w.Crew, true) })
+				return
+			}
 			ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
 			if len(h.parts) == 0 {
 				muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))
-				if m.button(c, locale.T(c, "自动接力 · 生成计划"), true, !w.Ready || h.busy || h.outstanding != nil || strings.TrimSpace(h.goal) == "") {
+				if len(w.Crew) > 0 && m.button(c, locale.T(c, "智能分工"), true, !w.Ready || h.busy) {
+					h.proposal.Open = true
+				}
+				if m.button(c, locale.T(c, "自动接力 · 生成计划"), len(w.Crew) == 0, !w.Ready || h.busy || h.outstanding != nil || strings.TrimSpace(h.goal) == "") {
 					m.issue(h, link.Operation{Kind: "team", Mode: "auto", Text: h.goal, Failover: h.failover})
 				}
 			}
@@ -260,9 +273,37 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	if split {
 		content()
 	} else {
-		section(c, "groups"+h.panel, content)
+		if preview {
+			section(c, "preview", func() {
+				ui.Row(c).Children(func() {
+					ui.Box(c).Grow(1)
+					ui.Column(c).Basis(0).MaxWidth(680).Grow(100).Gap(10).Children(content)
+					ui.Box(c).Grow(1)
+				})
+			})
+		} else {
+			section(c, "groups"+h.panel, content)
+		}
 	}
 	if !showActions || h.panel == "group" {
+		return
+	}
+	if preview {
+		line(c)
+		ui.Column(c).Padding(4, 12).Gap(4).Children(func() {
+			muted(c, locale.T(c, "本地预览，不调用模型"))
+			ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+				if m.button(c, locale.T(c, "返回"), false, false) {
+					h.proposal.Open = false
+				}
+				if m.button(c, locale.T(c, "在画布中编辑"), true, len(draft) == 0 || h.busy || !w.Ready || h.outstanding != nil) {
+					h.parts = draft
+					h.proposal.Open = false
+					h.node = 0
+					h.moduleCollapsed = false
+				}
+			})
+		})
 		return
 	}
 	invalid := slices.ContainsFunc(h.parts, func(p link.Part) bool {

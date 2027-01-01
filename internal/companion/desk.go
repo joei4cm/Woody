@@ -60,6 +60,7 @@ type desk struct {
 	history, filter, file, feedback, groupName, goal, ext, args, tool, source string
 	groupMembers                                                              []string
 	groupGoal                                                                 string
+	proposal                                                                  assets.Proposal
 	parts                                                                     []link.Part
 	failover, round, withLog                                                  bool
 	editor                                                                    *link.Member
@@ -249,6 +250,7 @@ func (h *host) syncDesk(s link.Snapshot) {
 		}
 		if a.Group != b.Group {
 			h.parts = nil
+			h.proposal = assets.Proposal{}
 			h.node = 0
 			h.goal = ""
 		}

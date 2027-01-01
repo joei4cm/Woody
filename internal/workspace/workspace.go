@@ -73,13 +73,15 @@ type ModulePosition struct {
 }
 
 type Part struct {
-	Layout *ModulePosition `json:"layout,omitempty"`
-	Member string          `json:"member"`
-	Goal   string          `json:"goal"`
-	Scope  string          `json:"scope,omitempty"`
-	After  []int           `json:"after,omitempty"`
-	Status string          `json:"status"`
-	Note   string          `json:"-"`
+	// Opaque runtime identity for project-local, accepted work statistics.
+	PracticeKey string          `json:"practice_key,omitempty"`
+	Layout      *ModulePosition `json:"layout,omitempty"`
+	Member      string          `json:"member"`
+	Goal        string          `json:"goal"`
+	Scope       string          `json:"scope,omitempty"`
+	After       []int           `json:"after,omitempty"`
+	Status      string          `json:"status"`
+	Note        string          `json:"-"`
 }
 
 type data struct {

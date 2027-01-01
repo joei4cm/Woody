@@ -2221,5 +2221,18 @@
   "落后": "Desvantagem de",
   "得分构成": "Composição da pontuação",
   "超出限制": "Limite excedido",
-  "可用方案": "Opções válidas"
+  "可用方案": "Opções válidas",
+  "智能分工": "Distribuir",
+  "项目记忆": "Memória do projeto",
+  "串行执行": "Em série",
+  "每行一项，@文件 限定范围，→ 表示下一阶段。": "Uma tarefa por linha. @ficheiro limita o âmbito e → indica a fase seguinte.",
+  "未限定范围": "Sem limite",
+  "均衡分配": "Carga repartida",
+  "专长匹配": "Especialidade",
+  "同类验收 %d 次": "%d semelhantes aceites",
+  "未限定范围的模块将串行执行，请在画布中核对权限。": "Os passos sem limite são sequenciais. Verifique as permissões na tela.",
+  "本地预览，不调用模型": "Pré-visualização local sem modelo",
+  "在画布中编辑": "Editar na tela",
+  "模块过多，请精简目标": "Demasiados passos. Encurte o objetivo.",
+  "每项用一个 @文件 开头，路径须在项目内": "Inicie cada tarefa com um único @ficheiro do projeto."
 }

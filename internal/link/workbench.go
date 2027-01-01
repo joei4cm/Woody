@@ -2,6 +2,7 @@ package link
 
 import (
 	"woody/internal/arena"
+	"woody/internal/conductor"
 	"woody/internal/learning"
 	"woody/internal/modelopts"
 	"woody/internal/workflow"
@@ -57,15 +58,16 @@ type TaskUsage struct {
 }
 
 type Workbench struct {
-	Arena         *arena.View    `json:",omitempty"`
-	Learning      *learning.View `json:",omitempty"`
-	Borrowed      bool           `json:",omitempty"`
-	Studio        *StudioView    `json:",omitempty"`
-	TaskUsage     *TaskUsage     `json:",omitempty"`
-	ReplySummary  string         `json:",omitempty"`
-	CanRegenerate bool           `json:",omitempty"`
-	Loop          *RepairLoop    `json:",omitempty"`
-	Timeline      []TimelineItem `json:",omitempty"`
+	Crew          []conductor.Agent `json:",omitempty"`
+	Arena         *arena.View       `json:",omitempty"`
+	Learning      *learning.View    `json:",omitempty"`
+	Borrowed      bool              `json:",omitempty"`
+	Studio        *StudioView       `json:",omitempty"`
+	TaskUsage     *TaskUsage        `json:",omitempty"`
+	ReplySummary  string            `json:",omitempty"`
+	CanRegenerate bool              `json:",omitempty"`
+	Loop          *RepairLoop       `json:",omitempty"`
+	Timeline      []TimelineItem    `json:",omitempty"`
 	// Display names only. Empty on older hosts.
 	ConfiguredLSP, TextOnlyLanguages string      `json:",omitempty"`
 	CanCode, ScopedCode, AutoRepair  bool        `json:",omitempty"`

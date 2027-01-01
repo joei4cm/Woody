@@ -2221,5 +2221,18 @@
   "落后": "Behind by",
   "得分构成": "Score breakdown",
   "超出限制": "Over limit",
-  "可用方案": "Eligible options"
+  "可用方案": "Eligible options",
+  "智能分工": "Smart split",
+  "项目记忆": "Project memory",
+  "串行执行": "Run in sequence",
+  "每行一项，@文件 限定范围，→ 表示下一阶段。": "One task per line. Start with @file to limit scope. Use → for the next stage.",
+  "未限定范围": "Unscoped",
+  "均衡分配": "Balanced load",
+  "专长匹配": "Skill match",
+  "同类验收 %d 次": "%d similar accepted",
+  "未限定范围的模块将串行执行，请在画布中核对权限。": "Unscoped steps run in sequence. Check permissions on the canvas.",
+  "本地预览，不调用模型": "Local preview · no model calls",
+  "在画布中编辑": "Edit on canvas",
+  "模块过多，请精简目标": "Too many steps. Shorten the goal.",
+  "每项用一个 @文件 开头，路径须在项目内": "Start each task with one @file inside the project."
 }
