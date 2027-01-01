@@ -262,3 +262,142 @@ func TestArenaJournalIntegrity(t *testing.T) {
 		t.Fatal("reset corrupt budget", e)
 	}
 }
+
+func agentReservation() Record {
+	r := startRecord()
+	r.TaskKind, r.Harness = "fix", "codex"
+	r.Route.ViaCLI = true
+	r.Route.Strategy, r.Route.Calls = "autonomous", AgentTurns+1
+	r.Route.Reviewer = rankRoute("b").Key
+	return r
+}
+
+func TestArenaAutonomousReservation(t *testing.T) {
+	d := journalRoot(t)
+	r := agentReservation()
+	for _, alter := range []func(*Record){
+		func(x *Record) { x.Route.Calls-- },
+		func(x *Record) { x.Route.Calls++ },
+		func(x *Record) { x.Route.Reviewer = "" },
+		func(x *Record) { x.Route.Reviewer = x.Route.Key },
+		func(x *Record) { x.Route.Reviewer = "untrusted name" },
+		func(x *Record) { x.Route.ViaCLI = false },
+		func(x *Record) { x.Harness = "" },
+		func(x *Record) { x.TaskKind = "" },
+		func(x *Record) { x.Tools = 1 },
+		func(x *Record) { x.Reviewed = true },
+		func(x *Record) { x.Route.Strategy, x.Route.Calls = "repair", 2 },
+	} {
+		invalid := r
+		alter(&invalid)
+		if _, e := Reserve(d, "p", 0, invalid); e != ErrStale {
+			t.Fatalf("accepted invalid reservation %+v: %v", invalid, e)
+		}
+	}
+	if _, e := Reserve(d, "p", 0, r); e != nil {
+		t.Fatal(e)
+	}
+	r.State, r.Calls, r.Tools, r.Cost = "passed", 3, 2, 1000
+	r.Reviewed, r.Approved, r.Quality = true, true, MinQuality
+	for _, alter := range []func(*Record){
+		func(x *Record) { x.Route.Reviewer = rankRoute("e").Key },
+		func(x *Record) { x.Approved = false },
+		func(x *Record) { x.Reviewed = false },
+		func(x *Record) { x.State = "failed" },
+		func(x *Record) { x.Quality = MinQuality - 1 },
+		func(x *Record) { x.Quality = 101 },
+		func(x *Record) { x.Calls = 1 },
+		func(x *Record) { x.Tools = 0 },
+		func(x *Record) { x.Tools = 3 },
+		func(x *Record) { x.Repairs = 2 },
+	} {
+		invalid := r
+		alter(&invalid)
+		if _, e := Finish(d, "p", invalid); e != ErrStale {
+			t.Fatalf("accepted invalid settlement %+v: %v", invalid, e)
+		}
+	}
+	l, e := Finish(d, "p", r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Attempting to relabel the active reviewer as a CLI must not silently
+	// change either set of route statistics or consume a new reservation.
+	other := startRecord()
+	other.TaskKind, other.Harness, other.Route.ViaCLI, other.Route.Key = "fix", "opencode", true, r.Route.Reviewer
+	if _, e = Reserve(d, "p", l.Revision, other); e != ErrStale {
+		t.Fatal(e)
+	}
+
+	other = agentReservation()
+	other.Route.Key, other.Route.ViaCLI, other.Harness = rankRoute("d").Key, false, ""
+	if _, e = Reserve(d, "p", l.Revision, other); e != nil {
+		t.Fatal(e)
+	}
+	other.Calls, other.Tools, other.Reviewed, other.Quality, other.State = AgentTurns+1, AgentTurns, true, 92, "failed"
+	if _, e = Finish(d, "p", other); e != nil {
+		t.Fatal(e)
+	}
+	l, e = Load(d, "p")
+	if e != nil || len(l.Records) != 2 || !l.Records[1].Approved || l.Records[1].Quality != MinQuality || !l.Records[0].Reviewed || l.Records[0].Approved || !l.Records[0].Estimated {
+		t.Fatal(l, e)
+	}
+	if calls, cost := l.Used(time.Now()); calls != 2*(AgentTurns+1) || cost != r.Route.Limit+other.Route.Limit {
+		t.Fatal("early success refunded reserved turns", calls, cost)
+	}
+	if _, e = Reserve(d, "p", l.Revision, startRecord()); e != ErrBudget {
+		t.Fatal(e)
+	}
+	editFile(t, d, func(l *Ledger) { l.Records[1].Quality = 0 })
+	if _, e = Load(d, "p"); e != ErrStore {
+		t.Fatal("persisted passing result without positive review", e)
+	}
+}
+
+func TestArenaAutonomousInterruptedOrPartial(t *testing.T) {
+	for _, state := range []string{"cancelled", "invalid", "interrupted", "failed"} {
+		t.Run(state, func(t *testing.T) {
+			d, r := journalRoot(t), agentReservation()
+			if _, e := Reserve(d, "p", 0, r); e != nil {
+				t.Fatal(e)
+			}
+			if state == "interrupted" {
+				editFile(t, d, func(l *Ledger) { l.Records[0].At -= leaseSeconds })
+			} else {
+				r.State, r.Calls, r.Tools, r.Repairs = state, AgentTurns, AgentTurns, 2
+				if state == "invalid" {
+					r.Calls++ // charged reviewer returned an invalid response
+				}
+				if _, e := Finish(d, "p", r); e != nil {
+					t.Fatal(e)
+				}
+			}
+			l, e := Load(d, "p")
+			if e != nil || l.Records[0].State != state {
+				t.Fatal(e, l)
+			}
+			if calls, cost := l.Used(time.Now()); calls != AgentTurns+1 || cost != r.Route.Limit {
+				t.Fatal(calls, cost)
+			}
+			s := l.samples(r.Route, "go", time.Now())
+			if s.Reviewed != 0 || s.Passed != 0 || s.Quality != 0 || (s.Runs == 1) != (state == "failed") {
+				t.Fatal("bad partial evidence", s)
+			}
+		})
+	}
+}
+
+func TestArenaLegacyActionWire(t *testing.T) {
+	// Older hosts reject unknown fields in paired writes. A client talking
+	// to a host that never advertised autonomy must send the old schema.
+	body, e := json.Marshal(Action{Kind: "preview", Token: "id", Mode: "quality"})
+	if e != nil || bytes.Contains(body, []byte("Reviewer")) || bytes.Contains(body, []byte("AllowAutonomous")) {
+		t.Fatal(string(body), e)
+	}
+	request := Action{Kind: "preview", Strategy: "autonomous", Reviewer: rankRoute("c").Key, AllowAutonomous: true}
+	body, e = json.Marshal(request)
+	var decoded Action
+	if e != nil || json.Unmarshal(body, &decoded) != nil || !decoded.AllowAutonomous || decoded.Reviewer != request.Reviewer {
+		t.Fatal(string(body), e)
+	}
+}

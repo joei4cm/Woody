@@ -1,14 +1,26 @@
 // Package arena evaluates bounded engineering runs on disposable project snapshots.
 package arena
 
+// Autonomous runs reserve all executor turns and one separate reviewer
+// request together, even when the agent finishes early.
+const (
+	AgentTurns = 5
+	MinQuality = 70
+)
+
 // All amounts are integer micro-USD. Keys identify frozen member + model + endpoint
 // configurations. They never contain raw provider, task or repository data.
 type Route struct {
 	ViaCLI        bool   `json:",omitempty"` // prefer the simpler execution path when otherwise tied
-	Key, Strategy string // sha256 lowercase hex, direct (1 call) or repair (2 calls)
+	Key, Strategy string // sha256 lowercase hex, then direct, repair or autonomous
+	Reviewer      string `json:",omitempty"` // independent reviewer route key, autonomous only
 	Calls, Limit  int    // max calls, worst-case micro-USD
 }
 type Record struct {
+	Tools                        int    `json:",omitempty"`
+	Reviewed                     bool   `json:",omitempty"`
+	Quality                      int    `json:",omitempty"`
+	Approved                     bool   `json:",omitempty"`
 	TaskKind                     string `json:",omitempty"` // empty only on legacy API trials
 	Harness                      string `json:",omitempty"` // empty for the direct API route
 	ID, Family, State            string // rand.Text(), go/python/node, running/passed/failed/invalid/cancelled/interrupted
@@ -18,6 +30,7 @@ type Record struct {
 	Estimated                    bool
 }
 type Stats struct {
+	Tools, Reviewed, Quality, Approved  int // totals; quality is summed over completed reviews only
 	Matching                            int // comparable runs matching the current engineering task kind
 	Runs, Passed, Repairs, Millis, Cost int // totals for comparable runs
 	Estimated                           bool
@@ -38,6 +51,7 @@ type Candidate struct {
 // Profile is a host-computed projection. Names come from current members,
 // never from the private journal. Recent is oldest first, up to eight trials.
 type Profile struct {
+	Reviewer                     string // reviewer route key
 	Key, Name, Harness, Strategy string
 	Strongest, Confidence        string
 	Stats                        Stats
@@ -46,18 +60,31 @@ type Profile struct {
 }
 
 type Preview struct {
+	Reviewer                        string // display name
 	Harness, HarnessImage           string
 	Name, Test, Image, Family, Mode string
 	Alternatives                    []Choice
 	Files                           []string
 	Choice                          Choice
 }
+
+// Event is temporary progress for this run. Never persist model output,
+// reviewer findings or source paths in the project capability ledger.
+type Event struct {
+	Kind, Detail string
+	Millis       int
+}
+
 type Run struct {
+	Reviewer                                  string // display name
+	Findings                                  []string
+	Events                                    []Event
 	HarnessImage                              string
 	Record                                    Record
 	Stage, Name, Before, After, Diff, Problem string
 }
 type View struct {
+	Autonomous                 bool // host supports the autonomous protocol
 	Rival                      *Run
 	RivalImage                 string
 	RivalFiles                 []string
@@ -75,6 +102,8 @@ type View struct {
 	Run                        *Run
 }
 type Action struct {
+	AllowAutonomous                            bool   `json:",omitempty"` // explicit opt-in for automatic selection by capable clients
+	Reviewer                                   string `json:",omitempty"` // optional reviewer route key
 	Harness                                    string // empty for auto, api for direct, or a supported CLI
 	Kind, Token, Mode, Member, Strategy, Image string
 	Files                                      []string

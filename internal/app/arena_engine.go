@@ -51,7 +51,7 @@ type arenaPlan struct {
 	sources                                               map[string]string
 	goal, role, imageID, head, snapshotID, imageTag, kind string
 	check                                                 agent.Verification
-	selected                                              arenaMember
+	selected, reviewer                                    arenaMember
 	preview                                               arena.Preview
 }
 
@@ -181,9 +181,13 @@ func (p *arenaPlan) unchanged(ctx context.Context, root string) bool {
 
 // Keep the inputs to the test container separate from the much smaller
 // allowlist transmitted to the selected service. Never copy .git or links.
-func (p *arenaPlan) snapshot(ctx context.Context, root string, paths []string, refs []core.ContextRef) error {
-	if len(paths) == 0 || len(paths) > 4 {
-		return errors.New(badArenaFiles)
+func (p *arenaPlan) snapshot(ctx context.Context, root string, paths []string, refs []core.ContextRef, extended bool) error {
+	limit, count, problem := arenaFiles, 4, badArenaFiles
+	if extended {
+		limit, count, problem = 96000, 12, badAgentScope
+	}
+	if len(paths) == 0 || len(paths) > count {
+		return errors.New(problem)
 	}
 	p.head = arenaHead(ctx, root)
 	if p.head == "" {
@@ -221,8 +225,8 @@ func (p *arenaPlan) snapshot(ctx context.Context, root string, paths []string, r
 	for _, name := range paths {
 		b := p.files[name]
 		size += len(b)
-		if !arenaSource(name, arenaFamily(p.check), refs) || len(b) == 0 || size > arenaFiles || !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 || p.sources[name] != "" || scrub(string(b)) != string(b) {
-			return errors.New(badArenaFiles)
+		if !arenaSource(name, arenaFamily(p.check), refs) || len(b) == 0 || len(b) > arenaFiles || size > limit || scrub(name) != name || !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 || p.sources[name] != "" || scrub(string(b)) != string(b) {
+			return errors.New(problem)
 		}
 		p.sources[name] = string(b)
 	}
@@ -243,7 +247,7 @@ func (p *arenaPlan) request(src map[string]string, role, before, after string) s
 }
 
 // The harness may propose coding conventions, never a grant or a model.
-func (p *arenaPlan) instructions() string {
+func (p *arenaPlan) focus() string {
 	var focus string
 	switch p.kind {
 	case "fix":
@@ -255,7 +259,10 @@ func (p *arenaPlan) instructions() string {
 	default:
 		focus = "不要猜测未提供的依赖和文件。"
 	}
-	return focus + "\n" + engineerPrompt
+	return focus
+}
+func (p *arenaPlan) instructions() string {
+	return p.focus() + "\n" + engineerPrompt
 }
 func (p *arenaPlan) fits(m arenaMember, input string) bool {
 	r := m.cfg.Route
@@ -266,33 +273,93 @@ func (p *arenaPlan) fits(m arenaMember, input string) bool {
 	return n <= arenaInput && n <= r.Context-min(r.MaxOutput, arenaOutput) && scrub(input) == input
 }
 
-func (p *arenaPlan) routes(members []arenaMember, a arena.Action) []arena.Route {
+// Reserve at the maximum permitted input size for each provider separately.
+// A cheap executor must not subsidize a more expensive reviewer (or vice versa).
+func (m arenaMember) grant() int {
+	r := m.cfg.Route
+	unit := math.Ceil((arenaInput+512)*r.InputRate + float64(min(arenaOutput, r.MaxOutput))*r.OutputRate)
+	if !(unit > 0 && unit <= float64(arena.ModeLimit("quality"))) {
+		return 0
+	}
+	return int(unit)
+}
+
+func (m arenaMember) capacity() int {
+	r := m.cfg.Route
+	return min(arenaInput, r.Context-min(arenaOutput, r.MaxOutput))
+}
+
+func (m arenaMember) independent(other arenaMember) bool {
+	if m.driver.ID != "" || m.cfg.ID == other.cfg.ID {
+		return false
+	}
+	a, _ := url.Parse(m.cfg.Route.Base)
+	b, _ := url.Parse(other.cfg.Route.Base)
+	if a == nil || b == nil || a.Hostname() == "" || b.Hostname() == "" {
+		return false
+	}
+	// Different paths or spelling the default port do not establish independence.
+	endpoint := func(u *url.URL) string {
+		port := u.Port()
+		if port == "" {
+			if u.Scheme == "https" {
+				port = "443"
+			} else {
+				port = "80"
+			}
+		}
+		return strings.TrimSuffix(u.Hostname(), ".") + ":" + port
+	}
+	return !strings.EqualFold(endpoint(a), endpoint(b)) || !strings.EqualFold(m.cfg.ModelID, other.cfg.ModelID)
+}
+
+func (m arenaMember) matches(a arena.Action) bool {
+	return (a.Member == "" || a.Member == m.candidate.ID) && (a.Harness == "" || a.Harness == m.driver.ID || (a.Harness == "api" && m.driver.ID == ""))
+}
+
+func (p *arenaPlan) routes(members []arenaMember, a arena.Action) ([]arena.Route, error) {
 	var routes []arena.Route
+	size := 0
+	for _, s := range p.sources {
+		size += len(s)
+	}
+	allowAuto := a.Strategy == "autonomous" || (a.Strategy == "" && a.AllowAutonomous)
+	pair := false
 	for _, m := range members {
-		if a.Harness != "" && !(a.Harness == "api" && m.driver.ID == "") && a.Harness != m.driver.ID {
+		if !m.matches(a) {
 			continue
 		}
-		if a.Member != "" && a.Member != m.candidate.ID {
+		unit := m.grant()
+		if unit == 0 {
 			continue
 		}
-		r := m.cfg.Route
-		if !p.fits(m, p.request(p.sources, profile(m), "00000000/00000000", "")) {
-			continue
+		if allowAuto {
+			for _, judge := range members {
+				if a.Reviewer != "" && judge.candidate.ID != a.Reviewer || !judge.independent(m) {
+					continue
+				}
+				pair = true
+				// A short read must still fit alongside the task and tool catalog.
+				if judge.grant() == 0 || judge.capacity() < len(p.goal)+4096 || m.capacity() < len(p.goal)+len(workPrompt)+driverOverhead+4096 {
+					continue
+				}
+				routes = append(routes, arena.Route{ViaCLI: m.driver.ID != "", Key: m.candidate.ID, Strategy: "autonomous", Reviewer: judge.candidate.ID, Calls: arena.AgentTurns + 1, Limit: arena.AgentTurns*unit + judge.grant()})
+			}
 		}
-		// Conservative planning envelope: one input token per UTF-8 byte,
-		// plus protocol overhead. Provider billing is not controlled by Woody.
-		unit := math.Ceil((arenaInput+512)*r.InputRate + float64(min(arenaOutput, r.MaxOutput))*r.OutputRate)
-		if !(unit > 0 && unit <= float64(arena.ModeLimit(a.Mode))) {
+		if len(p.sources) > 4 || size > arenaFiles || a.Strategy == "autonomous" || !p.fits(m, p.request(p.sources, profile(m), "00000000/00000000", "")) {
 			continue
 		}
 		for i, strategy := range []string{"direct", "repair"} {
 			if a.Strategy != "" && a.Strategy != strategy {
 				continue
 			}
-			routes = append(routes, arena.Route{ViaCLI: m.driver.ID != "", Key: m.candidate.ID, Strategy: strategy, Calls: i + 1, Limit: (i + 1) * int(unit)})
+			routes = append(routes, arena.Route{ViaCLI: m.driver.ID != "", Key: m.candidate.ID, Strategy: strategy, Calls: i + 1, Limit: (i + 1) * unit})
 		}
 	}
-	return routes
+	if a.Strategy == "autonomous" && !pair {
+		return nil, errors.New(badJudge)
+	}
+	return routes, nil
 }
 func profile(m arenaMember) string {
 	return limited(scrub(strings.TrimSpace(m.cfg.Role+" "+m.cfg.Specialty)), 240)

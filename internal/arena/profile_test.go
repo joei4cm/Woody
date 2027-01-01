@@ -202,3 +202,65 @@ func TestArenaSpecialtyRequiresEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestArenaReviewerCohorts(t *testing.T) {
+	now := time.Now()
+	a := agentReservation()
+	a.State, a.At, a.Tools, a.Calls, a.Cost, a.Millis = "passed", now.Add(-48*time.Hour).Unix(), 3, 4, 33000, 15000
+	a.Reviewed, a.Approved, a.Quality = true, true, MinQuality
+	b := a
+	b.Route.Reviewer = rankRoute("c").Key
+	b.Quality = 100
+	members := []Candidate{{a.Route.Key, "worker"}, {a.Route.Reviewer, "one"}, {b.Route.Reviewer, "two"}}
+	l := Ledger{}
+	for range 4 {
+		l.Records = append(l.Records, a, b)
+	}
+	for _, mode := range []string{"economy", "balanced", "quality"} {
+		picks := l.RankFor([]Route{a.Route, b.Route}, "go", "fix", mode, now)
+		if len(picks) != 1 || picks[0].Route != b.Route || picks[0].Stats.Matching != 4 {
+			t.Fatal("quality did not break the tie or duplicate worker shortlisted", picks)
+		}
+	}
+	rows := l.Profiles(members, "go", "fix", now)
+	if len(rows) != 2 || rows[0].Reviewer != b.Route.Reviewer || rows[0].Stats.Score <= rows[1].Stats.Score {
+		t.Fatal(rows)
+	}
+	rows = l.Profiles(members[:2], "go", "fix", now)
+	if len(rows) != 1 || rows[0].Reviewer != a.Route.Reviewer {
+		t.Fatal("inactive reviewer leaked", rows)
+	}
+	failed := b
+	failed.Approved, failed.Quality, failed.State = false, 0, "failed"
+	exhausted := failed
+	exhausted.Reviewed = false
+	l.Records = append([]Record{failed, exhausted}, l.Records...)
+	picks := l.RankFor([]Route{b.Route, a.Route}, "go", "fix", "quality", now)
+	if len(picks) != 1 || picks[0].Route != a.Route {
+		t.Fatal(picks)
+	}
+	rows = l.Profiles(members, "go", "fix", now)
+	s := rows[1].Stats
+	if s.Runs != 6 || s.Tools != 18 || s.Reviewed != 5 || s.Quality != 400 || s.Approved != 4 || s.Passed != 4 || s.Repairs != 0 {
+		t.Fatal("reviewer metrics conflated with all trials", s)
+	}
+	if !slices.Equal(rows[1].Recent, []bool{true, true, true, true, false, false}) {
+		t.Fatal(rows[1])
+	}
+	// Direct history is separate, and cannot make an unreviewed autonomous
+	// run eligible for delivery.
+	direct := rankRoute("a")
+	direct.ViaCLI = true
+	forged := a
+	forged.Reviewed = false
+	if s := (Ledger{Records: []Record{forged}}).samples(a.Route, "go", now); s.Runs != 0 {
+		t.Fatal(s)
+	}
+	if s := l.samples(direct, "go", now); s.Runs != 0 {
+		t.Fatal(s)
+	}
+	direct.Limit = 100
+	if picks := l.RankFor([]Route{direct, a.Route}, "go", "fix", "quality", now); len(picks) != 2 || picks[0].Route != a.Route {
+		t.Fatal("successful agent could not win auto selection", picks)
+	}
+}

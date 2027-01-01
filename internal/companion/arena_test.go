@@ -126,3 +126,58 @@ func TestEngineeringMobileRival(t *testing.T) {
 		testui.Capture(t, tt, size.name+"-arena-duel")
 	}
 }
+
+func TestEngineeringMobileAutonomous(t *testing.T) {
+	for _, size := range []struct {
+		w, h int
+		name string
+	}{{390, 844, "bullseye"}, {1024, 780, "tablet"}} {
+		m, h, _ := pairedTask()
+		h.view.CanConfirm = false
+		h.view.Goal = "重连后从上次确认的位置继续上传。"
+		r := &arena.Run{Name: "api.example.org · model-pro · Mira", Reviewer: "review.example.org · veritas · Kai", HarnessImage: "woody-arena:codex · 1d9f79c0a295", Stage: "review", Before: "7/8", After: "8/8",
+			Record: arena.Record{ID: "trial", Harness: "codex", State: "running", Route: arena.Route{Key: "exec", Reviewer: "review", Strategy: "autonomous", Calls: 6, Limit: 710000}, Calls: 5, Tools: 5, Repairs: 1, Cost: 123000, Millis: 18100},
+			Events: []arena.Event{{Kind: "baseline", Millis: 1190, Detail: "7/8"}}}
+		for i, kind := range []string{"search", "read", "edit", "test", "edit"} {
+			detail := []string{"3", "upload/client.go", "upload/client.go", "7/8", "upload/client.go"}[i]
+			r.Events = append(r.Events, arena.Event{Kind: "explore", Millis: 2000 + 3000*i}, arena.Event{Kind: kind, Detail: detail, Millis: 4200 + 3000*i})
+		}
+		r.Events = append(r.Events, arena.Event{Kind: "retest", Detail: "8/8", Millis: 17700}, arena.Event{Kind: "review", Millis: 18100})
+		a := &arena.View{Autonomous: true, Ready: true, Busy: true, Scope: "agent", Token: "run", Run: r, Goal: h.view.Goal, TaskKind: "fix", Test: "go test ./..."}
+		h.view.Work.Arena = a
+		tt := ui.NewTester(m.View, size.w, size.h)
+		tt.SetLocale("zh-Hans")
+		tt.SetInsets(24, 0, 18, 0)
+		tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse, ReduceMotion: true})
+		shot := func(step string) {
+			for range 3 {
+				tt.Frame()
+			}
+			testui.Capture(t, tt, size.name+"-autonomous-"+step)
+		}
+		shot("timeline")
+		if !tt.HasText(r.Reviewer) || !tt.HasText("重新验证") || !tt.HasText("初始测试") || !tt.HasText("停止") || tt.HasText("确认计划") {
+			t.Fatal(tt.Texts())
+		}
+		a.Token, a.Busy = "rejected", false
+		r.Stage = "verdict"
+		r.Record.State, r.Record.Reviewed, r.Record.Quality, r.Record.Millis, r.Record.Calls = "failed", true, 63, 21200, 6
+		r.Events = append(r.Events, arena.Event{Kind: "verdict", Detail: "63/100", Millis: 21200})
+		r.Findings = []string{"upload/client.go 直接采用缓存的偏移量，未检查远端文件是否已经更换。"}
+		r.Diff = "--- a/upload/client.go\n+++ b/upload/client.go\n@@ -16 +16 @@\n-\treturn start(0)\n+\treturn start(offset)\n"
+		r.Problem = "复核未通过，请检查反馈。"
+		shot("review")
+		if tt.HasText("送交审查") || !tt.HasText("63 / 100") || !tt.HasText(r.Findings[0]) || !h.taskNeedsAction() {
+			t.Fatal(tt.Texts())
+		}
+		if err := tt.Click("工作时间线"); err != nil {
+			t.Fatal(err)
+		}
+		for range 3 {
+			tt.Frame()
+		}
+		if !tt.HasText("63/100") || !tt.HasText("检索源码") || !tt.HasText("8/8") || h.outstanding != nil {
+			t.Fatal(tt.Texts())
+		}
+	}
+}

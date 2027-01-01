@@ -2187,5 +2187,19 @@
   "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Behoud het eerste resultaat en probeer een andere route met dezelfde bestanden. Bevestigen reserveert een apart budget.",
   "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "De engine draait in een eigen offline container zonder toegang tot abonnementen of hostgegevens. Woody stuurt per poging één verzoek binnen het budget naar de gekozen API.",
   "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "De geïsoleerde engine kon het verzoek niet voltooien. Controleer de hostimage of gebruik de directe API.",
-  "从 Woody 源码根目录运行复制的构建命令。": "Voer de gekopieerde buildopdracht uit in de hoofdmap van de Woody-broncode."
+  "从 Woody 源码根目录运行复制的构建命令。": "Voer de gekopieerde buildopdracht uit in de hoofdmap van de Woody-broncode.",
+  "自主试跑": "Autonome proef",
+  "检索源码": "Code doorzoeken",
+  "读取源码": "Code lezen",
+  "复核评分": "Beoordelingsscore",
+  "自主检索、修改所选文件并自测，不开放终端。": "De agent mag geselecteerde bestanden doorzoeken en wijzigen en tests uitvoeren. Geen terminaltoegang.",
+  "仅接收任务、差异和测试计数。测试通过、复核同意且评分至少 %d 分方可送审。": "Ontvangt alleen de taak, diff en testaantallen. Indienen vereist geslaagde tests, goedkeuring en minimaal %d punten.",
+  "自主试跑将通过率权重的 20% 分配给复核评分。": "Bij autonome proeven gaat 20% van het gewicht van het slagingspercentage naar de beoordelingsscore.",
+  "所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。": "De agent kan de inhoud van geselecteerde bestanden ontvangen. Tests draaien in een offline container. Aanroepen kunnen geld kosten. Gereserveerd tegoed wordt niet teruggegeven.",
+  "请另选一位使用不同模型或地址的复核成员。": "Kies een andere beoordelaar met een ander model of eindpunt.",
+  "自主执行次数已用尽，未通过测试。": "Alle beurten zijn op voordat de tests geslaagd zijn.",
+  "工具请求无效或超出授权范围。": "Ongeldig of niet toegestaan gereedschapsverzoek.",
+  "未收到有效的独立复核结果。": "Geen geldige onafhankelijke beoordeling ontvangen.",
+  "复核未通过，请检查反馈。": "Beoordeling afgewezen. Bekijk de feedback.",
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Selecteer maximaal 12 bronbestanden van elk 24 KB en in totaal 96 KB."
 }

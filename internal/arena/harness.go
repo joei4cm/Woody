@@ -96,7 +96,17 @@ func (drv Driver) Invoke(ctx context.Context, model, prompt string, generate Gen
 	if !drv.Supports(model) || len(prompt) == 0 || len(prompt) > 32000 || !utf8.ValidString(prompt) || generate == nil {
 		return errHarness
 	}
-	ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
+	return drv.session(ctx, false, func(ctx context.Context, in io.Writer, out io.Reader) error {
+		return drv.exchange(ctx, model, prompt, generate, in, out)
+	})
+}
+
+func (drv Driver) session(ctx context.Context, autonomous bool, exchange func(context.Context, io.Writer, io.Reader) error) error {
+	lifetime := 100 * time.Second
+	if autonomous {
+		lifetime = 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, lifetime)
 	defer cancel()
 	d, err := localDocker(ctx)
 	if err != nil {
@@ -108,7 +118,11 @@ func (drv Driver) Invoke(ctx context.Context, model, prompt string, generate Gen
 	}
 	name := "woody-driver-" + strings.ToLower(rand.Text())
 	create, done := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
-	id, err := smallOutput(d.command(create, driverArgs(name, drv.Digest)...))
+	args := driverArgs(name, drv.Digest)
+	if autonomous {
+		args = append(containerArgs(name, drv.Digest), "HOME=/tmp", "TMPDIR=/tmp", "LANG=C.UTF-8", "timeout", "-s", "KILL", "295", "python3", "-I", "-B", "-u", "-c", autonomousBridge)
+	}
+	id, err := smallOutput(d.command(create, args...))
 	done()
 	if err != nil || !imageDigest.MatchString("sha256:"+id) {
 		return errHarness
@@ -138,7 +152,7 @@ func (drv Driver) Invoke(ctx context.Context, model, prompt string, generate Gen
 	// A misbehaving bridge cannot keep the host blocked on either pipe.
 	closePipes := context.AfterFunc(ctx, func() { _ = in.Close(); _ = out.Close() })
 	defer closePipes()
-	err = drv.exchange(ctx, model, prompt, generate, in, out)
+	err = exchange(ctx, in, out)
 	_ = in.Close()
 	if err != nil {
 		cancel()

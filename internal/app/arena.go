@@ -100,7 +100,7 @@ func (m *Model) arenaView() *arena.View {
 	s := m.sandbox
 	members := m.arenaMembers()
 	binding := m.arenaBinding(v, members)
-	out := &arena.View{Scope: s.scope, Token: fmt.Sprintf("%x", sha256.Sum256([]byte(s.version+binding))), Goal: limited(scrub(v.Task.Description), 6000), Test: scrub(testLabel(v.Verification)), Problem: s.problem, Files: s.candidates, Busy: s.cancel != nil}
+	out := &arena.View{Autonomous: true, Scope: s.scope, Token: fmt.Sprintf("%x", sha256.Sum256([]byte(s.version+binding))), Goal: limited(scrub(v.Task.Description), 6000), Test: scrub(testLabel(v.Verification)), Problem: s.problem, Files: s.candidates, Busy: s.cancel != nil}
 	now := time.Now()
 	out.UsedCalls, out.UsedCost = s.ledger.Used(now)
 	out.TaskKind = s.kind
@@ -190,6 +190,9 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 	if !w.Ready {
 		return changed
 	}
+	if d != nil && !a.AllowAutonomous && s.plan != nil && s.plan.preview.Choice.Route.Strategy == "autonomous" && (a.Kind == "run" || a.Kind == "apply") {
+		return changed
+	}
 	v := m.session.Live()
 	switch a.Kind {
 	case "preview":
@@ -198,7 +201,7 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 			a.Image = rival.plan.imageTag
 			a.Files = rival.plan.preview.Files
 		}
-		if s.run != nil || s.plan != nil || len(a.Files) == 0 || len(a.Files) > 4 || arena.ModeLimit(a.Mode) == 0 || len(a.Image) > 200 || scrub(a.Image) != a.Image {
+		if s.run != nil || s.plan != nil || len(a.Files) == 0 || len(a.Files) > 12 || arena.ModeLimit(a.Mode) == 0 || len(a.Image) > 200 || scrub(a.Image) != a.Image {
 			return changed
 		}
 		members := m.arenaMembers()
@@ -252,11 +255,21 @@ func (m *Model) arenaAction(a arena.Action, d *link.Device) error {
 }
 
 func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.ContextRef, members []arenaMember, a arena.Action, l arena.Ledger, rival *arenaResult) error {
-	if err := p.snapshot(ctx, root, a.Files, refs); err != nil {
+	if rival != nil && rival.plan.preview.Choice.Route.Strategy == "autonomous" {
+		id := rival.plan.preview.Choice.Route.Reviewer
+		if a.Reviewer != "" && a.Reviewer != id {
+			return errors.New(badJudge)
+		}
+		a.Reviewer = id
+	}
+	if err := p.snapshot(ctx, root, a.Files, refs, a.Strategy == "autonomous" || rival != nil); err != nil {
 		return err
 	}
 	family := arenaFamily(p.check)
-	routes := p.routes(members, a)
+	routes, e := p.routes(members, a)
+	if e != nil {
+		return e
+	}
 	if rival != nil {
 		old := rival.plan
 		if p.head != old.head || p.base.ID != old.base.ID || p.snapshotID != old.snapshotID || p.check != old.check {
@@ -276,7 +289,9 @@ func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.Contex
 	for _, m := range members {
 		if m.candidate.ID == choice.Route.Key {
 			p.selected = m
-			break
+		}
+		if m.candidate.ID == choice.Route.Reviewer {
+			p.reviewer = m
 		}
 	}
 	p.role = profile(p.selected)
@@ -296,7 +311,7 @@ func (p *arenaPlan) prepare(ctx context.Context, root string, refs []core.Contex
 		}
 		label = drv.Tag() + " · " + strings.TrimPrefix(drv.Digest, "sha256:")[:12]
 	}
-	p.preview = arena.Preview{Harness: drv.ID, HarnessImage: label, Name: p.selected.candidate.Name, Test: testLabel(p.check), Image: a.Image + " · " + strings.TrimPrefix(image, "sha256:")[:12], Family: family, Mode: a.Mode, Alternatives: ranked[1:], Files: slices.Clone(a.Files), Choice: choice}
+	p.preview = arena.Preview{Reviewer: p.reviewer.candidate.Name, Harness: drv.ID, HarnessImage: label, Name: p.selected.candidate.Name, Test: testLabel(p.check), Image: a.Image + " · " + strings.TrimPrefix(image, "sha256:")[:12], Family: family, Mode: a.Mode, Alternatives: ranked[1:], Files: slices.Clone(a.Files), Choice: choice}
 	return nil
 }
 
@@ -351,6 +366,16 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 	if err != nil || !m.arenaCurrent(s) {
 		return changed
 	}
+	var review provider.ProbeCall
+	if p.preview.Choice.Route.Strategy == "autonomous" {
+		if !p.reviewer.independent(p.selected) || p.reviewer.candidate.ID != p.preview.Choice.Route.Reviewer {
+			return changed
+		}
+		review, err = provider.PrepareProbe(p.reviewer.cfg, arenaOutput)
+		if err != nil {
+			return changed
+		}
+	}
 	dir, err := m.privateRoot("engineering", true)
 	if err != nil {
 		return errors.New(invalidLedger)
@@ -379,7 +404,7 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 	ctx, cancel := arenaContext(d, 5*time.Minute)
 	s.cancel, s.owner, s.version = cancel, d, rand.Text()
 	s.problem = ""
-	run := arena.Run{HarnessImage: p.preview.HarnessImage, Name: p.preview.Name, Stage: "baseline", Record: l.Records[0]}
+	run := arena.Run{Reviewer: p.preview.Reviewer, HarnessImage: p.preview.HarnessImage, Name: p.preview.Name, Stage: "baseline", Record: l.Records[0]}
 	initial := run
 	s.run = &initial
 	go func() {
@@ -396,14 +421,20 @@ func (m *Model) runArena(s *arenaSession, d *link.Device) error {
 			s.run = &next
 			return true
 		}
-		result, edits := p.execute(ctx, probe, run, progress)
+		var result arena.Run
+		var edits []team.Edit
+		if review != nil {
+			result, edits = p.autonomous(ctx, probe, review, run, progress, start)
+		} else {
+			result, edits = p.execute(ctx, probe, run, progress)
+		}
 		m.mu.Lock()
 		defer m.poke()
 		defer m.mu.Unlock()
 		result.Record.Millis = min(elapsedMS(start), 300000)
 		if !m.arenaCurrent(s) || ctx.Err() != nil {
 			result.Record.State = "cancelled"
-			result.Diff, result.Problem, edits = "", "", nil
+			result.Diff, result.Problem, result.Findings, edits = "", "", nil, nil
 		}
 		ledger, err := arena.Finish(dir, project, result.Record)
 		if s != m.sandbox {

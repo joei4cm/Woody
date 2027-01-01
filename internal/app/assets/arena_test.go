@@ -264,7 +264,13 @@ func TestArenaSelectionAndBudget(t *testing.T) {
 }
 
 func TestArenaTargets(t *testing.T) {
-	v, p, r := arenaFixture()
+	for _, makeFixture := range []func() (*arena.View, *arena.Preview, *arena.Run){arenaFixture, autonomousFixture} {
+		v, p, r := makeFixture()
+		checkArenaTargets(t, v, p, r)
+	}
+}
+
+func checkArenaTargets(t *testing.T, v *arena.View, p *arena.Preview, r *arena.Run) {
 	v.Goal = strings.Repeat("Very-long-target ", 4)
 	v.TaskKind = "feature"
 	v.Harnesses = []string{"codex", "opencode", "claude"}
@@ -294,6 +300,10 @@ func TestArenaTargets(t *testing.T) {
 		}
 		v.Run, v.Preview = nil, nil
 		frame()
+		if v.Autonomous {
+			panel.strategy = "autonomous"
+			frame()
+		}
 		for _, s := range []string{"省钱", "均衡", "质量"} {
 			check(ui.RoleRadio, s)
 		}
@@ -302,6 +312,9 @@ func TestArenaTargets(t *testing.T) {
 		check(ui.RoleButton, "启用隔离引擎")
 		check(ui.RolePopUpButton, "执行成员")
 		check(ui.RolePopUpButton, "运行方式")
+		if v.Autonomous {
+			check(ui.RolePopUpButton, "独立复核")
+		}
 		check(ui.RoleCheckBox, v.Files[0])
 		v.Preview = p
 		frame()
@@ -312,8 +325,14 @@ func TestArenaTargets(t *testing.T) {
 		r.Record.State = "running"
 		frame()
 		check(ui.RoleButton, "停止")
+		if v.Autonomous {
+			r.Record.Reviewed, r.Record.Approved, r.Record.Quality = true, true, 92
+		}
 		r.Record.State, r.Diff = "passed", "- old\n+ new"
 		frame()
+		if v.Autonomous {
+			check(ui.RoleButton, "工作时间线")
+		}
 		check(ui.RoleButton, "送交审查")
 		panel.pending = "apply"
 		frame()
@@ -466,5 +485,195 @@ func TestArenaHarness(t *testing.T) {
 		click("送交审查")
 		click("执行本次代码修改")
 		expect("apply")
+	}
+}
+
+func autonomousFixture() (*arena.View, *arena.Preview, *arena.Run) {
+	v, p, r := arenaFixture()
+	v.Autonomous, v.TaskKind = true, "fix"
+	v.Harnesses = []string{"codex"}
+	v.MemberHarness = map[string]string{"X": "codex"}
+	v.Members = append(v.Members, arena.Candidate{ID: "B", Name: "review.example.org · veritas · Kai"}, arena.Candidate{ID: "X", Name: v.Members[0].Name})
+	p.Harness, p.HarnessImage, p.Reviewer = "codex", "woody-arena:codex · 1d9f79c0a295", v.Members[1].Name
+	p.Choice.Route = arena.Route{Key: "X", Strategy: "autonomous", Reviewer: "B", Calls: 6, Limit: 710000}
+	p.Choice.Stats.Matching = 6
+	p.Choice.Stats.Reviewed, p.Choice.Stats.Approved, p.Choice.Stats.Quality, p.Choice.Stats.Tools = 8, 7, 720, 34
+	v.Profiles = []arena.Profile{{Key: "X", Harness: "codex", Reviewer: "B", Strategy: "autonomous", Name: p.Name, Matching: 6, Stats: p.Choice.Stats, Confidence: "medium"}}
+	r.Record.Repairs = 1
+	r.Reviewer, r.HarnessImage, r.Record.Route, r.Record.Harness = p.Reviewer, p.HarnessImage, p.Choice.Route, p.Harness
+	r.Events = []arena.Event{{Kind: "baseline", Detail: "7/8", Millis: 1190}}
+	for i, kind := range []string{"search", "read", "edit", "test", "edit"} {
+		label := []string{"3", "upload/client.go", "upload/client.go", "7/8", "upload/client.go"}[i]
+		r.Events = append(r.Events, arena.Event{Kind: "explore", Millis: 2000 + 3000*i}, arena.Event{Kind: kind, Detail: label, Millis: 4200 + 3000*i})
+	}
+	r.Events = append(r.Events, arena.Event{Kind: "retest", Detail: "8/8", Millis: 17700}, arena.Event{Kind: "review", Millis: 18100}, arena.Event{Kind: "verdict", Detail: "92/100", Millis: 20920})
+	return v, p, r
+}
+
+func TestArenaAutonomousControls(t *testing.T) {
+	for _, touch := range []bool{false, true} {
+		v, p, r := autonomousFixture()
+		var panel ArenaPanel
+		var actions []arena.Action
+		width, name := 620, "woody"
+		if touch {
+			width, name = 360, "bullseye"
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(Theme(Scenes[1].Tokens(touch), touch, c.Preferences(), 4))
+			ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
+				ui.Scroll(c.Key(v.Token)).Grow(1).Children(func() {
+					ui.Column(c).Padding(12).Gap(9).Radius(12).Background(c.Theme().Surface).Children(func() {
+						ui.Text(c, "工程试跑").FontWeight(600).FontSize(15)
+						panel.Show(c, v, touch, false, func(a arena.Action) { actions = append(actions, a) })
+					})
+				})
+			})
+		}, width, 985)
+		tt.SetLocale("zh-Hans")
+		tt.SetPreferences(ui.Preferences{ReduceMotion: touch})
+		frame := func() {
+			for range 3 {
+				tt.Frame()
+			}
+		}
+		press := func(role ui.Role, label string) {
+			t.Helper()
+			b, ok := tt.AccessByRole(role, label)
+			if !ok || b.Disabled || b.Offscreen {
+				t.Fatal(label, b, tt.Texts())
+			}
+			x := b.Bounds
+			tt.ClickAt(x.X+x.W/2, x.Y+x.H/2)
+			frame()
+		}
+		click := func(label string) { t.Helper(); press(ui.RoleButton, label) }
+		disabled := func(label string) {
+			t.Helper()
+			frame()
+			b, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !b.Disabled {
+				t.Fatal("enabled", label, tt.Texts())
+			}
+		}
+		capture := func(page string) {
+			frame()
+			tt.Advance(ChangeTime * 2)
+			frame()
+			testui.Capture(t, tt, name+"-agent-"+page)
+		}
+		frame()
+		press(ui.RolePopUpButton, "运行方式")
+		press(ui.RoleOption, "自主试跑")
+		press(ui.RolePopUpButton, "独立复核")
+		press(ui.RoleOption, p.Reviewer)
+		press(ui.RoleCheckBox, v.Files[0])
+		if panel.reviewer != "B" || len(actions) != 0 || !tt.HasText("96 KB") {
+			t.Fatal(panel, actions)
+		}
+		v.UsedCalls = 7
+		disabled("预览")
+		v.UsedCalls = 2
+		members := v.Members
+		v.Members = members[:1]
+		disabled("预览")
+		v.Members = members
+		frame()
+		click("项目能力画像")
+		if !tt.HasText("90 / 100") || !tt.HasText("7 / 8") {
+			t.Fatal(tt.Texts())
+		}
+		click("使用此方案")
+		if panel.member != "X" || panel.reviewer != "B" || panel.strategy != "autonomous" {
+			t.Fatal(panel)
+		}
+		capture("setup")
+		panel.strategy = ""
+		frame()
+		click("预览")
+		if len(actions) != 1 || !actions[0].AllowAutonomous || actions[0].Reviewer != "" || actions[0].Strategy != "" {
+			t.Fatal("Auto leaked previous reviewer or lost capability", actions)
+		}
+		actions = nil
+		panel.strategy = "autonomous"
+		frame()
+		click("预览")
+		if len(actions) != 1 || !actions[0].AllowAutonomous || actions[0].Reviewer != "B" || actions[0].Strategy != "autonomous" {
+			t.Fatal(actions)
+		}
+		v.Token, v.Preview = "2", p
+		p.Reviewer = ""
+		disabled("确认执行")
+		p.Reviewer = r.Reviewer
+		capture("preview")
+		if !tt.HasText(r.Reviewer) || !tt.HasText("70") || !tt.HasText("5 次调用") || !tt.HasText("1 次调用") {
+			t.Fatal(tt.Texts())
+		}
+		click("确认执行")
+		if len(actions) != 2 || actions[1].Kind != "run" || !actions[1].AllowAutonomous {
+			t.Fatal(actions)
+		}
+		v.Token, v.Run, v.Busy = "3", r, true
+		events := r.Events
+		r.Events, r.Stage, r.Record.Calls, r.Record.Tools = events[:13], "review", 5, 5
+		capture("timeline")
+		click("停止")
+		if len(actions) != 3 || actions[2].Kind != "cancel" {
+			t.Fatal(actions)
+		}
+		v.Token, v.Busy = "4", false
+		r.Events, r.Stage, r.Record.State, r.After = events, "verdict", "passed", "8/8"
+		r.Diff = "- return upload(0)\n+ return upload(offset)"
+		r.Findings = []string{"upload/client.go 使用已确认的偏移量，重连后不会重复提交已完成的分片。"}
+		for _, val := range []struct {
+			reviewed, approved bool
+			quality            int
+		}{{false, false, 0}, {true, false, 92}, {true, true, 69}} {
+			r.Record.Reviewed, r.Record.Approved, r.Record.Quality = val.reviewed, val.approved, val.quality
+			frame()
+			if tt.HasText("送交审查") {
+				t.Fatal("offered unapproved patch", val)
+			}
+		}
+		r.Record.Quality, r.Record.Calls = 92, 6
+		capture("result")
+		if !tt.HasText(r.Findings[0]) || !tt.HasText("92 / 100") {
+			t.Fatal(tt.Texts())
+		}
+		click("工作时间线")
+		if !tt.HasText("92/100") || !tt.HasText("读取源码") {
+			t.Fatal(tt.Texts())
+		}
+		if !panel.Dismiss() || panel.timeline {
+			t.Fatal("timeline disclosure did not close")
+		}
+		frame()
+		click("送交审查")
+		click("执行本次代码修改")
+		if len(actions) != 4 || actions[3].Kind != "apply" || !actions[3].AllowAutonomous {
+			t.Fatal(actions)
+		}
+		v.Token, v.Preview, v.Run = "5", nil, nil
+		panel.selected = make([]string, 12)
+		for i := range panel.selected {
+			panel.selected[i] = fmt.Sprintf("x%d.go", i)
+		}
+		frame()
+		if !tt.HasText("12 / 12") || tt.HasText("选择文件") {
+			t.Fatal(tt.Texts())
+		}
+		panel.strategy = "repair"
+		disabled("预览")
+		if len(panel.selected) != 12 {
+			t.Fatal("silently removed files")
+		}
+		v.Token, v.Rival, v.RivalFiles = "6", r, panel.selected
+		frame()
+		if panel.strategy != "autonomous" || !tt.HasText(r.Reviewer) {
+			t.Fatal(tt.Texts())
+		}
+		if _, ok := tt.AccessByRole(ui.RolePopUpButton, "独立复核"); ok {
+			t.Fatal("challenger can change reviewer")
+		}
 	}
 }

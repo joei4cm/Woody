@@ -2187,5 +2187,19 @@
   "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Simpan hasil awal dan coba rute lain pada berkas yang sama. Konfirmasi mencadangkan anggaran terpisah.",
   "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Mesin berjalan dalam kontainer luring tersendiri tanpa akses ke langganan atau kredensial host. Woody meneruskan satu permintaan per percobaan ke API pilihan sesuai anggaran.",
   "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Mesin terisolasi tidak dapat menyelesaikan permintaan. Periksa citra host atau gunakan API langsung.",
-  "从 Woody 源码根目录运行复制的构建命令。": "Jalankan perintah build yang disalin dari direktori utama kode sumber Woody."
+  "从 Woody 源码根目录运行复制的构建命令。": "Jalankan perintah build yang disalin dari direktori utama kode sumber Woody.",
+  "自主试跑": "Uji mandiri",
+  "检索源码": "Cari kode",
+  "读取源码": "Baca kode",
+  "复核评分": "Skor tinjauan",
+  "自主检索、修改所选文件并自测，不开放终端。": "Agen dapat mencari dan mengedit berkas yang dipilih serta menjalankan pengujian. Tanpa akses terminal.",
+  "仅接收任务、差异和测试计数。测试通过、复核同意且评分至少 %d 分方可送审。": "Hanya menerima tugas, perbedaan, dan jumlah pengujian. Pengajuan memerlukan kelulusan tes, persetujuan, dan skor minimal %d.",
+  "自主试跑将通过率权重的 20% 分配给复核评分。": "Dalam uji mandiri, 20% dari bobot tingkat kelulusan dialokasikan untuk skor tinjauan.",
+  "所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。": "Agen dapat menerima isi berkas yang dipilih. Pengujian berjalan di kontainer luring. Panggilan dapat dikenakan biaya. Kuota yang dicadangkan tidak dikembalikan.",
+  "请另选一位使用不同模型或地址的复核成员。": "Pilih peninjau lain dengan model atau alamat berbeda.",
+  "自主执行次数已用尽，未通过测试。": "Giliran habis sebelum tes berhasil.",
+  "工具请求无效或超出授权范围。": "Permintaan alat tidak valid atau di luar izin.",
+  "未收到有效的独立复核结果。": "Tidak ada tinjauan independen yang valid.",
+  "复核未通过，请检查反馈。": "Tinjauan ditolak. Periksa masukan.",
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Pilih hingga 12 berkas sumber, maksimal 24 KB per berkas dan total 96 KB."
 }

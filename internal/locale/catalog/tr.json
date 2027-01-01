@@ -2187,5 +2187,19 @@
   "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "İlk sonucu koruyun ve aynı dosyalarda farklı bir rota deneyin. Onayla birlikte ayrı bütçe ayrılır.",
   "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Motor, aboneliklere veya ana makine kimlik bilgilerine erişimi olmayan çevrimdışı bir kapsayıcıda çalışır. Woody her denemede seçilen API’ye bütçe dahilinde tek istek iletir.",
   "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Yalıtılmış motor isteği tamamlayamadı. Ana makinedeki imajı kontrol edin veya doğrudan API kullanın.",
-  "从 Woody 源码根目录运行复制的构建命令。": "Kopyalanan derleme komutunu Woody kaynak kodunun kök dizininde çalıştırın."
+  "从 Woody 源码根目录运行复制的构建命令。": "Kopyalanan derleme komutunu Woody kaynak kodunun kök dizininde çalıştırın.",
+  "自主试跑": "Otonom deneme",
+  "检索源码": "Kodda ara",
+  "读取源码": "Kodu oku",
+  "复核评分": "İnceleme puanı",
+  "自主检索、修改所选文件并自测，不开放终端。": "Ajan seçilen dosyalarda arama ve düzenleme yapabilir ve test çalıştırabilir. Terminal erişimi yoktur.",
+  "仅接收任务、差异和测试计数。测试通过、复核同意且评分至少 %d 分方可送审。": "Yalnızca görevi, farkları ve test sayılarını alır. Göndermek için testlerden geçmek, onay almak ve en az %d puan gerekir.",
+  "自主试跑将通过率权重的 20% 分配给复核评分。": "Otonom denemelerde başarı oranı ağırlığının 20% kadarı inceleme puanına ayrılır.",
+  "所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。": "Ajan seçilen dosyaların içeriğini alabilir. Testler çevrimdışı bir kapsayıcıda çalışır. Çağrılar ücretli olabilir. Ayrılan kota iade edilmez.",
+  "请另选一位使用不同模型或地址的复核成员。": "Farklı bir model veya adres kullanan başka bir inceleyici seçin.",
+  "自主执行次数已用尽，未通过测试。": "Testler geçilmeden deneme hakkı tükendi.",
+  "工具请求无效或超出授权范围。": "Araç isteği geçersiz veya izin kapsamı dışında.",
+  "未收到有效的独立复核结果。": "Geçerli bir bağımsız inceleme sonucu alınamadı.",
+  "复核未通过，请检查反馈。": "İnceleme reddedildi. Geri bildirimi okuyun.",
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Dosya başına 24 KB ve toplam 96 KB olmak üzere en fazla 12 kaynak dosya seçin."
 }

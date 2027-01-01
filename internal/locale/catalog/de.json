@@ -2187,5 +2187,19 @@
   "保留原结果，换一条路线试跑相同文件。确认后另计预算。": "Erstes Ergebnis behalten und dieselben Dateien anders bearbeiten. Die Bestätigung reserviert ein eigenes Budget.",
   "引擎在独立离线容器中运行。每次尝试仅由 Woody 按预算向所选 API 转发一次请求，引擎无法读取订阅或主机凭据。": "Die Engine läuft in einem eigenen Offline-Container ohne Zugriff auf Abos oder Host-Zugangsdaten. Woody leitet pro Versuch eine Anfrage im Budget an die gewählte API weiter.",
   "隔离引擎未能完成本轮请求，请检查主机镜像或改用直连。": "Die isolierte Engine konnte die Anfrage nicht abschließen. Host-Image prüfen oder direkte API nutzen.",
-  "从 Woody 源码根目录运行复制的构建命令。": "Den kopierten Build-Befehl im Stammverzeichnis des Woody-Quellcodes ausführen."
+  "从 Woody 源码根目录运行复制的构建命令。": "Den kopierten Build-Befehl im Stammverzeichnis des Woody-Quellcodes ausführen.",
+  "自主试跑": "Autonomer Testlauf",
+  "检索源码": "Code durchsuchen",
+  "读取源码": "Code lesen",
+  "复核评分": "Prüfwertung",
+  "自主检索、修改所选文件并自测，不开放终端。": "Der Agent darf ausgewählte Dateien durchsuchen, bearbeiten und Tests starten. Kein Terminalzugriff.",
+  "仅接收任务、差异和测试计数。测试通过、复核同意且评分至少 %d 分方可送审。": "Erhält nur Aufgabe, Diff und Testzahlen. Einreichung nur bei bestandenen Tests, Freigabe und mindestens %d Punkten.",
+  "自主试跑将通过率权重的 20% 分配给复核评分。": "Bei autonomen Testläufen entfallen 20% des Gewichts der Erfolgsquote auf die Prüfwertung.",
+  "所选文件的内容可能发给执行成员。测试在离线容器内运行，调用可能收费，预留额度不退。": "Der Agent kann den Inhalt ausgewählter Dateien erhalten. Tests laufen offline im Container. Aufrufe können kostenpflichtig sein. Reserviertes Kontingent verfällt.",
+  "请另选一位使用不同模型或地址的复核成员。": "Andere Prüfinstanz mit anderem Modell oder Endpunkt wählen.",
+  "自主执行次数已用尽，未通过测试。": "Alle Schritte aufgebraucht, Tests noch nicht bestanden.",
+  "工具请求无效或超出授权范围。": "Ungültige oder nicht autorisierte Werkzeuganfrage.",
+  "未收到有效的独立复核结果。": "Keine gültige unabhängige Prüfung erhalten.",
+  "复核未通过，请检查反馈。": "Freigabe abgelehnt. Rückmeldung prüfen.",
+  "自主执行最多可选 12 个源码文件，单个不超过 24 KB，合计不超过 96 KB。": "Bis zu 12 Quelldateien mit je 24 KB und insgesamt 96 KB auswählen."
 }
