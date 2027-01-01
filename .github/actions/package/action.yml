@@ -13,7 +13,9 @@ runs:
     - name: Test portable coding and rollback on native host
       if: inputs.platform == 'windows/amd64' || inputs.platform == 'darwin/universal' || inputs.platform == 'linux/amd64'
       shell: bash
-      run: go test ./internal/team ./internal/baseline ./internal/agent -run '^Test(PortableRoundTrip|ReviewCoverage|IgnoredBuildCache|PublishedConcurrentWrite|DetectAndVerify)$' -count=1
+      run: |
+        go test ./internal/team ./internal/baseline -run '^Test(PortableRoundTrip|PublishedSnapshot)$' -count=5
+        go test ./internal/team ./internal/baseline ./internal/agent -run '^Test(ReviewCoverage|IgnoredBuildCache|PublishedConcurrentWrite|DetectAndVerify)$' -count=1
     - name: Check native composer input and capture synthetic layouts
       if: inputs.platform == 'linux/amd64'
       shell: bash
