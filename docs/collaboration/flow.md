@@ -12,6 +12,8 @@
 
 <p><img src="../media/collaboration/proposal-desktop.png" width="70%" alt="Woody 预览第一阶段的两个并行模块，后续执行回归测试与只读复核"> <img src="../media/collaboration/proposal-phone.png" width="22%" alt="Bullseye 显示专长匹配、同类验收次数和执行顺序"></p>
 
+沿左侧时间线从上到下查看分工。圆圈里的数字表示执行阶段，同一阶段的工作归在一起。进入画布后，编号对应单个模块。窄屏上较长的选项会自动换行，底部的编辑入口始终可用。
+
 把下面的示例换成你的仓库路径。第一阶段允许两人同时改接口和界面。两项都完成后才把成果交给测试成员。
 
 ```text

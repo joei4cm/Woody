@@ -7,6 +7,33 @@ import (
 	"woody/internal/testui"
 )
 
+func TestHomeSceneControls(t *testing.T) {
+	m := NewModel(t.TempDir() + "/providers.json")
+	m.SetFixture(true)
+	tt := ui.NewTester(m.View, 1152, 760)
+	tt.SetLocale("zh-Hans")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for _, s := range landscapes {
+		m.appearance.Scene = s.ID
+		for _, dark := range []bool{false, true} {
+			m.SetDark(dark)
+			tt.Frame()
+			tt.Frame()
+			name := s.ID
+			if dark {
+				name += "-dark"
+			}
+			testui.Capture(t, tt, "landing-"+name)
+			for _, label := range []string{"发送问题", "选择仓库目录…", "本机会话", "设备连接", "创作画布", "整理会议笔记"} {
+				b, ok := tt.Access(label)
+				if !ok || b.Offscreen || b.Bounds.Y+b.Bounds.H > 760 {
+					t.Errorf("%s: %s unreachable", name, label)
+				}
+			}
+		}
+	}
+}
+
 func TestRefineHome(t *testing.T) {
 	m := NewModel(t.TempDir() + "/providers.json")
 	tt := ui.NewTester(m.View, 1320, 856)

@@ -78,6 +78,9 @@ func TestConductorNarrowLanguages(t *testing.T) {
 		for range 3 {
 			tt.Frame()
 		}
+		if tag == "de" || tag == "ar" || tag == "zh-Hans" {
+			testui.Capture(t, tt, "narrow-plan-"+tag)
+		}
 		for _, label := range []string{"项目记忆", "串行执行", "只读复核", "在画布中编辑", "返回"} {
 			item, ok := tt.Access(locale.Text(tag, label))
 			b := item.Bounds

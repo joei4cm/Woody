@@ -90,16 +90,16 @@ func Composer(c *ui.Context) ui.Element {
 	t := c.Theme()
 	edge := InputBorder(c)
 	if !c.Preferences().HighContrast {
-		edge = edge.Mix(t.Surface, .54)
+		edge = edge.Mix(t.Surface, .66)
 	}
-	box := Feedback(c, ui.Column(c)).Padding(8, 10, 6, 10).Gap(2).Radius(16).Background(t.Surface).Border(1, edge)
+	box := Feedback(c, ui.Column(c)).Padding(8, 10, 6, 10).Gap(2).Radius(17).Background(t.Surface).Border(1, edge)
 	if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
-		box.Shadow(0, 4, 15, -2, ui.RGBA(14, 24, 36, .085))
+		box.Shadow(0, 5, 18, -3, ui.RGBA(14, 24, 36, .105)).InsetShadow(0, 1, 0, 0, t.Surface.Alpha(.24))
 	}
 	if box.FocusWithin() || c.Preferences().HighContrast {
 		box.Border(1, t.Accent)
 		if !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
-			box.Shadow(0, 1, 8, 2, t.Accent.Alpha(.13))
+			box.Shadow(0, 2, 10, 1, t.Accent.Alpha(.15)).InsetShadow(0, 0, 0, 1, t.Accent.Alpha(.08))
 		}
 	}
 	return box

@@ -8,6 +8,8 @@
 
 <p><img src="../media/workbench/home-desktop.png" width="72%" alt="Woody 首页先显示输入框和起步建议，再提供本机 CLI 与模型 API 设置"> <img src="../media/workbench/home-phone.png" width="21%" alt="Bullseye 的空会话和三个起步建议"></p>
 
+[星夜主题](../media/workbench/landing-stars-dark.png) · [平板首页](../media/workbench/home-tablet.png) · [智能分工时间线](../collaboration/flow.md#用项目记忆安排分工)
+
 在 Woody 首页或 Bullseye 可用的空白个人会话中，点 **整理会议笔记**，再粘贴记录。已有文字会保留，建议只追加到末尾。检查接收成员和模式后再发送。手机上的 **询问** 和 **执行** 使用不同权限，起步建议不会替你切换模式。
 
 长草稿右上角的斜箭头可以临时扩大输入区。点 **收起草稿** 恢复原来的高度。展开不会覆盖手动拖动过的布局，手机横屏或软键盘占用较大时，会优先为发送操作留出位置。

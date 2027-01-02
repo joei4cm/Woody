@@ -59,7 +59,16 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 			if rtl {
 				a = -90
 			}
-			g.FillGradient(r, ui.LinearGradient{From: base, To: base.Mix(accent, .18), Angle: a}, 0)
+			// Atmospheric light sits behind the ridges. Keep the left-hand reading
+			// surface opaque with a separate directional wash below.
+			sky, haze := base.Mix(accent, .21), base.Mix(sun, .26)
+			if scene == "stars" {
+				sky, haze = base.Mix(accent, .50), base.Mix(accent, .14)
+			}
+			if dark {
+				sky, haze = base.Mix(accent, .10), base.Mix(accent, .32)
+			}
+			g.FillGradient(r, ui.LinearGradient{From: sky, To: haze, End: .74, Angle: 180}, 0)
 			x := func(u float32) float32 {
 				if rtl {
 					u = 1 - u
@@ -70,14 +79,23 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 			disk := func(cx, cy, radius float32, color ui.Color) {
 				g.Fill(ui.Rect{X: cx - radius, Y: cy - radius, W: radius * 2, H: radius * 2}, color, radius)
 			}
-			sx, sy, sr := x(.755), y(.42), r.H*.205
-			disk(sx, sy, sr*(1.64+.075*wave(3, 0)), sun.Alpha(.10))
-			disk(sx, sy, sr*1.28, sun.Alpha(.19))
-			disk(sx, sy, sr, sun)
+			sx, sy, sr := x(.755), y(.39), min(r.H*.186, r.W*.073)
+			for i := 5; i > 0; i-- {
+				disk(sx, sy, sr*(1+.22*float32(i)+.05*wave(3, 0)), sun.Alpha(.045))
+			}
+			glow := sun.Mix(ui.Hex("#fff7ce"), .45)
+			if dark {
+				glow = sun.Mix(t.Text, .15)
+			}
+			g.FillGradient(ui.Rect{X: sx - sr, Y: sy - sr, W: 2 * sr, H: 2 * sr}, ui.LinearGradient{From: glow, To: sun, Angle: 180}, sr)
 			if scene == "stars" {
-				disk(sx+sr*.44, sy-sr*.28, sr*.87, base.Mix(accent, .135))
+				disk(sx+sr*.44, sy-sr*.28, sr*.87, sky.Mix(haze, .4))
 				for i := 1; i < 34; i++ {
-					disk(x(.42+float32(i*23%41)/71), y(float32(i*13%37+3)/100), float32(1+i%3)*.48, accent.Alpha(.62+.32*wave(float64(3+i%6), float64(i)*.41)))
+					px, py := x(.42+float32(i*23%41)/71), y(float32(i*13%37+3)/100)
+					if (px-sx)*(px-sx)+(py-sy)*(py-sy) < 1.9*sr*sr {
+						continue
+					}
+					disk(px, py, float32(1+i%3)*.48, accent.Alpha(.62+.32*wave(float64(3+i%6), float64(i)*.41)))
 				}
 				// One faint trail crosses the sky, with darkness between passes.
 				if phase > .12 && phase < .24 {
@@ -86,6 +104,14 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 					g.Line(x(.95-.20*u), y(.006+.36*u), tx, ty, 1.15, t.Text.Alpha(.52*wave(1/.24, -.5)))
 				}
 			} else {
+				if !thumbnail {
+					for i, u := range []float32{.48, .61, .82, .93} {
+						cx, cy := x(u+.012*wave(1, float64(i)*.25)), y(.15+.07*float32(i))
+						w := r.H * (.26 + .07*float32(i))
+						g.Line(cx-w*.45, cy, cx+w*.45, cy, 1.3, glow.Alpha(.54))
+						g.Line(cx-w*.58, cy+3, cx+w*.13, cy+3, .8, glow.Alpha(.42))
+					}
+				}
 				for i, pos := range [][2]float32{{.6, .32}, {.63, .24}, {.65, .36}} {
 					cx, cy := x(pos[0]+.055*wave(1, 0)), y(pos[1]+.035*wave(2, .1*float64(i)))
 					k := float32(5 - i)
@@ -114,8 +140,11 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 					ridge.LineTo(x(float32(u)), y(min(1, float32(h))))
 				}
 				ridge.LineTo(x(1), y(1)).Close()
-				ink := base.Mix(accent, .22+.175*float32(i))
-				g.FillPathGradient(&ridge, ui.LinearGradient{From: ink, To: ink.Mix(base, .26), Angle: 180})
+				ink := haze.Mix(accent, .26+.16*float32(i))
+				if scene == "forest" && !dark {
+					ink = haze.Mix(ui.Hex("#15555e"), .25+.158*float32(i))
+				}
+				g.FillPathGradient(&ridge, ui.LinearGradient{From: ink, To: ink.Mix(haze, .19), Angle: 180})
 			}
 			if scene == "ocean" {
 				for i := 0; i < 32; i++ {
@@ -133,27 +162,32 @@ func panorama(c *ui.Context, e ui.Element, scene string, t *ui.Theme, active, th
 				boat.MoveTo(bx-r.H*.28, by(.775)).LineTo(bx+r.H*.22, by(.775)).LineTo(bx+r.H*.17, by(.825)).LineTo(bx-r.H*.22, by(.825)).Close()
 				g.FillPath(&boat, ui.Hex("#26417d"))
 			} else if scene == "forest" || scene == "stars" {
-				var wood ui.Path
-				for i := 0; i <= 25; i++ {
-					u := .82 + float32(i)/135
-					cx := x(u)
-					height := r.H * (.065 + float32((i*37)%23)*.009 + 1.10*(u-.82))
-					for k := 0; k < 3; k++ {
-						tip := y(1) - height + float32(k)*height*.24
-						half := height * (.11 + .041*float32(k))
-						wood.MoveTo(cx+height*.032*wave(5, float64(i)*.061), tip).LineTo(cx-half, tip+height*.53).LineTo(cx+half, tip+height*.53).Close()
+				if !thumbnail && r.H >= 82 {
+					lakeAndPines(g, r, x, y, base, accent, glow, wave, dark, scene == "stars")
+				} else {
+					var wood ui.Path
+					for i := 0; i <= 25; i++ {
+						u := .82 + float32(i)/135
+						cx := x(u)
+						height := r.H * (.065 + float32((i*37)%23)*.009 + 1.10*(u-.82))
+						for k := 0; k < 3; k++ {
+							tip := y(1) - height + float32(k)*height*.24
+							half := height * (.11 + .041*float32(k))
+							wood.MoveTo(cx+height*.032*wave(5, float64(i)*.061), tip).LineTo(cx-half, tip+height*.53).LineTo(cx+half, tip+height*.53).Close()
+						}
 					}
+					forest := accent.Mix(t.Text, .24)
+					if dark {
+						forest = base.Mix(accent, .29)
+					}
+					g.FillPath(&wood, forest)
 				}
-				forest := accent.Mix(t.Text, .24)
-				if dark {
-					forest = base.Mix(accent, .29)
-				}
-				g.FillPath(&wood, forest)
 			}
+
 			if thumbnail {
 				return
 			}
-			g.FillGradient(r, ui.LinearGradient{From: base, To: base.Alpha(0), Start: .32, End: .69, Angle: a}, 0)
+			g.FillGradient(r, ui.LinearGradient{From: base, To: base.Alpha(0), Start: .26, End: .69, Angle: a}, 0)
 		})
 	})
 }
@@ -205,3 +239,79 @@ var ridges = func() (out [5][181]ridgePoint) {
 	}
 	return
 }()
+
+// Use the cover clock for all reflections. Both tree lines are batched
+// paths with a fixed silhouette count, independent of the display DPI.
+func lakeAndPines(g *ui.Painter, r ui.Rect, x, y func(float32) float32, base, accent, light ui.Color, wave func(float64, float64) float32, dark, night bool) {
+	water := base.Mix(accent, .36)
+	shore := accent.Mix(ui.Hex("#112e42"), .52)
+	if night {
+		shore = accent.Mix(ui.Hex("#201f56"), .58)
+	}
+	if dark {
+		shore = base.Mix(accent, .19)
+	}
+	g.FillGradient(ui.Rect{X: r.X, Y: y(.795), W: r.W, H: r.H * .205}, ui.LinearGradient{From: water.Mix(light, .36), To: water, Angle: 180}, 0)
+	for i := 0; i < 18; i++ {
+		v := .802 + .011*float32(i)
+		u := .755 + .004*float32((i*17)%13-6) + .006*wave(4, float64(i)*.19)
+		d := .007 + .002*float32((i*7)%9)
+		g.Line(x(u-d), y(v), x(u+d), y(v), 1, light.Alpha(.63+.26*wave(6, float64(i)*.13)))
+	}
+	for layer := range 2 {
+		var bank, trees ui.Path
+		// The shore silhouettes enclose a channel under the sun.
+		for side := range 2 {
+			pts := [2]float32{.23, .69}
+			if side == 1 {
+				pts = [2]float32{1.01, .80}
+			}
+			end := pts[1] + (pts[0]-pts[1])*.18*float32(layer)
+			baseY := .82 + float32(layer)*.13
+			bank.MoveTo(x(end), y(baseY))
+			for i := 0; i <= 26; i++ {
+				f := float32(i) / 26
+				u := end + f*(pts[0]-end)
+				h := baseY - f*f*(.09+.14*float32(layer)) - .004*float32(i%3)
+				bank.LineTo(x(u), y(h))
+				scale := float32(.36)
+				if side == 0 {
+					scale = .22
+				}
+				height := r.H * scale * f * (.28 + float32((i*57+7*side)%23)*.035) * (.48 + .64*float32(layer))
+				if height < 3 {
+					continue
+				}
+				cx, cy := x(u), y(h)+2
+				trees.MoveTo(cx, cy-height)
+				for _, sign := range []float32{1, -1} {
+					for k := range 4 {
+						branch := k
+						if sign < 0 {
+							branch = 3 - k
+						}
+						v := float32(branch)
+						outX, outY := cx+sign*height*(.079+.036*v), cy-height*(.64-.21*v)
+						inX, inY := cx+sign*height*(.030+.019*v), outY-height*.041
+						if sign > 0 {
+							trees.LineTo(outX, outY).LineTo(inX, inY)
+						} else {
+							trees.LineTo(inX, inY).LineTo(outX, outY)
+						}
+					}
+					if sign > 0 {
+						trees.LineTo(cx, cy)
+					}
+				}
+				trees.Close()
+			}
+			bank.LineTo(x(pts[0]), y(baseY+.20)).LineTo(x(end), y(baseY+.006)).Close()
+		}
+		color := shore
+		if layer == 0 {
+			color = shore.Mix(water, .38)
+		}
+		g.FillPath(&bank, color)
+		g.FillPath(&trees, color)
+	}
+}

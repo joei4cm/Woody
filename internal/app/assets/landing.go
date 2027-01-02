@@ -7,19 +7,22 @@ import (
 
 // Landing uses the active scene as the surface, keeping text on the quiet
 // side of the horizon. No independent timer for the brand or quick actions.
-func Landing(c *ui.Context, scene, brand, headline string, mark func(*ui.Context, float32), width, height float32, active bool) {
+func Landing(c *ui.Context, scene, brand, headline string, mark func(*ui.Context, float32), width, height float32, active, joined bool) {
 	t := c.Theme()
 	small := width < 520
-	padding, heading, seal := float32(25), float32(25), float32(28)
+	padding, heading, seal := float32(30), float32(29), float32(28)
 	if small {
-		padding, heading, seal = 16, 19, 24
+		padding, heading, seal = 19, 22, 24
 	}
-	cover := Enter(c, ui.Column(c).Radius(17).Clip())
+	cover := Enter(c, ui.Column(c))
+	if !joined {
+		cover.Radius(17).Clip()
+	}
 	cover.Children(func() {
 		PanoramaActive(c, ui.Column(c).MinHeight(height).Justify(ui.Center).Padding(13, padding).Gap(6), scene, active).Children(func() {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 				BrandSeal(c, seal, mark)
-				ui.Text(c, brand).FontSize(13).FontWeight(600).TextColor(t.Accent).SingleLine().Shrink(1)
+				ui.Text(c, brand).FontSize(15).FontWeight(600).TextColor(t.Accent).SingleLine().Shrink(1)
 			})
 			ui.Text(c, headline).FontSize(LabelSize(c, heading)).LineHeight(1.18).FontWeight(600).MaxWidthPercent(73)
 		})
@@ -42,12 +45,15 @@ func Starters(c *ui.Context, width float32, touch bool) string {
 	t := c.Theme()
 	var pick string
 	vertical := width < 560
-	list := ui.Row(c).Gap(8)
+	list := ui.Row(c).Gap(10)
 	if vertical {
-		list.Column().AlignItems(ui.Stretch).Gap(5)
+		list.Column().AlignItems(ui.Stretch).Gap(1).Radius(14).Padding(3, 0).Background(t.Surface).Border(1, t.Border)
 	}
 	list.Children(func() {
-		for _, s := range starts {
+		for i, s := range starts {
+			if vertical && i > 0 {
+				ui.Box(c).Height(1).MarginX(12).Background(t.Border)
+			}
 			label := locale.T(c, s.title)
 			tone := s.color
 			if t.Dark {
@@ -56,7 +62,7 @@ func Starters(c *ui.Context, width float32, touch bool) string {
 			if c.Preferences().HighContrast {
 				tone = t.Text
 			}
-			b := Control(c).Label(label).Tooltip(label).AlignItems(ui.Center).Gap(8).Radius(10).Padding(0, 9).Height(38)
+			b := Control(c).Label(label).Tooltip(label).AlignItems(ui.Center).Gap(9).Radius(10).Padding(0, 12).Height(39)
 			if !vertical {
 				b.Basis(0).Grow(1)
 			}
@@ -66,13 +72,11 @@ func Starters(c *ui.Context, width float32, touch bool) string {
 			hot := b.Hovered() || b.FocusWithin()
 			if hot || b.Pressed() {
 				b.Background(t.SurfacePressed)
-			} else if touch {
-				b.Background(t.Surface.Mix(t.Accent, .034))
-			} else {
-				b.Background(t.Surface.Mix(t.Accent, .014))
+			} else if !vertical {
+				b.Background(t.Surface.Mix(t.TextMuted, .045))
 			}
 			b.Children(func() {
-				ui.Box(c).Size(24, 24).Center().Radius(7).Background(tone.Alpha(.10)).Children(func() { PressIcon(c, b, s.icon).TextColor(tone) })
+				ui.Box(c).Size(24, 24).Center().Radius(7).Background(tone.Alpha(.095)).Children(func() { PressIcon(c, b, s.icon).TextColor(tone) })
 				ui.Text(c, label).Grow(1).Basis(0).SingleLine().FontSize(LabelSize(c, 13)).FontWeight(500)
 				arrow := Inline(c, insertArrow).TextColor(t.TextMuted)
 				if !c.Preferences().ReduceMotion && c.WindowActive() {

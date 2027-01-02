@@ -34,8 +34,8 @@ func actionPaint(c *ui.Context, target, face ui.Element, primary, disabled bool)
 	}
 	hot := target.Hovered() || target.Focused()
 	if !primary {
-		base = t.Surface.Mix(t.Text, .033)
-		edge = t.Border.Mix(t.Surface, .24)
+		base = t.Surface
+		edge = t.Border.Mix(t.TextMuted, .11)
 	}
 	if hot {
 		if primary {
@@ -61,15 +61,15 @@ func actionPaint(c *ui.Context, target, face ui.Element, primary, disabled bool)
 	// Use a shallow falloff. Keep the lightest part of a filled action
 	// close to the theme's contrast-tested accent.
 	white, black := ui.RGB(255, 255, 255), ui.RGB(0, 0, 0)
-	top, bottom := base, base.Mix(t.Text, .024)
+	top, bottom := base, base.Mix(t.Text, .032)
 	rim := float32(.72)
 	if t.Dark {
 		top, bottom = base.Mix(white, .085), base.Mix(white, .034)
 		rim = .05
 	}
 	if primary {
-		top, bottom = base, base.Mix(black, .105)
-		rim = .19
+		top, bottom = base, base.Mix(black, .145)
+		rim = .23
 		if t.Dark {
 			top, bottom = base.Mix(white, .14), base
 		}
@@ -77,6 +77,8 @@ func actionPaint(c *ui.Context, target, face ui.Element, primary, disabled bool)
 	if pressed {
 		face.Gradient(bottom, top, 180).InsetShadow(0, 1, 2, 0, black.Alpha(.16))
 	} else {
+		// Draw depth entirely inside the face. A drop shadow would enlarge
+		// the apparent height even when the pointer target is unchanged.
 		Feedback(c, face).Gradient(top, bottom, 180).InsetShadow(0, 1, 0, 0, white.Alpha(rim))
 	}
 	return ink

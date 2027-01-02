@@ -210,7 +210,7 @@ func (m *Model) View(c *ui.Context) {
 }
 func (m *Model) form(c *ui.Context) {
 	width, _ := viewport(c)
-	assets.Landing(c, assets.Scenes[m.landscape].ID, "Woody  →  Bullseye", locale.T(c, "连接一台主机"), assets.BullseyeMark, min(width-32, 660), 132, !m.open && !m.waiting)
+	assets.Landing(c, assets.Scenes[m.landscape].ID, "Woody  →  Bullseye", locale.T(c, "连接一台主机"), assets.BullseyeMark, min(width-32, 660), 132, !m.open && !m.waiting, false)
 	j := &m.join
 	if m.waiting || j.stopCheck != nil {
 		muted(c, locale.T(c, "正在连接…"))
