@@ -111,11 +111,14 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 					h.goal = goal
 				}
 			}
-			ui.TextArea(c, &h.goal).Height(80).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
 			if preview {
-				assets.Enter(c, ui.Column(c).Gap(10)).Children(func() { draft = h.proposal.Preview(c, h.goal, w.Crew, true) })
+				assets.ProposalField(c, &h.goal, 88).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
+				assets.Enter(c, ui.Column(c).Gap(10)).Children(func() {
+					draft = h.proposal.Preview(c, h.goal, w.Crew, true, func(id string, size float32) { avatar(c, findMember(w, id), size) })
+				})
 				return
 			}
+			ui.TextArea(c, &h.goal).Height(80).Placeholder(locale.T(c, "项目目标，每行一个实施步骤…"))
 			ui.Checkbox(c, &h.failover, locale.T(c, "限流、额度不足或失败时切换组内候补"))
 			if len(h.parts) == 0 {
 				muted(c, locale.T(c, "自动接力会选择规划、实现与复核成员。也可以手动指定每个模块及其上游依赖。"))
@@ -291,8 +294,8 @@ func (m *Model) teamPage(c *ui.Context, h *host, wide bool) {
 	if preview {
 		line(c)
 		ui.Column(c).Padding(4, 12).Gap(4).Children(func() {
-			muted(c, locale.T(c, "本地预览，不调用模型"))
-			ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row(c).Center().Children(func() { muted(c, locale.T(c, "本地预览，不调用模型")) })
+			ui.Row(c).Wrap().Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
 				if m.button(c, locale.T(c, "返回"), false, false) {
 					h.proposal.Open = false
 				}

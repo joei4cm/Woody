@@ -233,6 +233,12 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 			return
 		}
 		styleToolPanel(back, panel, p, 700)
+		if m.proposal.Open {
+			panel.Radius(17)
+			if !c.Preferences().HighContrast {
+				panel.Background(p.elevated.Mix(p.chrome, .66))
+			}
+		}
 		wg, _ := m.activeWorkgroup()
 		ids := m.teamMembers()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -263,7 +269,7 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			priorGoal := strings.TrimSpace(m.goal)
 			if m.proposal.Open {
-				ui.TextArea(c, &m.proposalGoal).Height(64).Grow(1).Placeholder(locale.T(c, "每行一项，@文件 限定范围，→ 表示下一阶段。"))
+				assets.ProposalField(c, &m.proposalGoal, 68).Grow(1).Placeholder(locale.T(c, "每行一项，@文件 限定范围，→ 表示下一阶段。"))
 				return
 			}
 			area := ui.TextArea(c, &m.goal).Height(64).Grow(1)
@@ -288,7 +294,12 @@ func (m *Model) teamDialog(c *ui.Context, p paint) {
 			_, h := c.Size()
 			var draft []link.Part
 			ui.Scroll(c).MaxHeight(max(130, min(455, h-265))).Children(func() {
-				assets.Enter(c, ui.Column(c).Gap(9)).Children(func() { draft = m.proposal.Preview(c, m.proposalGoal, m.projectCrew(), false) })
+				assets.Enter(c, ui.Column(c).Gap(9)).Children(func() {
+					draft = m.proposal.Preview(c, m.proposalGoal, m.projectCrew(), false, func(id string, size float32) {
+						cfg, _ := m.binding(id)
+						m.avatarBadge(c, p, cfg.AvatarID, id, size, avatarInitial(m.agentDisplayName(id)), p.brand)
+					})
+				})
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locale.T(c, "本地预览，不调用模型")).TextColor(p.ink2).FontSize(12).Grow(1)

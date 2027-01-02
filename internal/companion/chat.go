@@ -500,7 +500,8 @@ func (m *Model) chatPage(c *ui.Context, h *host, wide bool) {
 					h.goTo(task)
 				}
 			} else if len(w.Messages) == 0 && f.consult == nil && w.Ready {
-				assets.Landing(c, assets.Scenes[m.landscape].ID, AppName, locale.T(c, "开始对话"), assets.BullseyeMark, content-2*pad, 132, !m.open && h.pending == nil)
+				cover := max(float32(108), min(178, height*.202))
+				assets.Landing(c, assets.Scenes[m.landscape].ID, AppName, locale.T(c, "开始对话"), assets.BullseyeMark, content-2*pad, cover, !m.open && h.pending == nil, false)
 				switch {
 				case w.InRoom:
 					muted(c, locale.T(c, "输入讨论主题，邀请组内成员独立思考，或请主持人汇总。"))

@@ -316,7 +316,7 @@ func (m *Model) researchComposer(c *ui.Context, p paint, n *notebook, pad, w, h 
 	if m.page == pageDM {
 		bottom = 0
 	}
-	ui.Column(c).Padding(4, pad, bottom, pad).Gap(6).Children(func() {
+	ui.Column(c).Padding(4, pad, bottom, pad).Gap(9).Children(func() {
 		if n.problem != "" {
 			ui.Text(c, locale.T(c, n.problem)).TextColor(p.red).FontSize(12)
 		}
@@ -700,7 +700,7 @@ func matchesNotebook(n *notebook, query string) bool {
 func (m *Model) welcome(c *ui.Context, n *notebook, width float32) {
 	_, height := c.Size()
 	cover := max(float32(100), min(156, height-536))
-	assets.Landing(c, m.appearance.landscape().ID, "Woody", locale.T(c, "今天想做点什么？"), brandMark, width, cover, !m.modalOpen() && !m.commandOpen)
+	assets.Landing(c, m.appearance.landscape().ID, "Woody", locale.T(c, "今天想做点什么？"), brandMark, width, cover, !m.modalOpen() && !m.commandOpen, m.page == pageDM)
 	if m.page == pageResearch && !n.room.Expanded {
 		m.starters(c, n, width)
 		m.creativeStart(c, n)

@@ -250,8 +250,11 @@ func (m *Model) sidebar(c *ui.Context, p paint, left float32) {
 func (m *Model) openPage(c *ui.Context, p paint) {
 	ui.Scroll(c).Grow(1).Children(func() {
 		width, height := c.Size()
-		size := min(730, width-48)
+		size := min(752, width-48)
 		top := max(float32(24), (height-m.currentDensity().headerHeight()-475)*.42)
+		if m.page == pageDM && (m.fixture || len(m.own) > 0 || len(m.agents) > 0) {
+			top += 32
+		}
 		if m.page == pageDM && height < 720 {
 			top = 16
 		}
@@ -264,19 +267,19 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 					m.newNotebook()
 				}
 				n := m.research.current
-				if !m.opening && m.repoError == "" && m.page == pageDM {
-					if len(n.turns) == 0 && len(n.refs) == 0 {
+				showConversation := !m.opening && m.repoError == "" && m.page == pageDM
+				home := showConversation && len(n.turns) == 0 && len(n.refs) == 0
+				if showConversation {
+					if home {
 						if n.input != nil && n.input.name != "" && n.input.problem == "" {
 							m.referencePreview(c, p, n.input, size)
+							m.researchComposer(c, p, n, 0, size, height)
 						} else {
-							m.welcome(c, n, size)
+							m.homeSurface(c, p, n, size, height)
 						}
-						m.researchComposer(c, p, n, 0, size, height)
-						m.creativeStart(c, n)
 						if len(m.projects) > 0 && toolButton(c, p, iconInbox, locale.T(c, "工作中心"), true, false) {
 							m.openWorkCenter()
 						}
-						ui.Box(c).Height(1).Background(p.line)
 					} else {
 						b := assets.Control(c).Height(64).Gap(12).AlignItems(ui.Center).Padding(0, 16).Label(locale.T(c, "最近会话")).Background(p.canvas).Border(1, p.line).Radius(12)
 						if b.Hovered() {
@@ -297,15 +300,29 @@ func (m *Model) openPage(c *ui.Context, p paint) {
 				}
 				ui.Column(c).Gap(12).Children(func() {
 					ui.Row(c).Gap(9).Wrap().AlignItems(ui.Center).Children(func() {
-						m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, m.page != pageDM, m.opening, m.pickRepo)
+						if m.page == pageDM && !m.opening {
+							if toolButton(c, p, iconRepo, locale.T(c, "选择仓库目录…"), true, false) {
+								m.pickRepo()
+							}
+						} else {
+							m.actionButton(c, p, locale.T(c, "选择仓库目录…"), iconRepo, true, m.opening, m.pickRepo)
+						}
 						if width > 700 {
 							p.fonts.Monospace(ui.Text(c, locale.Shortcut("Ctrl O"))).FontSize(12).TextColor(p.ink3)
 						}
 						ui.Box(c).Grow(1)
-						if !m.opening && m.page == pageDM {
-							m.actionButton(c, p, locale.T(c, "本机会话"), iconHistory, false, false, m.openNotes)
+						if home {
+							m.creativeStart(c, n)
+							ui.Box(c).Grow(1)
 						}
-						m.actionButton(c, p, locale.T(c, "设备连接"), iconDevices, false, false, func() { m.sharing.open = true })
+						if !m.opening && m.page == pageDM {
+							if toolButton(c, p, iconHistory, locale.T(c, "本机会话"), true, false) {
+								m.openNotes()
+							}
+						}
+						if toolButton(c, p, iconDevices, locale.T(c, "设备连接"), true, false) {
+							m.sharing.open = true
+						}
 					})
 					if m.opening {
 						ui.Text(c, locale.T(c, "正在建立工作区快照…")).TextColor(p.brand)
@@ -391,4 +408,23 @@ func (m *Model) projectShortcut(c *ui.Context, p paint, st core.State, width flo
 	if b.Clicked() {
 		m.page = dest
 	}
+}
+
+// Keep the illustration and draft on one surface. The composer retains
+// its own focus ring and the editor's full keyboard and resize behavior.
+func (m *Model) homeSurface(c *ui.Context, p paint, n *notebook, width, height float32) {
+	pad := float32(18)
+	if height < 690 || width < 560 {
+		pad = 10
+	}
+	surface := ui.Column(c).Radius(20).Background(p.canvas).Border(1, p.line)
+	if !c.Preferences().HighContrast && !c.Preferences().ReduceTransparency {
+		surface.Shadow(0, 8, 28, -6, ui.RGBA(15, 35, 47, .10))
+	}
+	surface.Clip().Children(func() {
+		m.welcome(c, n, width)
+		ui.Column(c).Padding(pad-4, pad, pad, pad).Children(func() {
+			m.researchComposer(c, p, n, 0, width-2*pad, height)
+		})
+	})
 }
